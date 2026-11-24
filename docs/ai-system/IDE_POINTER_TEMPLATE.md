@@ -1,0 +1,1 @@
+Mandatory: Read `AGENTS.md` first, then execute `00_SESSION_BOOTSTRAP.md` exactly (reading order, no-source-scan, capability declaration, stop-and-await protocol) before taking any action. If this is a brand-new project with no `STATE.md` / `SPEC.md` / `TASKS.md`, run `01_PHASE_0_SCAFFOLDING.md` (Intake Mode first) instead. Follow all rules in `AGENTS.md` strictly.
