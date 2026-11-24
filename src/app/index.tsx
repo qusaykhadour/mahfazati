@@ -6,6 +6,7 @@ import { TabBar } from '../components/TabBar';
 import { Logo } from '../components/Logo';
 import { Card, Empty, Screen, SectionTitle, Divider, useTheme, cardShadow } from '../components/ui';
 import { budgetRows } from '../lib/selectors';
+import { recurringDue } from '../lib/recurring';
 import { formatMoney, fromSypMinor } from '../lib/money';
 import { rateQuote } from '../lib/money';
 import {
@@ -353,6 +354,34 @@ export default function HomeScreen() {
                       over: budgetRows(db).filter((r) => r.level === 'over').length,
                       warn: budgetRows(db).filter((r) => r.level === 'warn').length,
                     })}
+                  </Text>
+                </View>
+                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 16 }}>‹</Text>
+              </View>
+            </Card>
+          </Pressable>
+        ) : null}
+
+        {recurringDue(db).length > 0 ? (
+          <Pressable onPress={() => router.push('/recurring')}>
+            <Card
+              style={{
+                paddingVertical: 12,
+                marginTop: 10,
+                borderWidth: 1,
+                borderColor: theme.transfer,
+              }}
+            >
+              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                <Text style={{ fontSize: 16 }}>🔁</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: 'right' }}>
+                    {t('recurring.dueTitle')}
+                  </Text>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+                    {recurringDue(db)
+                      .map((r) => r.name)
+                      .join(' · ')}
                   </Text>
                 </View>
                 <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 16 }}>‹</Text>
