@@ -9,7 +9,7 @@ import type { Tx, TxKind } from '../lib/types';
 
 export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; defaultKind?: TxKind }) {
   const { db, addTx, updateTx, removeTx } = useStore();
-  const { t } = useI18n();
+  const { t, categoryName, currencyLabel } = useI18n();
   const theme = useTheme();
   const router = useRouter();
   const KIND_OPTIONS: { value: TxKind; label: string; emoji: string }[] = [
@@ -189,7 +189,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
               {categories.map((category) => (
                 <Chip
                   key={category.id}
-                  label={`${category.emoji} ${category.name}`}
+                  label={`${category.emoji} ${categoryName(category)}`}
                   active={category.id === activeCategoryId}
                   color={category.color}
                   onPress={() => setCategoryId(category.id)}

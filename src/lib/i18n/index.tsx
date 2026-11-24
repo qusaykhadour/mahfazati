@@ -22,6 +22,8 @@ interface I18nValue {
   isRTL: boolean;
   setLocale: (locale: Locale) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
+  categoryName: (cat: { id: string; name: string }) => string;
+  currencyLabel: (code: string) => string;
 }
 
 const I18nContext = createContext<I18nValue | null>(null);
@@ -50,7 +52,11 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
         vars[name] !== undefined ? String(vars[name]) : `{${name}}`
       );
     };
-    return { locale, dir: dirOf(locale), isRTL: locale === 'ar', setLocale, t };
+    const categoryName = (cat: { id: string; name: string }) =>
+      catalogs[locale][`category.${cat.id}`] ?? cat.name;
+    const currencyLabel = (code: string) =>
+      catalogs[locale][`currency.${code}`] ?? code;
+    return { locale, dir: dirOf(locale), isRTL: locale === 'ar', setLocale, t, categoryName, currencyLabel };
   }, [locale]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

@@ -245,9 +245,10 @@ async function loadDerivedKeys(): Promise<KeyState> {
   if (resolvedKeys) return resolvedKeys;
   if (!resolving) {
     resolving = resolve().then((state) => {
-      resolvedKeys = state;
+      // demoteToFallback قد تكون حسمت الحالة أثناء حلّ resolve() (سباق الإقلاع) — لا نكتب فوقها
+      if (!resolvedKeys) resolvedKeys = state;
       resolving = null;
-      return state;
+      return resolvedKeys;
     });
   }
   return resolving;
@@ -292,6 +293,7 @@ export async function decryptRecovery(payload: string): Promise<string> {
 export async function demoteToFallback(): Promise<void> {
   const state = await loadFallbackState();
   resolvedKeys = state;
+  resolving = null; // أي resolve() معلّق أصبح قديماً — الحالة المحلية المشتقة هي الحكم
   try {
     await AsyncStorage.setItem(MODE_MARKER, 'fallback');
   } catch {

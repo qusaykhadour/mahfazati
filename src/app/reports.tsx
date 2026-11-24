@@ -17,7 +17,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
 export default function ReportsScreen() {
-  const { t } = useI18n();
+  const { t, categoryName } = useI18n();
   const { db, theme } = useStore();
   const [month, setMonth] = useState(monthKey(new Date()));
   const hide = db.settings.hideAmounts === true;
@@ -144,7 +144,7 @@ export default function ReportsScreen() {
                   <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 15 }}>{slice.emoji}</Text>
                     <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '700', flex: 1, textAlign: 'right' }}>
-                      {slice.name}
+                      {categoryName({ id: slice.categoryId, name: slice.name })}
                     </Text>
                     <Text style={{ color: theme.muted, fontSize: 12 }}>
                       {Math.round(slice.share * 100)}%
@@ -179,7 +179,7 @@ export default function ReportsScreen() {
                 >
                   <Text style={{ fontSize: 15 }}>{slice.emoji}</Text>
                   <Text style={{ color: theme.text, fontSize: 13.5, flex: 1, textAlign: 'right' }}>
-                    {slice.name}
+                    {categoryName({ id: slice.categoryId, name: slice.name })}
                   </Text>
                   <Text style={{ color: theme.income, fontSize: 13, fontWeight: '800' }}>
                     {formatMoney(slice.total, 'SYP', { hidden: hide })}

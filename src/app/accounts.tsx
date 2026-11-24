@@ -16,7 +16,7 @@ const KIND_LABEL: Record<string, string> = {
 
 export default function AccountsScreen() {
   const { db, theme } = useStore();
-  const { t } = useI18n();
+  const { t, currencyLabel } = useI18n();
   const router = useRouter();
   const hide = db.settings.hideAmounts === true;
   const totalSyp = sumAccountsIn(db, 'SYP');
@@ -104,7 +104,7 @@ export default function AccountsScreen() {
                     </Text>
                   </View>
                   <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-                    {t(KIND_LABEL[account.kind])} · {CURRENCIES[account.currency].label} ·{' '}
+                    {t(KIND_LABEL[account.kind])} · {currencyLabel(account.currency)} ·{' '}
                     {t('accounts.txs', { n: txs })}
                   </Text>
                 </Card>

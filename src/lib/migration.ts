@@ -1,5 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { decryptText, encryptText, isEncryptedPayload } from './crypt';
+import {
+  decryptText,
+  encryptText,
+  isEncryptedPayload,
+  decryptRecovery,
+  demoteToFallback,
+  RECOVERY_STORAGE_KEY,
+} from './crypt';
 
 /**
  * ترحيل التشفير v1 → v2 (عقد SPEC §4):
@@ -52,6 +59,9 @@ export interface MigrationResult {
  *  - لا مخزون مشفر → nothing.
  */
 export async function migrateCryptoV1ToV2(): Promise<MigrationResult> {
+  // انتهينا سابقاً؟ لا نُعيد الترحيل ولا نلمس المخزون في كل إقلاع
+  if ((await getMigrationStatus()) === 'done') return { status: 'already-v2' };
+
   let v1Raw: string | null = null;
   try {
     v1Raw = await AsyncStorage.getItem('mahfazati.db.v1');
@@ -71,7 +81,17 @@ export async function migrateCryptoV1ToV2(): Promise<MigrationResult> {
   }
 
   try {
-    const plain = await decryptText(v1Raw);
+    let plain: string;
+    try {
+      plain = await decryptText(v1Raw);
+    } catch (decErr) {
+      // مفتاح Keystore ضاع بعد إعادة التشغيل (بعض الأجهزة): decryption في الوضع locked.
+      // بطاقة الاسترجاع مشفرة دائماً بالمفتاح المحلي المشتق — تنقذ الترحيل كما تنقذ loadDB
+      const recRaw = await AsyncStorage.getItem(RECOVERY_STORAGE_KEY);
+      if (!recRaw) throw decErr;
+      plain = await decryptRecovery(recRaw);
+      await demoteToFallback();
+    }
 
     // نسخة احتياطية مشفرة قبل أي تعديل — لا نكمل بدونها
     await AsyncStorage.setItem(PRE_MIGRATION_BACKUP_KEY, v1Raw);

@@ -18,7 +18,7 @@ import type { AccountKind, Currency } from '../lib/types';
 
 export default function AccountFormScreen() {
   const { db, addAccount, updateAccount, removeAccount, setAccountArchived } = useStore();
-  const { t } = useI18n();
+  const { t, currencyLabel } = useI18n();
   const theme = useTheme();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -78,7 +78,7 @@ export default function AccountFormScreen() {
         <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{t('accounts.form.currency')}</Text>
         {usedByTxs ? (
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-            {t('accounts.form.currencyLocked', { cur: CURRENCIES[currency].label })}
+            {t('accounts.form.currencyLocked', { cur: currencyLabel(currency) })}
           </Text>
         ) : (
           <Segmented
@@ -86,7 +86,7 @@ export default function AccountFormScreen() {
             onChange={setCurrency}
             options={CURRENCY_ORDER.map((code) => ({
               value: code,
-              label: CURRENCIES[code].label,
+              label: currencyLabel(code),
             }))}
           />
         )}

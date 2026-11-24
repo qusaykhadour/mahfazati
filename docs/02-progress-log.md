@@ -293,3 +293,10 @@
 - الحسابات المؤرشفة تختفي من قوائم اختيار الحساب في TxForm وrecurring
 - LineChart.tsx: رسم خطي SVG خفيف (دخل/مصروف آخر ٦ أشهر) في التقارير عبر monthlySeries
 - الفحوص: tsc نظيف، 52/52 اختباراً، check:i18n 399/399، expo export web يكتمل
+## 2026-11-24 — إصلاحات APK الاختباري (فرع mini-code/v3، بعد CI #5)
+- LineChart.tsx: استبدال وسوم الويب الصغيرة (svg/polyline) بمكونات react-native-svg الكبيرة (Svg/Polyline) — سبب انهيار تبويب Reports على أندرويد (Invariant Violation).
+- migration.ts: عند فشل فك مفتاح Keystore بعد إعادة تشغيل الجهاز، تُستخدم بطاقة الاسترجاع (decryptRecovery) + demoteToFallback لاستكمال ترحيل v1→v2 بدلاً من إعلان الفشل؛ وأصبح الترحيل يتوقف إذا كانت الحالة done مسبقاً (لا يُعاد كل إقلاع).
+- crypt.ts: إصلاح سباق loadDerivedKeys مع demoteToFallback (كان resolve() المعلّق يكتب فوق الحالة المحلية المشتقة بعد demote).
+- i18n: مفاتيح category.* (13) و currency.* (5) في الكتالوجين (399→417)، ودالتا categoryName/currencyLabel في المزود، وتعريب أسماء التصنيفات في TxForm وreports وأسماء العملات في accounts/account-form.
+- storage.ts: الثيم الافتراضي عند أول تشغيل أصبح dark، وتنقية sanitize تقبل dark.
+- الفحوص: tsc نظيف، 52/52 اختباراً، check:i18n 417/417.

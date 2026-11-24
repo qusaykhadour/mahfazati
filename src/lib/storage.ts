@@ -54,7 +54,7 @@ export function defaultDB(): DB {
     recurring: [],
     categories: DEFAULT_CATEGORIES,
     settings: {
-      theme: 'light',
+      theme: 'dark',
       baseCurrency: 'SYP',
       preferredMarket: 'parallel',
       rates: defaultRates(),
@@ -193,7 +193,7 @@ function migrateSettings(rawSettings: Record<string, unknown>, base: Settings): 
 
   next.baseCurrency = 'SYP';
   next.preferredMarket = next.preferredMarket === 'official' ? 'official' : 'parallel';
-  next.theme = next.theme === 'dark' ? 'dark' : 'light';
+  next.theme = next.theme === 'light' ? 'light' : 'dark';
   // إعدادات الأمان إجبارياً منطقية صحيحة
   next.lockEnabled = next.lockEnabled === true;
   next.hideAmounts = next.hideAmounts === true;
