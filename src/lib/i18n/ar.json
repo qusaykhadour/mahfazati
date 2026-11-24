@@ -388,5 +388,11 @@
   "exposure.total": "الثروة الإجمالية: {amt}",
   "exposure.impact": "لو تحرك سعر {cur} ±10%: {up} / {down} ل.س",
   "exposure.empty": "أضف حساباً لعرض التعرض.",
-  "exposure.hardHint": "النصيب الصعب بعملة غير الليرة يعني أرباحاً وخسائر تتغير مع سعر الصرف."
+  "exposure.hardHint": "النصيب الصعب بعملة غير الليرة يعني أرباحاً وخسائر تتغير مع سعر الصرف.",
+  "export.title": "تصدير وتقارير",
+  "export.note": "كشف PDF شهري أو CSV لكل الحركات — جاهزة للمشاركة مباشرة من واتساب أو تلغرام.",
+  "export.pdfMonth": "تقرير PDF لهذا الشهر",
+  "export.csvAll": "تصدير الحركات CSV",
+  "export.pdfName": "تقرير محفظتي",
+  "export.csvName": "حركات محفظتي.csv"
 }

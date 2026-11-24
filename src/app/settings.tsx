@@ -21,6 +21,9 @@ import { useStore } from '../lib/store';
 import type { Currency, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
 import { getMigrationStatus, type MigrationStatus } from '../lib/migration';
+import { monthlyReportHtml, txsToCsv } from '../lib/export';
+import { sharePdf, shareCsv } from '../lib/share';
+import { todayMonthKey } from '../lib/selectors';
 
 /** العملات القابلة للتعديل (الليرة ثابتة ١/١) */
 const EDITABLE: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
@@ -531,6 +534,15 @@ export default function SettingsScreen() {
           {catMsg ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{catMsg}</Text>
           ) : null}
+        </Card>
+
+        <SectionTitle>{t('export.title')}</SectionTitle>
+        <Card>
+          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8, textAlign: 'right' }}>
+            {t('export.note')}
+          </Text>
+          <Btn label={t('export.pdfMonth')} onPress={() => sharePdf(monthlyReportHtml(db, todayMonthKey()), t('export.pdfName'))} />
+          <Btn label={t('export.csvAll')} variant="soft" onPress={() => shareCsv(txsToCsv(db, db.txs), t('export.csvName'))} />
         </Card>
 
         <SectionTitle>{t('backup.title')}</SectionTitle>

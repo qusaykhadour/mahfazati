@@ -388,5 +388,11 @@
   "exposure.total": "Total wealth: {amt}",
   "exposure.impact": "If {cur} moves ±10%: {up} / {down} SYP",
   "exposure.empty": "Add an account to see exposure.",
-  "exposure.hardHint": "A hard stake in a non-SYP currency means gains and losses that move with the rate."
+  "exposure.hardHint": "A hard stake in a non-SYP currency means gains and losses that move with the rate.",
+  "export.title": "Export & reports",
+  "export.note": "A monthly PDF statement or a CSV of all transactions — share straight to WhatsApp or Telegram.",
+  "export.pdfMonth": "PDF report for this month",
+  "export.csvAll": "Export transactions CSV",
+  "export.pdfName": "My Wallet report",
+  "export.csvName": "my-wallet-txs.csv"
 }
