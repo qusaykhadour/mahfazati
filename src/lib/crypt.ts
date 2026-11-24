@@ -28,8 +28,18 @@ const MODE_MARKER = 'mahfazati.crypt.mode.v1';
 const FALLBACK_SEED = 'mahfazati.crypt.fallback.seed.v1';
 /** ملح ثابت للتشتقاق */
 const PEPPER = 'mahfazati::local-key::v1';
-/** دورات PBKDF2 — متوازنة: كل دورة استدعاء أصلي عبر الجسر */
-const PBKDF2_ROUNDS = 1000;
+/** دورات PBKDF2 للبذور القديمة (قبل 2.0.0) — يجب البقاء كما هي ليبقى فك التشفير ممكناً */
+const PBKDF2_ROUNDS_LEGACY = 1000;
+/**
+ * دورات PBKDF2 للبذور الجديدة (2.0.0+).
+ * كل دورة = استدعاءان أصليان عبر الجسر (HMAC ×2)، لذا لا نرفعها إلى 100k+ التي
+ * ستجمّد الإطلاق بثوانٍ في Hermes. 10k أقوى 10× من القديمة وتُحتسب مرة واحدة
+ * ثم تُخزَّن في ذاكرة الجلسة (resolvedKeys). يُحفظ العدد بجانب البذرة كي تبقى
+ * الترقيات مستقبلية دون كسر فك التشفير.
+ */
+const PBKDF2_ROUNDS = 10000;
+/** مفتاح حفظ عدد دورات البذرة الحالية (غيابه = بذرة قديمة بدورات legacy) */
+const FALLBACK_KDF_ROUNDS_KEY = 'mahfazati.crypt.kdf.rounds.v2';
 
 type Mode = 'secure' | 'fallback' | 'locked';
 interface KeyState {
@@ -40,13 +50,13 @@ interface KeyState {
 
 /* ---------- أدوات hex صغيرة (بديل Buffer غير المتوفر في Hermes) ---------- */
 
-function toHex(bytes: Uint8Array): string {
+export function toHex(bytes: Uint8Array): string {
   let out = '';
   for (const b of bytes) out += b.toString(16).padStart(2, '0');
   return out;
 }
 
-function fromHex(hex: string): Uint8Array {
+export function fromHex(hex: string): Uint8Array {
   const clean = hex.replace(/[^0-9a-fA-F]/g, '');
   if (clean.length % 2 !== 0) throw new Error('hex غير صالح');
   const out = new Uint8Array(clean.length / 2);
@@ -54,7 +64,7 @@ function fromHex(hex: string): Uint8Array {
   return out;
 }
 
-function xorHex(a: string, b: string): string {
+export function xorHex(a: string, b: string): string {
   let out = '';
   for (let i = 0; i < a.length; i += 2) {
     out += (parseInt(a.substr(i, 2), 16) ^ parseInt(b.substr(i, 2), 16))
@@ -66,12 +76,12 @@ function xorHex(a: string, b: string): string {
 
 /* ---------- تجزئة و HMAC و PBKDF2 (كل التمثيلات hex) ---------- */
 
-async function sha256Hex(data: string): Promise<string> {
+export async function sha256Hex(data: string): Promise<string> {
   return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, data);
 }
 
 /** HMAC-SHA256 بمفتاح bytes على رسالة hex — HMAC قياسي (ipad/opad 64 بايت) */
-async function hmacSha256Hex(keyBytes: Uint8Array, messageHex: string): Promise<string> {
+export async function hmacSha256Hex(keyBytes: Uint8Array, messageHex: string): Promise<string> {
   let keyHex = toHex(keyBytes);
   while (keyHex.length < 128) keyHex += '0';
   if (keyHex.length > 128) keyHex = keyHex.slice(0, 128);
@@ -87,7 +97,7 @@ async function hmacSha256Hex(keyBytes: Uint8Array, messageHex: string): Promise<
 }
 
 /** PBKDF2-HMAC-SHA256: password و salt و الناتج كلها hex */
-async function pbkdf2Hex(
+export async function pbkdf2Hex(
   passwordHex: string,
   saltHex: string,
   rounds: number,
@@ -151,7 +161,7 @@ async function hasEncryptedBlob(): Promise<boolean> {
   }
 }
 
-function strToHex(s: string): string {
+export function strToHex(s: string): string {
   let out = '';
   for (let i = 0; i < s.length; i++) {
     out += s.charCodeAt(i).toString(16).padStart(2, '0');
@@ -162,12 +172,21 @@ function strToHex(s: string): string {
 async function getFallbackKeyHex(): Promise<string | null> {
   try {
     let seed = await AsyncStorage.getItem(FALLBACK_SEED);
+    let rounds = PBKDF2_ROUNDS_LEGACY;
     if (!seed || !/^[0-9a-f]{64}$/.test(seed)) {
+      // بذرة جديدة → عدد الدورات القوي، ويُحفظ ليبقى فك التشفير ممكناً دائماً
       seed = toHex(await Crypto.getRandomBytesAsync(32));
       await AsyncStorage.setItem(FALLBACK_SEED, seed);
+      await AsyncStorage.setItem(FALLBACK_KDF_ROUNDS_KEY, String(PBKDF2_ROUNDS));
+      rounds = PBKDF2_ROUNDS;
+    } else {
+      // بذرة موجودة: نقرأ دوراتها المحفوظة (غيابها = بذرة قديمة بدورات legacy)
+      const saved = await AsyncStorage.getItem(FALLBACK_KDF_ROUNDS_KEY);
+      const parsed = saved ? parseInt(saved, 10) : NaN;
+      if (Number.isFinite(parsed) && parsed >= PBKDF2_ROUNDS_LEGACY) rounds = parsed;
     }
-    // مفتاح محلي ثابت: PBKDF2-HMAC-SHA256(البذرة، ملح ثابت للتطبيق)
-    return pbkdf2Hex(seed, strToHex(PEPPER), PBKDF2_ROUNDS, 32);
+    // مفتاح محلي ثابت: PBKDF2-HMAC-SHA256(البذرة، ملح ثابت للتطبيق) بعدد دورات البذرة نفسه
+    return pbkdf2Hex(seed, strToHex(PEPPER), rounds, 32);
   } catch {
     return null; // لا يمكن ضمان ثبات البذرة — لا نختار fallback
   }
