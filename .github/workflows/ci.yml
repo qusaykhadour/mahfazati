@@ -29,7 +29,7 @@ jobs:
       - run: npm test
 
   apk:
-    name: Android APK (debug)
+    name: Android APK (release, installable for testing)
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -47,13 +47,15 @@ jobs:
           java-version: 17
       - name: Expo prebuild (android)
         run: npx expo prebuild -p android --no-install
-      - name: Build debug APK
+      # debug APK لا يحزم JS ويتطلب Metro على localhost:8081 — يعلق على الـ splash على الجهاز.
+      # release (موقّع بمفتاح debug افتراضياً في قالب expo prebuild) يحزم JS ويُثبَّت مباشرة.
+      - name: Build release APK (signed with debug key)
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: app-release-test-apk
+          path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
   release:
