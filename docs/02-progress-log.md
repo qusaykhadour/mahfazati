@@ -249,3 +249,8 @@
 - الكتالوجان: 338 مفتاحاً عربي + 338 إنجليزي (متطابقان، فحص CI)
 - ملاحظة: SplashIntro يبقى عربياً ثابتاً (يظهر قبل I18nProvider)
 - الفحوص: tsc نظيف، 23/23 اختبار، expo export web ينجح
+
+## 2026-11-24 — المهمة #2 (فرع mini-code/v3): هوية مصرفية داكنة فخمة
+- theme.ts: خلفية داكنة (#0A0D12) + لمسة ذهبية (#D4AF37) + أخضر دخل، ونظير فاتح دافئ؛ tokens جديدة: gold, goldSoft, onHeader, headerCard, headerCardAlt, onHeaderMuted
+- إزالة كل الألوان الصلبة من index.tsx و settings.tsx (الـ Logo فقط يستثنى كعلامة تجارية)
+- الفحوص: tsc نظيف، 23/23 اختبار

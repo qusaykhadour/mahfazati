@@ -195,7 +195,7 @@ export default function HomeScreen() {
               width: 230,
               height: 230,
               borderRadius: 999,
-              backgroundColor: 'rgba(255,255,255,0.09)',
+              backgroundColor: theme.headerCard,
               top: -110,
               left: -70,
             }}
@@ -206,14 +206,14 @@ export default function HomeScreen() {
               width: 200,
               height: 200,
               borderRadius: 999,
-              backgroundColor: 'rgba(255,255,255,0.06)',
+              backgroundColor: theme.headerCardAlt,
               bottom: -120,
               right: -40,
             }}
           />
 
           <View style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
-            <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12.5, flex: 1, textAlign: 'right' }}>
+            <Text style={{ color: theme.onHeaderMuted, fontSize: 12.5, flex: 1, textAlign: 'right' }}>
               {t('home.total')}
             </Text>
             <View
@@ -221,10 +221,10 @@ export default function HomeScreen() {
                 paddingHorizontal: 9,
                 paddingVertical: 4,
                 borderRadius: 999,
-                backgroundColor: 'rgba(255,255,255,0.18)',
+                backgroundColor: theme.headerCard,
               }}
             >
-              <Text style={{ color: '#ffffff', fontSize: 10.5, fontWeight: '800' }}>
+              <Text style={{ color: theme.onHeader, fontSize: 10.5, fontWeight: '800' }}>
                 {t('home.accountsCount', { n: db.accounts.length })}
               </Text>
             </View>
@@ -232,7 +232,7 @@ export default function HomeScreen() {
 
           <Text
             style={{
-              color: '#ffffff',
+              color: theme.onHeader,
               fontSize: 31,
               fontWeight: '900',
               textAlign: 'right',
@@ -243,7 +243,7 @@ export default function HomeScreen() {
           >
             {formatMoney(wealth.syp, 'SYP', { hidden: hide })}
           </Text>
-          <Text style={{ color: 'rgba(255,255,255,0.88)', fontSize: 14.5, textAlign: 'right' }}>
+          <Text style={{ color: theme.onHeader, fontSize: 14.5, textAlign: 'right' }}>
             ≈ {formatMoney(wealth.usd, 'USD', { hidden: hide })}
           </Text>
 
@@ -253,10 +253,10 @@ export default function HomeScreen() {
                 paddingHorizontal: 10,
                 paddingVertical: 5,
                 borderRadius: 999,
-                backgroundColor: 'rgba(255,255,255,0.16)',
+                backgroundColor: theme.headerCard,
               }}
             >
-              <Text style={{ color: '#ffffff', fontSize: 10.5, fontWeight: '700' }}>
+              <Text style={{ color: theme.onHeader, fontSize: 10.5, fontWeight: '700' }}>
                 {t('home.marketBuy', { buy: rateQuote(db.settings, 'USD').buy || '—', sell: rateQuote(db.settings, 'USD').sell || '—' })}
               </Text>
             </View>
@@ -265,10 +265,10 @@ export default function HomeScreen() {
                 paddingHorizontal: 10,
                 paddingVertical: 5,
                 borderRadius: 999,
-                backgroundColor: 'rgba(255,255,255,0.16)',
+                backgroundColor: theme.headerCard,
               }}
             >
-              <Text style={{ color: '#ffffff', fontSize: 10.5, fontWeight: '700' }}>
+              <Text style={{ color: theme.onHeader, fontSize: 10.5, fontWeight: '700' }}>
                 {t('home.official', { buy: rateQuote(db.settings, 'USD', 'official').buy || '—' })}
               </Text>
             </View>

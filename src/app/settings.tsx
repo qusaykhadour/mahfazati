@@ -228,7 +228,7 @@ export default function SettingsScreen() {
       name: catName.trim(),
       kind: catKind,
       emoji: catEmoji.trim() || '🏷️',
-      color: catKind === 'income' ? '#16A34A' : '#0EA5E9',
+      color: catKind === 'income' ? theme.income : theme.transfer,
     });
     setCatName('');
     setCatEmoji('🏷️');
