@@ -11,8 +11,10 @@ import { formatMoney, percent } from '../lib/money';import {
   shiftMonth,
 } from '../lib/selectors';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 
 export default function ReportsScreen() {
+  const { t } = useI18n();
   const { db, theme } = useStore();
   const [month, setMonth] = useState(monthKey(new Date()));
   const hide = db.settings.hideAmounts === true;
@@ -31,7 +33,7 @@ export default function ReportsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        <Header title="التقارير" subtitle={monthLabel(month)} />
+        <Header title={t('reports.title')} subtitle={monthLabel(month)} />
 
         <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
           <Pressable
@@ -51,7 +53,7 @@ export default function ReportsScreen() {
           </Pressable>
           <View style={{ flex: 1, alignItems: 'center' }}>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>{monthLabel(month)}</Text>
-            <Text style={{ color: theme.muted, fontSize: 11 }}>اضغط الأسهم لتغيير الشهر</Text>
+            <Text style={{ color: theme.muted, fontSize: 11 }}>{t('reports.changeMonth')}</Text>
           </View>
           <Pressable
             onPress={() => setMonth(shiftMonth(month, -1))}
@@ -73,24 +75,24 @@ export default function ReportsScreen() {
         <Text
           style={{ color: theme.muted, fontSize: 12, textAlign: 'right', paddingHorizontal: 4 }}
         >
-          كل الأرقام بالليرة السورية (العملة الأساس) حسب سعر السوق المعتد — تُحسب كل العملات معاً.
+          {t('reports.allSyp')}
         </Text>
 
         <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
           <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>دخل</Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{t('reports.income')}</Text>
             <Text style={{ color: theme.income, fontWeight: '800', fontSize: 14, textAlign: 'right' }}>
               {formatMoney(income, 'SYP', { hidden: hide })}
             </Text>
           </Card>
           <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>مصروف</Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{t('reports.expense')}</Text>
             <Text style={{ color: theme.expense, fontWeight: '800', fontSize: 14, textAlign: 'right' }}>
               {formatMoney(expense, 'SYP', { hidden: hide })}
             </Text>
           </Card>
           <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>الصافي</Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{t('reports.net')}</Text>
             <Text
               style={{
                 color: net >= 0 ? theme.income : theme.expense,
@@ -110,24 +112,24 @@ export default function ReportsScreen() {
               <View style={{ alignItems: 'center', justifyContent: 'center' }}>
                 <PieChart slices={chartSlices} />
                 <View style={{ position: 'absolute', alignItems: 'center' }}>
-                  <Text style={{ color: theme.muted, fontSize: 11 }}>مجموع المصروف</Text>
+                  <Text style={{ color: theme.muted, fontSize: 11 }}>{t('reports.expenseTotal')}</Text>
                   <Text style={{ color: theme.text, fontWeight: '900', fontSize: 15 }}>
                     {formatMoney(expense, 'SYP', { hidden: hide })}
                   </Text>
                 </View>
               </View>
               <Text style={{ color: theme.muted, fontSize: 11.5 }}>
-                توزيع المصروف على {slices.length} تصنيف
+                {t('reports.byCategories', { n: slices.length })}
               </Text>
             </>
           ) : (
-            <Empty emoji="📊" text="ما في مصاريف هذا الشهر" hint="سجّل حركة وستظهر التقارير." />
+            <Empty emoji="📊" text={t('reports.noExpenses')} hint={t('reports.noExpensesHint')} />
           )}
         </Card>
 
         {hasData ? (
           <>
-            <SectionTitle>حسب التصنيف</SectionTitle>
+            <SectionTitle>{t('reports.byCategory')}</SectionTitle>
             <Card style={{ gap: 10 }}>
               {slices.map((slice) => (
                 <View key={slice.categoryId} style={{ gap: 5 }}>
@@ -160,7 +162,7 @@ export default function ReportsScreen() {
 
         {incomeSlices.length > 0 ? (
           <>
-            <SectionTitle>مصادر الدخل</SectionTitle>
+            <SectionTitle>{t('reports.incomeSources')}</SectionTitle>
             <Card style={{ gap: 8 }}>
               {incomeSlices.map((slice) => (
                 <View

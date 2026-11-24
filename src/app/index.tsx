@@ -17,15 +17,17 @@ import {
 } from '../lib/selectors';
 import type { Tx } from '../lib/types';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 
 function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
   const theme = useTheme();
   const db = useStore().db;
+  const { t } = useI18n();
   const txHidden = db.settings.hideAmounts === true;
   const category = tx.kind === 'transfer' ? undefined : categoryById(db, tx.categoryId);
 
   const title =
-    tx.kind === 'transfer' ? 'تحويل' : (category?.name ?? (tx.kind === 'income' ? 'دخل' : 'مصروف'));
+    tx.kind === 'transfer' ? t('home.kind.transfer') : (category?.name ?? (tx.kind === 'income' ? t('home.kind.income') : t('home.kind.expense')));
   const emoji = tx.kind === 'transfer' ? '🔁' : (category?.emoji ?? '📦');
   const accent =
     tx.kind === 'income' ? theme.income : tx.kind === 'expense' ? theme.expense : theme.transfer;
@@ -132,6 +134,7 @@ function QuickAction({
 }
 
 export default function HomeScreen() {
+  const { t } = useI18n();
   const { db, theme } = useStore();
   const router = useRouter();
   const hide = db.settings.hideAmounts === true;
@@ -154,10 +157,10 @@ export default function HomeScreen() {
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ color: theme.text, fontSize: 22, fontWeight: '900', textAlign: 'right' }}>
-              محفظتي
+              {t('home.title')}
             </Text>
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-              مصاريف · ديون · مدخرات
+              {t('home.tagline')}
             </Text>
           </View>
           <Pressable
@@ -211,7 +214,7 @@ export default function HomeScreen() {
 
           <View style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
             <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12.5, flex: 1, textAlign: 'right' }}>
-              إجمالي الرصيد
+              {t('home.total')}
             </Text>
             <View
               style={{
@@ -222,7 +225,7 @@ export default function HomeScreen() {
               }}
             >
               <Text style={{ color: '#ffffff', fontSize: 10.5, fontWeight: '800' }}>
-                {db.accounts.length} حساب
+                {t('home.accountsCount', { n: db.accounts.length })}
               </Text>
             </View>
           </View>
@@ -254,7 +257,7 @@ export default function HomeScreen() {
               }}
             >
               <Text style={{ color: '#ffffff', fontSize: 10.5, fontWeight: '700' }}>
-                {`سودا: شراء ${rateQuote(db.settings, 'USD').buy || '—'} · بيع ${rateQuote(db.settings, 'USD').sell || '—'}`}
+                {t('home.marketBuy', { buy: rateQuote(db.settings, 'USD').buy || '—', sell: rateQuote(db.settings, 'USD').sell || '—' })}
               </Text>
             </View>
             <View
@@ -266,7 +269,7 @@ export default function HomeScreen() {
               }}
             >
               <Text style={{ color: '#ffffff', fontSize: 10.5, fontWeight: '700' }}>
-                {`رسمي: ${rateQuote(db.settings, 'USD', 'official').buy || '—'}`}
+                {t('home.official', { buy: rateQuote(db.settings, 'USD', 'official').buy || '—' })}
               </Text>
             </View>
           </View>
@@ -275,21 +278,21 @@ export default function HomeScreen() {
         <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
           <QuickAction
             emoji="➖"
-            label="مصروف"
+            label={t('home.expense')}
             tint={theme.expense}
             soft={theme.expenseSoft}
             onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })}
           />
           <QuickAction
             emoji="➕"
-            label="دخل"
+            label={t('home.income')}
             tint={theme.income}
             soft={theme.incomeSoft}
             onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'income' } })}
           />
           <QuickAction
             emoji="🔁"
-            label="تحويل"
+            label={t('home.transfer')}
             tint={theme.transfer}
             soft={theme.primarySoft}
             onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'transfer' } })}
@@ -300,7 +303,7 @@ export default function HomeScreen() {
           <View style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-                دخل الشهر
+                {t('home.monthIncome')}
               </Text>
               <Text style={{ color: theme.income, fontWeight: '900', fontSize: 15, textAlign: 'right' }}>
                 {formatMoney(totals.income, 'SYP', { hidden: hide })}
@@ -312,7 +315,7 @@ export default function HomeScreen() {
             <View style={{ width: 1, height: 52, backgroundColor: theme.border }} />
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-                مصروف الشهر
+                {t('home.monthExpense')}
               </Text>
               <Text style={{ color: theme.expense, fontWeight: '900', fontSize: 15, textAlign: 'right' }}>
                 {formatMoney(totals.expense, 'SYP', { hidden: hide })}
@@ -327,19 +330,19 @@ export default function HomeScreen() {
         <SectionTitle
           right={
             <Pressable onPress={() => router.push('/reports')}>
-              <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800' }}>التقارير ‹</Text>
+              <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800' }}>{t('home.reportsLink')}</Text>
             </Pressable>
           }
         >
-          آخر الحركات
+          {t('home.recentTxs')}
         </SectionTitle>
 
         {groups.length === 0 ? (
           <Card>
             <Empty
               emoji="🧾"
-              text="ما في حركات بعد"
-              hint="اضغط «مصروف» أو «دخل» لتسجيل أول حركة — كل شي يُحفظ على جهازك."
+              text={t('home.noTxs')}
+              hint={t('home.noTxsHint')}
             />
           </Card>
         ) : (
@@ -371,7 +374,7 @@ export default function HomeScreen() {
 
         <View style={{ alignItems: 'center', gap: 4, marginTop: 6 }}>
           <Logo size={22} withBackground={false} />
-          <Text style={{ color: theme.muted, fontSize: 10.5 }}>محفظتي · بيانات محلية 100%</Text>
+          <Text style={{ color: theme.muted, fontSize: 10.5 }}>{t('home.footer')}</Text>
         </View>
       </Screen>
       <TabBar />

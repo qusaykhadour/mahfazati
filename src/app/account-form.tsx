@@ -13,10 +13,12 @@ import {
 import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount } from '../lib/money';
 import { accountBalance } from '../lib/selectors';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 import type { AccountKind, Currency } from '../lib/types';
 
 export default function AccountFormScreen() {
   const { db, addAccount, updateAccount, removeAccount } = useStore();
+  const { t } = useI18n();
   const theme = useTheme();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -38,7 +40,7 @@ export default function AccountFormScreen() {
   const save = () => {
     setError('');
     if (!name.trim()) {
-      setError('اكتب اسماً للحساب');
+      setError(t('accounts.form.errName'));
       return;
     }
     const openingMinor = parseAmount(opening, currency);
@@ -57,26 +59,26 @@ export default function AccountFormScreen() {
 
   return (
     <Screen>
-      <BackBar title={existing ? 'تعديل الحساب' : 'حساب جديد'} onBack={() => router.back()} />
+      <BackBar title={existing ? t('accounts.form.editTitle') : t('accounts.form.newTitle')} onBack={() => router.back()} />
 
       <Card style={{ gap: 12 }}>
-        <Field label="اسم الحساب" value={name} onChangeText={setName} placeholder="نقداً، بنك، محفظة..." />
+        <Field label={t("accounts.form.name")} value={name} onChangeText={setName} placeholder={t("accounts.form.namePh")} />
 
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>نوع الحساب</Text>
+        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{t('accounts.form.kind')}</Text>
         <Segmented
           value={kind}
           onChange={setKind}
           options={[
-            { value: 'cash', label: 'نقد', emoji: '💵' },
-            { value: 'bank', label: 'بنك', emoji: '🏦' },
-            { value: 'wallet', label: 'محفظة', emoji: '📱' },
+            { value: 'cash', label: t('accounts.kind.cash'), emoji: '💵' },
+            { value: 'bank', label: t('accounts.kind.bank'), emoji: '🏦' },
+            { value: 'wallet', label: t('accounts.kind.wallet'), emoji: '📱' },
           ]}
         />
 
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>العملة</Text>
+        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{t('accounts.form.currency')}</Text>
         {usedByTxs ? (
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-            العملة مقفولة لأن الحساب عليه حركات ({CURRENCIES[currency].label}).
+            {t('accounts.form.currencyLocked', { cur: CURRENCIES[currency].label })}
           </Text>
         ) : (
           <Segmented
@@ -90,20 +92,20 @@ export default function AccountFormScreen() {
         )}
 
         <Field
-          label={`الرصيد الافتتاحي (${CURRENCIES[currency].symbol})`}
+          label={t('accounts.form.opening', { sym: CURRENCIES[currency].symbol })}
           value={opening}
           onChangeText={setOpening}
           placeholder="0"
           keyboardType="decimal-pad"
         />
         <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-          الرصيد الافتتاحي يُضاف فوق مجموع الحركات.
+          {t('accounts.form.openingNote')}
         </Text>
       </Card>
 
       {existing ? (
         <Card style={{ gap: 4 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>الرصيد الحالي</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>{t('accounts.form.current')}</Text>
           <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: 'right' }}>
             {formatMoney(accountBalance(db, existing.id), existing.currency)}
           </Text>
@@ -118,13 +120,13 @@ export default function AccountFormScreen() {
         </Card>
       ) : null}
 
-      <Btn label={existing ? 'حفظ التعديلات' : 'إضافة الحساب'} onPress={save} />
+      <Btn label={existing ? t('debts.form.save') : t('accounts.form.add')} onPress={save} />
 
       {existing ? (
         confirmDelete ? (
           <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
             <Btn
-              label="تأكيد الحذف"
+              label={t("accounts.form.confirmDelete")}
               variant="danger"
               style={{ flex: 1 }}
               onPress={() => {
@@ -132,11 +134,11 @@ export default function AccountFormScreen() {
                 router.back();
               }}
             />
-            <Btn label="إلغاء" variant="soft" style={{ flex: 1 }} onPress={() => setConfirmDelete(false)} />
+            <Btn label={t("accounts.form.cancel")} variant="soft" style={{ flex: 1 }} onPress={() => setConfirmDelete(false)} />
           </View>
         ) : (
           <Btn
-            label={usedByTxs ? 'حذف الحساب وحركاته' : 'حذف الحساب'}
+            label={usedByTxs ? t('accounts.form.deleteWithTxs') : t('accounts.form.delete')}
             variant="ghost"
             onPress={() => setConfirmDelete(true)}
           />

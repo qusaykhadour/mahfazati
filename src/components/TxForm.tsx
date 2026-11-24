@@ -4,18 +4,19 @@ import { useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Chip, Empty, Field, Screen, Segmented, useTheme } from './ui';
 import { amountToInput, CURRENCIES, convertMinor, formatMoney, parseAmount } from '../lib/money';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 import type { Tx, TxKind } from '../lib/types';
-
-const KIND_OPTIONS: { value: TxKind; label: string; emoji: string }[] = [
-  { value: 'expense', label: 'مصروف', emoji: '➖' },
-  { value: 'income', label: 'دخل', emoji: '➕' },
-  { value: 'transfer', label: 'تحويل', emoji: '🔁' },
-];
 
 export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; defaultKind?: TxKind }) {
   const { db, addTx, updateTx, removeTx } = useStore();
+  const { t } = useI18n();
   const theme = useTheme();
   const router = useRouter();
+  const KIND_OPTIONS: { value: TxKind; label: string; emoji: string }[] = [
+    { value: 'expense', label: t('tx.kindExpense'), emoji: '➖' },
+    { value: 'income', label: t('tx.kindIncome'), emoji: '➕' },
+    { value: 'transfer', label: t('tx.kindTransfer'), emoji: '🔁' },
+  ];
 
   const [kind, setKind] = useState<TxKind>(initial?.kind ?? defaultKind);
   const [amount, setAmount] = useState(initial ? amountToInput(initial.amount, initial.currency) : '');
@@ -54,11 +55,11 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
   const onSave = () => {
     setError('');
     if (!account) {
-      setError('أضف حساباً أولاً من شاشة الحسابات');
+      setError(t('tx.errNoAccount'));
       return;
     }
     if (amountMinor <= 0) {
-      setError('أدخل مبلغاً أكبر من صفر');
+      setError(t('tx.errAmount'));
       return;
     }
 
@@ -73,11 +74,11 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
 
     if (kind === 'transfer') {
       if (!targetAccount || targetAccount.id === account.id) {
-        setError('اختر حساباً مختلفاً للحساب المستقبل');
+        setError(t('tx.errSameAccount'));
         return;
       }
       if (receivedMinor <= 0) {
-        setError('مبلغ التحويل الواصل غير صالح');
+        setError(t('tx.errInvalidReceived'));
         return;
       }
       const payload = {
@@ -105,24 +106,24 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
   if (db.accounts.length === 0) {
     return (
       <Screen>
-        <BackBar title="حركة جديدة" onBack={() => router.back()} />
+        <BackBar title={t('tx.newTitle')} onBack={() => router.back()} />
         <Card>
-          <Empty emoji="💳" text="لازم حساب أولاً" hint="كل حركة تُسجّل على حساب." />
+          <Empty emoji="💳" text={t("tx.needAccountFirst")} hint={t("tx.needAccountHint")} />
         </Card>
-        <Btn label="إضافة حساب" onPress={() => router.replace('/account-form')} />
+        <Btn label={t("tx.addAccount")} onPress={() => router.replace('/account-form')} />
       </Screen>
     );
   }
 
   return (
     <Screen>
-      <BackBar title={initial ? 'تعديل الحركة' : 'حركة جديدة'} onBack={() => router.back()} />
+      <BackBar title={initial ? t('tx.editTitle') : t('tx.newTitle')} onBack={() => router.back()} />
 
       <Segmented value={kind} onChange={setKind} options={KIND_OPTIONS} />
 
       <Card style={{ gap: 12 }}>
         <Field
-          label={`المبلغ (${CURRENCIES[currency].symbol})`}
+          label={t('tx.amount', { sym: CURRENCIES[currency].symbol })}
           value={amount}
           onChangeText={setAmount}
           placeholder="0"
@@ -136,7 +137,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
         ) : null}
 
         <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>
-          {kind === 'transfer' ? 'من حساب' : 'الحساب'}
+          {kind === 'transfer' ? t('tx.fromAccount') : t('tx.account')}
         </Text>
         <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
           {db.accounts.map((item) => (
@@ -151,7 +152,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
 
         {kind === 'transfer' ? (
           <>
-            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>إلى حساب</Text>
+            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{t('tx.toAccount')}</Text>
             <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
               {db.accounts
                 .filter((item) => item.id !== accountId)
@@ -169,7 +170,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
             </View>
 
             <Field
-              label={`المبلغ الواصل (${CURRENCIES[targetCurrency].symbol}) — اختياري`}
+              label={t('tx.receivedAmount', { sym: CURRENCIES[targetCurrency].symbol })}
               value={toAmount}
               onChangeText={setToAmount}
               placeholder={autoReceived > 0 ? amountToInput(autoReceived, targetCurrency) : '0'}
@@ -177,13 +178,13 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
             />
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
               {targetAccount
-                ? `سيُضاف للحساب المستقبل: ${formatMoney(receivedMinor, targetCurrency)} · حسبة تلقائية بسعر السوق المعتد`
-                : 'اختر الحساب المستقبل'}
+                ? t('tx.receivedNote', { amt: formatMoney(receivedMinor, targetCurrency) })
+                : t('tx.chooseTarget')}
             </Text>
           </>
         ) : (
           <>
-            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>التصنيف</Text>
+            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{t('tx.category')}</Text>
             <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
               {categories.map((category) => (
                 <Chip
@@ -198,12 +199,12 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
           </>
         )}
 
-        <Field label="ملاحظة — اختياري" value={note} onChangeText={setNote} placeholder="مثال: خضرة السوق" />
+        <Field label={t('tx.note')} value={note} onChangeText={setNote} placeholder={t('tx.notePh')} />
       </Card>
 
       {initial ? (
         <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-          بتاريخ {new Date(initial.date).toLocaleDateString('ar-SY')}
+          {t('tx.dated', { date: new Date(initial.date).toLocaleDateString('ar-SY') })}
         </Text>
       ) : null}
 
@@ -215,13 +216,13 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
         </Card>
       ) : null}
 
-      <Btn label={initial ? 'حفظ التعديلات' : 'حفظ الحركة'} onPress={onSave} />
+      <Btn label={initial ? t('tx.saveEdit') : t('tx.save')} onPress={onSave} />
 
       {initial ? (
         confirmDelete ? (
           <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
             <Btn
-              label="تأكيد الحذف"
+              label={t("tx.confirmDelete")}
               variant="danger"
               style={{ flex: 1 }}
               onPress={() => {
@@ -229,10 +230,10 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
                 router.back();
               }}
             />
-            <Btn label="إلغاء" variant="soft" style={{ flex: 1 }} onPress={() => setConfirmDelete(false)} />
+            <Btn label={t("tx.cancel")} variant="soft" style={{ flex: 1 }} onPress={() => setConfirmDelete(false)} />
           </View>
         ) : (
-          <Btn label="حذف الحركة" variant="ghost" onPress={() => setConfirmDelete(true)} />
+          <Btn label={t("tx.delete")} variant="ghost" onPress={() => setConfirmDelete(true)} />
         )
       ) : null}
     </Screen>

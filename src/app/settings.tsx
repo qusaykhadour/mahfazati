@@ -13,6 +13,7 @@ import {
   useTheme,
 } from '../components/ui';
 import { CURRENCIES, rateQuote, MAX_RATE } from '../lib/money';
+import Constants from 'expo-constants';
 import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, type StoredBackup } from '../lib/backups';
 import { checkBiometric, type BiometricStatus } from '../lib/security';
 import { fetchRates, type FetchedRates } from '../lib/rates';
@@ -23,8 +24,8 @@ import { useI18n } from '../lib/i18n';
 /** العملات القابلة للتعديل (الليرة ثابتة ١/١) */
 const EDITABLE: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
 
-function formatDate(iso?: string): string {
-  if (!iso) return 'لم يُحدَّث بعد';
+function formatDate(iso?: string, t?: (k: string) => string): string {
+  if (!iso) return t ? t('settings.noRate') : '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -60,6 +61,7 @@ export default function SettingsScreen() {
     exportText,
     replaceDB,
   } = useStore();
+  const { t } = useI18n();
 
   const [busy, setBusy] = useState(false);
   const [rateMsg, setRateMsg] = useState('');
@@ -87,7 +89,7 @@ export default function SettingsScreen() {
   const [biometric, setBiometric] = useState<BiometricStatus>({
     available: false,
     enrolled: false,
-    label: 'بصمة إصبعك',
+    label: t('lock.fingerprint'),
   });
   const [securityMsg, setSecurityMsg] = useState('');
 
@@ -104,33 +106,33 @@ export default function SettingsScreen() {
     const payload = exportText();
     try {
       const result = await Share.share({
-        message: `نسخة محفظتي الاحتياطية:\n\n${payload}`,
-        title: 'نسخة محفظتي الاحتياطية',
+        message: t('backup.shareBody', { payload }),
+        title: t('backup.shareTitle'),
       });
       if (result.action === Share.sharedAction) {
-        setBackupMsg('تمت المشاركة — احفظ النسخة بمكان آمن ✅');
+        setBackupMsg(t('backup.shared'));
       } else if (result.action === Share.dismissedAction) {
-        setBackupMsg('ألغيت المشاركة — النسخة موجودة بالحقل تحت إن حبيت تنسخها يدوياً.');
+        setBackupMsg(t('backup.cancelled'));
       }
     } catch {
-      setBackupMsg('تعذّرت المشاركة المباشرة — استخدم الحقل تحت للنسخ اليدوي.');
+      setBackupMsg(t('backup.shareFailed'));
     }
   };
 
   const restoreBackup = async (target: StoredBackup) => {
-    // نسخة أمان من الوضع الحالي قبل الاستبدال — تسمح بالتراجع عن الاسترجاع
+    // نسخة أمان من الوضع الحالي قبل الاستبدال — تسمح بالتراجع عن ال{t('backups.restore')}
     await saveRestoreSnapshot(db);
     replaceDB(target.data);
     loadBackups().then(setBackups);
     setRestoreArmed(null);
-    setBackupMsg(`تم استرجاع ${backupLabel(target)} ✅`);
+    setBackupMsg(t('backup.restored', { target: backupLabel(target) }));
     loadRestoreSnapshot().then((snap) => setPreRestore(snap));
   };
 
   const undoRestore = () => {
     if (!preRestore) return;
     replaceDB(preRestore.data);
-    setBackupMsg('تم التراجع عن الاسترجاع الأخير ✅');
+    setBackupMsg(t('backup.undone'));
     setPreRestore(null);
   };
 
@@ -154,10 +156,10 @@ export default function SettingsScreen() {
         .map((code) => `${CURRENCIES[code].short} ${result.quotes[code]?.buy}`)
         .filter(Boolean)
         .join(' · ');
-      setRateMsg(`تم تحديث ${result.found.length} عملة من ${result.source}: ${summary}`);
+      setRateMsg(t('settings.rates.fetched', { n: result.found.length, src: result.source, summary }));
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'خطأ غير معروف';
-      setRateMsg(`تعذّر الجلب التلقائي (${message}). استخدم التعديل اليدوي — الأسعار المحفوظة بقيت كما هي.`);
+      const message = error instanceof Error ? error.message : t('settings.rates.errUnknown');
+      setRateMsg(t('settings.rates.fetchFailed', { msg: message }));
     } finally {
       setBusy(false);
     }
@@ -186,15 +188,15 @@ export default function SettingsScreen() {
     const oBuy = parse(editOfficialBuy);
     const oSell = parse(editOfficialSell);
     if (pBuy < 0 || pSell < 0 || oBuy < 0 || oSell < 0) {
-      setRateMsg('أدخل أرقاماً صحيحة (صفر أو أكبر)');
+      setRateMsg(t('settings.rates.errNumbers'));
       return;
     }
     if ((pBuy > 0) !== (pSell > 0)) {
-      setRateMsg('سعر السوق: أدخل شراء وبيع معاً أو اتركهما فارغين');
+      setRateMsg(t('settings.rates.errMarket'));
       return;
     }
     if ((oBuy > 0) !== (oSell > 0)) {
-      setRateMsg('السعر الرسمي: أدخل شراء وبيع معاً أو اتركهما فارغين');
+      setRateMsg(t('settings.rates.errOfficial'));
       return;
     }
     const asQuote = (buy: number, sell: number, prev?: RateQuote): RateQuote => ({
@@ -202,7 +204,7 @@ export default function SettingsScreen() {
       sell,
       manual: true,
       updatedAt: new Date().toISOString(),
-      source: prev?.source ?? 'إدخال يدوي',
+      source: prev?.source ?? t('settings.rates.sourceManual'),
     });
     const prev = db.settings.rates[editing];
     const nextRates = {
@@ -213,13 +215,13 @@ export default function SettingsScreen() {
       },
     };
     updateSettings({ rates: nextRates });
-    setRateMsg(`تم حفظ أسعار ${CURRENCIES[editing].label} يدوياً`);
+    setRateMsg(t('settings.rates.savedManual', { cur: CURRENCIES[editing].label }));
     setEditing(null);
   };
 
   const submitCategory = () => {
     if (!catName.trim()) {
-      setCatMsg('اكتب اسم التصنيف');
+      setCatMsg(t('cats.errName'));
       return;
     }
     addCategory({
@@ -230,16 +232,16 @@ export default function SettingsScreen() {
     });
     setCatName('');
     setCatEmoji('🏷️');
-    setCatMsg('تمت الإضافة');
+    setCatMsg(t('cats.added'));
   };
 
   const runImport = () => {
     try {
       importFromText(backup);
-      setBackupMsg('تم الاستيراد بنجاح ✅ (النسخ القديمة تترقى تلقائياً)');
+      setBackupMsg(t('backup.imported'));
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'ملف غير صالح';
-      setBackupMsg(`فشل الاستيراد: ${message}`);
+      const message = error instanceof Error ? error.message : t('backup.invalidFile');
+      setBackupMsg(t('backup.importFailed', { msg: message }));
     }
   };
 
@@ -253,40 +255,39 @@ export default function SettingsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        <Header title="الإعدادات" subtitle="كل شي محلي على جهازك" />
+        <Header title={t('settings.title')} subtitle={t('settings.subtitle')} />
 
-        <SectionTitle>المظهر</SectionTitle>
+        <SectionTitle>{t('settings.appearance')}</SectionTitle>
         <Card style={{ gap: 10 }}>
           <Segmented
             value={db.settings.theme}
             onChange={setTheme}
             options={[
-              { value: 'light', label: 'فاتح', emoji: '☀️' },
-              { value: 'dark', label: 'داكن', emoji: '🌙' },
+              { value: 'light', label: t('settings.theme.light'), emoji: '☀️' },
+              { value: 'dark', label: t('settings.theme.dark'), emoji: '🌙' },
             ]}
           />
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-            الثيم يتغيّر فوراً ويُحفظ مع بياناتك.
+            {t('settings.theme.note')}
           </Text>
         </Card>
 
-        <SectionTitle>اللغة</SectionTitle>
+        <SectionTitle>{t('settings.language')}</SectionTitle>
         <Card style={{ gap: 10 }}>
           <LanguageSwitcher />
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-            تغيير اللغة يبدّل اتجاه الواجهة (يمين/يسار).
+            {t('settings.language.note')}
           </Text>
         </Card>
 
-        <SectionTitle>أسعار الصرف (ليرة سورية لكل وحدة)</SectionTitle>
+        <SectionTitle>{t('settings.rates.title')}</SectionTitle>
         <Card style={{ gap: 12 }}>
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-            السعر المعتد: <Text style={{ fontWeight: '800', color: theme.text }}>السوق السودا (الموازي)</Text>.
-            السعر الرسمي (المصرف) يُعرض للمقارنة. الليرة نفسها ثابتة ١/١.
+            {t('settings.rates.note')}
           </Text>
 
           <Btn
-            label={busy ? 'جاري الجلب...' : 'تحديث تلقائي من س بي توداي (سوق دمشق)'}
+            label={busy ? t('settings.rates.refreshing') : t('settings.rates.refreshBtn')}
             icon="🔄"
             variant="soft"
             disabled={busy}
@@ -294,7 +295,7 @@ export default function SettingsScreen() {
           />
           {stale ? (
             <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: 'right' }}>
-              ⚠️ آخر تحديث للأسعار أقدم من يوم — حدّثها أو أدخلها يدوياً.
+              {t('settings.rates.stale')}
             </Text>
           ) : null}
 
@@ -320,43 +321,43 @@ export default function SettingsScreen() {
                   </Text>
                   {isEditing ? (
                     <Text onPress={() => setEditing(null)} style={{ color: theme.primary, fontWeight: '800' }}>
-                      إلغاء
+                      {t('settings.rates.cancel')}
                     </Text>
                   ) : (
                     <Text onPress={() => startEdit(code)} style={{ color: theme.primary, fontWeight: '800', fontSize: 12 }}>
-                      تعديل يدوي ✏️
+                      {t('settings.rates.editManual')}
                     </Text>
                   )}
                 </View>
 
                 <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between' }}>
                   <Text style={{ color: theme.muted, fontSize: 11.5 }}>
-                    سودا: {parallel.buy ? `شراء ${parallel.buy} · بيع ${parallel.sell}` : 'غير متوفر'}
+                    {t('settings.rates.market')}: {parallel.buy ? t('settings.rates.buySell', { buy: parallel.buy, sell: parallel.sell }) : t('settings.rates.na')}
                   </Text>
-                  <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(parallel.updatedAt)}</Text>
+                  <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(parallel.updatedAt, t)}</Text>
                 </View>
                 <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between' }}>
                   <Text style={{ color: theme.muted, fontSize: 11.5 }}>
-                    رسمي: {official.buy ? `شراء ${official.buy} · بيع ${official.sell}` : 'غير مُدخل'}
+                    {t('settings.rates.official')}: {official.buy ? t('settings.rates.buySell', { buy: official.buy, sell: official.sell }) : t('settings.rates.naEntered')}
                   </Text>
-                  <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(official.updatedAt)}</Text>
+                  <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(official.updatedAt, t)}</Text>
                 </View>
 
                 {isEditing ? (
                   <View style={{ gap: 8, marginTop: 4 }}>
                     <Text style={{ color: theme.muted, fontSize: 11, textAlign: 'right' }}>
-                      اترك السوق فارغاً إذا أردت بقاء آخر سعر تلقائي.
+                      {t('settings.rates.keepAuto')}
                     </Text>
                     <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
                       <Field
-                        label="سودا · شراء"
+                        label={t('settings.rates.marketBuy')}
                         value={editParallelBuy}
                         onChangeText={setEditParallelBuy}
                         keyboardType="decimal-pad"
                         style={{ flex: 1 }}
                       />
                       <Field
-                        label="سودا · بيع"
+                        label={t('settings.rates.marketSell')}
                         value={editParallelSell}
                         onChangeText={setEditParallelSell}
                         keyboardType="decimal-pad"
@@ -365,21 +366,21 @@ export default function SettingsScreen() {
                     </View>
                     <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
                       <Field
-                        label="رسمي · شراء"
+                        label={t('settings.rates.officialBuy')}
                         value={editOfficialBuy}
                         onChangeText={setEditOfficialBuy}
                         keyboardType="decimal-pad"
                         style={{ flex: 1 }}
                       />
                       <Field
-                        label="رسمي · بيع"
+                        label={t('settings.rates.officialSell')}
                         value={editOfficialSell}
                         onChangeText={setEditOfficialSell}
                         keyboardType="decimal-pad"
                         style={{ flex: 1 }}
                       />
                     </View>
-                    <Btn label="حفظ الأسعار اليدوية" onPress={saveManual} />
+                    <Btn label={t('settings.rates.save')} onPress={saveManual} />
                   </View>
                 ) : null}
               </View>
@@ -391,44 +392,44 @@ export default function SettingsScreen() {
           ) : null}
         </Card>
 
-        <SectionTitle>الأمان</SectionTitle>
+        <SectionTitle>{t('security.title')}</SectionTitle>
         <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>قفل التطبيق</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>{t('security.lock')}</Text>
           <Segmented
             value={biometric.enrolled ? String(db.settings.lockEnabled === true) : 'off'}
             onChange={(value) => {
               if (!biometric.available) {
-                setSecurityMsg('جهازك ما يوفر قياس حيوي أو غير مفعّل بإعدادات النظام.');
+                setSecurityMsg(t('security.notAvailable'));
                 return;
               }
               if (!biometric.enrolled) {
-                setSecurityMsg(`فعّل ${biometric.label} من إعدادات النظام أولاً وثبت عيّنة.`);
+                setSecurityMsg(t('security.enrollFirst', { label: biometric.label }));
                 return;
               }
               updateSettings({ lockEnabled: value === 'true' });
               setSecurityMsg(
                 value === 'true'
-                  ? `القفل مفعّل — الفتح ب${biometric.label}، وقفل تلقائي بعد غياب ربع ساعة.`
-                  : 'القفل معطّل.'
+                  ? t('security.on', { label: biometric.label })
+                  : t('security.off')
               );
             }}
             options={
               biometric.enrolled
                 ? [
-                    { value: 'false', label: 'بلا قفل', emoji: '🔓' },
-                    { value: 'true', label: `قفل ب${biometric.label}`, emoji: '🔒' },
+                    { value: 'false', label: t('security.none'), emoji: '🔓' },
+                    { value: 'true', label: t('security.withLock', { label: biometric.label }), emoji: '🔒' },
                   ]
-                : [{ value: 'off', label: 'غير متوفر بالجهاز', emoji: '⚠️' }]
+                : [{ value: 'off', label: t('security.unavailable'), emoji: '⚠️' }]
             }
           />
 
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>إخفاء الأرقام</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>{t('security.hideAmounts')}</Text>
           <Segmented
             value={String(db.settings.hideAmounts === true)}
             onChange={(value) => updateSettings({ hideAmounts: value === 'true' })}
             options={[
-              { value: 'false', label: 'ظاهرة', emoji: '👁️' },
-              { value: 'true', label: 'مخفية', emoji: '🙈' },
+              { value: 'false', label: t('security.visible'), emoji: '👁️' },
+              { value: 'true', label: t('security.hidden'), emoji: '🙈' },
             ]}
           />
           {securityMsg ? (
@@ -436,10 +437,10 @@ export default function SettingsScreen() {
           ) : null}
         </Card>
 
-        <SectionTitle>التصنيفات</SectionTitle>
+        <SectionTitle>{t('cats.title')}</SectionTitle>
         <Card style={{ gap: 10 }}>
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
-            مصاريف ({expenseCats.length})
+            {t('cats.expenseCount', { n: expenseCats.length })}
           </Text>
           <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
             {expenseCats.map((category) => (
@@ -469,7 +470,7 @@ export default function SettingsScreen() {
           </View>
 
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
-            دخل ({incomeCats.length})
+            {t('cats.incomeCount', { n: incomeCats.length })}
           </Text>
           <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
             {incomeCats.map((category) => (
@@ -502,25 +503,24 @@ export default function SettingsScreen() {
             value={catKind}
             onChange={setCatKind}
             options={[
-              { value: 'expense', label: 'مصروف' },
-              { value: 'income', label: 'دخل' },
+              { value: 'expense', label: t('cats.kindExpense') },
+              { value: 'income', label: t('cats.kindIncome') },
             ]}
           />
-          <Field label="اسم تصنيف جديد" value={catName} onChangeText={setCatName} placeholder="مثال: قهوة" />
-          <Field label="إيموجي" value={catEmoji} onChangeText={setCatEmoji} placeholder="☕" />
-          <Btn label="إضافة التصنيف" variant="soft" onPress={submitCategory} />
+          <Field label={t('cats.newName')} value={catName} onChangeText={setCatName} placeholder={t('cats.namePh')} />
+          <Field label={t('cats.emoji')} value={catEmoji} onChangeText={setCatEmoji} placeholder="☕" />
+          <Btn label={t('cats.add')} variant="soft" onPress={submitCategory} />
           {catMsg ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{catMsg}</Text>
           ) : null}
         </Card>
 
-        <SectionTitle>النسخ الاحتياطي</SectionTitle>
+        <SectionTitle>{t('backup.title')}</SectionTitle>
         <Card style={{ gap: 10 }}>
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-            شارك نسخة كاملة (كل حساباتك وحركاتك وأسعارك) على واتساب أو تلغرام أو احفظها بأي مكان،
-            أو انسخها يدوياً من الحقل، أو الصق نسخة قديمة واستوردها.
+            {t('backup.note')}
           </Text>
-          <Btn label="مشاركة النسخة الاحتياطية" icon="📤" variant="soft" onPress={shareExport} />
+          <Btn label={t('backup.share')} icon="📤" variant="soft" onPress={shareExport} />
           <Field
             value={backup}
             onChangeText={setBackup}
@@ -531,30 +531,30 @@ export default function SettingsScreen() {
           />
           <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
             <Btn
-              label="توليد نسخة للحقل"
+              label={t('backup.generate')}
               icon="⬇️"
               variant="soft"
               style={{ flex: 1 }}
               onPress={() => {
                 setBackup(exportText());
-                setBackupMsg('تم توليد نسخة JSON بالحقل — انسخها واحفظها');
+                setBackupMsg(t('backup.generated'));
               }}
             />
-            <Btn label="استيراد" icon="⬆️" style={{ flex: 1 }} onPress={runImport} />
+            <Btn label={t('backup.import')} icon="⬆️" style={{ flex: 1 }} onPress={runImport} />
           </View>
           {backupMsg ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{backupMsg}</Text>
           ) : null}
         </Card>
 
-        <SectionTitle>النسخ الداخلية (آخر ٧ أيام)</SectionTitle>
+        <SectionTitle>{t('backups.title')}</SectionTitle>
         <Card style={{ gap: 8 }}>
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-            التطبيق يحفظ يومياً نسخة تلقائية على جهازك — استرجع أي يوم إذا حصل عطل.
+            {t('backups.note')}
           </Text>
           {backups.length === 0 ? (
             <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
-              ما في نسخ داخلية بعد — تتولد تلقائياً مع الاستعمال اليومي.
+              {t('backups.empty')}
             </Text>
           ) : (
             backups.map((item, index) => (
@@ -570,13 +570,13 @@ export default function SettingsScreen() {
                         onPress={() => restoreBackup(item)}
                         style={{ color: theme.expense, fontWeight: '900', fontSize: 12.5 }}
                       >
-                        تأكيد الاسترجاع
+                        {t('backups.confirmRestore')}
                       </Text>
                       <Text
                         onPress={() => setRestoreArmed(null)}
                         style={{ color: theme.muted, fontWeight: '800', fontSize: 12.5 }}
                       >
-                        إلغاء
+                        {t('settings.rates.cancel')}
                       </Text>
                     </View>
                   ) : (
@@ -584,7 +584,7 @@ export default function SettingsScreen() {
                       onPress={() => setRestoreArmed(item.day)}
                       style={{ color: theme.primary, fontWeight: '800', fontSize: 12.5 }}
                     >
-                      استرجاع
+                      {t('backups.restore')}
                     </Text>
                   )}
                 </View>
@@ -594,39 +594,39 @@ export default function SettingsScreen() {
           {preRestore ? (
             <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingTop: 4 }}>
               <Text style={{ color: theme.muted, fontSize: 11.5, flex: 1, textAlign: 'right' }}>
-                في نسخة أمان من وضعك الحالي قبل آخر استرجاع.
+                {t('backups.safetyCopy')}
               </Text>
               <Text
                 onPress={undoRestore}
                 style={{ color: theme.primary, fontWeight: '800', fontSize: 12.5 }}
               >
-                تراجع عن الاسترجاع
+                {t('backups.undo')}
               </Text>
             </View>
           ) : null}
         </Card>
 
-        <SectionTitle>منطقة الخطر</SectionTitle>
+        <SectionTitle>{t('danger.title')}</SectionTitle>
         <Card style={{ gap: 10 }}>
           {confirmReset ? (
             <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
               <Btn
-                label="تأكيد المسح"
+                label={t('danger.confirmWipe')}
                 variant="danger"
                 style={{ flex: 1 }}
                 onPress={async () => {
                   await resetAll();
                   setConfirmReset(false);
-                  setBackupMsg('تم مسح البيانات وإعادة الإعدادات الافتراضية');
+                  setBackupMsg(t('danger.wiped'));
                 }}
               />
-              <Btn label="إلغاء" variant="soft" style={{ flex: 1 }} onPress={() => setConfirmReset(false)} />
+              <Btn label={t('danger.cancel')} variant="soft" style={{ flex: 1 }} onPress={() => setConfirmReset(false)} />
             </View>
           ) : (
-            <Btn label="مسح كل البيانات" variant="ghost" onPress={() => setConfirmReset(true)} />
+            <Btn label={t('danger.wipeAll')} variant="ghost" onPress={() => setConfirmReset(true)} />
           )}
           <Text style={{ color: theme.muted, fontSize: 11, textAlign: 'right' }}>
-            محفظتي · الإصدار 2.0.0 · بياناتك لا تغادر جهازك
+            {t('settings.footer', { ver: Constants.expoConfig?.version ?? '' })}
           </Text>
         </Card>
       </Screen>

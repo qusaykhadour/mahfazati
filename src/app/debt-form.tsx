@@ -4,10 +4,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Field, ProgressBar, Screen, Segmented, useTheme } from '../components/ui';
 import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount, percent } from '../lib/money';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 import type { Currency, DebtDirection } from '../lib/types';
 
 export default function DebtFormScreen() {
   const { db, addDebt, updateDebt, removeDebt } = useStore();
+  const { t } = useI18n();
   const theme = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; direction?: string }>();
@@ -30,15 +32,15 @@ export default function DebtFormScreen() {
   const save = () => {
     setError('');
     if (!person.trim()) {
-      setError('اكتب اسم الشخص');
+      setError(t('debts.form.errPerson'));
       return;
     }
     if (totalMinor <= 0) {
-      setError('أدخل مبلغ الدين');
+      setError(t('debts.form.errAmount'));
       return;
     }
     if (paidMinor > totalMinor) {
-      setError('المسدَّد أكبر من مبلغ الدين');
+      setError(t('debts.form.errOver'));
       return;
     }
     const payload = {
@@ -56,19 +58,19 @@ export default function DebtFormScreen() {
 
   return (
     <Screen>
-      <BackBar title={existing ? 'تعديل الدين' : 'دين جديد'} onBack={() => router.back()} />
+      <BackBar title={existing ? t('debts.form.editTitle') : t('debts.form.newTitle')} onBack={() => router.back()} />
 
       <Card style={{ gap: 12 }}>
         <Segmented
           value={direction}
           onChange={setDirection}
           options={[
-            { value: 'owed', label: 'لي عند الناس' },
-            { value: 'owing', label: 'عليّ للناس' },
+            { value: 'owed', label: t('debts.kindOwed') },
+            { value: 'owing', label: t('debts.kindOwing') },
           ]}
         />
-        <Field label="الشخص" value={person} onChangeText={setPerson} placeholder="اسم الشخص" />
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>العملة</Text>
+        <Field label={t("debts.form.person")} value={person} onChangeText={setPerson} placeholder={t("debts.form.personPh")} />
+        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{t('accounts.form.currency')}</Text>
         <Segmented
           value={currency}
           onChange={setCurrency}
@@ -78,7 +80,7 @@ export default function DebtFormScreen() {
           }))}
         />
         <Field
-          label={`المبلغ (${CURRENCIES[currency].symbol})`}
+          label={t('debts.form.amount', { sym: CURRENCIES[currency].symbol })}
           value={amount}
           onChangeText={setAmount}
           placeholder="0"
@@ -86,19 +88,19 @@ export default function DebtFormScreen() {
           inputStyle={{ fontSize: 20, fontWeight: '800' }}
         />
         <Field
-          label={`المسدَّد (${CURRENCIES[currency].symbol}) — للتسديد الجزئي`}
+          label={t('debts.form.paid', { sym: CURRENCIES[currency].symbol })}
           value={paid}
           onChangeText={setPaid}
           placeholder="0"
           keyboardType="decimal-pad"
         />
-        <Field label="ملاحظة — اختياري" value={note} onChangeText={setNote} placeholder="مثال: سلفة شهر" />
+        <Field label={t("debts.form.note")} value={note} onChangeText={setNote} placeholder={t("debts.form.notePh")} />
       </Card>
 
       {totalMinor > 0 ? (
         <Card style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between' }}>
-            <Text style={{ color: theme.muted, fontSize: 12 }}>المتبقّي</Text>
+            <Text style={{ color: theme.muted, fontSize: 12 }}>{t('debts.form.remaining')}</Text>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>
               {formatMoney(Math.max(0, totalMinor - paidMinor), currency)}
             </Text>
@@ -108,7 +110,7 @@ export default function DebtFormScreen() {
             color={direction === 'owed' ? theme.income : theme.expense}
           />
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-            {percent(paidMinor, totalMinor)}% مسدَّد
+            {t('debts.form.paidPct', { pct: percent(paidMinor, totalMinor) })}
           </Text>
         </Card>
       ) : null}
@@ -121,13 +123,13 @@ export default function DebtFormScreen() {
         </Card>
       ) : null}
 
-      <Btn label={existing ? 'حفظ التعديلات' : 'إضافة الدين'} onPress={save} />
+      <Btn label={existing ? t('debts.form.save') : t('debts.form.add')} onPress={save} />
 
       {existing ? (
         confirmDelete ? (
           <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
             <Btn
-              label="تأكيد الحذف"
+              label={t("accounts.form.confirmDelete")}
               variant="danger"
               style={{ flex: 1 }}
               onPress={() => {
@@ -135,10 +137,10 @@ export default function DebtFormScreen() {
                 router.back();
               }}
             />
-            <Btn label="إلغاء" variant="soft" style={{ flex: 1 }} onPress={() => setConfirmDelete(false)} />
+            <Btn label={t("accounts.form.cancel")} variant="soft" style={{ flex: 1 }} onPress={() => setConfirmDelete(false)} />
           </View>
         ) : (
-          <Btn label="حذف الدين" variant="ghost" onPress={() => setConfirmDelete(true)} />
+          <Btn label={t("debts.form.delete")} variant="ghost" onPress={() => setConfirmDelete(true)} />
         )
       ) : null}
     </Screen>

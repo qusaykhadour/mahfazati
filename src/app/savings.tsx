@@ -14,8 +14,10 @@ import {
 } from '../components/ui';
 import { formatMoney, fromSypMinor, percent, toSypMinor } from '../lib/money';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 
 export default function SavingsScreen() {
+  const { t } = useI18n();
   const { db, theme } = useStore();
   const router = useRouter();
   const hide = db.settings.hideAmounts === true;
@@ -29,8 +31,8 @@ export default function SavingsScreen() {
     <View style={{ flex: 1 }}>
       <Screen>
         <Header
-          title="المدخرات"
-          subtitle="أهداف ادخار مع تقدّم واضح"
+          title={t('savings.title')}
+          subtitle={t('savings.subtitle')}
           right={
             <Pressable
               onPress={() => router.push('/goal-form')}
@@ -50,7 +52,7 @@ export default function SavingsScreen() {
 
         <Card tone="primary" style={{ gap: 6 }}>
           <Text style={{ color: theme.onPrimary, opacity: 0.82, fontSize: 12.5, textAlign: 'right' }}>
-            مجموع المدخر
+            {t('savings.total')}
           </Text>
           <Text style={{ color: theme.onPrimary, fontSize: 25, fontWeight: '900', textAlign: 'right' }}>
             {formatMoney(totalSyp, 'SYP', { hidden: hide })}
@@ -59,18 +61,18 @@ export default function SavingsScreen() {
             {formatMoney(totalUsd, 'USD', { hidden: hide })}
           </Text>
           <Text style={{ color: theme.onPrimary, opacity: 0.72, fontSize: 11.5, textAlign: 'right', marginTop: 2 }}>
-            من هدف {formatMoney(targetSyp, 'SYP')} + {formatMoney(targetUsd, 'USD')}
+            {t('savings.ofGoals', { syp: formatMoney(targetSyp, 'SYP'), usd: formatMoney(targetUsd, 'USD') })}
           </Text>
         </Card>
 
-        <SectionTitle>{`${db.goals.length} هدف`}</SectionTitle>
+        <SectionTitle>{t('savings.count', { n: db.goals.length })}</SectionTitle>
 
         {db.goals.length === 0 ? (
           <Card>
             <Empty
               emoji="🎯"
-              text="ما في أهداف ادخار"
-              hint="حدّد هدفاً (موبايل جديد، سفر...) وتابع نسبة الإنجاز."
+              text={t('savings.empty')}
+              hint={t('savings.emptyHint')}
             />
           </Card>
         ) : (
@@ -99,7 +101,7 @@ export default function SavingsScreen() {
                       {formatMoney(goal.saved, goal.currency, { hidden: hide })}
                     </Text>
                     <Text style={{ color: theme.muted, fontSize: 12 }}>
-                      الهدف {formatMoney(goal.target, goal.currency, { hidden: hide })}
+                      {t('savings.goalTarget', { target: formatMoney(goal.target, goal.currency, { hidden: hide }) })}
                     </Text>
                   </View>
                   {goal.note ? (
@@ -113,7 +115,7 @@ export default function SavingsScreen() {
           })
         )}
 
-        <Btn label="إضافة هدف" icon="＋" variant="soft" onPress={() => router.push('/goal-form')} />
+        <Btn label={t('savings.add')} icon="＋" variant="soft" onPress={() => router.push('/goal-form')} />
       </Screen>
       <TabBar />
     </View>

@@ -17,9 +17,11 @@ import { formatMoney, fromSypMinor, percent, toSypMinor } from '../lib/money';
 import { debtRemaining } from '../lib/selectors';
 import type { DebtDirection } from '../lib/types';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 
 export default function DebtsScreen() {
   const { db, theme } = useStore();
+  const { t } = useI18n();
   const router = useRouter();
   const [direction, setDirection] = useState<DebtDirection>('owed');
   const hide = db.settings.hideAmounts === true;
@@ -39,8 +41,8 @@ export default function DebtsScreen() {
     <View style={{ flex: 1 }}>
       <Screen>
         <Header
-          title="الديون"
-          subtitle="لي عند الناس وعليّ للناس"
+          title={t("debts.title")}
+          subtitle={t("debts.subtitle")}
           right={
             <Pressable
               onPress={() =>
@@ -64,14 +66,14 @@ export default function DebtsScreen() {
           value={direction}
           onChange={setDirection}
           options={[
-            { value: 'owed', label: 'لي' },
-            { value: 'owing', label: 'عليّ' },
+            { value: 'owed', label: t('debts.owed') },
+            { value: 'owing', label: t('debts.owing') },
           ]}
         />
 
         <Card style={{ gap: 6 }}>
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
-            إجمالي المتبقّي {isOwed ? 'لي' : 'عليّ'} — كل العملات بالليرة
+            {t('debts.totalRemaining', { who: isOwed ? t('debts.owed') : t('debts.owing') })}
           </Text>
           <Text style={{ color: accent, fontSize: 24, fontWeight: '900', textAlign: 'right' }}>
             {formatMoney(totalSyp, 'SYP', { hidden: hide })}
@@ -81,14 +83,14 @@ export default function DebtsScreen() {
           </Text>
         </Card>
 
-        <SectionTitle>{`${list.length} شخص`}</SectionTitle>
+        <SectionTitle>{t('debts.people', { n: list.length })}</SectionTitle>
 
         {list.length === 0 ? (
           <Card>
             <Empty
               emoji="🤝"
-              text={isOwed ? 'ما في ديون لك' : 'ما في ديون عليك'}
-              hint="اضغط + لتسجيل دين جديد، والتسديد الجزئي متاح."
+              text={isOwed ? t('debts.emptyOwed') : t('debts.emptyOwing')}
+              hint={t('debts.emptyHint')}
             />
           </Card>
         ) : (
@@ -126,9 +128,8 @@ export default function DebtsScreen() {
                   ) : null}
                   <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={accent} />
                   <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-                    مسدَّد {formatMoney(debt.paid, debt.currency, { hidden: hide })} من{' '}
-                    {formatMoney(debt.amount, debt.currency, { hidden: hide })}
-                    {settled ? ' · مكتمل ✅' : ''}
+                    {t('debts.paidOf', { paid: formatMoney(debt.paid, debt.currency, { hidden: hide }), total: formatMoney(debt.amount, debt.currency, { hidden: hide }) })}
+                    {settled ? t('debts.settled') : ''}
                   </Text>
                 </Card>
               </Pressable>
@@ -137,7 +138,7 @@ export default function DebtsScreen() {
         )}
 
         <Btn
-          label={isOwed ? 'دين لي' : 'دين عليّ'}
+          label={isOwed ? t('debts.addOwed') : t('debts.addOwing')}
           icon="＋"
           variant="soft"
           onPress={() => router.push({ pathname: '/debt-form', params: { direction } })}

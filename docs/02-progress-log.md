@@ -243,3 +243,9 @@
 - توصيل المزوّد في _layout.tsx حول StoreProvider، ومبدّل لغة Segmented في شاشة الإعدادات.
 - الفحوص: check:i18n أخضر (92/92)، tsc نظيف، 23/23 اختباراً ناجحاً، expo export --platform web يكتمل.
 - ما تبقّى من المهمة: تحويل بقية الشاشات إلى t() (شاشات عديدة) — سيُتابع في الدفعة القادمة.
+
+## 2026-11-24 — المهمة #1 (جزء 2، فرع mini-code/v3): تحويل بقية الشاشات إلى i18n
+- تحويل كامل لـ: onboarding, accounts, account-form, debts, debt-form, savings, goal-form, reports, index (home), settings, TxForm, TabBar, LockGate, tx-edit
+- الكتالوجان: 338 مفتاحاً عربي + 338 إنجليزي (متطابقان، فحص CI)
+- ملاحظة: SplashIntro يبقى عربياً ثابتاً (يظهر قبل I18nProvider)
+- الفحوص: tsc نظيف، 23/23 اختبار، expo export web ينجح
