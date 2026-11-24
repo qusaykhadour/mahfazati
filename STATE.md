@@ -5,7 +5,9 @@
 - TASKS.md **#0** 2026-11-24: branch `mini-code/v3`, version bumped to `3.0.0` (`package.json` + `app.json`), planning docs committed, typecheck + 23 Jest tests green locally, pushed and PR opened. Bundle ID confirmed verbatim: `com.mahfazati.app`.
 
 ## Next Task
-- TASKS.md **#1**: i18n scaffolding — `src/lib/i18n/` catalogs (`ar.json` + `en.json`), missing-key CI check, RTL/LTR logical props.
+- TASKS.md **#1 (part 2)**: migrate remaining screens to `t()` + logical props (I18nManager). Then #2 theme identity.
+- BLOCKED for push/PR: no GitHub credentials in this session — owner must use the connect link.
+- TASKS.md **#1 (part 1)** 2026-11-24: i18n provider + `ar.json`/`en.json` (92 keys each), `scripts/check-i18n.js` wired into CI, provider mounted in `_layout.tsx`, language switcher in settings. Checks green (i18n 92/92, tsc, 23/23 tests, web export). Remaining: migrate remaining screens to `t()`.
 
 ## Decisions Log (last 5, dated)
 1. 2026-11-24 — v3 scope: 6 features approved in priority order (budgets, recurring, debt alerts+netting, exposure, PDF/CSV export, archive+charts).

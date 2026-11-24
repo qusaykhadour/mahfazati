@@ -18,6 +18,7 @@ import { checkBiometric, type BiometricStatus } from '../lib/security';
 import { fetchRates, type FetchedRates } from '../lib/rates';
 import { useStore } from '../lib/store';
 import type { Currency, RateQuote } from '../lib/types';
+import { useI18n } from '../lib/i18n';
 
 /** العملات القابلة للتعديل (الليرة ثابتة ١/١) */
 const EDITABLE: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
@@ -30,6 +31,20 @@ function formatDate(iso?: string): string {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} · ${pad(
     date.getHours()
   )}:${pad(date.getMinutes())}`;
+}
+
+function LanguageSwitcher() {
+  const { locale, setLocale, t } = useI18n();
+  return (
+    <Segmented
+      value={locale}
+      onChange={setLocale}
+      options={[
+        { value: 'ar', label: t('settings.language.ar'), emoji: '🇸🇾' },
+        { value: 'en', label: t('settings.language.en'), emoji: '🌐' },
+      ]}
+    />
+  );
 }
 
 export default function SettingsScreen() {
@@ -252,6 +267,14 @@ export default function SettingsScreen() {
           />
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
             الثيم يتغيّر فوراً ويُحفظ مع بياناتك.
+          </Text>
+        </Card>
+
+        <SectionTitle>اللغة</SectionTitle>
+        <Card style={{ gap: 10 }}>
+          <LanguageSwitcher />
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+            تغيير اللغة يبدّل اتجاه الواجهة (يمين/يسار).
           </Text>
         </Card>
 

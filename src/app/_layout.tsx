@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '../lib/store';
+import { I18nProvider } from '../lib/i18n';
 import { SplashIntro } from '../components/SplashIntro';
 import { LockGate } from '../components/LockGate';
 
@@ -29,9 +30,11 @@ function RootStack() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <StoreProvider>
-        <RootStack />
-      </StoreProvider>
+      <I18nProvider>
+        <StoreProvider>
+          <RootStack />
+        </StoreProvider>
+      </I18nProvider>
     </SafeAreaProvider>
   );
 }
