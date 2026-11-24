@@ -254,3 +254,8 @@
 - theme.ts: خلفية داكنة (#0A0D12) + لمسة ذهبية (#D4AF37) + أخضر دخل، ونظير فاتح دافئ؛ tokens جديدة: gold, goldSoft, onHeader, headerCard, headerCardAlt, onHeaderMuted
 - إزالة كل الألوان الصلبة من index.tsx و settings.tsx (الـ Logo فقط يستثنى كعلامة تجارية)
 - الفحوص: tsc نظيف، 23/23 اختبار
+
+## 2026-11-24 — المهمة #3 (فرع mini-code/v3): ترحيل التشفير v1→v2
+- src/lib/migration.ts: كشف بادئة v1، نسخة احتياطية مشفرة قبل الترحيل (mahfazati.db.pre-migration.v1)، إعادة تشفير + تحقق قراءة، حذف v1 على النجاح فقط؛ فشل → الحالة failed و v1 سليم
+- ربط الترحيل عند الإقلاع في _layout.tsx + بانر حالة في الإعدادات (نجاح/فشل)
+- 5 اختبارات وحدة جديدة (كلا الاتجاهين + idempotency) — 28/28 إجمالاً

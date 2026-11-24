@@ -336,5 +336,7 @@
   "danger.confirmWipe": "Confirm wipe",
   "danger.cancel": "Cancel",
   "danger.wipeAll": "Wipe all data",
-  "danger.wiped": "Data wiped and defaults restored"
+  "danger.wiped": "Data wiped and defaults restored",
+  "crypto.banner.done": "Your data encryption was upgraded to the new version successfully ✅",
+  "crypto.banner.failed": "Encryption upgrade failed — your old data is intact and the app keeps working with it. Close and reopen the app to retry."
 }

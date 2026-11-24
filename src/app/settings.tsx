@@ -20,6 +20,7 @@ import { fetchRates, type FetchedRates } from '../lib/rates';
 import { useStore } from '../lib/store';
 import type { Currency, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
+import { getMigrationStatus, type MigrationStatus } from '../lib/migration';
 
 /** العملات القابلة للتعديل (الليرة ثابتة ١/١) */
 const EDITABLE: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
@@ -63,6 +64,10 @@ export default function SettingsScreen() {
   } = useStore();
   const { t } = useI18n();
 
+  const [migrationStatus, setMigrationStatus] = useState<MigrationStatus>('pending');
+  useEffect(() => {
+    getMigrationStatus().then(setMigrationStatus).catch(() => {});
+  }, []);
   const [busy, setBusy] = useState(false);
   const [rateMsg, setRateMsg] = useState('');
 
@@ -256,6 +261,19 @@ export default function SettingsScreen() {
     <View style={{ flex: 1 }}>
       <Screen>
         <Header title={t('settings.title')} subtitle={t('settings.subtitle')} />
+        {migrationStatus === 'done' ? (
+          <Card>
+            <Text style={{ color: theme.income, fontSize: 12.5, textAlign: 'right' }}>
+              {t('crypto.banner.done')}
+            </Text>
+          </Card>
+        ) : migrationStatus === 'failed' ? (
+          <Card>
+            <Text style={{ color: theme.expense, fontSize: 12.5, textAlign: 'right' }}>
+              {t('crypto.banner.failed')}
+            </Text>
+          </Card>
+        ) : null}
 
         <SectionTitle>{t('settings.appearance')}</SectionTitle>
         <Card style={{ gap: 10 }}>

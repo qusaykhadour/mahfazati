@@ -7,9 +7,15 @@ import { StoreProvider, useStore } from '../lib/store';
 import { I18nProvider } from '../lib/i18n';
 import { SplashIntro } from '../components/SplashIntro';
 import { LockGate } from '../components/LockGate';
+import { migrateCryptoV1ToV2 } from '../lib/migration';
+import { useEffect } from 'react';
 
 function RootStack() {
   const theme = useStore().theme;
+  useEffect(() => {
+    // ترحيل التشفير عند الإقلاع (SPEC §4): آمن للتكرار، لا يحذف v1 قبل نجاح إعادة التشفير
+    migrateCryptoV1ToV2().catch((e) => console.warn('crypto migration:', e));
+  }, []);
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />
