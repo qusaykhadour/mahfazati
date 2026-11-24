@@ -369,5 +369,18 @@
   "recurring.dayOptional": "يوم الشهر (اختياري)",
   "recurring.dayNote": "بدون يوم: تظهر كقاعدة تنفيذ يدوي بضغطة واحدة.",
   "recurring.save": "حفظ القاعدة",
-  "recurring.dueTitle": "معاملات متكررة مستحقة اليوم — بضغطة تنفيذ"
+  "recurring.dueTitle": "معاملات متكررة مستحقة اليوم — بضغطة تنفيذ",
+  "debts.dueTitle": "ديون تستحق قريباً",
+  "debts.overdue": "{person}: متأخر!",
+  "debts.inDays": "بعد {n} يوم",
+  "netting.title": "صافي المقاصة مع الناس",
+  "netting.net": "الصافي مع {person}",
+  "netting.youReceive": "تستلم من {person}: {amt}",
+  "netting.youPay": "تدفع لـ{person}: {amt}",
+  "netting.explain": "الصافي يجمع ديونك المتبادلة بكل العملات ويحوّلها لليرة بسعر السوق المعتد — سدّد الفرق فقط.",
+  "debts.form.dueDate": "تاريخ الاستحقاق — اختياري",
+  "debts.dueOn": "يستحق {date}",
+  "debts.archiveBtn": "أرشفة",
+  "debts.archivedTitle": "ديون مؤرشفة",
+  "debts.restore": "إرجاع"
 }

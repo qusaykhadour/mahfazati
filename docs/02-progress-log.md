@@ -271,3 +271,9 @@
 - src/lib/recurring.ts: recurringDue — قواعد مستحقة (يوم حان + لم تُنفَّذ هذا الشهر) بشريط في الرئيسية
 - store: addRecurring/removeRecurring/runRecurring (تنفيذ يسجل حركة + lastRun)
 - الفحوص: tsc نظيف، 4 اختبارات جديدة (37 إجمالاً)، check:i18n 371/371
+
+## 2026-11-24 — المهمة #6 (فرع mini-code/v3): تنبيهات استحقاق الديون + المقاصة المشتركة
+- src/lib/netting.ts: netWithPerson و nettingPairs (صافي متبادل بكل العملات محوّلاً لليرة) و debtsDueSoon (بانner ±7 أيام)
+- بانرَي ديون مستحقة وصافي مقاصة في الرئيسية (بلا إشعارات نظام — وفق Data Safety)
+- حقل dueDate اختياري + أرشفة ديون في types
+- الفحوص: tsc نظيف، 5 اختبارات جديدة (42 إجمالاً)

@@ -7,6 +7,7 @@ import { Logo } from '../components/Logo';
 import { Card, Empty, Screen, SectionTitle, Divider, useTheme, cardShadow } from '../components/ui';
 import { budgetRows } from '../lib/selectors';
 import { recurringDue } from '../lib/recurring';
+import { debtsDueSoon, nettingPairs } from '../lib/netting';
 import { formatMoney, fromSypMinor } from '../lib/money';
 import { rateQuote } from '../lib/money';
 import {
@@ -354,6 +355,53 @@ export default function HomeScreen() {
                       over: budgetRows(db).filter((r) => r.level === 'over').length,
                       warn: budgetRows(db).filter((r) => r.level === 'warn').length,
                     })}
+                  </Text>
+                </View>
+                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 16 }}>‹</Text>
+              </View>
+            </Card>
+          </Pressable>
+        ) : null}
+
+        {debtsDueSoon(db).length > 0 ? (
+          <Pressable onPress={() => router.push('/debts')}>
+            <Card style={{ paddingVertical: 12, marginTop: 10, borderWidth: 1, borderColor: theme.expense }}>
+              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                <Text style={{ fontSize: 16 }}>🤝</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: 'right' }}>
+                    {t('debts.dueTitle')}
+                  </Text>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+                    {debtsDueSoon(db)
+                      .map(({ debt, daysLeft }) => (daysLeft < 0 ? t('debts.overdue', { person: debt.person }) : `${debt.person} · ${t('debts.inDays', { n: daysLeft })}`))
+                      .join(' · ')}
+                  </Text>
+                </View>
+                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 16 }}>‹</Text>
+              </View>
+            </Card>
+          </Pressable>
+        ) : null}
+
+        {nettingPairs(db).length > 0 ? (
+          <Pressable onPress={() => router.push('/debts')}>
+            <Card style={{ paddingVertical: 12, marginTop: 10 }}>
+              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                <Text style={{ fontSize: 16 }}>⚖️</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: 'right' }}>
+                    {t('netting.title')}
+                  </Text>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+                    {nettingPairs(db)
+                      .slice(0, 3)
+                      .map(({ person, netSypMinor }) =>
+                        netSypMinor > 0
+                          ? `${person}: +${formatMoney(netSypMinor, 'SYP', { hidden: db.settings.hideAmounts === true })}`
+                          : `${person}: ${formatMoney(netSypMinor, 'SYP', { hidden: db.settings.hideAmounts === true })}`,
+                      )
+                      .join(' · ')}
                   </Text>
                 </View>
                 <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 16 }}>‹</Text>

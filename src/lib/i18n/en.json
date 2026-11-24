@@ -369,5 +369,18 @@
   "recurring.dayOptional": "Day of month (optional)",
   "recurring.dayNote": "No day: it stays a one-tap manual rule.",
   "recurring.save": "Save rule",
-  "recurring.dueTitle": "Recurring transactions due today — one tap to run"
+  "recurring.dueTitle": "Recurring transactions due today — one tap to run",
+  "debts.dueTitle": "Debts due soon",
+  "debts.overdue": "{person}: overdue!",
+  "debts.inDays": "in {n} days",
+  "netting.title": "Net position with people",
+  "netting.net": "Net with {person}",
+  "netting.youReceive": "You receive from {person}: {amt}",
+  "netting.youPay": "You pay {person}: {amt}",
+  "netting.explain": "The net sums your mutual debts in all currencies and converts to SYP at the market rate — settle only the difference.",
+  "debts.form.dueDate": "Due date — optional",
+  "debts.dueOn": "Due {date}",
+  "debts.archiveBtn": "Archive",
+  "debts.archivedTitle": "Archived debts",
+  "debts.restore": "Restore"
 }
