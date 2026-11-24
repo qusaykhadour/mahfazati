@@ -26,6 +26,8 @@ interface StoreValue {
   addGoal: (input: Omit<Goal, 'id'>) => void;
   updateGoal: (id: string, patch: Partial<Goal>) => void;
   removeGoal: (id: string) => void;
+  setAccountArchived: (id: string, archived: boolean) => void;
+  setDebtArchived: (id: string, archived: boolean) => void;
   addBudget: (input: Omit<Budget, 'id'>) => void;
   removeBudget: (id: string) => void;
   addRecurring: (input: Omit<RecurringRule, 'id' | 'lastRun'>) => void;
@@ -128,6 +130,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         })),
       removeGoal: (id) =>
         patch((current) => ({ ...current, goals: current.goals.filter((g) => g.id !== id) })),
+
+      setAccountArchived: (id, archived) =>
+        patch((current) => ({
+          ...current,
+          accounts: current.accounts.map((a) => (a.id === id ? { ...a, archived } : a)),
+        })),
+      setDebtArchived: (id, archived) =>
+        patch((current) => ({
+          ...current,
+          debts: current.debts.map((d) => (d.id === id ? { ...d, archived } : d)),
+        })),
 
       addBudget: (input) =>
         patch((current) => ({

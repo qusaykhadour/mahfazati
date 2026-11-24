@@ -20,13 +20,14 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
 export default function DebtsScreen() {
-  const { db, theme } = useStore();
+  const { db, theme, setDebtArchived } = useStore();
   const { t } = useI18n();
   const router = useRouter();
   const [direction, setDirection] = useState<DebtDirection>('owed');
   const hide = db.settings.hideAmounts === true;
 
-  const list = db.debts.filter((debt) => debt.direction === direction);
+  const list = db.debts.filter((debt) => debt.direction === direction && !debt.archived);
+  const archivedList = db.debts.filter((debt) => debt.direction === direction && debt.archived === true);
   const totalSyp = list.reduce(
     (sum, debt) =>
       sum + toSypMinor(debtRemaining(debt.paid, debt.amount), debt.currency, db.settings),
@@ -131,6 +132,13 @@ export default function DebtsScreen() {
                     {t('debts.paidOf', { paid: formatMoney(debt.paid, debt.currency, { hidden: hide }), total: formatMoney(debt.amount, debt.currency, { hidden: hide }) })}
                     {settled ? t('debts.settled') : ''}
                   </Text>
+                  {settled ? (
+                    <Pressable onPress={() => setDebtArchived(debt.id, true)} hitSlop={6}>
+                      <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: '800', textAlign: 'right', marginTop: 4 }}>
+                        {t('debts.archiveBtn')} 🗄️
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </Card>
               </Pressable>
             );
@@ -143,6 +151,26 @@ export default function DebtsScreen() {
           variant="soft"
           onPress={() => router.push({ pathname: '/debt-form', params: { direction } })}
         />
+
+        {archivedList.length > 0 ? (
+          <>
+            <SectionTitle>{t('debts.archivedTitle')}</SectionTitle>
+            {archivedList.map((debt) => (
+              <Card key={debt.id}>
+                <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                  <Text style={{ color: theme.muted, fontSize: 12.5, flex: 1, textAlign: 'right' }}>
+                    {debt.person} · {formatMoney(debtRemaining(debt.paid, debt.amount), debt.currency, { hidden: hide })}
+                  </Text>
+                  <Pressable onPress={() => setDebtArchived(debt.id, false)} hitSlop={6}>
+                    <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: '800' }}>
+                      {t('debts.restore')}
+                    </Text>
+                  </Pressable>
+                </View>
+              </Card>
+            ))}
+          </>
+        ) : null}
       </Screen>
       <TabBar />
     </View>

@@ -17,7 +17,7 @@ import { useI18n } from '../lib/i18n';
 import type { AccountKind, Currency } from '../lib/types';
 
 export default function AccountFormScreen() {
-  const { db, addAccount, updateAccount, removeAccount } = useStore();
+  const { db, addAccount, updateAccount, removeAccount, setAccountArchived } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
   const router = useRouter();
@@ -137,11 +137,23 @@ export default function AccountFormScreen() {
             <Btn label={t("accounts.form.cancel")} variant="soft" style={{ flex: 1 }} onPress={() => setConfirmDelete(false)} />
           </View>
         ) : (
-          <Btn
-            label={usedByTxs ? t('accounts.form.deleteWithTxs') : t('accounts.form.delete')}
-            variant="ghost"
-            onPress={() => setConfirmDelete(true)}
-          />
+          <>
+            <Btn
+              label={usedByTxs ? t('accounts.form.deleteWithTxs') : t('accounts.form.delete')}
+              variant="ghost"
+              onPress={() => setConfirmDelete(true)}
+            />
+            {usedByTxs ? (
+              <Btn
+                label={existing.archived ? t('accounts.unarchive') : t('accounts.archive')}
+                variant="ghost"
+                onPress={() => {
+                  setAccountArchived(existing.id, !existing.archived);
+                  router.back();
+                }}
+              />
+            ) : null}
+          </>
         )
       ) : null}
     </Screen>

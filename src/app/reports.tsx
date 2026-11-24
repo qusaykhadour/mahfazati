@@ -3,12 +3,15 @@ import { Pressable, Text, View } from 'react-native';
 import { TabBar } from '../components/TabBar';
 import { PieChart } from '../components/PieChart';
 import { Card, Empty, Header, Screen, SectionTitle, useTheme } from '../components/ui';
-import { formatMoney, percent } from '../lib/money';import {
+import { formatMoney, percent } from '../lib/money';
+import { LineChart } from '../components/LineChart';
+import {
   categoryBreakdown,
   monthKey,
   monthLabel,
   monthTotals,
   shiftMonth,
+  monthlySeries,
 } from '../lib/selectors';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
@@ -125,6 +128,11 @@ export default function ReportsScreen() {
           ) : (
             <Empty emoji="📊" text={t('reports.noExpenses')} hint={t('reports.noExpensesHint')} />
           )}
+        </Card>
+
+        <SectionTitle>{t('reports.trend')}</SectionTitle>
+        <Card>
+          <LineChart data={monthlySeries(db, 6)} hide={db.settings.hideAmounts === true} />
         </Card>
 
         {hasData ? (

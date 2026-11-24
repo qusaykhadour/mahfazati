@@ -6,6 +6,41 @@ export function todayMonthKey(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/** أرشفة/استرجاع حساب (بدون حذف سجلاته) */
+export function setAccountArchived(db: DB, id: string, archived: boolean): DB {
+  return { ...db, accounts: db.accounts.map((a) => (a.id === id ? { ...a, archived } : a)) };
+}
+
+/** أرشفة/استرجاع دين منتهٍ */
+export function setDebtArchived(db: DB, id: string, archived: boolean): DB {
+  return { ...db, debts: db.debts.map((d) => (d.id === id ? { ...d, archived } : d)) };
+}
+
+export interface MonthPoint {
+  month: string;
+  incomeMinor: number;
+  expenseMinor: number;
+}
+
+/** دخل ومصروف آخر n شهر (بالعملة الأصلية مجمعة كما هي — للرسم فقط) */
+export function monthlySeries(db: DB, n = 6, now = new Date()): MonthPoint[] {
+  const months: string[] = [];
+  for (let i = n - 1; i >= 0; i -= 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  }
+  const map = new Map(months.map((m) => [m, { month: m, incomeMinor: 0, expenseMinor: 0 }]));
+  for (const tx of db.txs) {
+    const key = tx.date.slice(0, 7);
+    const point = map.get(key);
+    if (!point) continue;
+    if (tx.kind === 'income') point.incomeMinor += tx.amount;
+    else if (tx.kind === 'expense') point.expenseMinor += tx.amount;
+  }
+  return months.map((m) => map.get(m)!);
+}
+
+
 /** مصروف تصنيف واحد خلال شهر YYYY-MM بأصغر وحدة بعملته */
 export function categorySpendInMonth(db: DB, categoryId: string, month: string): number {
   return db.txs

@@ -140,7 +140,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
           {kind === 'transfer' ? t('tx.fromAccount') : t('tx.account')}
         </Text>
         <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
-          {db.accounts.map((item) => (
+          {db.accounts.filter((item) => !item.archived).map((item) => (
             <Chip
               key={item.id}
               label={`${item.name} · ${CURRENCIES[item.currency].symbol}`}

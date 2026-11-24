@@ -394,5 +394,8 @@
   "export.pdfMonth": "تقرير PDF لهذا الشهر",
   "export.csvAll": "تصدير الحركات CSV",
   "export.pdfName": "تقرير محفظتي",
-  "export.csvName": "حركات محفظتي.csv"
+  "export.csvName": "حركات محفظتي.csv",
+  "reports.trend": "دخل ومصروف آخر ٦ أشهر",
+  "accounts.archive": "أرشفة الحساب 🗄️",
+  "accounts.unarchive": "إرجاع الحساب من الأرشيف"
 }

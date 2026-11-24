@@ -394,5 +394,8 @@
   "export.pdfMonth": "PDF report for this month",
   "export.csvAll": "Export transactions CSV",
   "export.pdfName": "My Wallet report",
-  "export.csvName": "my-wallet-txs.csv"
+  "export.csvName": "my-wallet-txs.csv",
+  "reports.trend": "Income vs expenses, last 6 months",
+  "accounts.archive": "Archive account 🗄️",
+  "accounts.unarchive": "Restore from archive"
 }

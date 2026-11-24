@@ -171,7 +171,7 @@ export default function RecurringScreen() {
           </View>
           <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 6, textAlign: 'right' }}>{t('tx.account')}</Text>
           <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-            {db.accounts.map((a) => (
+            {db.accounts.filter((a) => !a.archived).map((a) => (
               <Pressable key={a.id} onPress={() => pickAccount(a.id)} style={{ backgroundColor: accountId === a.id ? theme.primary : theme.cardAlt, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: accountId === a.id ? theme.primary : theme.border }}>
                 <Text style={{ color: accountId === a.id ? theme.onPrimary : theme.text, fontSize: 12.5 }}>{a.name}</Text>
               </Pressable>
