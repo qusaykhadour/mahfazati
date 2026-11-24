@@ -7,6 +7,7 @@
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=for-the-badge&logo=react&logoColor=black)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=for-the-badge&logo=expo&logoColor=white)
 ![License](https://img.shields.io/badge/الترخيص-MIT-green?style=for-the-badge)
+[![CI](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml/badge.svg)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
 [![Download](https://img.shields.io/badge/⬇️_تحميل_مباشر-Releases-0B6B63?style=for-the-badge&logo=github)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 
 </div>

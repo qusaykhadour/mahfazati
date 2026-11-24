@@ -215,3 +215,17 @@
 | 2026-11-18 | فلتر abiFilters تُجاهل و packageRelease ظل يحزم ٤ معمارات | مصدر المعماريات الحقيقي: reactNativeArchitectures في gradle.properties — عدّل هناك |
 | 2026-11-18 | بُنيت المهام UP-TO-DATE دون تطبيق تغيير الإعدادات | إعادة تشغيل بمهمة --rerun-tasks ثم إصلاح المصدر الصحيح |
 | 2026-11-18 (إضافات) | دروس البناء الثلاثة الأخيرة (المعماريات، الكاش الزائف، المسارات الطويلة) | ثبتت أيضاً بمهارة البناء العامة على الجهاز — أي وكيل بأي مشروع يستفيد منهن |
+
+## 2026-11-24 — المرحلة الأولى (فرع mini/phase1-fixes)
+
+- تكييف نظام البرومبتات العشرة (Kotlin/Compose → Expo/TypeScript) في docs/ai-system/ مع دليل قراءة
+- CI جديد: typecheck + Jest على كل push/PR، وبناء APK عبر expo prebuild + Gradle في Artifacts
+- اختبارات Jest (23 اختباراً) لـ money.ts و crypt.ts، مع mocks لـ expo-crypto/secure-store/AsyncStorage
+- تقوية PBKDF2: البذور الجديدة 10000 دورة (كانت 1000)، ويُحفظ عدد الدورات بجانب البذرة كي تبقى البيانات القديمة قابلة للفك
+- اكتشاف مهم: pbkdf2Hex و hmacSha256Hex في crypt.ts PRF مخصّص (يُجزّئ hex كنص UTF-8 عبر expo-crypto) وليس PBKDF2/HMAC قياسياً — آمن كـ PRF لكن غير مطابق للمعيار؛ التوثيق في الاختبارات، ولا يُغيَّر ليبقى فك البيانات القديمة ممكناً
+- توحيد الإصدار 2.0.0 (كان package.json فقط 1.0.0 و app.json 2.0.0)
+- شارة CI في README
+
+## 2026-11-24 — رفع المرحلة الأولى إلى GitHub (فرع mini-code/phase1-fixes)
+- الرفع تم عبر ربط GitHub على دفعات (لا يوجد git push مصادق). ملف package-lock.json (503KB) لم يمكن رفعه عبر الـ connector، لذا استُبدل `npm ci` بـ `npm install` في CI مؤقتاً — يُنصح بإعادة `npm ci` بعد دمج تحديث الـ lockfile من جهاز به git push.
+- تم تعديل CI ليبني الـ APK عند فتح الـ PR أيضاً.
