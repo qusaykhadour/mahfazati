@@ -1,0 +1,43 @@
+import type { DB } from './types';
+import { toSypMinor } from './money';
+
+export interface ExposureRow {
+  currency: DB['accounts'][number]['currency'];
+  /** مجموع الأرصدة بأصغر وحدة بعملتها */
+  balanceMinor: number;
+  /** نسبة من إجمالي الثروة بالليرة (0..1) */
+  share: number;
+}
+
+/**
+ * مؤشر التعرض للعملة: كل رصيد يُحوَّل لليرة بسعر السوق المختار، والنصيب =
+ * رصيد العملة ÷ إجمالي الثروة. متأثر تغيّر سعر الصرف بشكل مباشر (بيعية).
+ */
+export function currencyExposure(db: DB): { rows: ExposureRow[]; totalSypMinor: number } {
+  const totals = new Map<string, number>();
+  for (const a of db.accounts) {
+    if (a.archived) continue;
+    totals.set(a.currency, (totals.get(a.currency) ?? 0) + a.opening);
+  }
+  const totalSypMinor = [...totals.entries()].reduce(
+    (sum, [cur, minor]) => sum + toSypMinor(minor, cur as never, db.settings),
+    0,
+  );
+  const rows: ExposureRow[] = [...totals.entries()]
+    .map(([currency, balanceMinor]) => ({
+      currency: currency as never,
+      balanceMinor,
+      share: totalSypMinor > 0 ? toSypMinor(balanceMinor, currency as never, db.settings) / totalSypMinor : 0,
+    }))
+    .sort((a, b) => b.share - a.share);
+  return { rows, totalSypMinor };
+}
+
+/** أثر تغيّر سعر عملة على صافي الثروة: كم تتغير الليرة لو تحرك السعر 10%؟ */
+export function fxSensitivity(db: DB, currency: string, pct = 0.1): { up: number; down: number } {
+  const minor = db.accounts
+    .filter((a) => !a.archived && a.currency === currency)
+    .reduce((s, a) => s + a.opening, 0);
+  const base = toSypMinor(minor, currency as never, db.settings);
+  return { up: Math.round(base * pct), down: -Math.round(base * pct) };
+}

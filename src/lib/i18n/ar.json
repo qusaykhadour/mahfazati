@@ -382,5 +382,11 @@
   "debts.dueOn": "يستحق {date}",
   "debts.archiveBtn": "أرشفة",
   "debts.archivedTitle": "ديون مؤرشفة",
-  "debts.restore": "إرجاع"
+  "debts.restore": "إرجاع",
+  "exposure.title": "مؤشر التعرض للعملة",
+  "exposure.share": "{cur}: {pct}% من ثروتك",
+  "exposure.total": "الثروة الإجمالية: {amt}",
+  "exposure.impact": "لو تحرك سعر {cur} ±10%: {up} / {down} ل.س",
+  "exposure.empty": "أضف حساباً لعرض التعرض.",
+  "exposure.hardHint": "النصيب الصعب بعملة غير الليرة يعني أرباحاً وخسائر تتغير مع سعر الصرف."
 }

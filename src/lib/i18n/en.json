@@ -382,5 +382,11 @@
   "debts.dueOn": "Due {date}",
   "debts.archiveBtn": "Archive",
   "debts.archivedTitle": "Archived debts",
-  "debts.restore": "Restore"
+  "debts.restore": "Restore",
+  "exposure.title": "Currency exposure",
+  "exposure.share": "{cur}: {pct}% of your wealth",
+  "exposure.total": "Total wealth: {amt}",
+  "exposure.impact": "If {cur} moves ±10%: {up} / {down} SYP",
+  "exposure.empty": "Add an account to see exposure.",
+  "exposure.hardHint": "A hard stake in a non-SYP currency means gains and losses that move with the rate."
 }

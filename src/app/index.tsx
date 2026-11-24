@@ -8,6 +8,7 @@ import { Card, Empty, Screen, SectionTitle, Divider, useTheme, cardShadow } from
 import { budgetRows } from '../lib/selectors';
 import { recurringDue } from '../lib/recurring';
 import { debtsDueSoon, nettingPairs } from '../lib/netting';
+import { currencyExposure, fxSensitivity } from '../lib/exposure';
 import { formatMoney, fromSypMinor } from '../lib/money';
 import { rateQuote } from '../lib/money';
 import {
@@ -361,6 +362,33 @@ export default function HomeScreen() {
               </View>
             </Card>
           </Pressable>
+        ) : null}
+
+        {currencyExposure(db).rows.length > 0 ? (
+          <Card style={{ marginTop: 10 }}>
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13.5, textAlign: 'right' }}>
+              {t('exposure.title')}
+            </Text>
+            {currencyExposure(db).rows
+              .filter((r) => r.currency !== 'SYP')
+              .map((r) => {
+                const pct = Math.round(r.share * 100);
+                const sens = fxSensitivity(db, r.currency);
+                return (
+                  <View key={r.currency} style={{ marginTop: 8 }}>
+                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
+                      {t('exposure.share', { cur: r.currency, pct })} · {t('exposure.impact', { cur: r.currency, up: sens.up, down: sens.down })}
+                    </Text>
+                    <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.cardAlt, marginTop: 4, overflow: 'hidden' }}>
+                      <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.gold, width: `${Math.max(2, pct)}%` }} />
+                    </View>
+                  </View>
+                );
+              })}
+            <Text style={{ color: theme.muted, fontSize: 11, marginTop: 8, textAlign: 'right' }}>
+              {t('exposure.total', { amt: formatMoney(currencyExposure(db).totalSypMinor, 'SYP', { hidden: db.settings.hideAmounts === true }) })}
+            </Text>
+          </Card>
         ) : null}
 
         {debtsDueSoon(db).length > 0 ? (
