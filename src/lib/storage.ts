@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Account, Category, Currency, CurrencyRates, Debt, Goal, RateQuote, Settings, Tx, DB } from './types';
+import type { Account, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateQuote, RecurringRule, Settings, Tx, DB } from './types';
 import { CURRENCY_ORDER } from './money';
 import { decryptText, encryptText, isEncryptedPayload, encryptRecovery, decryptRecovery, demoteToFallback, RECOVERY_STORAGE_KEY } from './crypt';
 
@@ -50,6 +50,8 @@ export function defaultDB(): DB {
     txs: [],
     debts: [],
     goals: [],
+    budgets: [],
+    recurring: [],
     categories: DEFAULT_CATEGORIES,
     settings: {
       theme: 'light',
@@ -241,6 +243,14 @@ function sanitize(raw: unknown): DB {
   return {
     version: 2,
     accounts: accounts.length ? accounts : base.accounts,
+    budgets: (Array.isArray(db.budgets) ? db.budgets : [])
+      .map(sanitizeBudget)
+      .filter((b): b is Budget => b !== null)
+      .slice(0, 500),
+    recurring: (Array.isArray(db.recurring) ? db.recurring : [])
+      .map(sanitizeRecurring)
+      .filter((r): r is RecurringRule => r !== null)
+      .slice(0, 200),
     txs: (Array.isArray(db.txs) ? db.txs : [])
       .map(sanitizeTx)
       .filter((t): t is Tx => t !== null)
@@ -262,6 +272,38 @@ function sanitize(raw: unknown): DB {
     })(),
     settings,
   };
+}
+
+/** سقف الميزانية الشهرية: من فلس حتى مليار مليار ليرة */
+function sanitizeBudget(raw: unknown): Budget | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const b = raw as Record<string, unknown>;
+  const id = boundedString(b.id, 1, 64);
+  const categoryId = boundedString(b.categoryId, 1, 64);
+  const month = boundedString(b.month, 7, 7);
+  const cap = capAmount(b.capMinor);
+  if (!id || !categoryId || !month || !/^\d{4}-\d{2}$/.test(month) || !cap) return null;
+  return { id, categoryId, month, capMinor: cap };
+}
+
+function sanitizeRecurring(raw: unknown): RecurringRule | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const id = boundedString(r.id, 1, 64);
+  const name = boundedString(r.name, 1, 120);
+  const kind = r.kind === 'expense' || r.kind === 'income' ? r.kind : null;
+  const amount = capAmount(r.amount);
+  const accountId = boundedString(r.accountId, 1, 64);
+  if (!id || !name || !kind || !amount || !accountId) return null;
+  if (!isValidCurrency(r.currency)) return null;
+  const dayOfMonth =
+    typeof r.dayOfMonth === 'number' && Number.isInteger(r.dayOfMonth) && r.dayOfMonth >= 1 && r.dayOfMonth <= 31
+      ? r.dayOfMonth
+      : null;
+  const lastRun = typeof r.lastRun === 'string' ? boundedString(r.lastRun, 1, 40) : null;
+  const note = r.note == null ? undefined : boundedString(r.note, 1, 300) ?? undefined;
+  const categoryId = r.categoryId == null ? undefined : boundedString(r.categoryId, 1, 64) ?? undefined;
+  return { id, kind, name, amount, currency: r.currency, accountId, categoryId, dayOfMonth, lastRun, note };
 }
 
 export interface LoadResult {

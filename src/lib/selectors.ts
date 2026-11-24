@@ -1,5 +1,47 @@
-import type { Account, Category, Currency, DB, Tx } from './types';
+import type { Account, Budget, Category, Currency, DB, Tx } from './types';
 import { fromSypMinor, toSypMinor } from './money';
+
+/** شهر اليوم بصيغة YYYY-MM (توقيت محلي) */
+export function todayMonthKey(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** مصروف تصنيف واحد خلال شهر YYYY-MM بأصغر وحدة بعملته */
+export function categorySpendInMonth(db: DB, categoryId: string, month: string): number {
+  return db.txs
+    .filter((tx) => tx.kind === 'expense' && tx.categoryId === categoryId && monthKey(tx.date) === month)
+    .reduce((sum, tx) => sum + tx.amount, 0);
+}
+
+export interface BudgetRow {
+  budget: Budget;
+  spentMinor: number;
+  /** 0..1، قد يتجاوز 1 عند التجاوز */
+  ratio: number;
+  remainingMinor: number;
+  overMinor: number;
+  level: 'safe' | 'warn' | 'over';
+}
+
+/** صفوف الموازنات لشهر ما — spent يُجمَّع للعملة الأساس (ليرة) حسب سعر السوق المختار */
+export function budgetRows(db: DB, month = todayMonthKey()): BudgetRow[] {
+  const rows: BudgetRow[] = [];
+  for (const budget of db.budgets) {
+    if (budget.month !== month) continue;
+    let spentMinor = 0;
+    for (const tx of db.txs) {
+      if (tx.kind !== 'expense' || tx.categoryId !== budget.categoryId) continue;
+      if (monthKey(tx.date) !== month) continue;
+      spentMinor += toSypMinor(tx.amount, tx.currency, db.settings);
+    }
+    const ratio = budget.capMinor > 0 ? spentMinor / budget.capMinor : spentMinor > 0 ? 1 : 0;
+    const remainingMinor = Math.max(0, budget.capMinor - spentMinor);
+    const overMinor = Math.max(0, spentMinor - budget.capMinor);
+    const level = ratio >= 1 ? 'over' : ratio >= 0.8 ? 'warn' : 'safe';
+    rows.push({ budget, spentMinor, ratio, remainingMinor, overMinor, level });
+  }
+  return rows;
+}
 
 export function accountById(db: DB, id?: string): Account | undefined {
   return db.accounts.find((a) => a.id === id);

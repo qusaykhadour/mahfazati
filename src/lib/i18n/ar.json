@@ -338,5 +338,18 @@
   "danger.wipeAll": "مسح كل البيانات",
   "danger.wiped": "تم مسح البيانات وإعادة الإعدادات الافتراضية",
   "crypto.banner.done": "تمت ترقية تشفير بياناتك إلى الإصدار الجديد بنجاح ✅",
-  "crypto.banner.failed": "تعذّرت ترقية التشفير — بياناتك القديمة سليمة والتطبيق يعمل بها كما هي. أعد المحاولة بإغلاق التطبيق وفتحه."
+  "crypto.banner.failed": "تعذّرت ترقية التشفير — بياناتك القديمة سليمة والتطبيق يعمل بها كما هي. أعد المحاولة بإغلاق التطبيق وفتحه.",
+  "budgets.title": "الموازنات الشهرية",
+  "budgets.subtitle": "سقف صرف لكل تصنيف — شهر {month}",
+  "budgets.overBanner": "⚠️ تجاوزت سقف تصنيف على الأقل هذا الشهر",
+  "budgets.warnBanner": "اقتربت من السقف في تصنيف واحد على الأقل (80%+)",
+  "budgets.thisMonth": "موازنات هذا الشهر",
+  "budgets.empty": "ما في موازنات — حدّد سقفاً شهرياً لتصنيف تحت.",
+  "budgets.row": "{spent} من {cap} ({pct}%)",
+  "budgets.addTitle": "إضافة موازنة",
+  "budgets.pickCategory": "اختر التصنيف:",
+  "budgets.capLabel": "السقف الشهري (ل.س)",
+  "budgets.save": "حفظ الموازنة",
+  "budgets.strip": "الموازنات",
+  "budgets.stripSummary": "{over} تجاوز · {warn} قريب"
 }

@@ -338,5 +338,18 @@
   "danger.wipeAll": "Wipe all data",
   "danger.wiped": "Data wiped and defaults restored",
   "crypto.banner.done": "Your data encryption was upgraded to the new version successfully ✅",
-  "crypto.banner.failed": "Encryption upgrade failed — your old data is intact and the app keeps working with it. Close and reopen the app to retry."
+  "crypto.banner.failed": "Encryption upgrade failed — your old data is intact and the app keeps working with it. Close and reopen the app to retry.",
+  "budgets.title": "Monthly budgets",
+  "budgets.subtitle": "A spending cap per category — {month}",
+  "budgets.overBanner": "⚠️ At least one budget is over its cap this month",
+  "budgets.warnBanner": "Approaching the cap in at least one budget (80%+)",
+  "budgets.thisMonth": "This month’s budgets",
+  "budgets.empty": "No budgets yet — set a monthly cap for a category below.",
+  "budgets.row": "{spent} of {cap} ({pct}%)",
+  "budgets.addTitle": "Add budget",
+  "budgets.pickCategory": "Pick a category:",
+  "budgets.capLabel": "Monthly cap (SYP)",
+  "budgets.save": "Save budget",
+  "budgets.strip": "Budgets",
+  "budgets.stripSummary": "{over} over · {warn} near"
 }

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import { defaultDB, loadDB, saveDB, parseImportedDB, purgeAll } from './storage';
 import { saveDailyBackup } from './backups';
 import { themeOf, type Theme } from './theme';
-import type { Account, Category, DB, Debt, Goal, Settings, Tx } from './types';
+import type { Account, Budget, Category, DB, Debt, Goal, RecurringRule, Settings, Tx } from './types';
 import { todayISO } from './selectors';
 
 export function newId(prefix = 'id'): string {
@@ -26,6 +26,11 @@ interface StoreValue {
   addGoal: (input: Omit<Goal, 'id'>) => void;
   updateGoal: (id: string, patch: Partial<Goal>) => void;
   removeGoal: (id: string) => void;
+  addBudget: (input: Omit<Budget, 'id'>) => void;
+  removeBudget: (id: string) => void;
+  addRecurring: (input: Omit<RecurringRule, 'id' | 'lastRun'>) => void;
+  removeRecurring: (id: string) => void;
+  runRecurring: (id: string) => void;
   addCategory: (input: Omit<Category, 'id'>) => void;
   removeCategory: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -123,6 +128,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         })),
       removeGoal: (id) =>
         patch((current) => ({ ...current, goals: current.goals.filter((g) => g.id !== id) })),
+
+      addBudget: (input) =>
+        patch((current) => ({
+          ...current,
+          budgets: [
+            // سقف واحد لكل تصنيف/شهر — الاستبدال صامت
+            ...current.budgets.filter((b) => !(b.categoryId === input.categoryId && b.month === input.month)),
+            { ...input, id: newId('bud') },
+          ],
+        })),
+      removeBudget: (id) =>
+        patch((current) => ({ ...current, budgets: current.budgets.filter((b) => b.id !== id) })),
+
+      addRecurring: (input) =>
+        patch((current) => ({
+          ...current,
+          recurring: [...current.recurring, { ...input, id: newId('rec'), lastRun: null }],
+        })),
+      removeRecurring: (id) =>
+        patch((current) => ({ ...current, recurring: current.recurring.filter((r) => r.id !== id) })),
+      runRecurring: (id) =>
+        patch((current) => {
+          const rule = current.recurring.find((r) => r.id === id);
+          if (!rule) return current;
+          const today = todayISO();
+          // الحركة تُضاف بأقل وحدة بعملة الحساب، وأيضاً نسخة today بتاريخ اليوم
+          const tx: Tx = {
+            id: newId('tx'),
+            kind: rule.kind,
+            amount: rule.amount,
+            currency: rule.currency,
+            accountId: rule.accountId,
+            categoryId: rule.categoryId,
+            note: rule.note ?? rule.name,
+            date: today,
+          };
+          return {
+            ...current,
+            txs: [tx, ...current.txs],
+            recurring: current.recurring.map((r) => (r.id === id ? { ...r, lastRun: today } : r)),
+          };
+        }),
 
       addCategory: (input) =>
         patch((current) => ({

@@ -9,6 +9,30 @@ export type TxKind = 'expense' | 'income' | 'transfer';
 
 export type CategoryKind = 'expense' | 'income';
 
+export interface Budget {
+  id: string;
+  categoryId: string;
+  /** السقف الشهري بأصغر وحدة بالعملة الأساس (ليرة) */
+  capMinor: number;
+  /** شهر 'YYYY-MM' */
+  month: string;
+}
+
+export interface RecurringRule {
+  id: string;
+  kind: 'expense' | 'income';
+  name: string;
+  amount: number;
+  currency: Currency;
+  accountId: string;
+  categoryId?: string;
+  /** اختياري: يوم الشهر 1-31؛ بدونه تُقترح من السجل */
+  dayOfMonth?: number | null;
+  /** آخر تنفيذ (ISO) */
+  lastRun?: string | null;
+  note?: string;
+}
+
 export interface Account {
   id: string;
   name: string;
@@ -16,6 +40,8 @@ export interface Account {
   currency: Currency;
   /** رصيد افتتاحي بأصغر وحدة */
   opening: number;
+  /** أرشفة/تجميد بدل الحذف */
+  archived?: boolean;
 }
 
 export interface Tx {
@@ -48,6 +74,10 @@ export interface Debt {
   currency: Currency;
   note?: string;
   date: string;
+  /** تاريخ استحقاق اختياري (ISO) */
+  dueDate?: string | null;
+  /** أرشفة دين منتهٍ بدل الحذف */
+  archived?: boolean;
 }
 
 export interface Goal {
@@ -108,5 +138,7 @@ export interface DB {
   debts: Debt[];
   goals: Goal[];
   categories: Category[];
+  budgets: Budget[];
+  recurring: RecurringRule[];
   settings: Settings;
 }
