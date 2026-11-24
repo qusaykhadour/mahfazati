@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Field, ProgressBar, Screen, Segmented, useTheme } from '../components/ui';
 import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, percent, parseAmount } from '../lib/money';
@@ -11,6 +12,7 @@ export default function GoalFormScreen() {
   const { db, addGoal, updateGoal, removeGoal } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
+  const { align: alignText } = useDir();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = db.goals.find((g) => g.id === id);
@@ -54,7 +56,7 @@ export default function GoalFormScreen() {
 
       <Card style={{ gap: 12 }}>
         <Field label={t('goals.form.name')} value={name} onChangeText={setName} placeholder={t('goals.form.namePh')} />
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{t('accounts.form.currency')}</Text>
+        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('accounts.form.currency')}</Text>
         <Segmented
           value={currency}
           onChange={setCurrency}
@@ -90,7 +92,7 @@ export default function GoalFormScreen() {
             </Text>
           </View>
           <ProgressBar value={targetMinor > 0 ? Math.min(1, savedMinor / targetMinor) : 0} />
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('goals.form.remainingPct', { pct: percent(savedMinor, targetMinor), rem: formatMoney(targetMinor - savedMinor, currency) })}
             {formatMoney(Math.max(0, targetMinor - savedMinor), currency)}
           </Text>
@@ -99,7 +101,7 @@ export default function GoalFormScreen() {
 
       {error ? (
         <Card style={{ backgroundColor: theme.expenseSoft, borderColor: theme.expense }}>
-          <Text style={{ color: theme.expense, fontSize: 13, textAlign: 'right', fontWeight: '700' }}>
+          <Text style={{ color: theme.expense, fontSize: 13, textAlign: alignText, fontWeight: '700' }}>
             {error}
           </Text>
         </Card>

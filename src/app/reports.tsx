@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
 import { PieChart } from '../components/PieChart';
 import { Card, Empty, Header, Screen, SectionTitle, useTheme } from '../components/ui';
@@ -17,7 +18,8 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
 export default function ReportsScreen() {
-  const { t, categoryName } = useI18n();
+  const { align: alignText } = useDir();
+  const { t, categoryName, locale } = useI18n();
   const { db, theme } = useStore();
   const [month, setMonth] = useState(monthKey(new Date()));
   const hide = db.settings.hideAmounts === true;
@@ -36,7 +38,7 @@ export default function ReportsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        <Header title={t('reports.title')} subtitle={monthLabel(month)} />
+        <Header title={t('reports.title')} subtitle={monthLabel(month, locale)} />
 
         <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
           <Pressable
@@ -55,7 +57,7 @@ export default function ReportsScreen() {
             <Text style={{ color: theme.text, fontSize: 18, fontWeight: '800' }}>›</Text>
           </Pressable>
           <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>{monthLabel(month)}</Text>
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>{monthLabel(month, locale)}</Text>
             <Text style={{ color: theme.muted, fontSize: 11 }}>{t('reports.changeMonth')}</Text>
           </View>
           <Pressable
@@ -76,32 +78,32 @@ export default function ReportsScreen() {
         </View>
 
         <Text
-          style={{ color: theme.muted, fontSize: 12, textAlign: 'right', paddingHorizontal: 4 }}
+          style={{ color: theme.muted, fontSize: 12, textAlign: alignText, paddingHorizontal: 4 }}
         >
           {t('reports.allSyp')}
         </Text>
 
         <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
           <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{t('reports.income')}</Text>
-            <Text style={{ color: theme.income, fontWeight: '800', fontSize: 14, textAlign: 'right' }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{t('reports.income')}</Text>
+            <Text style={{ color: theme.income, fontWeight: '800', fontSize: 14, textAlign: alignText }}>
               {formatMoney(income, 'SYP', { hidden: hide })}
             </Text>
           </Card>
           <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{t('reports.expense')}</Text>
-            <Text style={{ color: theme.expense, fontWeight: '800', fontSize: 14, textAlign: 'right' }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{t('reports.expense')}</Text>
+            <Text style={{ color: theme.expense, fontWeight: '800', fontSize: 14, textAlign: alignText }}>
               {formatMoney(expense, 'SYP', { hidden: hide })}
             </Text>
           </Card>
           <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{t('reports.net')}</Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{t('reports.net')}</Text>
             <Text
               style={{
                 color: net >= 0 ? theme.income : theme.expense,
                 fontWeight: '800',
                 fontSize: 14,
-                textAlign: 'right',
+                textAlign: alignText,
               }}
             >
               {formatMoney(net, 'SYP', { hidden: hide })}
@@ -143,7 +145,7 @@ export default function ReportsScreen() {
                 <View key={slice.categoryId} style={{ gap: 5 }}>
                   <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 15 }}>{slice.emoji}</Text>
-                    <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '700', flex: 1, textAlign: 'right' }}>
+                    <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '700', flex: 1, textAlign: alignText }}>
                       {categoryName({ id: slice.categoryId, name: slice.name })}
                     </Text>
                     <Text style={{ color: theme.muted, fontSize: 12 }}>
@@ -178,7 +180,7 @@ export default function ReportsScreen() {
                   style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}
                 >
                   <Text style={{ fontSize: 15 }}>{slice.emoji}</Text>
-                  <Text style={{ color: theme.text, fontSize: 13.5, flex: 1, textAlign: 'right' }}>
+                  <Text style={{ color: theme.text, fontSize: 13.5, flex: 1, textAlign: alignText }}>
                     {categoryName({ id: slice.categoryId, name: slice.name })}
                   </Text>
                   <Text style={{ color: theme.income, fontSize: 13, fontWeight: '800' }}>

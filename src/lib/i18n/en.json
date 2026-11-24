@@ -339,6 +339,8 @@
   "danger.wiped": "Data wiped and defaults restored",
   "crypto.banner.done": "Your data encryption was upgraded to the new version successfully ✅",
   "crypto.banner.failed": "Encryption upgrade failed — your old data is intact and the app keeps working with it. Close and reopen the app to retry.",
+  "crypto.retry": "Retry now",
+  "crypto.retrying": "Retrying…",
   "budgets.title": "Monthly budgets",
   "budgets.subtitle": "A spending cap per category — {month}",
   "budgets.overBanner": "⚠️ At least one budget is over its cap this month",
@@ -370,6 +372,7 @@
   "recurring.dayNote": "No day: it stays a one-tap manual rule.",
   "recurring.save": "Save rule",
   "recurring.dueTitle": "Recurring transactions due today — one tap to run",
+  "recurring.manageHint": "Manage monthly rules",
   "debts.dueTitle": "Debts due soon",
   "debts.overdue": "{person}: overdue!",
   "debts.inDays": "in {n} days",
@@ -415,5 +418,12 @@
   "currency.TRY": "Turkish lira",
   "currency.USD": "US dollar",
   "currency.EUR": "Euro",
-  "currency.CNY": "Chinese yuan"
+  "currency.CNY": "Chinese yuan",
+  "account.acc-cash": "Cash (SYP)",
+  "account.acc-cash-usd": "Cash (USD)",
+  "chart.income": "— Income",
+  "chart.expense": "— Expense",
+  "bio.face": "your face",
+  "bio.finger": "your fingerprint",
+  "common.cancel": "Cancel"
 }

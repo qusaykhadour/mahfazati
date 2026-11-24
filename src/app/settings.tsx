@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Share, Text, View } from 'react-native';
+import { Pressable, Share, Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
 import {
   Btn,
@@ -20,7 +21,7 @@ import { fetchRates, type FetchedRates } from '../lib/rates';
 import { useStore } from '../lib/store';
 import type { Currency, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
-import { getMigrationStatus, type MigrationStatus } from '../lib/migration';
+import { getMigrationStatus, migrateCryptoV1ToV2, type MigrationStatus } from '../lib/migration';
 import { monthlyReportHtml, txsToCsv } from '../lib/export';
 import { sharePdf, shareCsv } from '../lib/share';
 import { todayMonthKey } from '../lib/selectors';
@@ -53,6 +54,7 @@ function LanguageSwitcher() {
 }
 
 export default function SettingsScreen() {
+  const { align: alignText } = useDir();
   const {
     db,
     theme,
@@ -68,6 +70,7 @@ export default function SettingsScreen() {
   const { t } = useI18n();
 
   const [migrationStatus, setMigrationStatus] = useState<MigrationStatus>('pending');
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => {
     getMigrationStatus().then(setMigrationStatus).catch(() => {});
   }, []);
@@ -266,15 +269,30 @@ export default function SettingsScreen() {
         <Header title={t('settings.title')} subtitle={t('settings.subtitle')} />
         {migrationStatus === 'done' ? (
           <Card>
-            <Text style={{ color: theme.income, fontSize: 12.5, textAlign: 'right' }}>
+            <Text style={{ color: theme.income, fontSize: 12.5, textAlign: alignText }}>
               {t('crypto.banner.done')}
             </Text>
           </Card>
         ) : migrationStatus === 'failed' ? (
-          <Card>
-            <Text style={{ color: theme.expense, fontSize: 12.5, textAlign: 'right' }}>
+          <Card style={{ gap: 8 }}>
+            <Text style={{ color: theme.expense, fontSize: 12.5, textAlign: alignText }}>
               {t('crypto.banner.failed')}
             </Text>
+            <Pressable
+              onPress={() => {
+                setRetrying(true);
+                migrateCryptoV1ToV2()
+                  .then((res) => setMigrationStatus(res.status === 'failed' ? 'failed' : 'done'))
+                  .catch(() => setMigrationStatus('failed'))
+                  .finally(() => setRetrying(false));
+              }}
+              disabled={retrying}
+              style={{ alignSelf: 'flex-start', marginTop: 2 }}
+            >
+              <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 13 }}>
+                {retrying ? t('crypto.retrying') : t('crypto.retry')}
+              </Text>
+            </Pressable>
           </Card>
         ) : null}
 
@@ -288,7 +306,7 @@ export default function SettingsScreen() {
               { value: 'dark', label: t('settings.theme.dark'), emoji: '🌙' },
             ]}
           />
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('settings.theme.note')}
           </Text>
         </Card>
@@ -296,14 +314,14 @@ export default function SettingsScreen() {
         <SectionTitle>{t('settings.language')}</SectionTitle>
         <Card style={{ gap: 10 }}>
           <LanguageSwitcher />
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('settings.language.note')}
           </Text>
         </Card>
 
         <SectionTitle>{t('settings.rates.title')}</SectionTitle>
         <Card style={{ gap: 12 }}>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('settings.rates.note')}
           </Text>
 
@@ -315,7 +333,7 @@ export default function SettingsScreen() {
             onPress={refreshRates}
           />
           {stale ? (
-            <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: 'right' }}>
+            <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
               {t('settings.rates.stale')}
             </Text>
           ) : null}
@@ -337,7 +355,7 @@ export default function SettingsScreen() {
                 }}
               >
                 <View style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14, flex: 1, textAlign: 'right' }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14, flex: 1, textAlign: alignText }}>
                     {CURRENCIES[code].flag ?? ''} {CURRENCIES[code].label}
                   </Text>
                   {isEditing ? (
@@ -366,7 +384,7 @@ export default function SettingsScreen() {
 
                 {isEditing ? (
                   <View style={{ gap: 8, marginTop: 4 }}>
-                    <Text style={{ color: theme.muted, fontSize: 11, textAlign: 'right' }}>
+                    <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
                       {t('settings.rates.keepAuto')}
                     </Text>
                     <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
@@ -409,13 +427,13 @@ export default function SettingsScreen() {
           })}
 
           {rateMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{rateMsg}</Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{rateMsg}</Text>
           ) : null}
         </Card>
 
         <SectionTitle>{t('security.title')}</SectionTitle>
         <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>{t('security.lock')}</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('security.lock')}</Text>
           <Segmented
             value={biometric.enrolled ? String(db.settings.lockEnabled === true) : 'off'}
             onChange={(value) => {
@@ -444,7 +462,7 @@ export default function SettingsScreen() {
             }
           />
 
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>{t('security.hideAmounts')}</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('security.hideAmounts')}</Text>
           <Segmented
             value={String(db.settings.hideAmounts === true)}
             onChange={(value) => updateSettings({ hideAmounts: value === 'true' })}
@@ -454,13 +472,13 @@ export default function SettingsScreen() {
             ]}
           />
           {securityMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{securityMsg}</Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{securityMsg}</Text>
           ) : null}
         </Card>
 
         <SectionTitle>{t('cats.title')}</SectionTitle>
         <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
             {t('cats.expenseCount', { n: expenseCats.length })}
           </Text>
           <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
@@ -490,7 +508,7 @@ export default function SettingsScreen() {
             ))}
           </View>
 
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
             {t('cats.incomeCount', { n: incomeCats.length })}
           </Text>
           <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
@@ -532,13 +550,13 @@ export default function SettingsScreen() {
           <Field label={t('cats.emoji')} value={catEmoji} onChangeText={setCatEmoji} placeholder="☕" />
           <Btn label={t('cats.add')} variant="soft" onPress={submitCategory} />
           {catMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{catMsg}</Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{catMsg}</Text>
           ) : null}
         </Card>
 
         <SectionTitle>{t('export.title')}</SectionTitle>
         <Card>
-          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8, textAlign: alignText }}>
             {t('export.note')}
           </Text>
           <Btn label={t('export.pdfMonth')} onPress={() => sharePdf(monthlyReportHtml(db, todayMonthKey()), t('export.pdfName'))} />
@@ -547,7 +565,7 @@ export default function SettingsScreen() {
 
         <SectionTitle>{t('backup.title')}</SectionTitle>
         <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('backup.note')}
           </Text>
           <Btn label={t('backup.share')} icon="📤" variant="soft" onPress={shareExport} />
@@ -573,17 +591,17 @@ export default function SettingsScreen() {
             <Btn label={t('backup.import')} icon="⬆️" style={{ flex: 1 }} onPress={runImport} />
           </View>
           {backupMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>{backupMsg}</Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{backupMsg}</Text>
           ) : null}
         </Card>
 
         <SectionTitle>{t('backups.title')}</SectionTitle>
         <Card style={{ gap: 8 }}>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('backups.note')}
           </Text>
           {backups.length === 0 ? (
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
               {t('backups.empty')}
             </Text>
           ) : (
@@ -591,7 +609,7 @@ export default function SettingsScreen() {
               <View key={item.day}>
                 {index > 0 ? <Divider /> : null}
                 <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
-                  <Text style={{ color: theme.text, fontSize: 12.5, flex: 1, textAlign: 'right' }}>
+                  <Text style={{ color: theme.text, fontSize: 12.5, flex: 1, textAlign: alignText }}>
                     {backupLabel(item)}
                   </Text>
                   {restoreArmed === item.day ? (
@@ -623,7 +641,7 @@ export default function SettingsScreen() {
           )}
           {preRestore ? (
             <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingTop: 4 }}>
-              <Text style={{ color: theme.muted, fontSize: 11.5, flex: 1, textAlign: 'right' }}>
+              <Text style={{ color: theme.muted, fontSize: 11.5, flex: 1, textAlign: alignText }}>
                 {t('backups.safetyCopy')}
               </Text>
               <Text
@@ -655,7 +673,7 @@ export default function SettingsScreen() {
           ) : (
             <Btn label={t('danger.wipeAll')} variant="ghost" onPress={() => setConfirmReset(true)} />
           )}
-          <Text style={{ color: theme.muted, fontSize: 11, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
             {t('settings.footer', { ver: Constants.expoConfig?.version ?? '' })}
           </Text>
         </Card>

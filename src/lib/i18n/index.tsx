@@ -1,5 +1,8 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { I18nManager } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { setMoneyLocale } from '../money';
+import { setTranslateLocale } from './translate';
 import ar from './ar.json';
 import en from './en.json';
 
@@ -24,6 +27,7 @@ interface I18nValue {
   t: (key: string, vars?: Record<string, string | number>) => string;
   categoryName: (cat: { id: string; name: string }) => string;
   currencyLabel: (code: string) => string;
+  accountName: (acc: { id: string; name: string }) => string;
 }
 
 const I18nContext = createContext<I18nValue | null>(null);
@@ -35,9 +39,30 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.getItem(STORAGE_KEY)
       .then((saved) => {
         if (saved === 'ar' || saved === 'en') setLocaleState(saved);
+        else setLocaleState('ar'); // العربية افتراضياً عند أول تشغيل
       })
-      .catch(() => {});
+      .catch(() => setLocaleState('ar'));
   }, []);
+
+  // مزامنة اتجاه النظام الأصلي + لغة العملات مع لغة الواجهة.
+  // تغيير الاتجاه في RN يتطلب إعادة تحميل الواجهة — نستخدم Updates.reload للبناء الإنتاجي فقط.
+  const reloadedRef = React.useRef(false);
+  useEffect(() => {
+    setMoneyLocale(locale);
+    setTranslateLocale(locale);
+    I18nManager.allowRTL(true);
+    I18nManager.forceRTL(locale === 'ar');
+    const nativeRTL = I18nManager.getConstants().isRTL as unknown as boolean;
+    if (nativeRTL !== (locale === 'ar') && !reloadedRef.current) {
+      reloadedRef.current = true;
+      // في Expo: إعادة التحميل الطبيعية تطبّق forceRTL الجديد (سلوك Reload المعروف)
+      setTimeout(() => {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const Updates = require('expo-updates') as { reloadAsync?: () => Promise<void> };
+        Updates.reloadAsync?.().catch(() => {});
+      }, 150);
+    }
+  }, [locale]);
 
   const setLocale = (next: Locale) => {
     setLocaleState(next);
@@ -56,7 +81,9 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       catalogs[locale][`category.${cat.id}`] ?? cat.name;
     const currencyLabel = (code: string) =>
       catalogs[locale][`currency.${code}`] ?? code;
-    return { locale, dir: dirOf(locale), isRTL: locale === 'ar', setLocale, t, categoryName, currencyLabel };
+    const accountName = (acc: { id: string; name: string }) =>
+      catalogs[locale][`account.${acc.id}`] ?? acc.name;
+    return { locale, dir: dirOf(locale), isRTL: locale === 'ar', setLocale, t, categoryName, currencyLabel, accountName };
   }, [locale]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

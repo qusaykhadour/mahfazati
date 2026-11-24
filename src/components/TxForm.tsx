@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
+import { useDir } from './rtl';
 import { useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Chip, Empty, Field, Screen, Segmented, useTheme } from './ui';
 import { amountToInput, CURRENCIES, convertMinor, formatMoney, parseAmount } from '../lib/money';
@@ -11,6 +12,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
   const { db, addTx, updateTx, removeTx } = useStore();
   const { t, categoryName, currencyLabel } = useI18n();
   const theme = useTheme();
+  const { align: alignText } = useDir();
   const router = useRouter();
   const KIND_OPTIONS: { value: TxKind; label: string; emoji: string }[] = [
     { value: 'expense', label: t('tx.kindExpense'), emoji: '➖' },
@@ -131,12 +133,12 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
           inputStyle={{ fontSize: 26, fontWeight: '800', paddingVertical: 14 }}
         />
         {amountMinor > 0 ? (
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
             {formatMoney(amountMinor, currency)}
           </Text>
         ) : null}
 
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>
+        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>
           {kind === 'transfer' ? t('tx.fromAccount') : t('tx.account')}
         </Text>
         <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
@@ -152,7 +154,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
 
         {kind === 'transfer' ? (
           <>
-            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{t('tx.toAccount')}</Text>
+            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('tx.toAccount')}</Text>
             <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
               {db.accounts
                 .filter((item) => item.id !== accountId)
@@ -176,7 +178,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
               placeholder={autoReceived > 0 ? amountToInput(autoReceived, targetCurrency) : '0'}
               keyboardType="decimal-pad"
             />
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
               {targetAccount
                 ? t('tx.receivedNote', { amt: formatMoney(receivedMinor, targetCurrency) })
                 : t('tx.chooseTarget')}
@@ -184,7 +186,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
           </>
         ) : (
           <>
-            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{t('tx.category')}</Text>
+            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('tx.category')}</Text>
             <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
               {categories.map((category) => (
                 <Chip
@@ -203,14 +205,14 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
       </Card>
 
       {initial ? (
-        <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+        <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
           {t('tx.dated', { date: new Date(initial.date).toLocaleDateString('ar-SY') })}
         </Text>
       ) : null}
 
       {error ? (
         <Card style={{ backgroundColor: theme.expenseSoft, borderColor: theme.expense }}>
-          <Text style={{ color: theme.expense, fontSize: 13, textAlign: 'right', fontWeight: '700' }}>
+          <Text style={{ color: theme.expense, fontSize: 13, textAlign: alignText, fontWeight: '700' }}>
             {error}
           </Text>
         </Card>

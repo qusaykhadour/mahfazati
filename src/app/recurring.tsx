@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { Card, Header, SectionTitle, Btn, Field, Screen, useTheme } from '../components/ui';
 import { TabBar } from '../components/TabBar';
@@ -13,6 +14,7 @@ export default function RecurringScreen() {
   const { db, addRecurring, removeRecurring, runRecurring } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
+  const { align: alignText } = useDir();
   const router = useRouter();
 
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
@@ -74,8 +76,8 @@ export default function RecurringScreen() {
                 <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                   <Text style={{ fontSize: 15 }}>{s.kind === 'income' ? '➕' : '➖'}</Text>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13, textAlign: 'right' }}>{s.label}</Text>
-                    <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+                    <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13, textAlign: alignText }}>{s.label}</Text>
+                    <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
                       {t('recurring.suggestionMeta', { n: s.count, amt: formatMoney(s.amount, s.currency, { hidden: db.settings.hideAmounts === true }) })}
                     </Text>
                   </View>
@@ -112,7 +114,7 @@ export default function RecurringScreen() {
         <SectionTitle>{t('recurring.list')}</SectionTitle>
         {rules.length === 0 ? (
           <Card>
-            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{t('recurring.empty')}</Text>
+            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('recurring.empty')}</Text>
           </Card>
         ) : (
           rules.map((r) => (
@@ -120,8 +122,8 @@ export default function RecurringScreen() {
               <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 15 }}>{r.kind === 'income' ? '➕' : '➖'}</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13.5, textAlign: 'right' }}>{r.name}</Text>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13.5, textAlign: alignText }}>{r.name}</Text>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
                     {t('recurring.ruleMeta', {
                       amt: formatMoney(r.amount, r.currency, { hidden: db.settings.hideAmounts === true }),
                       day: r.dayOfMonth ? String(r.dayOfMonth) : t('recurring.noSchedule'),
@@ -161,7 +163,7 @@ export default function RecurringScreen() {
           </View>
           <Field label={t('recurring.name')} value={name} onChangeText={setName} placeholder={t('recurring.namePh')} />
           <Field label={t('tx.amount', { sym: CURRENCIES[currency].symbol })} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="25000" />
-          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 6, textAlign: 'right' }}>{t('accounts.form.currency')}</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 6, textAlign: alignText }}>{t('accounts.form.currency')}</Text>
           <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
             {(Object.keys(CURRENCIES) as Currency[]).map((c) => (
               <Pressable key={c} onPress={() => setCurrency(c)} style={{ backgroundColor: currency === c ? theme.primary : theme.cardAlt, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: currency === c ? theme.primary : theme.border }}>
@@ -169,7 +171,7 @@ export default function RecurringScreen() {
               </Pressable>
             ))}
           </View>
-          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 6, textAlign: 'right' }}>{t('tx.account')}</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 6, textAlign: alignText }}>{t('tx.account')}</Text>
           <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
             {db.accounts.filter((a) => !a.archived).map((a) => (
               <Pressable key={a.id} onPress={() => pickAccount(a.id)} style={{ backgroundColor: accountId === a.id ? theme.primary : theme.cardAlt, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: accountId === a.id ? theme.primary : theme.border }}>
@@ -178,7 +180,7 @@ export default function RecurringScreen() {
             ))}
           </View>
           <Field label={t('recurring.dayOptional')} value={dayOfMonth} onChangeText={setDayOfMonth} keyboardType="number-pad" placeholder="1-31" />
-          <Text style={{ color: theme.muted, fontSize: 11.5, marginBottom: 8, textAlign: 'right' }}>{t('recurring.dayNote')}</Text>
+          <Text style={{ color: theme.muted, fontSize: 11.5, marginBottom: 8, textAlign: alignText }}>{t('recurring.dayNote')}</Text>
           <Btn label={t('recurring.save')} onPress={save} />
         </Card>
       </Screen>

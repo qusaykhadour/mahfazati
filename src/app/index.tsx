@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TabBar } from '../components/TabBar';
@@ -25,8 +26,9 @@ import { useI18n } from '../lib/i18n';
 
 function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
   const theme = useTheme();
+  const { align: alignText } = useDir();
   const db = useStore().db;
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const txHidden = db.settings.hideAmounts === true;
   const category = tx.kind === 'transfer' ? undefined : categoryById(db, tx.categoryId);
 
@@ -72,10 +74,10 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
         <Text style={{ fontSize: 18 }}>{emoji}</Text>
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14.5, textAlign: 'right' }}>
+        <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14.5, textAlign: alignText }}>
           {title}
         </Text>
-        <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }} numberOfLines={1}>
+        <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }} numberOfLines={1}>
           {subtitle}
           {tx.note ? ` · ${tx.note}` : ''}
         </Text>
@@ -102,6 +104,7 @@ function QuickAction({
   onPress: () => void;
 }) {
   const theme = useTheme();
+  const { align: alignText } = useDir();
   return (
     <Pressable
       onPress={onPress}
@@ -138,7 +141,8 @@ function QuickAction({
 }
 
 export default function HomeScreen() {
-  const { t } = useI18n();
+  const { align: alignText } = useDir();
+  const { t, locale } = useI18n();
   const { db, theme } = useStore();
   const router = useRouter();
   const hide = db.settings.hideAmounts === true;
@@ -150,7 +154,7 @@ export default function HomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const totals = monthTotals(db, monthKey(new Date()));
-  const groups = groupByDay([...db.txs].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 80));
+  const groups = groupByDay([...db.txs].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 80), locale);
 
   return (
     <View style={{ flex: 1 }}>
@@ -160,10 +164,10 @@ export default function HomeScreen() {
             <Logo size={42} />
           </View>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ color: theme.text, fontSize: 22, fontWeight: '900', textAlign: 'right' }}>
+            <Text style={{ color: theme.text, fontSize: 22, fontWeight: '900', textAlign: alignText }}>
               {t('home.title')}
             </Text>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
               {t('home.tagline')}
             </Text>
           </View>
@@ -217,7 +221,7 @@ export default function HomeScreen() {
           />
 
           <View style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
-            <Text style={{ color: theme.onHeaderMuted, fontSize: 12.5, flex: 1, textAlign: 'right' }}>
+            <Text style={{ color: theme.onHeaderMuted, fontSize: 12.5, flex: 1, textAlign: alignText }}>
               {t('home.total')}
             </Text>
             <View
@@ -239,7 +243,7 @@ export default function HomeScreen() {
               color: theme.onHeader,
               fontSize: 31,
               fontWeight: '900',
-              textAlign: 'right',
+              textAlign: alignText,
               marginTop: 2,
             }}
             numberOfLines={1}
@@ -247,7 +251,7 @@ export default function HomeScreen() {
           >
             {formatMoney(wealth.syp, 'SYP', { hidden: hide })}
           </Text>
-          <Text style={{ color: theme.onHeader, fontSize: 14.5, textAlign: 'right' }}>
+          <Text style={{ color: theme.onHeader, fontSize: 14.5, textAlign: alignText }}>
             ≈ {formatMoney(wealth.usd, 'USD', { hidden: hide })}
           </Text>
 
@@ -306,25 +310,25 @@ export default function HomeScreen() {
         <Card style={{ paddingVertical: 14 }}>
           <View style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
             <View style={{ flex: 1, gap: 3 }}>
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
                 {t('home.monthIncome')}
               </Text>
-              <Text style={{ color: theme.income, fontWeight: '900', fontSize: 15, textAlign: 'right' }}>
+              <Text style={{ color: theme.income, fontWeight: '900', fontSize: 15, textAlign: alignText }}>
                 {formatMoney(totals.income, 'SYP', { hidden: hide })}
               </Text>
-              <Text style={{ color: theme.income, fontWeight: '700', fontSize: 12, textAlign: 'right' }}>
+              <Text style={{ color: theme.income, fontWeight: '700', fontSize: 12, textAlign: alignText }}>
                 {formatMoney(fromSypMinor(totals.income, 'USD', db.settings), 'USD', { hidden: hide })}
               </Text>
             </View>
             <View style={{ width: 1, height: 52, backgroundColor: theme.border }} />
             <View style={{ flex: 1, gap: 3 }}>
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
                 {t('home.monthExpense')}
               </Text>
-              <Text style={{ color: theme.expense, fontWeight: '900', fontSize: 15, textAlign: 'right' }}>
+              <Text style={{ color: theme.expense, fontWeight: '900', fontSize: 15, textAlign: alignText }}>
                 {formatMoney(totals.expense, 'SYP', { hidden: hide })}
               </Text>
-              <Text style={{ color: theme.expense, fontWeight: '700', fontSize: 12, textAlign: 'right' }}>
+              <Text style={{ color: theme.expense, fontWeight: '700', fontSize: 12, textAlign: alignText }}>
                 {formatMoney(fromSypMinor(totals.expense, 'USD', db.settings), 'USD', { hidden: hide })}
               </Text>
             </View>
@@ -348,10 +352,10 @@ export default function HomeScreen() {
               <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>🧮</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: 'right' }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
                     {t('budgets.strip')}
                   </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
                     {t('budgets.stripSummary', {
                       over: budgetRows(db).filter((r) => r.level === 'over').length,
                       warn: budgetRows(db).filter((r) => r.level === 'warn').length,
@@ -366,7 +370,7 @@ export default function HomeScreen() {
 
         {currencyExposure(db).rows.length > 0 ? (
           <Card style={{ marginTop: 10 }}>
-            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13.5, textAlign: 'right' }}>
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13.5, textAlign: alignText }}>
               {t('exposure.title')}
             </Text>
             {currencyExposure(db).rows
@@ -376,7 +380,7 @@ export default function HomeScreen() {
                 const sens = fxSensitivity(db, r.currency);
                 return (
                   <View key={r.currency} style={{ marginTop: 8 }}>
-                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
+                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
                       {t('exposure.share', { cur: r.currency, pct })} · {t('exposure.impact', { cur: r.currency, up: sens.up, down: sens.down })}
                     </Text>
                     <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.cardAlt, marginTop: 4, overflow: 'hidden' }}>
@@ -385,7 +389,7 @@ export default function HomeScreen() {
                   </View>
                 );
               })}
-            <Text style={{ color: theme.muted, fontSize: 11, marginTop: 8, textAlign: 'right' }}>
+            <Text style={{ color: theme.muted, fontSize: 11, marginTop: 8, textAlign: alignText }}>
               {t('exposure.total', { amt: formatMoney(currencyExposure(db).totalSypMinor, 'SYP', { hidden: db.settings.hideAmounts === true }) })}
             </Text>
           </Card>
@@ -397,10 +401,10 @@ export default function HomeScreen() {
               <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>🤝</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: 'right' }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
                     {t('debts.dueTitle')}
                   </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
                     {debtsDueSoon(db)
                       .map(({ debt, daysLeft }) => (daysLeft < 0 ? t('debts.overdue', { person: debt.person }) : `${debt.person} · ${t('debts.inDays', { n: daysLeft })}`))
                       .join(' · ')}
@@ -418,10 +422,10 @@ export default function HomeScreen() {
               <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>⚖️</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: 'right' }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
                     {t('netting.title')}
                   </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
                     {nettingPairs(db)
                       .slice(0, 3)
                       .map(({ person, netSypMinor }) =>
@@ -438,8 +442,7 @@ export default function HomeScreen() {
           </Pressable>
         ) : null}
 
-        {recurringDue(db).length > 0 ? (
-          <Pressable onPress={() => router.push('/recurring')}>
+        <Pressable onPress={() => router.push('/recurring')}>
             <Card
               style={{
                 paddingVertical: 12,
@@ -451,20 +454,21 @@ export default function HomeScreen() {
               <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>🔁</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: 'right' }}>
-                    {t('recurring.dueTitle')}
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+                    {recurringDue(db).length > 0 ? t('recurring.dueTitle') : t('recurring.title')}
                   </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-                    {recurringDue(db)
-                      .map((r) => r.name)
-                      .join(' · ')}
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                    {recurringDue(db).length > 0
+                      ? recurringDue(db)
+                          .map((r) => r.name)
+                          .join(' · ')
+                      : t('recurring.manageHint')}
                   </Text>
                 </View>
                 <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 16 }}>‹</Text>
               </View>
             </Card>
           </Pressable>
-        ) : null}
 
         <SectionTitle
           right={
@@ -492,7 +496,7 @@ export default function HomeScreen() {
                   color: theme.muted,
                   fontSize: 11.5,
                   fontWeight: '800',
-                  textAlign: 'right',
+                  textAlign: alignText,
                   paddingVertical: 4,
                 }}
               >

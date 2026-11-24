@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { Card, Header, SectionTitle, Btn, Field, Screen, useTheme } from '../components/ui';
 import { TabBar } from '../components/TabBar';
@@ -12,6 +13,7 @@ export default function BudgetsScreen() {
   const { db, addBudget, removeBudget } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
+  const { align: alignText } = useDir();
   const router = useRouter();
   const month = todayMonthKey();
   const rows = useMemo(() => budgetRows(db, month), [db]);
@@ -37,13 +39,13 @@ export default function BudgetsScreen() {
 
         {anyOver ? (
           <Card>
-            <Text style={{ color: theme.expense, fontSize: 13, fontWeight: '800', textAlign: 'right' }}>
+            <Text style={{ color: theme.expense, fontSize: 13, fontWeight: '800', textAlign: alignText }}>
               {t('budgets.overBanner')}
             </Text>
           </Card>
         ) : anyWarn ? (
           <Card>
-            <Text style={{ color: theme.transfer, fontSize: 13, fontWeight: '800', textAlign: 'right' }}>
+            <Text style={{ color: theme.transfer, fontSize: 13, fontWeight: '800', textAlign: alignText }}>
               {t('budgets.warnBanner')}
             </Text>
           </Card>
@@ -52,7 +54,7 @@ export default function BudgetsScreen() {
         <SectionTitle>{t('budgets.thisMonth')}</SectionTitle>
         {rows.length === 0 ? (
           <Card>
-            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>
+            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>
               {t('budgets.empty')}
             </Text>
           </Card>
@@ -65,14 +67,14 @@ export default function BudgetsScreen() {
               <Card key={budget.id}>
                 <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                   <Text style={{ fontSize: 18 }}>{cat?.emoji ?? '🏷️'}</Text>
-                  <Text style={{ color: theme.text, fontWeight: '800', flex: 1, textAlign: 'right' }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', flex: 1, textAlign: alignText }}>
                     {cat?.name ?? budget.categoryId}
                   </Text>
                   <Pressable onPress={() => removeBudget(budget.id)} hitSlop={8}>
                     <Text style={{ color: theme.muted, fontSize: 16 }}>✕</Text>
                   </Pressable>
                 </View>
-                <Text style={{ color: theme.muted, fontSize: 12, marginTop: 4, textAlign: 'right' }}>
+                <Text style={{ color: theme.muted, fontSize: 12, marginTop: 4, textAlign: alignText }}>
                   {t('budgets.row', {
                     spent: formatMoney(spentMinor, 'SYP', { hidden: db.settings.hideAmounts === true }),
                     cap: formatMoney(budget.capMinor, 'SYP', { hidden: db.settings.hideAmounts === true }),
@@ -104,7 +106,7 @@ export default function BudgetsScreen() {
 
         <SectionTitle>{t('budgets.addTitle')}</SectionTitle>
         <Card>
-          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8, textAlign: alignText }}>
             {t('budgets.pickCategory')}
           </Text>
           <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>

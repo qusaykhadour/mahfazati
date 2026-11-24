@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
 import {
@@ -20,6 +21,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
 export default function DebtsScreen() {
+  const { align: alignText } = useDir();
   const { db, theme, setDebtArchived } = useStore();
   const { t } = useI18n();
   const router = useRouter();
@@ -73,13 +75,13 @@ export default function DebtsScreen() {
         />
 
         <Card style={{ gap: 6 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
             {t('debts.totalRemaining', { who: isOwed ? t('debts.owed') : t('debts.owing') })}
           </Text>
-          <Text style={{ color: accent, fontSize: 24, fontWeight: '900', textAlign: 'right' }}>
+          <Text style={{ color: accent, fontSize: 24, fontWeight: '900', textAlign: alignText }}>
             {formatMoney(totalSyp, 'SYP', { hidden: hide })}
           </Text>
-          <Text style={{ color: accent, fontSize: 16, fontWeight: '800', textAlign: 'right' }}>
+          <Text style={{ color: accent, fontSize: 16, fontWeight: '800', textAlign: alignText }}>
             {formatMoney(totalUsd, 'USD', { hidden: hide })}
           </Text>
         </Card>
@@ -107,7 +109,7 @@ export default function DebtsScreen() {
                   <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 18 }}>{isOwed ? '📥' : '📤'}</Text>
                     <Text
-                      style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: 'right' }}
+                      style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: alignText }}
                     >
                       {debt.person}
                     </Text>
@@ -123,18 +125,18 @@ export default function DebtsScreen() {
                     </Text>
                   </View>
                   {debt.note ? (
-                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
+                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
                       {debt.note}
                     </Text>
                   ) : null}
                   <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={accent} />
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
                     {t('debts.paidOf', { paid: formatMoney(debt.paid, debt.currency, { hidden: hide }), total: formatMoney(debt.amount, debt.currency, { hidden: hide }) })}
                     {settled ? t('debts.settled') : ''}
                   </Text>
                   {settled ? (
                     <Pressable onPress={() => setDebtArchived(debt.id, true)} hitSlop={6}>
-                      <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: '800', textAlign: 'right', marginTop: 4 }}>
+                      <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: '800', textAlign: alignText, marginTop: 4 }}>
                         {t('debts.archiveBtn')} 🗄️
                       </Text>
                     </Pressable>
@@ -158,7 +160,7 @@ export default function DebtsScreen() {
             {archivedList.map((debt) => (
               <Card key={debt.id}>
                 <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
-                  <Text style={{ color: theme.muted, fontSize: 12.5, flex: 1, textAlign: 'right' }}>
+                  <Text style={{ color: theme.muted, fontSize: 12.5, flex: 1, textAlign: alignText }}>
                     {debt.person} · {formatMoney(debtRemaining(debt.paid, debt.amount), debt.currency, { hidden: hide })}
                   </Text>
                   <Pressable onPress={() => setDebtArchived(debt.id, false)} hitSlop={6}>

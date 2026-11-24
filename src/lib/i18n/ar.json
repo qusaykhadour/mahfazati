@@ -339,6 +339,8 @@
   "danger.wiped": "تم مسح البيانات وإعادة الإعدادات الافتراضية",
   "crypto.banner.done": "تمت ترقية تشفير بياناتك إلى الإصدار الجديد بنجاح ✅",
   "crypto.banner.failed": "تعذّرت ترقية التشفير — بياناتك القديمة سليمة والتطبيق يعمل بها كما هي. أعد المحاولة بإغلاق التطبيق وفتحه.",
+  "crypto.retry": "إعادة المحاولة الآن",
+  "crypto.retrying": "جارٍ إعادة المحاولة…",
   "budgets.title": "الموازنات الشهرية",
   "budgets.subtitle": "سقف صرف لكل تصنيف — شهر {month}",
   "budgets.overBanner": "⚠️ تجاوزت سقف تصنيف على الأقل هذا الشهر",
@@ -370,6 +372,7 @@
   "recurring.dayNote": "بدون يوم: تظهر كقاعدة تنفيذ يدوي بضغطة واحدة.",
   "recurring.save": "حفظ القاعدة",
   "recurring.dueTitle": "معاملات متكررة مستحقة اليوم — بضغطة تنفيذ",
+  "recurring.manageHint": "إدارة القواعد الشهرية",
   "debts.dueTitle": "ديون تستحق قريباً",
   "debts.overdue": "{person}: متأخر!",
   "debts.inDays": "بعد {n} يوم",
@@ -415,5 +418,12 @@
   "currency.TRY": "ليرة تركية",
   "currency.USD": "دولار أمريكي",
   "currency.EUR": "يورو",
-  "currency.CNY": "يوان صيني"
+  "currency.CNY": "يوان صيني",
+  "account.acc-cash": "نقداً",
+  "account.acc-cash-usd": "نقداً دولار",
+  "chart.income": "— دخل",
+  "chart.expense": "— مصروف",
+  "bio.face": "وجهك",
+  "bio.finger": "بصمة إصبعك",
+  "common.cancel": "إلغاء"
 }

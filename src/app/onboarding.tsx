@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { Btn, Card, Field, Screen, useTheme } from '../components/ui';
 import { Logo } from '../components/Logo';
@@ -11,6 +12,7 @@ export default function OnboardingScreen() {
   const { db, updateSettings } = useStore();
   const { t, isRTL } = useI18n();
   const theme = useTheme();
+  const { align: alignText } = useDir();
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [name, setName] = useState(db.settings.userName ?? '');
@@ -31,10 +33,10 @@ export default function OnboardingScreen() {
 
       {step === 0 ? (
         <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.text, fontSize: 14.5, textAlign: 'right', lineHeight: 24 }}>
+          <Text style={{ color: theme.text, fontSize: 14.5, textAlign: alignText, lineHeight: 24 }}>
             {t('onboarding.intro')}
           </Text>
-          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right', lineHeight: 22 }}>
+          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, lineHeight: 22 }}>
             {t('onboarding.features')}
           </Text>
           <Btn label={t('onboarding.next')} onPress={() => setStep(1)} />
@@ -49,7 +51,7 @@ export default function OnboardingScreen() {
             onChangeText={setName}
             placeholder={t('onboarding.namePlaceholder')}
           />
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('onboarding.nameNote')}
           </Text>
           <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
@@ -61,10 +63,10 @@ export default function OnboardingScreen() {
 
       {step === 2 ? (
         <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.text, fontSize: 14.5, textAlign: 'right', lineHeight: 24 }}>
+          <Text style={{ color: theme.text, fontSize: 14.5, textAlign: alignText, lineHeight: 24 }}>
             {t('onboarding.firstStep')}
           </Text>
-          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>
+          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>
             {t('onboarding.firstTx')}
           </Text>
           <Btn label={t('onboarding.start')} onPress={finish} />
