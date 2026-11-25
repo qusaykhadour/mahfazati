@@ -8,24 +8,25 @@ import { I18nProvider } from '../lib/i18n';
 import { SplashIntro } from '../components/SplashIntro';
 import { LockGate } from '../components/LockGate';
 import { migrateCryptoV1ToV2 } from '../lib/migration';
+import { bootTarget } from '../lib/boot';
 import { useEffect } from 'react';
 
 function RootStack() {
   const theme = useStore().theme;
-  const { ready } = useStore();
-  const [multiProfile, setMultiProfile] = React.useState(false);
+  const { db, ready, profileCount } = useStore();
+  const router = useRouter();
+  const [navigated, setNavigated] = React.useState(false);
   useEffect(() => {
     // ترحيل التشفير عند الإقلاع (SPEC §4): آمن للتكرار، لا يحذف v1 قبل نجاح إعادة التشفير
     migrateCryptoV1ToV2().catch((e) => console.warn('crypto migration:', e));
   }, []);
+  // توجيه واحد بعد الجاهزية: منتقي الشخصيات عند وجود شخصيتين أو أكثر، وإلا الشاشة الرئيسية
+  // (وهي نفسها توجّه إلى onboarding عند أول تشغيل). قرار واحد من bootTarget — بلا سباق.
   useEffect(() => {
-    if (!ready) return;
-    // بوابة تعدد المستخدمين: الإقلاع على منتقي الشخصيات فقط إذا وُجدت شخصيتان أو أكثر
-    import('../lib/profiles')
-      .then(({ listProfiles }) => listProfiles())
-      .then((profiles) => setMultiProfile(profiles.length > 1))
-      .catch(() => setMultiProfile(false));
-  }, [ready]);
+    if (!ready || navigated) return;
+    setNavigated(true);
+    router.replace(bootTarget(db, profileCount));
+  }, [ready, navigated]);
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />
@@ -39,21 +40,8 @@ function RootStack() {
         />
         <SplashIntro />
       </LockGate>
-      {multiProfile && ready ? <ProfileGate /> : null}
     </View>
   );
-}
-
-/** عند وجود شخصيتين أو أكثر: نوجّه إلى منتقي الشخصيات مرة واحدة بعد الإقلاع */
-function ProfileGate() {
-  const router = useRouter();
-  const [done, setDone] = React.useState(false);
-  useEffect(() => {
-    if (done) return;
-    setDone(true);
-    router.replace('/profiles');
-  }, [done]);
-  return null;
 }
 
 export default function RootLayout() {

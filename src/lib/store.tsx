@@ -1,8 +1,6 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { defaultDB, loadDB, saveDB, parseImportedDB, purgeAll, setProfileScope, LEGACY_KEY } from './storage';
-import { listProfiles, createProfile, setActiveProfileId, getActiveProfileId, type ProfileMeta } from './profiles';
-import { saveDailyBackup } from './backups';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { defaultDB, saveDB, parseImportedDB, purgeAll } from './storage';
+import { bootstrap } from './boot';
 import { themeOf, type Theme } from './theme';
 import type { Account, Budget, Category, DB, Debt, Goal, RecurringRule, Settings, Tx } from './types';
 import { todayISO } from './selectors';
@@ -14,6 +12,8 @@ export function newId(prefix = 'id'): string {
 interface StoreValue {
   db: DB;
   ready: boolean;
+  /** عدد ملفات المستخدمين على الجهاز — 1 أو أقل يعني بلا تعدد مستخدمين */
+  profileCount: number;
   theme: Theme;
   setTheme: (theme: 'light' | 'dark') => void;
   addTx: (input: Omit<Tx, 'id'>) => void;
@@ -49,58 +49,50 @@ const StoreContext = createContext<StoreValue | null>(null);
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<DB>(defaultDB);
   const [ready, setReady] = useState(false);
+  const [profileCount, setProfileCount] = useState(0);
+  // false بعد إقلاع فاشل (مخزون تالف بلا استعادة) — يمنع الحفظ التلقائي فوق المخزون
+  const writableRef = useRef(true);
 
   useEffect(() => {
     let alive = true;
     (async () => {
-      // ترحيل المستخدم الواحد إلى أول شخصية — بلا أي فقد:
-      // إن لم يوجد فهرس شخصيات لكن وُجدت بيانات قديمة، ننشئ شخصية أولى ونفعّلها
-      let profiles: ProfileMeta[] = [];
       try {
-        profiles = await listProfiles();
-        const activeId = await getActiveProfileId();
-        if (profiles.length === 0) {
-          const legacyRaw = await AsyncStorage.getItem(LEGACY_KEY);
-          if (legacyRaw) {
-            const first = await createProfile('User 1');
-            profiles = [first];
-          }
-        }
-        if (profiles.length > 0) {
-          const target = activeId && profiles.some((p) => p.id === activeId) ? activeId : profiles[0].id;
-          setProfileScope(target);
-          await setActiveProfileId(target);
-        } else {
-          setProfileScope(null);
-        }
-      } catch {
-        setProfileScope(null);
+        const res = await bootstrap();
+        if (!alive) return;
+        writableRef.current = res.ok;
+        setDb(res.db);
+        setProfileCount(res.profileCount);
+      } finally {
+        // الجاهزية تُضبط دائماً مهما حدث — لا شاشة بداية معلقة أبداً
+        if (alive) setReady(true);
       }
-      const res = await loadDB();
-      if (!alive) return;
-      setDb(res.db);
-      setReady(res.ok);
-      if (res.ok) saveDailyBackup(res.db);
     })().catch(() => {
-      if (alive) setReady(false);
+      if (!alive) return;
+      writableRef.current = true;
+      setDb(defaultDB());
     });
     return () => {
       alive = false;
     };
   }, []);
 
-  // الحفظ فقط بعد تحميل ناجح — لا نكتب فوق بيانات تالفة/غير قابلة للفك
+  // الحفظ فقط بعد اكتمال الإقلاع وعندما يكون المخزون قابلاً للكتابة
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !writableRef.current) return;
     saveDB(db).catch(() => {});
   }, [db, ready]);
 
   const value = useMemo<StoreValue>(() => {
-    const patch = (fn: (current: DB) => DB) => setDb((current) => fn(current));
+    const patch = (fn: (current: DB) => DB) => {
+      // أي تعديل من المستخدم إجراء صريح — يُخوّل الكتابة حتى بعد إقلاع فاشل
+      writableRef.current = true;
+      setDb((current) => fn(current));
+    };
 
     return {
       db,
       ready,
+      profileCount,
       theme: themeOf(db.settings.theme),
       setTheme: (theme) =>
         patch((current) => ({ ...current, settings: { ...current.settings, theme } })),
@@ -228,12 +220,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updateSettings: (next) =>
         patch((current) => ({ ...current, settings: { ...current.settings, ...next } })),
 
-      replaceDB: (next) => setDb({ ...next, version: 2 }),
+      replaceDB: (next) => {
+        writableRef.current = true;
+        setDb({ ...next, version: 2 });
+      },
 
-      importFromText: (text) => setDb(parseImportedDB(text)),
+      importFromText: (text) => {
+        writableRef.current = true;
+        setDb(parseImportedDB(text));
+      },
 
       resetAll: async () => {
         await purgeAll();
+        writableRef.current = true;
         setDb(defaultDB());
       },
 

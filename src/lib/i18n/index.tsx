@@ -46,21 +46,34 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   // مزامنة اتجاه النظام الأصلي + لغة العملات مع لغة الواجهة.
   // تغيير الاتجاه في RN يتطلب إعادة تحميل الواجهة — نستخدم Updates.reload للبناء الإنتاجي فقط.
-  const reloadedRef = React.useRef(false);
+  // علامة الرحلة تُحفظ في AsyncStorage (لا في ref): كل reloadAsync يبدأ جلسة JS جديدة
+  // تُصفّر الـ refs — وبدون علامة دائمة تكرّر الحلقة إلى ما لا نهاية على أندرويد
+  // (إعادة تحميل لا تغيّر isRTL => محاولة reload من جديد => سبلاش للأبد).
   useEffect(() => {
     setMoneyLocale(locale);
     setTranslateLocale(locale);
     I18nManager.allowRTL(true);
     I18nManager.forceRTL(locale === 'ar');
     const nativeRTL = I18nManager.getConstants().isRTL as unknown as boolean;
-    if (nativeRTL !== (locale === 'ar') && !reloadedRef.current) {
-      reloadedRef.current = true;
-      // في Expo: إعادة التحميل الطبيعية تطبّق forceRTL الجديد (سلوك Reload المعروف)
-      setTimeout(() => {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const Updates = require('expo-updates') as { reloadAsync?: () => Promise<void> };
-        Updates.reloadAsync?.().catch(() => {});
-      }, 150);
+    if (nativeRTL !== (locale === 'ar')) {
+      const RELOAD_FLAG = `${STORAGE_KEY}.rtlReloaded`;
+      AsyncStorage.getItem(RELOAD_FLAG)
+        .then((raw) => {
+          if (raw === '1') return;
+          AsyncStorage.setItem(RELOAD_FLAG, '1')
+            .then(() => {
+              // في Expo: إعادة التحميل الطبيعية تطبّق forceRTL الجديد (سلوك Reload المعروف)
+              setTimeout(() => {
+                // eslint-disable-next-line @typescript-eslint/no-var-requires
+                const Updates = require('expo-updates') as { reloadAsync?: () => Promise<void> };
+                Updates.reloadAsync?.().catch(() => {});
+              }, 150);
+            })
+            .catch(() => {});
+        })
+        .catch(() => {
+          // بلا تخزين: لا نعيد التحميل إطلاقاً — الاتجاه يُصحّح في التشغيل القادم
+        });
     }
   }, [locale]);
 

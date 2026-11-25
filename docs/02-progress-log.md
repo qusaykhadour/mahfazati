@@ -307,3 +307,12 @@
 - طبقة تعدد الشخصيات: src/lib/profiles.ts + مفاتيح مستقلة لكل شخصية + شاشة ProfileSelector + ترحيل بيانات المستخدم الواحد إلى أول شخصية + مفاتيح i18n.
 - HomeScreen: توجيه onboarding مشروط بجاهزية loadDB (منع فقدان البيانات عند الإغلاق القسري).
 - اختبارات: profiles.test.ts أخضر 6/6، الإجمالي 58/58، tsc نظيف، i18n 435/435.
+## 2026-11-25 — إصلاح تعليق شاشة البداية بعد CI #10 (mini-code/v3)
+
+- السببان الجذريان لعلق التطبيق على سبلاش «محفظتي»:
+  1) src/lib/i18n/index.tsx: علامة reloadedRef تُصفَّر مع كل reloadAsync (جلسة JS جديدة) => حلقة إعادة تحميل لا نهائية عندما لا يتطابق isRTL مع اللغة المحفوظة (سلوك release APK). الإصلاح: علامة rtlReloaded دائمة في AsyncStorage تمنع التكرار.
+  2) src/lib/store.tsx: setReady(res.ok) كانت تُبقي ready=false للأبد عند فشل قراءة التشفير. الإصلاح: استخراج مسار الإقلاع إلى src/lib/boot.ts (bootstrap لا يرمي أبداً) مع try/finally يضمن setReady(true) دائماً؛ writableRef يمنع الحفظ التلقائي فوق مخزون تالف لكن أي تعديل من المستخدم يخوّل الكتابة.
+- خلل ترحيل إضافي مُكتشف ومُصلح: bootstrap كان ينسخ بيانات LEGACY_KEY إلى مفتاح الشخصية الجديدة (profileDataKey) — سابقاً كان الترحيل يخلق شخصية فارغة.
+- توجيه موحّد بعد الإقلاع عبر bootTarget(db, profileCount): /profiles عند شخصيتين+، /onboarding عند أول تشغيل، وإلا / — بدلاً من منطقين متوازيين في _layout.tsx وindex.tsx (أُزيل ProfileGate المنفصل).
+- اختبار تكامل جديد src/lib/__tests__/boot.test.ts (7 اختبارات): إقلاع بارد جديد/بيانات قائمة/ترحيل legacy/شخصيتان/فشل تخزين/ثوابت الجاهزية.
+- الفحوص: tsc نظيف، check:i18n 435/435، jest 65/65 (11 suites).

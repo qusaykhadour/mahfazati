@@ -22,6 +22,7 @@ import {
 } from '../lib/selectors';
 import type { Tx } from '../lib/types';
 import { useStore } from '../lib/store';
+import { bootTarget } from '../lib/boot';
 import { useI18n } from '../lib/i18n';
 
 function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
@@ -143,16 +144,16 @@ function QuickAction({
 export default function HomeScreen() {
   const { align: alignText } = useDir();
   const { t, locale } = useI18n();
-  const { db, theme, ready } = useStore();
+  const { db, theme, ready, profileCount } = useStore();
   const router = useRouter();
   const hide = db.settings.hideAmounts === true;
   const wealth = totalWealth(db);
 
-  // أول استعمال: توجيه لشاشة الترحيب — فقط بعد اكتمال التحميل من القرص
+  // أول استعمال: توجيه مبكر لشاشة الترحيب — فقط بعد اكتمال التحميل من القرص
   // (بدون هذا البوابة، الإقلاع البارد يقرأ defaultDB قبل hydration فيوجّه خطأً إلى onboarding)
   React.useEffect(() => {
     if (!ready) return;
-    if (db.settings.welcomed !== true) router.replace('/onboarding');
+    router.replace(bootTarget(db, profileCount));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
   const totals = monthTotals(db, monthKey(new Date()));
