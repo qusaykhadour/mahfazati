@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
 import {
@@ -14,8 +15,11 @@ import {
 } from '../components/ui';
 import { formatMoney, fromSypMinor, percent, toSypMinor } from '../lib/money';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 
 export default function SavingsScreen() {
+  const { align: alignText } = useDir();
+  const { t } = useI18n();
   const { db, theme } = useStore();
   const router = useRouter();
   const hide = db.settings.hideAmounts === true;
@@ -29,8 +33,8 @@ export default function SavingsScreen() {
     <View style={{ flex: 1 }}>
       <Screen>
         <Header
-          title="المدخرات"
-          subtitle="أهداف ادخار مع تقدّم واضح"
+          title={t('savings.title')}
+          subtitle={t('savings.subtitle')}
           right={
             <Pressable
               onPress={() => router.push('/goal-form')}
@@ -49,28 +53,28 @@ export default function SavingsScreen() {
         />
 
         <Card tone="primary" style={{ gap: 6 }}>
-          <Text style={{ color: theme.onPrimary, opacity: 0.82, fontSize: 12.5, textAlign: 'right' }}>
-            مجموع المدخر
+          <Text style={{ color: theme.onPrimary, opacity: 0.82, fontSize: 12.5, textAlign: alignText }}>
+            {t('savings.total')}
           </Text>
-          <Text style={{ color: theme.onPrimary, fontSize: 25, fontWeight: '900', textAlign: 'right' }}>
+          <Text style={{ color: theme.onPrimary, fontSize: 25, fontWeight: '900', textAlign: alignText }}>
             {formatMoney(totalSyp, 'SYP', { hidden: hide })}
           </Text>
-          <Text style={{ color: theme.onPrimary, opacity: 0.9, fontSize: 15, fontWeight: '700', textAlign: 'right' }}>
+          <Text style={{ color: theme.onPrimary, opacity: 0.9, fontSize: 15, fontWeight: '700', textAlign: alignText }}>
             {formatMoney(totalUsd, 'USD', { hidden: hide })}
           </Text>
-          <Text style={{ color: theme.onPrimary, opacity: 0.72, fontSize: 11.5, textAlign: 'right', marginTop: 2 }}>
-            من هدف {formatMoney(targetSyp, 'SYP')} + {formatMoney(targetUsd, 'USD')}
+          <Text style={{ color: theme.onPrimary, opacity: 0.72, fontSize: 11.5, textAlign: alignText, marginTop: 2 }}>
+            {t('savings.ofGoals', { syp: formatMoney(targetSyp, 'SYP'), usd: formatMoney(targetUsd, 'USD') })}
           </Text>
         </Card>
 
-        <SectionTitle>{`${db.goals.length} هدف`}</SectionTitle>
+        <SectionTitle>{t('savings.count', { n: db.goals.length })}</SectionTitle>
 
         {db.goals.length === 0 ? (
           <Card>
             <Empty
               emoji="🎯"
-              text="ما في أهداف ادخار"
-              hint="حدّد هدفاً (موبايل جديد، سفر...) وتابع نسبة الإنجاز."
+              text={t('savings.empty')}
+              hint={t('savings.emptyHint')}
             />
           </Card>
         ) : (
@@ -86,7 +90,7 @@ export default function SavingsScreen() {
                   <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 18 }}>{done ? '🏆' : '🎯'}</Text>
                     <Text
-                      style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: 'right' }}
+                      style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: alignText }}
                     >
                       {goal.name}
                     </Text>
@@ -94,16 +98,16 @@ export default function SavingsScreen() {
                       {percent(goal.saved, goal.target)}%
                     </Text>                  </View>
                   <ProgressBar value={ratio} color={done ? theme.income : theme.primary} />
-                  <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between' }}>
-                    <Text style={{ color: theme.text, fontSize: 12.5, fontWeight: '700' }}>
+                  <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                    <Text style={{ color: theme.text, fontSize: 12.5, fontWeight: '700' }} numberOfLines={1}>
                       {formatMoney(goal.saved, goal.currency, { hidden: hide })}
                     </Text>
-                    <Text style={{ color: theme.muted, fontSize: 12 }}>
-                      الهدف {formatMoney(goal.target, goal.currency, { hidden: hide })}
+                    <Text style={{ color: theme.muted, fontSize: 12 }} numberOfLines={1} ellipsizeMode="middle">
+                      {t('savings.goalTarget', { target: formatMoney(goal.target, goal.currency, { hidden: hide }) })}
                     </Text>
                   </View>
                   {goal.note ? (
-                    <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
+                    <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
                       {goal.note}
                     </Text>
                   ) : null}
@@ -113,7 +117,7 @@ export default function SavingsScreen() {
           })
         )}
 
-        <Btn label="إضافة هدف" icon="＋" variant="soft" onPress={() => router.push('/goal-form')} />
+        <Btn label={t('savings.add')} icon="＋" variant="soft" onPress={() => router.push('/goal-form')} />
       </Screen>
       <TabBar />
     </View>

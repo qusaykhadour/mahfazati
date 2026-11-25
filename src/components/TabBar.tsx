@@ -3,14 +3,15 @@ import { Pressable, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 
 const ITEMS = [
-  { route: '/', label: 'الرئيسية', emoji: '🏠' },
-  { route: '/accounts', label: 'الحسابات', emoji: '💳' },
-  { route: '/debts', label: 'الديون', emoji: '🤝' },
-  { route: '/savings', label: 'المدخرات', emoji: '🎯' },
-  { route: '/reports', label: 'التقارير', emoji: '📊' },
-  { route: '/settings', label: 'الإعدادات', emoji: '⚙️' },
+  { route: '/', key: 'tab.home', emoji: '🏠' },
+  { route: '/accounts', key: 'tab.accounts', emoji: '💳' },
+  { route: '/debts', key: 'tab.debts', emoji: '🤝' },
+  { route: '/savings', key: 'tab.savings', emoji: '🎯' },
+  { route: '/reports', key: 'tab.reports', emoji: '📊' },
+  { route: '/settings', key: 'tab.settings', emoji: '⚙️' },
 ] as const;
 
 export function TabBar() {
@@ -18,6 +19,7 @@ export function TabBar() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const theme = useStore().theme;
+  const { t } = useI18n();
 
   return (
     <View
@@ -68,7 +70,7 @@ export function TabBar() {
               }}
               numberOfLines={1}
             >
-              {item.label}
+              {t(item.key)}
             </Text>
           </Pressable>
         );

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
 import {
@@ -17,14 +18,18 @@ import { formatMoney, fromSypMinor, percent, toSypMinor } from '../lib/money';
 import { debtRemaining } from '../lib/selectors';
 import type { DebtDirection } from '../lib/types';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 
 export default function DebtsScreen() {
-  const { db, theme } = useStore();
+  const { align: alignText } = useDir();
+  const { db, theme, setDebtArchived } = useStore();
+  const { t } = useI18n();
   const router = useRouter();
   const [direction, setDirection] = useState<DebtDirection>('owed');
   const hide = db.settings.hideAmounts === true;
 
-  const list = db.debts.filter((debt) => debt.direction === direction);
+  const list = db.debts.filter((debt) => debt.direction === direction && !debt.archived);
+  const archivedList = db.debts.filter((debt) => debt.direction === direction && debt.archived === true);
   const totalSyp = list.reduce(
     (sum, debt) =>
       sum + toSypMinor(debtRemaining(debt.paid, debt.amount), debt.currency, db.settings),
@@ -39,8 +44,8 @@ export default function DebtsScreen() {
     <View style={{ flex: 1 }}>
       <Screen>
         <Header
-          title="الديون"
-          subtitle="لي عند الناس وعليّ للناس"
+          title={t("debts.title")}
+          subtitle={t("debts.subtitle")}
           right={
             <Pressable
               onPress={() =>
@@ -64,31 +69,31 @@ export default function DebtsScreen() {
           value={direction}
           onChange={setDirection}
           options={[
-            { value: 'owed', label: 'لي' },
-            { value: 'owing', label: 'عليّ' },
+            { value: 'owed', label: t('debts.owed') },
+            { value: 'owing', label: t('debts.owing') },
           ]}
         />
 
         <Card style={{ gap: 6 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
-            إجمالي المتبقّي {isOwed ? 'لي' : 'عليّ'} — كل العملات بالليرة
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+            {t('debts.totalRemaining', { who: isOwed ? t('debts.owed') : t('debts.owing') })}
           </Text>
-          <Text style={{ color: accent, fontSize: 24, fontWeight: '900', textAlign: 'right' }}>
+          <Text style={{ color: accent, fontSize: 24, fontWeight: '900', textAlign: alignText }}>
             {formatMoney(totalSyp, 'SYP', { hidden: hide })}
           </Text>
-          <Text style={{ color: accent, fontSize: 16, fontWeight: '800', textAlign: 'right' }}>
+          <Text style={{ color: accent, fontSize: 16, fontWeight: '800', textAlign: alignText }}>
             {formatMoney(totalUsd, 'USD', { hidden: hide })}
           </Text>
         </Card>
 
-        <SectionTitle>{`${list.length} شخص`}</SectionTitle>
+        <SectionTitle>{t('debts.people', { n: list.length })}</SectionTitle>
 
         {list.length === 0 ? (
           <Card>
             <Empty
               emoji="🤝"
-              text={isOwed ? 'ما في ديون لك' : 'ما في ديون عليك'}
-              hint="اضغط + لتسجيل دين جديد، والتسديد الجزئي متاح."
+              text={isOwed ? t('debts.emptyOwed') : t('debts.emptyOwing')}
+              hint={t('debts.emptyHint')}
             />
           </Card>
         ) : (
@@ -104,7 +109,7 @@ export default function DebtsScreen() {
                   <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 18 }}>{isOwed ? '📥' : '📤'}</Text>
                     <Text
-                      style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: 'right' }}
+                      style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: alignText }}
                     >
                       {debt.person}
                     </Text>
@@ -120,16 +125,22 @@ export default function DebtsScreen() {
                     </Text>
                   </View>
                   {debt.note ? (
-                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>
+                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
                       {debt.note}
                     </Text>
                   ) : null}
                   <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={accent} />
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-                    مسدَّد {formatMoney(debt.paid, debt.currency, { hidden: hide })} من{' '}
-                    {formatMoney(debt.amount, debt.currency, { hidden: hide })}
-                    {settled ? ' · مكتمل ✅' : ''}
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                    {t('debts.paidOf', { paid: formatMoney(debt.paid, debt.currency, { hidden: hide }), total: formatMoney(debt.amount, debt.currency, { hidden: hide }) })}
+                    {settled ? t('debts.settled') : ''}
                   </Text>
+                  {settled ? (
+                    <Pressable onPress={() => setDebtArchived(debt.id, true)} hitSlop={6}>
+                      <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: '800', textAlign: alignText, marginTop: 4 }}>
+                        {t('debts.archiveBtn')} 🗄️
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </Card>
               </Pressable>
             );
@@ -137,11 +148,31 @@ export default function DebtsScreen() {
         )}
 
         <Btn
-          label={isOwed ? 'دين لي' : 'دين عليّ'}
+          label={isOwed ? t('debts.addOwed') : t('debts.addOwing')}
           icon="＋"
           variant="soft"
           onPress={() => router.push({ pathname: '/debt-form', params: { direction } })}
         />
+
+        {archivedList.length > 0 ? (
+          <>
+            <SectionTitle>{t('debts.archivedTitle')}</SectionTitle>
+            {archivedList.map((debt) => (
+              <Card key={debt.id}>
+                <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                  <Text style={{ color: theme.muted, fontSize: 12.5, flex: 1, textAlign: alignText }}>
+                    {debt.person} · {formatMoney(debtRemaining(debt.paid, debt.amount), debt.currency, { hidden: hide })}
+                  </Text>
+                  <Pressable onPress={() => setDebtArchived(debt.id, false)} hitSlop={6}>
+                    <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: '800' }}>
+                      {t('debts.restore')}
+                    </Text>
+                  </Pressable>
+                </View>
+              </Card>
+            ))}
+          </>
+        ) : null}
       </Screen>
       <TabBar />
     </View>

@@ -1,20 +1,24 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
 import { Btn, Card, Empty, Header, Screen, SectionTitle, useTheme } from '../components/ui';
 import { formatMoney, CURRENCIES } from '../lib/money';
 import { accountBalance, sumAccountsIn } from '../lib/selectors';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 
 const KIND_LABEL: Record<string, string> = {
-  cash: 'نقد',
-  bank: 'بنك',
-  wallet: 'محفظة',
+  cash: 'accounts.kind.cash',
+  bank: 'accounts.kind.bank',
+  wallet: 'accounts.kind.wallet',
 };
 
 export default function AccountsScreen() {
+  const { align: alignText } = useDir();
   const { db, theme } = useStore();
+  const { t, currencyLabel } = useI18n();
   const router = useRouter();
   const hide = db.settings.hideAmounts === true;
   const totalSyp = sumAccountsIn(db, 'SYP');
@@ -24,8 +28,8 @@ export default function AccountsScreen() {
     <View style={{ flex: 1 }}>
       <Screen>
         <Header
-          title="الحسابات"
-          subtitle="أرصدة محسوبة من الحركات"
+          title={t('accounts.title')}
+          subtitle={t('accounts.subtitle')}
           right={
             <Pressable
               onPress={() => router.push('/account-form')}
@@ -45,14 +49,14 @@ export default function AccountsScreen() {
 
         <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
           <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>كل الحسابات بالليرة</Text>
-            <Text style={{ color: theme.text, fontSize: 17, fontWeight: '800', textAlign: 'right' }}>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('accounts.totalSyp')}</Text>
+            <Text style={{ color: theme.text, fontSize: 17, fontWeight: '800', textAlign: alignText }}>
               {formatMoney(totalSyp, 'SYP', { hidden: hide })}
             </Text>
           </Card>
           <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'right' }}>بالمقابل دولار</Text>
-            <Text style={{ color: theme.text, fontSize: 17, fontWeight: '800', textAlign: 'right' }}>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('accounts.totalUsd')}</Text>
+            <Text style={{ color: theme.text, fontSize: 17, fontWeight: '800', textAlign: alignText }}>
               {formatMoney(totalUsd, 'USD', { hidden: hide })}
             </Text>
           </Card>
@@ -60,15 +64,15 @@ export default function AccountsScreen() {
 
         <SectionTitle
           right={
-            <Text style={{ color: theme.muted, fontSize: 12 }}>{db.accounts.length} حساب</Text>
+            <Text style={{ color: theme.muted, fontSize: 12 }}>{t('accounts.count', { n: db.accounts.length })}</Text>
           }
         >
-          كل الحسابات
+          {t('accounts.section')}
         </SectionTitle>
 
         {db.accounts.length === 0 ? (
           <Card>
-            <Empty emoji="💳" text="ما في حسابات" hint="أضف حساباً نقدياً أو بنكياً للبدء." />
+            <Empty emoji="💳" text={t('accounts.empty')} hint={t('accounts.emptyHint')} />
           </Card>
         ) : (
           db.accounts.map((account) => {
@@ -87,7 +91,7 @@ export default function AccountsScreen() {
                       {account.kind === 'bank' ? '🏦' : account.kind === 'wallet' ? '📱' : '💵'}
                     </Text>
                     <Text
-                      style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: 'right' }}
+                      style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: alignText }}
                     >
                       {account.name}
                     </Text>
@@ -101,9 +105,9 @@ export default function AccountsScreen() {
                       {formatMoney(balance, account.currency, { hidden: hide })}
                     </Text>
                   </View>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-                    {KIND_LABEL[account.kind]} · {CURRENCIES[account.currency].label} ·{' '}
-                    {txs} حركة
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                    {t(KIND_LABEL[account.kind])} · {currencyLabel(account.currency)} ·{' '}
+                    {t('accounts.txs', { n: txs })}
                   </Text>
                 </Card>
               </Pressable>
@@ -112,7 +116,7 @@ export default function AccountsScreen() {
         )}
 
         <Btn
-          label="إضافة حساب"
+          label={t('accounts.add')}
           icon="＋"
           variant="soft"
           onPress={() => router.push('/account-form')}

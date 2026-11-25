@@ -25,6 +25,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm install # حتى يُحدَّث package-lock.json على الفرع
+      - run: npm run check:i18n
       - run: npx tsc --noEmit
       - run: npm test
 

@@ -11,7 +11,37 @@ export const CURRENCIES: Record<
   CNY: { decimals: 2, symbol: '¥', label: 'يوان صيني', short: '¥', flag: '🇨🇳' },
 };
 
+/** أسماء واختصارات إنجليزية — تُستخدم عندما تكون لغة الواجهة الإنجليزية */
+export const CURRENCY_LABELS_EN: Record<Currency, { label: string; short: string }> = {
+  SYP: { label: 'Syrian Pound', short: 'SYP' },
+  TRY: { label: 'Turkish Lira', short: 'TRY' },
+  USD: { label: 'US Dollar', short: '$' },
+  EUR: { label: 'Euro', short: '€' },
+  CNY: { label: 'Chinese Yuan', short: '¥' },
+};
+
 export const CURRENCY_ORDER: Currency[] = ['SYP', 'USD', 'EUR', 'TRY', 'CNY'];
+
+/** لغة عرض العملة الحالية — يضبطها I18nProvider عند تحميل اللغة أو تغييرها */
+let moneyLocale: 'ar' | 'en' = 'ar';
+export function setMoneyLocale(locale: 'ar' | 'en'): void {
+  moneyLocale = locale;
+}
+
+/** اسم العملة بلغة الواجهة الحالية (أو اللغة الممرَّرة صراحة) */
+export function currencyLabelOf(code: Currency, locale: 'ar' | 'en' = moneyLocale): string {
+  return locale === 'en' ? CURRENCY_LABELS_EN[code].label : CURRENCIES[code].label;
+}
+
+/** اختصار العملة بلغة الواجهة الحالية — SYP/TRY تُعرض بالحروف اللاتينية في الإنجليزية */
+export function currencyShortOf(code: Currency, locale: 'ar' | 'en' = moneyLocale): string {
+  return locale === 'en' ? CURRENCY_LABELS_EN[code].short : CURRENCIES[code].short;
+}
+
+/** رمز العملة في المبالغ حسب اللغة (ل.س في العربية، SYP في الإنجليزية) */
+export function currencySymbolOf(code: Currency, locale: 'ar' | 'en' = moneyLocale): string {
+  return locale === 'en' ? CURRENCY_LABELS_EN[code].short : CURRENCIES[code].symbol;
+}
 
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
@@ -71,7 +101,8 @@ export function formatMoney(
   opts?: { sign?: boolean; hidden?: boolean }
 ): string {
   if (opts?.hidden) return '••••';
-  const { decimals, symbol } = CURRENCIES[currency];
+  const { decimals } = CURRENCIES[currency];
+  const symbol = currencySymbolOf(currency);
   const value = minor / Math.pow(10, decimals);
   const body = Math.abs(value).toLocaleString('en-US', {
     minimumFractionDigits: decimals,
@@ -98,7 +129,7 @@ export function percent(part: number, total: number): number {
 
 /** سعر عملة مقابل الليرة — الليرة نفسها سعرها 1/1 دائماً */
 export function rateQuote(settings: Settings, currency: Currency, market?: RateMarket): RateQuote {
-  if (currency === 'SYP') return { buy: 1, sell: 1, source: 'أصل' };
+  if (currency === 'SYP') return { buy: 1, sell: 1, source: moneyLocale === 'en' ? 'official' : 'أصل' };
   const preferred = market ?? settings.preferredMarket;
   const entry = settings.rates[currency];
   const quote = entry?.[preferred];
@@ -106,7 +137,7 @@ export function rateQuote(settings: Settings, currency: Currency, market?: RateM
   if (quote && quote.buy > 0 && quote.sell > 0) return quote;
   if (fallback && fallback.buy > 0 && fallback.sell > 0) return fallback;
   // لا سعر معروف بعد — نتعامل كأن العملة تساوي ربع دولار تقديراً آمناً من التعطيل؟ لا: نرجع صفراً ونترك الشاشات تخفي
-  return { buy: 0, sell: 0, source: 'غير متوفر' };
+  return { buy: 0, sell: 0, source: moneyLocale === 'en' ? 'unavailable' : 'غير متوفر' };
 }
 
 /** كم ليرة (أصغر وحدة) تساوي مبلغاً بأي عملة — حسب السوق المعتد */

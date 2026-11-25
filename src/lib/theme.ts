@@ -17,48 +17,67 @@ export interface Theme {
   incomeSoft: string;
   expenseSoft: string;
   shadow: string;
+  /** luxury banking accents */
+  gold: string;
+  goldSoft: string;
+  onHeader: string;
+  headerCard: string;
+  headerCardAlt: string;
+  onHeaderMuted: string;
 }
 
 const light: Theme = {
   name: 'light',
-  bg: '#F5F7FB',
+  bg: '#F7F4EE',
   card: '#FFFFFF',
-  cardAlt: '#EEF2F8',
-  text: '#0B1727',
-  muted: '#5D6B82',
-  border: '#E3E9F2',
+  cardAlt: '#F1EDE3',
+  text: '#17130B',
+  muted: '#6E6553',
+  border: '#E7E0D2',
   primary: '#0F766E',
-  primarySoft: '#D9F3ED',
+  primarySoft: '#DCEFEA',
   onPrimary: '#FFFFFF',
-  gradient: ['#0B6B63', '#12A594'],
+  gradient: ['#0B5F57', '#12806F'],
   income: '#128A52',
-  expense: '#D22E2E',
-  transfer: '#4F46E5',
+  expense: '#C22E2E',
+  transfer: '#8A6D1F',
   danger: '#B42318',
   incomeSoft: '#E3F7EC',
-  expenseSoft: '#FDE7E7',
-  shadow: 'rgba(15, 23, 42, 0.10)',
+  expenseSoft: '#FBE7E7',
+  shadow: 'rgba(60, 50, 20, 0.10)',
+  gold: '#B08A2E',
+  goldSoft: '#F3E9CF',
+  onHeader: '#FFFFFF',
+  headerCard: 'rgba(255,255,255,0.10)',
+  headerCardAlt: 'rgba(255,255,255,0.07)',
+  onHeaderMuted: 'rgba(255,255,255,0.85)',
 };
 
 const dark: Theme = {
   name: 'dark',
-  bg: '#080E17',
-  card: '#111A28',
-  cardAlt: '#1A2434',
-  text: '#E9EFF8',
-  muted: '#94A3B8',
-  border: '#223040',
-  primary: '#2DD4BF',
-  primarySoft: '#0E3B36',
-  onPrimary: '#04221F',
-  gradient: ['#0C5F58', '#0E8579'],
-  income: '#4ADE80',
-  expense: '#F87171',
-  transfer: '#A5B4FC',
-  danger: '#FCA5A5',
-  incomeSoft: '#0F2C1D',
-  expenseSoft: '#32181A',
-  shadow: 'rgba(0, 0, 0, 0.45)',
+  bg: '#0A0D12',
+  card: '#131820',
+  cardAlt: '#1B222D',
+  text: '#F0EAD8',
+  muted: '#9A9483',
+  border: '#252D3A',
+  primary: '#D4AF37',
+  primarySoft: '#2B2410',
+  onPrimary: '#171204',
+  gradient: ['#14100A', '#3A2F14'],
+  income: '#3FCE7E',
+  expense: '#F0716F',
+  transfer: '#E3C55C',
+  danger: '#F08A82',
+  incomeSoft: '#12281B',
+  expenseSoft: '#331A19',
+  shadow: 'rgba(0, 0, 0, 0.5)',
+  gold: '#D4AF37',
+  goldSoft: '#2B2410',
+  onHeader: '#F0EAD8',
+  headerCard: 'rgba(212,175,55,0.10)',
+  headerCardAlt: 'rgba(212,175,55,0.06)',
+  onHeaderMuted: 'rgba(240,234,216,0.8)',
 };
 
 export const themes = { light, dark };

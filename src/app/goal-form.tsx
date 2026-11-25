@@ -1,14 +1,18 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
+import { useDir } from '../components/rtl';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Field, ProgressBar, Screen, Segmented, useTheme } from '../components/ui';
 import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, percent, parseAmount } from '../lib/money';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 import type { Currency } from '../lib/types';
 
 export default function GoalFormScreen() {
   const { db, addGoal, updateGoal, removeGoal } = useStore();
+  const { t } = useI18n();
   const theme = useTheme();
+  const { align: alignText } = useDir();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = db.goals.find((g) => g.id === id);
@@ -27,11 +31,11 @@ export default function GoalFormScreen() {
   const save = () => {
     setError('');
     if (!name.trim()) {
-      setError('اكتب اسماً للهدف');
+      setError(t('goals.form.errName'));
       return;
     }
     if (targetMinor <= 0) {
-      setError('أدخل مبلغ الهدف');
+      setError(t('goals.form.errAmount'));
       return;
     }
     const payload = {
@@ -48,11 +52,11 @@ export default function GoalFormScreen() {
 
   return (
     <Screen>
-      <BackBar title={existing ? 'تعديل الهدف' : 'هدف ادخار جديد'} onBack={() => router.back()} />
+      <BackBar title={existing ? t('goals.form.editTitle') : t('goals.form.newTitle')} onBack={() => router.back()} />
 
       <Card style={{ gap: 12 }}>
-        <Field label="اسم الهدف" value={name} onChangeText={setName} placeholder="موبايل جديد، سفر..." />
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>العملة</Text>
+        <Field label={t('goals.form.name')} value={name} onChangeText={setName} placeholder={t('goals.form.namePh')} />
+        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('accounts.form.currency')}</Text>
         <Segmented
           value={currency}
           onChange={setCurrency}
@@ -62,7 +66,7 @@ export default function GoalFormScreen() {
           }))}
         />
         <Field
-          label={`المبلغ المطلوب (${CURRENCIES[currency].symbol})`}
+          label={t('goals.form.target', { sym: CURRENCIES[currency].symbol })}
           value={target}
           onChangeText={setTarget}
           placeholder="0"
@@ -70,26 +74,26 @@ export default function GoalFormScreen() {
           inputStyle={{ fontSize: 20, fontWeight: '800' }}
         />
         <Field
-          label={`المُحصّل حتى الآن (${CURRENCIES[currency].symbol})`}
+          label={t('goals.form.saved', { sym: CURRENCIES[currency].symbol })}
           value={saved}
           onChangeText={setSaved}
           placeholder="0"
           keyboardType="decimal-pad"
         />
-        <Field label="ملاحظة — اختياري" value={note} onChangeText={setNote} placeholder="ملاحظة قصيرة" />
+        <Field label={t('goals.form.note')} value={note} onChangeText={setNote} placeholder={t('goals.form.notePh')} />
       </Card>
 
       {targetMinor > 0 ? (
         <Card style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between' }}>
-            <Text style={{ color: theme.muted, fontSize: 12 }}>التقدّم</Text>
+            <Text style={{ color: theme.muted, fontSize: 12 }}>{t('goals.form.progress')}</Text>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>
               {formatMoney(savedMinor, currency)} / {formatMoney(targetMinor, currency)}
             </Text>
           </View>
           <ProgressBar value={targetMinor > 0 ? Math.min(1, savedMinor / targetMinor) : 0} />
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'right' }}>
-            {percent(savedMinor, targetMinor)}% · المتبقّي{' '}
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            {t('goals.form.remainingPct', { pct: percent(savedMinor, targetMinor), rem: formatMoney(targetMinor - savedMinor, currency) })}
             {formatMoney(Math.max(0, targetMinor - savedMinor), currency)}
           </Text>
         </Card>
@@ -97,19 +101,19 @@ export default function GoalFormScreen() {
 
       {error ? (
         <Card style={{ backgroundColor: theme.expenseSoft, borderColor: theme.expense }}>
-          <Text style={{ color: theme.expense, fontSize: 13, textAlign: 'right', fontWeight: '700' }}>
+          <Text style={{ color: theme.expense, fontSize: 13, textAlign: alignText, fontWeight: '700' }}>
             {error}
           </Text>
         </Card>
       ) : null}
 
-      <Btn label={existing ? 'حفظ التعديلات' : 'إضافة الهدف'} onPress={save} />
+      <Btn label={existing ? t('goals.form.save') : t('goals.form.add')} onPress={save} />
 
       {existing ? (
         confirmDelete ? (
           <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
             <Btn
-              label="تأكيد الحذف"
+              label={t('goals.form.confirmDelete')}
               variant="danger"
               style={{ flex: 1 }}
               onPress={() => {
@@ -117,10 +121,10 @@ export default function GoalFormScreen() {
                 router.back();
               }}
             />
-            <Btn label="إلغاء" variant="soft" style={{ flex: 1 }} onPress={() => setConfirmDelete(false)} />
+            <Btn label={t('goals.form.cancel')} variant="soft" style={{ flex: 1 }} onPress={() => setConfirmDelete(false)} />
           </View>
         ) : (
-          <Btn label="حذف الهدف" variant="ghost" onPress={() => setConfirmDelete(true)} />
+          <Btn label={t('goals.form.delete')} variant="ghost" onPress={() => setConfirmDelete(true)} />
         )
       ) : null}
     </Screen>

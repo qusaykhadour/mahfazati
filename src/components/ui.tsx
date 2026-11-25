@@ -11,8 +11,10 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
+import { useDir } from './rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 
 export function useTheme() {
   return useStore().theme;
@@ -78,14 +80,16 @@ export function Header({
   right?: React.ReactNode;
 }) {
   const theme = useTheme();
+  const { isRTL } = useI18n();
+  const align = isRTL ? ('right' as const) : ('left' as const);
   return (
-    <View style={[styles.headerRow, { marginBottom: 2 }]}>
+    <View style={[isRTL ? styles.headerRow : styles.headerRowLtr, { marginBottom: 2 }]}>
       <View style={{ flex: 1, gap: 3 }}>
-        <Text style={{ color: theme.text, fontSize: 26, fontWeight: '900', textAlign: 'right' }}>
+        <Text style={{ color: theme.text, fontSize: 26, fontWeight: '900', textAlign: align }}>
           {title}
         </Text>
         {subtitle ? (
-          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{subtitle}</Text>
+          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: align }}>{subtitle}</Text>
         ) : null}
       </View>
       {right}
@@ -95,9 +99,11 @@ export function Header({
 
 export function BackBar({ title, onBack }: { title: string; onBack: () => void }) {
   const theme = useTheme();
+  const { isRTL } = useI18n();
+  const align = isRTL ? ('right' as const) : ('left' as const);
   return (
-    <View style={[styles.headerRow, { marginBottom: 6 }]}>
-      <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: 'right', flex: 1 }}>
+    <View style={[isRTL ? styles.headerRow : styles.headerRowLtr, { marginBottom: 6 }]}>
+      <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: align, flex: 1 }}>
         {title}
       </Text>
       <Pressable
@@ -114,7 +120,7 @@ export function BackBar({ title, onBack }: { title: string; onBack: () => void }
           justifyContent: 'center',
         }}
       >
-        <Text style={{ color: theme.text, fontSize: 18, fontWeight: '800' }}>›</Text>
+        <Text style={{ color: theme.text, fontSize: 18, fontWeight: '800', transform: [{ scaleX: isRTL ? 1 : -1 }] }}>›</Text>
       </Pressable>
     </View>
   );
@@ -149,9 +155,10 @@ export function Card({
 
 export function SectionTitle({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   const theme = useTheme();
+  const { align: alignText } = useDir();
   return (
     <View style={[styles.headerRow, { marginTop: 8, marginBottom: -2 }]}>
-      <Text style={{ color: theme.text, fontWeight: '900', fontSize: 16.5, textAlign: 'right', flex: 1 }}>
+      <Text style={{ color: theme.text, fontWeight: '900', fontSize: 16.5, textAlign: alignText, flex: 1 }}>
         {children}
       </Text>
       {right}
@@ -232,10 +239,11 @@ export function Field({
   ...props
 }: TextInputProps & { label?: string; style?: StyleProp<ViewStyle>; inputStyle?: StyleProp<TextStyle> }) {
   const theme = useTheme();
+  const { align: alignText } = useDir();
   return (
     <View style={[{ gap: 6 }, style]}>
       {label ? (
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'right' }}>{label}</Text>
+        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{label}</Text>
       ) : null}
       <TextInput
         placeholderTextColor={theme.muted}
@@ -250,7 +258,7 @@ export function Field({
             paddingHorizontal: 14,
             paddingVertical: 12,
             fontSize: 15.5,
-            textAlign: 'right',
+            textAlign: alignText,
             writingDirection: 'rtl',
           },
           inputStyle,
@@ -427,9 +435,20 @@ export function Tag({ label, color, bg }: { label: string; color: string; bg: st
 
 const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
+  headerRowLtr: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   card: { borderRadius: 20, borderWidth: 1, padding: 16 },
   btn: {
     flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 13,
+    paddingHorizontal: 18,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  btnLtr: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,

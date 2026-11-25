@@ -4,6 +4,7 @@ import { Btn, useTheme } from './ui';
 import { Logo } from './Logo';
 import { AUTO_LOCK_MS, authenticate, checkBiometric } from '../lib/security';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
 
 /**
  * بوابة القفل: تغمّد التطبيق كاملاً عند التفعيل، وعند العودة بعد غياب ربع ساعة.
@@ -11,11 +12,12 @@ import { useStore } from '../lib/store';
  */
 export function LockGate({ children }: { children: React.ReactNode }) {
   const { db } = useStore();
+  const { t } = useI18n();
   const theme = useTheme();
   const enabled = db.settings.lockEnabled === true;
 
   const [locked, setLocked] = useState(false);
-  const [label, setLabel] = useState('بصمة إصبعك');
+  const [label, setLabel] = useState(t('lock.fingerprint'));
   const [checking, setChecking] = useState(false);
   const [failedOnce, setFailedOnce] = useState(false);
   const lastAway = useRef<number | null>(null);
@@ -51,7 +53,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     let alive = true;
     (async () => {
       setChecking(true);
-      const ok = await authenticate(`افتح محفظتك ب${label}`);
+      const ok = await authenticate(t('lock.unlockWith', { label }));
       if (!alive) return;
       setChecking(false);
       if (ok) setLocked(false);
@@ -66,7 +68,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
 
   const retry = async () => {
     setChecking(true);
-    const ok = await authenticate(`افتح محفظتك ب${label}`);
+    const ok = await authenticate(t('lock.unlockWith', { label }));
     setChecking(false);
     if (ok) {
       setFailedOnce(false);
@@ -89,18 +91,18 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     >
       <Logo size={64} />
       <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: 'center' }}>
-        محفظتي مقفلة 🔒
+        {t('lock.title')}
       </Text>
       <Text style={{ color: theme.muted, fontSize: 13, textAlign: 'center' }}>
         {checking
-          ? `بانتظار ${label}...`
+          ? t('lock.waiting', { label })
           : failedOnce
-            ? `ما تم الفتح ب${label} — جرب من جديد.`
-            : `افتح ب${label} حتى تشوف حساباتك.`}
+            ? t('lock.failed', { label })
+            : t('lock.hint', { label })}
       </Text>
-      {!checking ? <Btn label={`فتح ب${label}`} icon="🔐" onPress={retry} /> : null}
+      {!checking ? <Btn label={t('lock.unlockBtn', { label })} icon="🔐" onPress={retry} /> : null}
       <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
-        بياناتك محلية وما بتتأثر بالقفل.
+        {t('lock.note')}
       </Text>
     </View>
   );
