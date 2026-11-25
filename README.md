@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/الإصدار-v2.0.0-0B6B63?style=for-the-badge&logo=shield-check&logoColor=white)
+![Version](https://img.shields.io/badge/الإصدار-v3.0.0-0B6B63?style=for-the-badge&logo=shield-check&logoColor=white)
 ![Platform](https://img.shields.io/badge/Android-7%2B·APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=for-the-badge&logo=react&logoColor=black)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=for-the-badge&logo=expo&logoColor=white)
@@ -20,22 +20,28 @@
 
 ### لماذا محفظتي؟
 - **بلا إنترنت أولاً**: كل شيء يعمل أوفلاين — لا حسابات، لا تسجيل دخول، لا خوادم. بياناتك لا تغادر جهازك أبداً.
+- **مستخدمون متعددون**: شخصيات مستقلة على نفس الهاتف — لكل مستخدم بياناته وقفله بالبصمة الخاص به، مع انتقال آمن بين الشخصيات.
 - **عملات متعددة بأسعار واقعية**: ليرة سورية (سوق سودا ورسمي)، دولار، يورو، ليرة تركية، يوان — مع أسعار شراء/بيع منفصلة كما في السوق الفعلية.
+- **عربية وإنجليزية بالكامل**: واجهة كاملة باللغتين مع اتجاه صحيح RTL/LTR، وتسميات عملات وأسماء أشهر تتبع لغتك.
 - **أسعار تلقائية أو يدوية**: حدّث أسعار السوق السودا (دمشق) بضغطة زر من مصدر sp-today، أو أدخلها يدوياً.
 - **حماية بالبصمة/الوجه**: قفل التطبيق مع قفل تلقائي بعد ربع ساعة غياب، ووضع إخفاء الأرقام، ومنع لقطات الشاشة.
 - **تشفير كامل**: البيانات المالية والنسخ الاحتياطية الداخلية محفوظة مشفّرة AES-256 ومفتاحها داخل Android Keystore.
 - **نسخ احتياطي ذكي**: نسخة تلقائية يومية (آخر ٧ أيام) + تصدير/استيراد كامل بصيغة JSON + نسخة أمان قبل أي استرجاع.
+- **هوية مصرفية داكنة فخمة**: ثيم داكن افتراضي بلمسات ذهبية عبر كل الشاشات.
 
 ### المميزات
 | الميزة | الوصف |
 |---|---|
-| 🏠 الرئيسية | إجمالي الثروة بجميع العملات محوّلاً للليرة والدولار |
-| 💳 الحسابات | نقداً، مصرف، محافظ إلكترونية — بعملات مختلفة |
+| 👥 المستخدمون | شخصيات مستقلة على نفس الهاتف، لكل واحدة قفلها وبياناتها |
+| 🏠 الرئيسية | إجمالي الثروة بجميع العملات، موازنات شهرية، ومؤشر التعرض للعملة |
+| 💳 الحسابات | نقداً، مصرف، محافظ إلكترونية — بعملات مختلفة، مع أرشفة |
 | ➖➕ المعاملات | مصروف/دخل/تحويل بين حسابات مع تحويل عملات تلقائي |
-| 🤝 الديون | «لي عند الناس» و«عليّ للناس» مع تتبع المسدَّد |
-| 🎯 المدخرات | أهداف ادخار مع شريط تقدم |
-| 📊 التقارير | توزيع المصاريف بالتصنيفات ورسوم بيانية |
-| ⚙️ الإعدادات | ثيم فاتح/داكن، تصنيفات مخصصة، أسعار صرف، أمان |
+| 🔁 المعاملات المتكررة | قوالب دخل/مصروف دورية مع تتبع الاستحقاق |
+| 🎯 الموازنات | ميزانية شهرية لكل تصنيف مع تتبع التجاوز |
+| 🤝 الديون | «لي عند الناس» و«عليّ للناس» مع تتبع المسدَّد ومقاصة الديون |
+| 🎯 المدخرات | أهداف ادخار مع شريط تقدم، مع أرشفة |
+| 📊 التقارير | توزيع المصاريف بالتصنيفات ورسوم بيانية، وتصدير PDF/CSV |
+| ⚙️ الإعدادات | ثيم داكن/فاتح، عربية/إنجليزية، تصنيفات مخصصة، أسعار صرف، أمان |
 
 ### التقنيات
 React Native 0.88 · Expo SDK 58 · expo-router · TypeScript · Hermes · AES-256 (aes-js) + Android Keystore
@@ -75,22 +81,28 @@ An open-source Android personal finance app built for the Syrian context: works 
 
 ### Why Mahfazati?
 - **Offline-first**: Everything works without internet — no accounts, no sign-in, no servers. Your data never leaves your device.
+- **Multiple profiles**: Independent profiles on one phone — each with its own data and its own biometric lock, with safe profile switching.
 - **Multi-currency with realistic rates**: Syrian Pound (parallel "souq" & official market), USD, EUR, TRY, CNY — with separate buy/sell rates, just like the real market.
+- **Full Arabic & English**: A fully localized interface in both languages with correct RTL/LTR direction — currency labels, default names and month/day names all follow your language.
 - **Auto or manual rates**: Refresh Damascus parallel-market rates with one tap (source: sp-today), or enter them manually.
 - **Biometric lock**: Fingerprint/face lock with auto-lock after 15 minutes away, hidden-amounts mode, and screenshot blocking.
 - **Full encryption**: Financial data and internal backups are stored AES-256-encrypted with the key protected by Android Keystore.
 - **Smart backups**: Automatic daily backups (last 7 days) + full JSON export/import + a safety snapshot before any restore.
+- **Premium dark banking identity**: dark theme by default with gold accents across every screen.
 
 ### Features
 | Feature | Description |
 |---|---|
-| 🏠 Home | Total wealth across all currencies, converted to SYP and USD |
-| 💳 Accounts | Cash, bank, e-wallets — in different currencies |
+| 👥 Profiles | Independent profiles on one phone, each with its own lock and data |
+| 🏠 Home | Total wealth across all currencies, monthly budgets, currency-exposure indicator |
+| 💳 Accounts | Cash, bank, e-wallets — in different currencies, with archiving |
 | ➖➕ Transactions | Expense / income / transfers with automatic currency conversion |
-| 🤝 Debts | "owed to me" & "I owe" with paid tracking |
-| 🎯 Savings | Savings goals with progress bars |
-| 📊 Reports | Expense breakdown by category with charts |
-| ⚙️ Settings | Light/dark theme, custom categories, exchange rates, security |
+| 🔁 Recurring | Repeating income/expense templates with due tracking |
+| 🎯 Budgets | Monthly per-category budgets with overspend tracking |
+| 🤝 Debts | "owed to me" & "I owe" with paid tracking and debt netting |
+| 🎯 Savings | Savings goals with progress bars, with archiving |
+| 📊 Reports | Expense breakdown by category with charts, plus PDF/CSV export |
+| ⚙️ Settings | Dark/light theme, Arabic/English, custom categories, exchange rates, security |
 
 ### Tech Stack
 React Native 0.88 · Expo SDK 58 · expo-router · TypeScript · Hermes · AES-256 (aes-js) + Android Keystore
@@ -101,11 +113,11 @@ React Native 0.88 · Expo SDK 58 · expo-router · TypeScript · Hermes · AES-2
 
 <div dir="rtl">
 
-حمّل `Mahfazati-2.0.0.apk` من قسم [Releases](../../releases)، فعّل «التثبيت من مصادر غير معروفة»، ثم ثبّت الملف. التطبيق مجاني وبلا إعلانات وبلا أي صلاحيات إلا اللازم.
+حمّل `Mahfazati-3.0.0.apk` من قسم [Releases](../../releases)، فعّل «التثبيت من مصادر غير معروفة»، ثم ثبّت الملف. التطبيق مجاني وبلا إعلانات وبلا أي صلاحيات إلا اللازم.
 
 </div>
 
-Download `Mahfazati-2.0.0.apk` from the [Releases](../../releases) section, allow "Install from unknown sources", and install. Free, no ads, and requests only the permissions it truly needs.
+Download `Mahfazati-3.0.0.apk` from the [Releases](../../releases) section, allow "Install from unknown sources", and install. Free, no ads, and requests only the permissions it truly needs.
 
 ## 🔨 Building from source · البناء من المصدر
 
