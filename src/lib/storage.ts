@@ -428,17 +428,23 @@ export async function clearDB(): Promise<void> {
   await AsyncStorage.removeItem(activeKey);
 }
 
-/** مسح شامل بوعي المستخدم: كل المخزون المشفر + الإنقاذ + النسخ الداخلية + بذرة المفتاح المحلي */
+/** مسح شامل بوعي المستخدم: كل المخزون المشفر + الإنقاذ + النسخ الداخلية + بذرة المفتاح المحلي + بيانات كل الشخصيات */
 export async function purgeAll(): Promise<void> {
-  await Promise.all([
-    AsyncStorage.removeItem(activeKey),
-    AsyncStorage.removeItem(RESCUE_KEY),
-    AsyncStorage.removeItem(RECOVERY_STORAGE_KEY),
-    AsyncStorage.removeItem('mahfazati.db.backups.v1'),
-    AsyncStorage.removeItem('mahfazati.db.pre-restore.v1'),
-    AsyncStorage.removeItem('mahfazati.crypt.mode.v1'),
-    AsyncStorage.removeItem('mahfazati.crypt.fallback.seed.v1'),
-  ]).catch(() => {});
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const targets = keys.filter((k) => k.startsWith('mahfazati.'));
+    await AsyncStorage.multiRemove(targets);
+  } catch {
+    await Promise.all([
+      AsyncStorage.removeItem(activeKey),
+      AsyncStorage.removeItem(RESCUE_KEY),
+      AsyncStorage.removeItem(RECOVERY_STORAGE_KEY),
+      AsyncStorage.removeItem('mahfazati.db.backups.v1'),
+      AsyncStorage.removeItem('mahfazati.db.pre-restore.v1'),
+      AsyncStorage.removeItem('mahfazati.crypt.mode.v1'),
+      AsyncStorage.removeItem('mahfazati.crypt.fallback.seed.v1'),
+    ]).catch(() => {});
+  }
 }
 
 export function parseImportedDB(text: string): DB {
