@@ -2,9 +2,26 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Account, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateQuote, RecurringRule, Settings, Tx, DB } from './types';
 import { CURRENCY_ORDER } from './money';
 import { decryptText, encryptText, isEncryptedPayload, encryptRecovery, decryptRecovery, demoteToFallback, RECOVERY_STORAGE_KEY } from './crypt';
+import { profileDataKey } from './profiles';
+import { saveDailyBackup } from './backups';
 
-const KEY = 'mahfazati.db.v1';
+/** مفتاح البيانات القديم (مستخدم واحد) — يبقى مصدر ترحيل أول شخصية */
+export const LEGACY_KEY = 'mahfazati.db.v1';
 const RESCUE_KEY = 'mahfazati.db.rescue.v1';
+
+/**
+ * مفتاح البيانات النشط: مفتاح الشخصية الحالية إن وُجدت، وإلا المفتاح القديم.
+ * يضبطه setProfileScope عند الإقلاع أو تبديل الشخصية قبل أي قراءة/كتابة.
+ */
+let activeKey = LEGACY_KEY;
+
+export function setProfileScope(profileId: string | null): void {
+  activeKey = profileId ? profileDataKey(profileId, 'db.v2') : LEGACY_KEY;
+}
+
+export function getProfileScope(): string | null {
+  return activeKey === LEGACY_KEY ? null : activeKey;
+}
 
 /** سقف المبلغ بأصغر وحدة: 10^15 = مليون مليار ليرة — يمنع الأرقام الخيالية */
 export const MAX_AMOUNT_MINOR = 1_000_000_000_000_000;
@@ -314,7 +331,7 @@ export interface LoadResult {
 
 export async function loadDB(): Promise<LoadResult> {
   try {
-    const raw = await AsyncStorage.getItem(KEY);
+    const raw = await AsyncStorage.getItem(activeKey);
     if (!raw) return { db: defaultDB(), ok: true };
     let text = raw;
     if (isEncryptedPayload(raw)) {
@@ -336,38 +353,85 @@ export async function loadDB(): Promise<LoadResult> {
     // غير مشفرة (نسخة قديمة) = تُقرأ كنص وتُشفَّر تلقائياً عند أول حفظ
     return { db: sanitize(JSON.parse(text)), ok: true };
   } catch {
-    // حماية من الفقد: ننسخ المحفوظات التالفة لصندوق إنقاذ ولا نسمح بالحفظ فوقها
+    // حماية من الفقد: نحاول أولاً النسخ الداخلية اليومية، ثم صندوق الإنقاذ؛
+    // لا نسمح بالحفظ فوق المخزون التالف إلا بعد نجاح الاستعادة أو تأكيد المستخدم
     try {
-      const raw = await AsyncStorage.getItem(KEY);
+      const raw = await AsyncStorage.getItem(activeKey);
       if (raw) await AsyncStorage.setItem(RESCUE_KEY, raw);
     } catch {
       // تجاهل
     }
+    const restored = await tryRestoreFromBackups();
+    if (restored) return { db: restored, ok: true };
     return { db: defaultDB(), ok: false };
   }
+}
+
+/** محاولة استعادة من النسخ الداخلية اليومية ثم صندوق الإنقاذ — تستعمل للنجاة من مخزون تالف */
+async function tryRestoreFromBackups(): Promise<DB | null> {
+  const candidates: Array<() => Promise<string | null>> = [
+    async () => {
+      const backupsRaw = await AsyncStorage.getItem('mahfazati.db.backups.v1');
+      if (!backupsRaw) return null;
+      const text = isEncryptedPayload(backupsRaw) ? await decryptText(backupsRaw) : backupsRaw;
+      const backups = JSON.parse(text) as Array<{ data: DB }>;
+      for (const entry of backups) {
+        if (entry && entry.data && Array.isArray(entry.data.txs)) {
+          return entry.data;
+        }
+      }
+      return null;
+    },
+    async () => {
+      const rescue = await AsyncStorage.getItem(RESCUE_KEY);
+      if (!rescue) return null;
+      const text = isEncryptedPayload(rescue) ? await decryptText(rescue) : rescue;
+      return JSON.parse(text);
+    },
+  ];
+  for (const get of candidates) {
+    try {
+      const parsed = await get();
+      if (parsed) {
+        const db = sanitize(parsed);
+        // استعادة ناجحة: نعيد كتابة المخزون الأساسي فوراً حتى لا يضيع الترميم
+        await saveDB(db);
+        return db;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 export async function saveDB(db: DB): Promise<void> {
   // Fail-Closed: التشفير شرط للكتابة. إذا تعذّر التشفير (وضع locked) لا نكتب شيئاً
   const json = JSON.stringify(db);
   const payload = await encryptText(json);
-  await AsyncStorage.setItem(KEY, payload);
+  await AsyncStorage.setItem(activeKey, payload);
   // بطاقة الاسترجاع بالمفتاح المحلي المشتق — تنقذ البيانات إذا ضاع مفتاح Keystore
   try {
     await AsyncStorage.setItem(RECOVERY_STORAGE_KEY, await encryptRecovery(json));
   } catch {
     // الأصل المشفر هو الحكم — فشل بطاقة الاسترجاع لا يعطل الحفظ
   }
+  // نسخة يومية: أول حفظ في اليوم يكتب نسخة تُسترجع إذا تعطّل المخزون الأساسي
+  try {
+    await saveDailyBackup(db);
+  } catch {
+    // النسخ الداخلية لا تعطل الحفظ أبداً
+  }
 }
 
 export async function clearDB(): Promise<void> {
-  await AsyncStorage.removeItem(KEY);
+  await AsyncStorage.removeItem(activeKey);
 }
 
 /** مسح شامل بوعي المستخدم: كل المخزون المشفر + الإنقاذ + النسخ الداخلية + بذرة المفتاح المحلي */
 export async function purgeAll(): Promise<void> {
   await Promise.all([
-    AsyncStorage.removeItem(KEY),
+    AsyncStorage.removeItem(activeKey),
     AsyncStorage.removeItem(RESCUE_KEY),
     AsyncStorage.removeItem(RECOVERY_STORAGE_KEY),
     AsyncStorage.removeItem('mahfazati.db.backups.v1'),

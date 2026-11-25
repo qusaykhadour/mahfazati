@@ -143,16 +143,18 @@ function QuickAction({
 export default function HomeScreen() {
   const { align: alignText } = useDir();
   const { t, locale } = useI18n();
-  const { db, theme } = useStore();
+  const { db, theme, ready } = useStore();
   const router = useRouter();
   const hide = db.settings.hideAmounts === true;
   const wealth = totalWealth(db);
 
-  // أول استعمال: توجيه لشاشة الترحيب
+  // أول استعمال: توجيه لشاشة الترحيب — فقط بعد اكتمال التحميل من القرص
+  // (بدون هذا البوابة، الإقلاع البارد يقرأ defaultDB قبل hydration فيوجّه خطأً إلى onboarding)
   React.useEffect(() => {
+    if (!ready) return;
     if (db.settings.welcomed !== true) router.replace('/onboarding');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ready]);
   const totals = monthTotals(db, monthKey(new Date()));
   const groups = groupByDay([...db.txs].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 80), locale);
 

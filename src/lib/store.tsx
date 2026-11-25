@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { defaultDB, loadDB, saveDB, parseImportedDB, purgeAll } from './storage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { defaultDB, loadDB, saveDB, parseImportedDB, purgeAll, setProfileScope, LEGACY_KEY } from './storage';
+import { listProfiles, createProfile, setActiveProfileId, getActiveProfileId, type ProfileMeta } from './profiles';
 import { saveDailyBackup } from './backups';
 import { themeOf, type Theme } from './theme';
 import type { Account, Budget, Category, DB, Debt, Goal, RecurringRule, Settings, Tx } from './types';
@@ -50,12 +52,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    loadDB().then(({ db: loaded, ok }) => {
+    (async () => {
+      // ترحيل المستخدم الواحد إلى أول شخصية — بلا أي فقد:
+      // إن لم يوجد فهرس شخصيات لكن وُجدت بيانات قديمة، ننشئ شخصية أولى ونفعّلها
+      let profiles: ProfileMeta[] = [];
+      try {
+        profiles = await listProfiles();
+        const activeId = await getActiveProfileId();
+        if (profiles.length === 0) {
+          const legacyRaw = await AsyncStorage.getItem(LEGACY_KEY);
+          if (legacyRaw) {
+            const first = await createProfile('User 1');
+            profiles = [first];
+          }
+        }
+        if (profiles.length > 0) {
+          const target = activeId && profiles.some((p) => p.id === activeId) ? activeId : profiles[0].id;
+          setProfileScope(target);
+          await setActiveProfileId(target);
+        } else {
+          setProfileScope(null);
+        }
+      } catch {
+        setProfileScope(null);
+      }
+      const res = await loadDB();
       if (!alive) return;
-      setDb(loaded);
-      setReady(ok);
-      // نسخة احتياطية داخلية يومية (آخر ٧ أيام) — صامتة ولا تعطل التطبيق
-      if (ok) saveDailyBackup(loaded);
+      setDb(res.db);
+      setReady(res.ok);
+      if (res.ok) saveDailyBackup(res.db);
+    })().catch(() => {
+      if (alive) setReady(false);
     });
     return () => {
       alive = false;

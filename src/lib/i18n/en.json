@@ -425,5 +425,14 @@
   "chart.expense": "— Expense",
   "bio.face": "your face",
   "bio.finger": "your fingerprint",
-  "common.cancel": "Cancel"
+  "common.cancel": "Cancel",
+  "profiles.title": "Users",
+  "profiles.subtitle": "Pick a user or add a new one",
+  "profiles.open": "Open",
+  "profiles.addNew": "+ Add new user",
+  "profiles.newName": "New user name",
+  "profiles.namePlaceholder": "e.g. Ahmed",
+  "profiles.create": "Create",
+  "profiles.switchHint": "Switch user",
+  "profiles.switch": "Switch user"
 }

@@ -425,5 +425,14 @@
   "chart.expense": "— مصروف",
   "bio.face": "وجهك",
   "bio.finger": "بصمة إصبعك",
-  "common.cancel": "إلغاء"
+  "common.cancel": "إلغاء",
+  "profiles.title": "المستخدمون",
+  "profiles.subtitle": "اختر المستخدم أو أضف مستخدماً جديداً",
+  "profiles.open": "فتح",
+  "profiles.addNew": "+ إضافة مستخدم جديد",
+  "profiles.newName": "اسم المستخدم الجديد",
+  "profiles.namePlaceholder": "مثال: أحمد",
+  "profiles.create": "إنشاء",
+  "profiles.switchHint": "تبديل المستخدم",
+  "profiles.switch": "تبديل المستخدم"
 }

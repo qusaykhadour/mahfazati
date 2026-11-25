@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Share, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
 import {
@@ -54,6 +55,7 @@ function LanguageSwitcher() {
 }
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const { align: alignText } = useDir();
   const {
     db,
@@ -652,6 +654,11 @@ export default function SettingsScreen() {
               </Text>
             </View>
           ) : null}
+        </Card>
+
+        <SectionTitle>{t('profiles.switch')}</SectionTitle>
+        <Card style={{ gap: 10 }}>
+          <Btn label={t('profiles.switchHint')} variant="soft" onPress={() => router.push('/profiles')} />
         </Card>
 
         <SectionTitle>{t('danger.title')}</SectionTitle>

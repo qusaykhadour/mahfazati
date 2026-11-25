@@ -48,6 +48,60 @@ interface KeyState {
   mac: Uint8Array;
 }
 
+/* ---------- UTF-8 صحيح (بديل aesjs.utils.utf8 الذي يُفسد الحروف المكوّنة من 4 بايت مثل الإيموجي) ---------- */
+
+export function utf8ToBytes(s: string): Uint8Array {
+  const out: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    let cp = s.codePointAt(i) as number;
+    if (cp > 0xffff) i++; // زوج بديل — نُقدّم نقطة واحدة
+    if (cp < 0x80) out.push(cp);
+    else if (cp < 0x800) out.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
+    else if (cp < 0x10000)
+      out.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+    else
+      out.push(
+        0xf0 | (cp >> 18),
+        0x80 | ((cp >> 12) & 0x3f),
+        0x80 | ((cp >> 6) & 0x3f),
+        0x80 | (cp & 0x3f)
+      );
+  }
+  return new Uint8Array(out);
+}
+
+export function bytesToUtf8(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; ) {
+    const b = bytes[i];
+    let cp: number;
+    if (b < 0x80) {
+      cp = b;
+      i += 1;
+    } else if (b < 0xe0) {
+      cp = ((b & 0x1f) << 6) | (bytes[i + 1] & 0x3f);
+      i += 2;
+    } else if (b < 0xf0) {
+      cp = ((b & 0x0f) << 12) | ((bytes[i + 1] & 0x3f) << 6) | (bytes[i + 2] & 0x3f);
+      i += 3;
+    } else {
+      cp =
+        ((b & 0x07) << 18) |
+        ((bytes[i + 1] & 0x3f) << 12) |
+        ((bytes[i + 2] & 0x3f) << 6) |
+        (bytes[i + 3] & 0x3f);
+      i += 4;
+    }
+    if (cp > 0xffff) {
+      cp -= 0x10000;
+      out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+    } else {
+      out += String.fromCharCode(cp);
+    }
+  }
+  return out;
+}
+
 /* ---------- أدوات hex صغيرة (بديل Buffer غير المتوفر في Hermes) ---------- */
 
 export function toHex(bytes: Uint8Array): string {
@@ -269,7 +323,7 @@ export async function encryptRecovery(text: string): Promise<string> {
   const state = await loadFallbackState();
   const iv = await Crypto.getRandomBytesAsync(16);
   const ctr = new aesjs.ModeOfOperation.ctr(state.enc, new aesjs.Counter(iv));
-  const cipher = ctr.encrypt(aesjs.utils.utf8.toBytes(text));
+  const cipher = ctr.encrypt(utf8ToBytes(text));
   const ivHex = toHex(iv);
   const ctHex = toHex(cipher);
   const mac = await hmacSha256Hex(state.mac, ivHex + ':' + ctHex);
@@ -286,7 +340,7 @@ export async function decryptRecovery(payload: string): Promise<string> {
   const expected = await hmacSha256Hex(state.mac, ivHex + ':' + ctHex);
   if (expected !== macHex) throw new Error('بطاقة الاسترجاع لا تطابق المفتاح المحلي');
   const ctr = new aesjs.ModeOfOperation.ctr(state.enc, new aesjs.Counter(fromHex(ivHex)));
-  return aesjs.utils.utf8.fromBytes(ctr.decrypt(fromHex(ctHex)));
+  return bytesToUtf8(ctr.decrypt(fromHex(ctHex)));
 }
 
 /** الانتقال الهادئ إلى الوضع المحلي المشتق بعد نجاح الاسترجاع — لا عودة لـ SecureStore */
@@ -299,6 +353,12 @@ export async function demoteToFallback(): Promise<void> {
   } catch {
     // العلامة اختيارية — الحالة المحلية تكفي لهذه الجلسة
   }
+}
+
+/** للاختبارات فقط: تصفير حالة المفاتيح في الذاكرة بين الاختبارات */
+export function __resetCryptStateForTests(): void {
+  resolvedKeys = null;
+  resolving = null;
 }
 
 /** مفتاح بطاقة الاسترجاع في AsyncStorage — لمسحه عند المسح الشامل */
@@ -320,7 +380,7 @@ export async function encryptText(text: string): Promise<string> {
   const state = await loadDerivedKeys();
   if (state.mode === 'locked') throw new Error('crypto-locked: مفتاح فك المخزون غير متوفر');
   const iv = await Crypto.getRandomBytesAsync(16);
-  const dataBytes = aesjs.utils.utf8.toBytes(text);
+  const dataBytes = utf8ToBytes(text);
   const ctr = new aesjs.ModeOfOperation.ctr(state.enc, new aesjs.Counter(iv));
   const cipher = ctr.encrypt(dataBytes);
   const ivHex = toHex(iv);
@@ -343,5 +403,5 @@ export async function decryptText(payload: string): Promise<string> {
   const expected = await hmacSha256Hex(state.mac, ivHex + ':' + ctHex);
   if (expected !== macHex) throw new Error('فشل التحقق من سلامة البيانات (MAC)');
   const ctr = new aesjs.ModeOfOperation.ctr(state.enc, new aesjs.Counter(fromHex(ivHex)));
-  return aesjs.utils.utf8.fromBytes(ctr.decrypt(fromHex(ctHex)));
+  return bytesToUtf8(ctr.decrypt(fromHex(ctHex)));
 }
