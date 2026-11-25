@@ -149,13 +149,15 @@ export default function HomeScreen() {
   const hide = db.settings.hideAmounts === true;
   const wealth = totalWealth(db);
 
-  // أول استعمال: توجيه مبكر لشاشة الترحيب — فقط بعد اكتمال التحميل من القرص
-  // (بدون هذا البوابة، الإقلاع البارد يقرأ defaultDB قبل hydration فيوجّه خطأً إلى onboarding)
+  // أول استعمال: توجيه مبكر لشاشة الترحيب — فقط بعد اكتمال التحميل من القرص.
+  // نُبعّد فقط عن الرئيسية (onboarding/profiles) ولا نعيد التوجيه إلى '/' أبداً —
+  // إعادة التوجيه إلى الرئيسية وهي معروضة هي سبب حلقة التنقل والشاشة السوداء.
+  const redirectTarget = bootTarget(db, profileCount);
   React.useEffect(() => {
-    if (!ready) return;
-    router.replace(bootTarget(db, profileCount));
+    if (!ready || redirectTarget === '/') return;
+    router.replace(redirectTarget);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
+  }, [ready, redirectTarget]);
   const totals = monthTotals(db, monthKey(new Date()));
   const groups = groupByDay([...db.txs].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 80), locale);
 

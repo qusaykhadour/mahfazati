@@ -84,4 +84,54 @@ describe('cold boot path (splash never hangs)', () => {
     expect(rawActive).toBeTruthy();
     expect(rawProfiles).not.toBeNull();
   });
+
+  it('onboarding → home: welcomed=true يعطي توجيه الرئيسية ويبقى ثابتاً (لا حلقة redirect)', async () => {
+    // 1) إقلاع أول: التوجيه إلى onboarding
+    const first = await bootstrap();
+    expect(bootTarget(first.db, first.profileCount)).toBe('/onboarding');
+
+    // 2) المستخدم أكمل onboarding: حفظ welcomed=true (كما يفعل onboarding.tsx)
+    const db = defaultDB();
+    db.settings.welcomed = true;
+    db.settings.userName = 'قُصي';
+    await saveDB(db);
+
+    // 3) قتل قسري من الخلفية وإعادة إقلاع: التوجيه يجب أن يكون الرئيسية مباشرة
+    const second = await bootstrap();
+    expect(bootTarget(second.db, second.profileCount)).toBe('/');
+    expect(second.db.settings.welcomed).toBe(true);
+    expect(second.db.settings.userName).toBe('قُصي');
+
+    // 4) الثبات: على الشاشة الرئيسية نفسها يبقى القرار '/' — لا يعود إلى onboarding
+    expect(bootTarget(second.db, second.profileCount)).toBe('/');
+  });
+
+  it('welcome flag persists through save/load round-trip (force-close data safety)', async () => {
+    const db = defaultDB();
+    db.settings.welcomed = true;
+    db.accounts.push({
+      id: 'a1',
+      name: 'نقداً',
+      kind: 'cash',
+      currency: 'SYP',
+      opening: 0,
+      archived: false,
+    } as never);
+    db.txs.push({
+      id: 't1',
+      date: '2026-11-25',
+      kind: 'expense',
+      amount: 10000,
+      currency: 'SYP',
+      accountId: 'a1',
+      categoryId: 'food',
+      note: 'غداء',
+    } as never);
+    await saveDB(db);
+    const res = await bootstrap();
+    expect(res.db.settings.welcomed).toBe(true);
+    expect(res.db.txs).toHaveLength(1);
+    expect(res.db.txs[0].note).toBe('غداء');
+    expect(bootTarget(res.db, res.profileCount)).toBe('/');
+  });
 });

@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '../lib/store';
 import { I18nProvider } from '../lib/i18n';
 import { SplashIntro } from '../components/SplashIntro';
+import { RootErrorBoundary } from '../components/RootErrorBoundary';
 import { LockGate } from '../components/LockGate';
 import { migrateCryptoV1ToV2 } from '../lib/migration';
 import { bootTarget } from '../lib/boot';
@@ -49,7 +50,9 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <I18nProvider>
         <StoreProvider>
-          <RootStack />
+          <RootErrorBoundary>
+            <RootStack />
+          </RootErrorBoundary>
         </StoreProvider>
       </I18nProvider>
     </SafeAreaProvider>

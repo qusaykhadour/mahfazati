@@ -316,3 +316,9 @@
 - توجيه موحّد بعد الإقلاع عبر bootTarget(db, profileCount): /profiles عند شخصيتين+، /onboarding عند أول تشغيل، وإلا / — بدلاً من منطقين متوازيين في _layout.tsx وindex.tsx (أُزيل ProfileGate المنفصل).
 - اختبار تكامل جديد src/lib/__tests__/boot.test.ts (7 اختبارات): إقلاع بارد جديد/بيانات قائمة/ترحيل legacy/شخصيتان/فشل تخزين/ثوابت الجاهزية.
 - الفحوص: tsc نظيف، check:i18n 435/435، jest 65/65 (11 suites).
+## 2026-11-25 — إصلاح الشاشة السوداء بعد «يلا نبدأ» (mini-code/v3)
+- السبب الجذري: index.tsx كان يعيد router.replace(bootTarget(...)) عند كل تغيّر ready، فقد يعيد التوجيه إلى الرئيسية وهي معروضة (سباق مع حفظ welcomed بعد onboarding) فتقع حلقة تنقّل وشاشة سوداء صامتة.
+- الإصلاح: التوجيه في index.tsx يُبعِد فقط عن الرئيسية (إلى /onboarding أو /profiles) ولا يعيد التوجيه إلى '/' أبداً.
+- إضافة RootErrorBoundary عامة في _layout.tsx تعرض رسالة واضحة وزر إعادة محاولة بدل الشاشة السوداء (مفاتيح errors.boundary* بالعربية والإنجليزية).
+- اختبارات جديدة: home-render.test.tsx (تصيير الشاشة الرئيسية فارغة وممتلئة عبر react-native-web) + اختباران تكامليان في boot.test.ts (onboarding → index وحفظ welcomed عبر القتل القسري).
+- الفحوص: tsc نظيف، check:i18n 438/438، jest 71/71.
