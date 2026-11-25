@@ -331,3 +331,8 @@
 - جرد شامل: لا ملفات debug متبقية في الاختبارات، README وCHANGELOG محدّثان، .gitignore يغطي apk/env/keystore.
 - حُذفت لقطات شاشة عابرة (shot-*.png) من جذر المستودع.
 - حُدّثت docs/04-file-map.md: إزالة android/signing المولّدين (CNG)، إضافة كل وحدات v3 (profiles, crypt, boot, backups, i18n...) والشاشات الجديدة، وأوامر البناء عبر CI بدل البناء المحلي.
+## 2026-11-25 — لمسات نظافة ما بعد الإصدار (main)
+- نقل ملفات التخطيط الخمسة (PROJECT_BRIEF/SPEC/TASKS/PROJECT_MAP/STATE) إلى docs/planning/.
+- تصحيح «البناء من المصدر» في README إلى طريقة CNG: prebuild ثم gradlew، أو بناء CI التلقائي.
+- استبدال لقطات v2 (الفاتحة) بلقطتين حقيقيتين للنسخة 3.0.0 بالثيم الداكن الذهبي (docs/screenshots-v3/) وحذف docs/screenshots القديمة.
+- حذف فرع mini-code/v3 محجوب بسياسة البيئة — يتطلب تنفيذاً يدوياً من المستخدم.

@@ -7,7 +7,7 @@ mahfazati/
 ├── app.json                     # Expo config (version 3.0.0, edgeToEdge, plugins) — CHANGED
 ├── package.json                 # Version lock (single source of truth) — CHANGED
 ├── tsconfig.json / jest.config.js
-├── PROJECT_BRIEF.md / SPEC.md / TASKS.md / PROJECT_MAP.md / STATE.md   # v3.0 planning (this phase) — NEW
+├── docs/planning/  (PROJECT_BRIEF.md / SPEC.md / TASKS.md / PROJECT_MAP.md / STATE.md)   # v3.0 planning — moved out of the root after 3.0.0
 ├── .github/workflows/ci.yml     # typecheck+tests on push/PR, release APK artifact, signed on v* tags
 ├── docs/
 │   ├── ai-system/               # Engineering constitution (adapted to Expo/TS) — read first
