@@ -359,3 +359,29 @@
 | 2026-12-06 | إخفاق اختبارات أولي للتشفير والمقاصة | محاكاة الاختبار ولّدت عدّاداً بطول غير صحيح، وتوقع الاختبار قيمة تحويل غير مطابقة لسعر الصرف الصريح | تصحيح المحاكاة والتوقع، ثم نجاح مجموعة الاختبارات كاملة |
 | 2026-12-06 | تعذّر إكمال فحص إيسلينت | أمر إكسبو حاول إعداد أداة الفحص تلقائياً، والفحص المباشر كشف مخالفات قائمة لا تخص هذا الإصلاح | إزالة إعدادات واعتماديات الفحص الإضافية التي أنشأها الأمر؛ لم تُوسّع المرحلة لمعالجة مخالفات سابقة |
 | 2026-12-06 | تعذّر تشغيل اختبار الرسم أول مرة | نوع React المثبت لا يصدّر `renderToStaticMarkup` | استخدام `renderToString` المتاح وإعادة الاختبار بنجاح |
+
+## 2026-12-06 — المرحلة الثانية: جاهزية Google Play + حزمة ميزات (main)
+
+- **تنظيم المستودع**: نقل `signing/` إلى جذر المشروع، ونقل كل محتويات `mz` (بما فيها `.git`) إلى الجذر ثم حذف المجلد الفارغ، ونقل المخلفات القديمة (`app protected`, `screenshots`, نسختا APK) إلى `_backup_local/` المستبعد في `.gitignore` و`.git/info/exclude`. الجذر الآن مطابق 100% لـ`origin/main` (470b25b) بلا ملفات غير متتبعة.
+- **جاهزية المتجر**: `app.json` → `versionCode: 1`، و`blockedPermissions` تمنع `READ/WRITE_EXTERNAL_STORAGE` و`RECORD_AUDIO` و`SYSTEM_ALERT_WINDOW`، وإضافة config plugin جديدة `plugins/withFlagSecure.js` تحقن FLAG_SECURE في `MainActivity` (Kotlin وJava) عند كل `expo prebuild` بأمان تكرار كامل. حُذف `edgeToEdgeEnabled` (أصبح إجبارياً على أندرويد 16) وثُبّت `expo-system-ui` لإزالة تحذير `userInterfaceStyle`.
+- **التوقيع في CI**: سكربت `scripts/ci-sign-android.mjs` يحقن `signingConfigs.release` من `keystore.properties` (بعلامة idempotent)، و`.github/workflows/ci.yml` يقرأ `ANDROID_KEYSTORE_BASE64/ANDROID_STORE_PASSWORD/ANDROID_KEY_ALIAS/ANDROID_KEY_PASSWORD`، يفكّ المفتاح فقط عند توفره، ثم يبني `assembleRelease bundleRelease` ويرفع `mahfazati-playstore-aab` كقطعة مستقلة بجانب APK.
+- **السجل التاريخي للأسعار**: `DB.rateHistory` + `src/lib/rate-history.ts` (نقطة واحدة لكل عملة/سوق يومياً، إدراج/تحديث في المكان، قصّ على `MAX_RATE_POINTS`) يُسجَّل تلقائياً عند أي كتابة على جدول الأسعار من `store.updateSettings`، ويعرضه `src/components/RateChart.tsx` (خط ذهبي تفاعلي 7/30 يوم مع تلميح سعر) داخل شاشة التقارير.
+- **لقطة سعر الصرف**: `Tx.appliedRate` تُلتقط في `store.addTx` عبر `snapshotRate` وتُعاد عند تغيير العملة، و`selectors.txSypMinor` يعتمدها في `monthTotals`/`monthlySeries`/`budgetRows`/`categoryBreakdown` و`export.monthlyReport` — فلا تتغير أرقام التقارير التاريخية عند تحديث الجدول لاحقاً.
+- **الإيصالات المشفرة**: `src/lib/receipts.ts` يضغط الصورة (`expo-image-manipulator` حتى 1080px/jpeg 0.6) ويشفّرها بنفس مسار `crypt.encryptText` ثم يكتبها في `documentDirectory/receipts/<profile>/<txId>.enc`؛ العرض بفك تشفير في الذاكرة فقط، والحذف يتبع حذف الحركة أو الحساب أو المسح الشامل. ربطت الواجهة في `TxForm` بزر إرفاق/استبدال/حذف ومعاينة.
+- **البحث والفلترة**: `src/lib/tx-filter.ts` (تطبيع عربي للتشكيل والهمزات والأرقام، بحث متعدد الكلمات في الملاحظة/التصنيف/الحساب) + شاشة `src/app/transactions.tsx` بمرشِّحات الحساب والتصنيف والعملة والنوع ونطاق التاريخ، ورابط «عرض كل الحركات» من الرئيسية.
+- **المقارنة الشهرية**: `src/lib/monthly-compare.ts` (مقارنة الشهر بالسابق لكل تصنيف مع نسبة التغير وسقف 12 صفاً) + بطاقة «تحليل التدفق النقدي» في التقارير.
+- **استيراد CSV**: `src/lib/csv-import.ts` (قراءة RFC4180 مع BOM وCRLF واقتباسات وأسطر متعددة، اكتشاف الفاصل، تخمين الأعمدة عربي/إنجليزي، تطبيع تواريخ وأرقام، ربط الحساب/التصنيف، كشف تكرار ببصمة) + شاشة `src/app/import-csv.tsx` (اختيار ملف عبر `expo-document-picker`، ربط الأعمدة، معاينة كل سطر بسبب الرفض، ثم الحفظ).
+- **التنبيهات المحلية**: `src/lib/notifications.ts` (خطة نقية قابلة للاختبار + مزامنة `expo-notifications` مع قناة أندرويد ومعرّفات مستقرة) تُشغَّل تلقائياً من `_layout.tsx` عند تغيّر الديون/المتكررات، ويدوياً من زر في الإعدادات.
+- **الترجمة**: 81 مفتاحاً جديداً في `ar.json`/`en.json` — 531 مفتاحاً لكل لغة، والاتجاهان RTL/LTR والثيمان الداكن والفاتح يعملان من نفس المفاتيح.
+- **الاختبارات**: إضافة `applied-rate` و`rate-history` و`tx-filter` و`monthly-compare` و`csv-import` و`notifications` و`receipts` (73+ اختباراً جديداً) ليصبح المجموع **22 مجموعة / 211 اختباراً ناجحاً**.
+- **الاعتماديات الجديدة**: `expo-image-picker`, `expo-image-manipulator`, `expo-document-picker`, `expo-notifications`, `expo-system-ui` — كلها بترخيص MIT من فريق Expo.
+- **الفحوص النهائية**: `npx tsc --noEmit` ناجح، `npm run check:i18n` ناجح (531/531)، `npx expo prebuild --clean -p android` ناجح بلا تحذيرات، والمانيفست المولّد ينزع الصلاحيات غير المستخدمة ويحقن FLAG_SECURE، و`bundleRelease` جاهز للـAAB.
+
+### أعطال هذه المرحلة (إضافات إلى سجل الأعطال الدائم)
+| التاريخ | العطل | السبب | الحل |
+|---|---|---|---|
+| 2026-12-06 | صلاحيتا `RECORD_AUDIO` و`SYSTEM_ALERT_WINDOW` ظهرتا في المانيفست المولّد | إضافة `expo-image-picker` ومانيفست القالب تزرعانها افتراضياً | أُضيفتا إلى `blockedPermissions` وأُعيد التحقق بالمانيفست الناتج (`tools:node="remove"`) |
+| 2026-12-06 | تحذيرا prebuild: `edgeToEdgeEnabled` و`userInterfaceStyle` | الأول أصبح إجبارياً على أندرويد 16، والثاني يحتاج وحدة نظام | حُذف المفتاح الأول وثُبّت `expo-system-ui` وأصبح prebuild نظيفاً |
+| 2026-12-06 | صفوف «تحويل» في CSV تُقبل ثم يرفضها التحقق العميق عند أول تحميل (فقدان صامت) | الاستيراد لا يجلب حساباً مقابل ولا مبلغاً واصلاً | صارت تُرفض صراحةً مع سبب عربي واضح، وحُدّث اختبارها |
+| 2026-12-06 | خطأ نوع في `transactions.tsx`: `isAll ? null : option.value` | TypeScript لا يضيّق النوع من متغير منطقي منفصل | صار التضييق صريحاً بالمقارنة `option.value === 'all'` |
+| 2026-12-06 | تحذير Jest «عامل اختبار لم يخرج بسلامة» ظهر مرة واحدة | غير محدد (تسريب مؤقتات أو تقطير) | فحص `--detectOpenHandles` على المجموعة كاملة لم يجد أي مقبض مفتوح ولم يتكرر التحذير |

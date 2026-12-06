@@ -10,6 +10,7 @@ import { RootErrorBoundary } from '../components/RootErrorBoundary';
 import { LockGate } from '../components/LockGate';
 import { migrateCryptoV1ToV2 } from '../lib/migration';
 import { bootTarget } from '../lib/boot';
+import { refreshNotifications } from '../lib/notifications';
 import { useEffect } from 'react';
 
 function RootStack() {
@@ -29,6 +30,17 @@ function RootStack() {
     setNavigated(true);
     router.replace(bootTarget(db, profileCount));
   }, [ready, navigated]);
+
+  // مزامنة التنبيهات المحلية المجدولة (ديون مستحقة + معاملات متكررة) بعد أي تغيير يمسّها.
+  // مؤجلة قصيراً حتى لا تزاحم اكتمال أول تصيير، ومحصورة على هذه البيانات كي لا تتكرر بلا سبب.
+  useEffect(() => {
+    if (!ready) return;
+    if (db.debts.length === 0 && db.recurring.length === 0) return;
+    const timer = setTimeout(() => {
+      void refreshNotifications(db);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [ready, db.debts, db.recurring]);
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />

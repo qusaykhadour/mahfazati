@@ -1,12 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Image, Text, View } from 'react-native';
 import { useDir } from './rtl';
 import { useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Chip, Empty, Field, Screen, Segmented, useTheme } from './ui';
 import { amountToInput, CURRENCIES, convertMinor, formatMoney, parseAmount } from '../lib/money';
-import { useStore } from '../lib/store';
+import { newId, useStore } from '../lib/store';
+import { loadReceiptDataUri, removeReceiptFile, saveReceipt } from '../lib/receipts';
 import { useI18n } from '../lib/i18n';
-import type { Tx, TxKind } from '../lib/types';
+import type { ReceiptRef, Tx, TxKind } from '../lib/types';
 
 export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; defaultKind?: TxKind }) {
   const { db, addTx, updateTx, removeTx } = useStore();
@@ -36,6 +37,32 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
   const [note, setNote] = useState(initial?.note ?? '');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // إيصال مشفّر: uri صورة مختارة لم تُحفظ بعد، أو معاينة مفكوكة لحركة موجودة
+  const [receiptUri, setReceiptUri] = useState<string | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptMsg, setReceiptMsg] = useState('');
+  const [receiptRemoved, setReceiptRemoved] = useState(false);
+  const existingReceipt: ReceiptRef | undefined = initial?.receipt;
+
+  // فك تشفير الإيصال المحفوظ للعرض — في الذاكرة فقط، ولا ملف صريح على القرص
+  useEffect(() => {
+    let alive = true;
+    if (!existingReceipt) {
+      setReceiptPreview(null);
+      return () => {
+        alive = false;
+      };
+    }
+    loadReceiptDataUri(existingReceipt)
+      .then((uri) => {
+        if (alive) setReceiptPreview(uri);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [existingReceipt]);
 
   const account = db.accounts.find((a) => a.id === accountId);
   const currency = account?.currency ?? 'SYP';
@@ -57,7 +84,40 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
 
   const receivedMinor = toAmount ? parseAmount(toAmount, targetCurrency) : autoReceived;
 
-  const onSave = () => {
+  const attachReceipt = async () => {
+    setReceiptMsg('');
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const picker = require('expo-image-picker') as typeof import('expo-image-picker');
+      const permission = await picker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setReceiptMsg(t('receipt.denied'));
+        return;
+      }
+      const picked = await picker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.8,
+      });
+      const asset = picked.canceled ? undefined : picked.assets?.[0];
+      if (!asset?.uri) return;
+      setReceiptUri(asset.uri);
+      setReceiptPreview(asset.uri);
+      setReceiptRemoved(false);
+    } catch {
+      setReceiptMsg(t('receipt.failed'));
+    }
+  };
+
+  const dropReceipt = async () => {
+    setReceiptMsg('');
+    if (existingReceipt) await removeReceiptFile(existingReceipt);
+    setReceiptUri(null);
+    setReceiptPreview(null);
+    setReceiptRemoved(true);
+    if (initial) updateTx(initial.id, { receipt: undefined });
+  };
+
+  const onSave = async () => {
     setError('');
     if (!account) {
       setError(t('tx.errNoAccount'));
@@ -68,6 +128,22 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
       return;
     }
 
+    // معرّف معروف مسبقاً حتى يُربط الإيصال المشفّر بالحركة قبل حفظها
+    const txId = initial?.id ?? newId('tx');
+
+    // الإيصال: يُضغط ويُشفَّر ويُكتب على القرص قبل حفظ الحركة — فشله يمنع الحفظ
+    let receiptRef: ReceiptRef | undefined = receiptRemoved ? undefined : existingReceipt;
+    if (receiptUri) {
+      setReceiptBusy(true);
+      const saved = await saveReceipt(txId, receiptUri);
+      setReceiptBusy(false);
+      if (!saved) {
+        setError(t('receipt.tooLarge'));
+        return;
+      }
+      receiptRef = saved;
+    }
+
     const base = {
       kind,
       amount: amountMinor,
@@ -75,6 +151,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
       accountId: account.id,
       note: note.trim() || undefined,
       date: initial?.date ?? new Date().toISOString(),
+      receipt: receiptRef,
     };
 
     if (kind === 'transfer') {
@@ -93,7 +170,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
         categoryId: undefined,
       };
       if (initial) updateTx(initial.id, payload);
-      else addTx(payload);
+      else addTx(payload, txId);
     } else {
       const payload = {
         ...base,
@@ -102,7 +179,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
         categoryId: activeCategoryId || undefined,
       };
       if (initial) updateTx(initial.id, payload);
-      else addTx(payload);
+      else addTx(payload, txId);
     }
 
     router.back();
@@ -205,6 +282,54 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
         )}
 
         <Field label={t('tx.note')} value={note} onChangeText={setNote} placeholder={t('tx.notePh')} />
+
+        <View style={{ gap: 8 }}>
+          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>
+            {t('receipt.title')}
+          </Text>
+          {receiptPreview ? (
+            <Image
+              source={{ uri: receiptPreview }}
+              style={{
+                width: '100%',
+                height: 180,
+                borderRadius: 14,
+                backgroundColor: theme.cardAlt,
+              }}
+              resizeMode="cover"
+            />
+          ) : null}
+          <View style={{ flexDirection: row, gap: 8 }}>
+            <Btn
+              small
+              variant="soft"
+              icon="📎"
+              style={{ flex: 1 }}
+              label={
+                receiptBusy
+                  ? t('receipt.loading')
+                  : receiptPreview
+                    ? t('receipt.replace')
+                    : t('receipt.attach')
+              }
+              onPress={attachReceipt}
+              disabled={receiptBusy}
+            />
+            {receiptPreview ? (
+              <Btn
+                small
+                variant="danger"
+                style={{ flex: 1 }}
+                label={t('receipt.remove')}
+                onPress={dropReceipt}
+                disabled={receiptBusy}
+              />
+            ) : null}
+          </View>
+          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, lineHeight: 16 }}>
+            {receiptMsg || t('receipt.encryptedHint')}
+          </Text>
+        </View>
       </Card>
 
       {initial ? (

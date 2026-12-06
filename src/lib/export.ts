@@ -1,6 +1,6 @@
 import type { DB, Tx } from './types';
 import { CURRENCIES, formatMoney, minorToNumber, toSypMinor } from './money';
-import { accountBalance, categoryById, accountById } from './selectors';
+import { accountBalance, categoryById, accountById, txSypMinor } from './selectors';
 
 function csvCell(value: string): string {
   const safe = /^[=+\-@]/.test(value.trimStart()) ? `'${value}` : value;
@@ -55,8 +55,8 @@ export function monthlyReport(db: DB, month: string): MonthlyReport {
   for (const tx of db.txs) {
     if (tx.date.slice(0, 7) !== month) continue;
     count += 1;
-    if (tx.kind === 'income') income += toSypMinor(tx.amount, tx.currency, db.settings);
-    else if (tx.kind === 'expense') expense += toSypMinor(tx.amount, tx.currency, db.settings);
+    if (tx.kind === 'income') income += txSypMinor(tx, db.settings);
+    else if (tx.kind === 'expense') expense += txSypMinor(tx, db.settings);
   }
   return { month, incomeSypMinor: income, expenseSypMinor: expense, netSypMinor: income - expense, txCount: count };
 }

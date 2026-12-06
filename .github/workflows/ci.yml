@@ -30,11 +30,17 @@ jobs:
       - run: npm test
 
   apk:
-    name: Android APK (release, installable for testing)
+    name: Android APK + AAB (release, installable for testing)
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 45
     if: github.event_name == 'push' || github.event_name == 'pull_request'
+    # أسرار التوقيع اختيارية: إن غابت يبقى البناء بمفتاح debug كما كان
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,21 +56,50 @@ jobs:
         run: npx expo prebuild -p android --no-install
       # debug APK لا يحزم JS ويتطلب Metro على localhost:8081 — يعلق على الـ splash على الجهاز.
       # release (موقّع بمفتاح debug افتراضياً في قالب expo prebuild) يحزم JS ويُثبَّت مباشرة.
-      - name: Build release APK (signed with debug key)
+      - name: Configure release signing (optional)
+        shell: bash
+        run: |
+          set -eo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "no keystore secret — unsigned/debug build"
+            exit 0
+          fi
+          echo "keystore secret found — applying release signing"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/mahfazati.keystore
+          cat > android/keystore.properties <<EOF
+          storeFile=mahfazati.keystore
+          storePassword=${ANDROID_STORE_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          EOF
+          node scripts/ci-sign-android.mjs
+      - name: Build release APK + AAB
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew assembleRelease bundleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: app-release-test-apk
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+      - name: Upload Play Store AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: mahfazati-playstore-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
 
   release:
-    name: Android APK (release, unsigned)
+    name: Android APK + AAB (tagged, signed when secrets exist)
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 45
     if: startsWith(github.ref, 'refs/tags/v')
+    # نفس أسرار التوقيع الاختيارية: بدونها يبقى السلوك السابق (APK بمفتاح debug)
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -77,11 +112,36 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npx expo prebuild -p android --no-install
-      - name: Build release APK
+      - name: Configure release signing (optional)
+        shell: bash
+        run: |
+          set -eo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "no keystore secret — unsigned/debug build"
+            exit 0
+          fi
+          echo "keystore secret found — applying release signing"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/mahfazati.keystore
+          cat > android/keystore.properties <<EOF
+          storeFile=mahfazati.keystore
+          storePassword=${ANDROID_STORE_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          EOF
+          node scripts/ci-sign-android.mjs
+      - name: Build release APK + AAB
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew assembleRelease bundleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: app-release-apk
           path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+      # اسم مختلف عن مهمة apk لأن المهمتين تعملان معاً على الوسم (tag) وأسماء
+      # القطع المتطابقة في التشغيل الواحد غير مدعومة في actions/upload-artifact@v4
+      - name: Upload Play Store AAB (signed)
+        uses: actions/upload-artifact@v4
+        with:
+          name: mahfazati-playstore-aab-signed
+          path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error

@@ -59,6 +59,50 @@ export interface Tx {
   note?: string;
   /** ISO date */
   date: string;
+  /**
+   * لقطة سعر الصرف السائد لحظة تسجيل الحركة (لقطة مجمّدة).
+   * الغرض: ألا تتغير أرقام التقارير التاريخية عند تحديث جدول الأسعار لاحقاً.
+   * تُملأ تلقائياً في addTx لكل حركة بعملة أجنبية.
+   */
+  appliedRate?: AppliedRate;
+  /** إيصال/فاتورة مرفقة مشفرة داخل مجلد التطبيق المعزول */
+  receipt?: ReceiptRef;
+}
+
+/** لقطة سعر الصرف المجمّدة مع الحركة */
+export interface AppliedRate {
+  /** كم ليرة تُدفع لشراء وحدة من العملة */
+  buy: number;
+  /** كم ليرة تُقبض عند بيع وحدة من العملة */
+  sell: number;
+  market: RateMarket;
+  /** ISO وقت التقاط اللقطة */
+  at: string;
+}
+
+/** مرجع إيصال مشفر محفوظ على الجهاز — الملف نفسه مشفر بمفتاح الجهاز */
+export interface ReceiptRef {
+  /** اسم الملف داخل مجلد الإيصالات (بلا مسار، بلا امتداد حقيقي) */
+  fileName: string;
+  /** نوع الصورة الأصلي بعد الضغط */
+  mime: string;
+  /** حجم البايت بعد الضغط وقبل التشفير */
+  bytes: number;
+  /** ISO وقت الإرفاق */
+  addedAt: string;
+}
+
+/** نقطة واحدة في السجل التاريخي لأسعار الصرف */
+export interface RatePoint {
+  /** يوم الالتقاط YYYY-MM-DD (نقطة واحدة لكل عملة/سوق في اليوم) */
+  day: string;
+  currency: Currency;
+  market: RateMarket;
+  buy: number;
+  sell: number;
+  source?: string;
+  /** ISO وقت الالتقاط الفعلي */
+  at: string;
 }
 
 export type DebtDirection = 'owed' | 'owing';
@@ -140,5 +184,7 @@ export interface DB {
   categories: Category[];
   budgets: Budget[];
   recurring: RecurringRule[];
+  /** السجل التاريخي لأسعار الصرف — نقطة لكل عملة/سوق في اليوم (مقصوصة تلقائياً) */
+  rateHistory: RatePoint[];
   settings: Settings;
 }

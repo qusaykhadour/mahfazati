@@ -482,9 +482,14 @@ export default function HomeScreen() {
 
         <SectionTitle
           right={
-            <Pressable onPress={() => router.push('/reports')}>
-              <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800' }}>{t('home.reportsLink')}</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 12 }}>
+              <Pressable onPress={() => router.push('/transactions')}>
+                <Text style={{ color: theme.text, fontSize: 12, fontWeight: '800' }}>{t('txList.open')}</Text>
+              </Pressable>
+              <Pressable onPress={() => router.push('/reports')}>
+                <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800' }}>{t('home.reportsLink')}</Text>
+              </Pressable>
+            </View>
           }
         >
           {t('home.recentTxs')}

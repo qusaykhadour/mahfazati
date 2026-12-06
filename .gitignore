@@ -25,6 +25,9 @@ keystore.properties
 local.properties
 *.properties.bak
 
+# local-only backup of legacy files — لا يرتفع أبداً
+_backup_local/
+
 # Metro
 .metro-health-check*
 

@@ -3,9 +3,12 @@ import { Pressable, Text, View } from 'react-native';
 import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
 import { PieChart } from '../components/PieChart';
-import { Card, Empty, Header, Screen, SectionTitle, useTheme } from '../components/ui';
-import { formatMoney, percent } from '../lib/money';
+import { Card, Chip, Empty, Header, Screen, SectionTitle, useTheme } from '../components/ui';
+import { CURRENCIES, formatMoney, percent } from '../lib/money';
 import { LineChart } from '../components/LineChart';
+import { RateChart } from '../components/RateChart';
+import { monthlyCompare } from '../lib/monthly-compare';
+import type { Currency } from '../lib/types';
 import {
   categoryBreakdown,
   monthKey,
@@ -19,14 +22,19 @@ import { useI18n } from '../lib/i18n';
 
 export default function ReportsScreen() {
   const { align: alignText } = useDir();
-  const { t, categoryName, locale } = useI18n();
+  const { t, categoryName, currencyLabel, locale } = useI18n();
   const { db, theme } = useStore();
   const [month, setMonth] = useState(monthKey(new Date()));
+  const [rateCurrency, setRateCurrency] = useState<Currency>('USD');
   const hide = db.settings.hideAmounts === true;
 
   const totals = monthTotals(db, month);
   const slices = useMemo(() => categoryBreakdown(db, 'expense', month), [db, month]);
   const incomeSlices = useMemo(() => categoryBreakdown(db, 'income', month), [db, month]);
+
+  const compare = useMemo(() => monthlyCompare(db, month), [db, month]);
+  const pctLabel = (value: number | null) =>
+    value == null ? null : `${value > 0 ? '+' : ''}${value}%`;
 
   const income = totals.income;
   const expense = totals.expense;
@@ -111,6 +119,118 @@ export default function ReportsScreen() {
           </Card>
         </View>
 
+        <SectionTitle
+          right={<Text style={{ color: theme.muted, fontSize: 11 }}>{t('reports.vsPrevious')}</Text>}
+        >
+          {t('reports.compareTitle')}
+        </SectionTitle>
+        <Card style={{ gap: 11 }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            {t('reports.compareSub')}
+          </Text>
+          <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+            {[
+              {
+                key: 'income',
+                label: t('reports.incomeChange'),
+                value: compare.incomeChangePct,
+                tone: theme.income,
+              },
+              {
+                key: 'expense',
+                label: t('reports.expenseChange'),
+                value: compare.expenseChangePct,
+                tone: theme.expense,
+              },
+            ].map((row) => {
+              const label = pctLabel(row.value);
+              return (
+                <View
+                  key={row.key}
+                  style={{
+                    flex: 1,
+                    gap: 3,
+                    paddingVertical: 9,
+                    paddingHorizontal: 10,
+                    borderRadius: 14,
+                    backgroundColor: theme.cardAlt,
+                  }}
+                >
+                  <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>{row.label}</Text>
+                  <Text
+                    style={{ color: label ? row.tone : theme.muted, fontWeight: '900', fontSize: 14, textAlign: alignText }}
+                  >
+                    {label ?? '—'}
+                  </Text>
+                </View>
+              );
+            })}
+            <View
+              style={{
+                flex: 1,
+                gap: 3,
+                paddingVertical: 9,
+                paddingHorizontal: 10,
+                borderRadius: 14,
+                backgroundColor: theme.cardAlt,
+              }}
+            >
+              <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
+                {t('reports.netChange')}
+              </Text>
+              <Text
+                style={{
+                  color: compare.netChangeMinor >= 0 ? theme.income : theme.expense,
+                  fontWeight: '900',
+                  fontSize: 13,
+                  textAlign: alignText,
+                }}
+              >
+                {formatMoney(compare.netChangeMinor, 'SYP', { sign: true, hidden: hide })}
+              </Text>
+            </View>
+          </View>
+
+          {compare.categories.length > 0 ? (
+            <>
+              <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+                {t('reports.categoryDeltas')}
+              </Text>
+              {compare.categories.slice(0, 6).map((row) => {
+                const label = pctLabel(row.changePct);
+                return (
+                  <View
+                    key={row.categoryId}
+                    style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}
+                  >
+                    <Text style={{ fontSize: 14 }}>{row.emoji}</Text>
+                    <Text
+                      style={{ color: theme.text, fontSize: 12.5, flex: 1, textAlign: alignText }}
+                      numberOfLines={1}
+                    >
+                      {categoryName({ id: row.categoryId, name: row.name })}
+                    </Text>
+                    <Text style={{ color: theme.muted, fontSize: 11.5 }}>
+                      {formatMoney(row.currentMinor, 'SYP', { hidden: hide })}
+                    </Text>
+                    <Text
+                      style={{
+                        color: label == null ? theme.muted : row.deltaMinor > 0 ? theme.expense : theme.income,
+                        fontSize: 11,
+                        fontWeight: '800',
+                        minWidth: 46,
+                        textAlign: 'left',
+                      }}
+                    >
+                      {label ?? t('reports.newCategory')}
+                    </Text>
+                  </View>
+                );
+              })}
+            </>
+          ) : null}
+        </Card>
+
         <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 18 }}>
           {hasData ? (
             <>
@@ -135,6 +255,26 @@ export default function ReportsScreen() {
         <SectionTitle>{t('reports.trend')}</SectionTitle>
         <Card>
           <LineChart data={monthlySeries(db, 6)} hide={db.settings.hideAmounts === true} />
+        </Card>
+
+        <SectionTitle>{t('reports.ratesTitle')}</SectionTitle>
+        <Card style={{ gap: 10 }}>
+          <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
+            {(['USD', 'EUR', 'TRY', 'CNY'] as Currency[]).map((code) => (
+              <Chip
+                key={code}
+                label={`${CURRENCIES[code].flag} ${currencyLabel(code)}`}
+                active={rateCurrency === code}
+                onPress={() => setRateCurrency(code)}
+              />
+            ))}
+          </View>
+          <RateChart
+            history={db.rateHistory}
+            currency={rateCurrency}
+            market={db.settings.preferredMarket}
+            hide={hide}
+          />
         </Card>
 
         {hasData ? (

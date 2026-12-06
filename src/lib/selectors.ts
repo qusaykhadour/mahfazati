@@ -1,5 +1,16 @@
-import type { Account, Budget, Category, Currency, DB, Tx } from './types';
-import { fromSypMinor, toSypMinor } from './money';
+import type { Account, Budget, Category, Currency, DB, Settings, Tx } from './types';
+import { fromSypMinor, minorAtRate, toSypMinor } from './money';
+
+/**
+ * قيمة الحركة بالليرة (أصغر وحدة) مع احترام اللقطة المجمّدة.
+ * إن وُجدت appliedRate استُعملت قيمتها التاريخية؛ وإلا السعر الحالي من الإعدادات.
+ * هذا ما يمنع تغيّر أرقام التقارير القديمة بأثر رجعي بعد تحديث أسعار الصرف.
+ */
+export function txSypMinor(tx: Tx, settings: Settings): number {
+  if (tx.currency === 'SYP') return tx.amount;
+  if (tx.appliedRate && tx.appliedRate.buy > 0) return minorAtRate(tx.amount, tx.currency, tx.appliedRate);
+  return toSypMinor(tx.amount, tx.currency, settings);
+}
 
 /** شهر اليوم بصيغة YYYY-MM (توقيت محلي) */
 export function todayMonthKey(d = new Date()): string {
@@ -34,8 +45,8 @@ export function monthlySeries(db: DB, n = 6, now = new Date()): MonthPoint[] {
     const key = tx.date.slice(0, 7);
     const point = map.get(key);
     if (!point) continue;
-    if (tx.kind === 'income') point.incomeMinor += toSypMinor(tx.amount, tx.currency, db.settings);
-    else if (tx.kind === 'expense') point.expenseMinor += toSypMinor(tx.amount, tx.currency, db.settings);
+    if (tx.kind === 'income') point.incomeMinor += txSypMinor(tx, db.settings);
+    else if (tx.kind === 'expense') point.expenseMinor += txSypMinor(tx, db.settings);
   }
   return months.map((m) => map.get(m)!);
 }
@@ -67,7 +78,7 @@ export function budgetRows(db: DB, month = todayMonthKey()): BudgetRow[] {
     for (const tx of db.txs) {
       if (tx.kind !== 'expense' || tx.categoryId !== budget.categoryId) continue;
       if (monthKey(tx.date) !== month) continue;
-      spentMinor += toSypMinor(tx.amount, tx.currency, db.settings);
+      spentMinor += txSypMinor(tx, db.settings);
     }
     const ratio = budget.capMinor > 0 ? spentMinor / budget.capMinor : spentMinor > 0 ? 1 : 0;
     const remainingMinor = Math.max(0, budget.capMinor - spentMinor);
@@ -143,8 +154,8 @@ export function monthTotals(db: DB, key: string): MonthTotals {
   let expense = 0;
   for (const tx of db.txs) {
     if (!inMonth(tx.date, key)) continue;
-    if (tx.kind === 'income') income += toSypMinor(tx.amount, tx.currency, db.settings);
-    else if (tx.kind === 'expense') expense += toSypMinor(tx.amount, tx.currency, db.settings);
+    if (tx.kind === 'income') income += txSypMinor(tx, db.settings);
+    else if (tx.kind === 'expense') expense += txSypMinor(tx, db.settings);
   }
   return { income, expense };
 }
@@ -242,7 +253,7 @@ export function categoryBreakdown(db: DB, kind: 'expense' | 'income', month: str
   for (const tx of db.txs) {
     if (tx.kind !== kind || !inMonth(tx.date, month)) continue;
     const id = tx.categoryId ?? 'cat-other';
-    const syp = toSypMinor(tx.amount, tx.currency, db.settings);
+    const syp = txSypMinor(tx, db.settings);
     sums.set(id, (sums.get(id) ?? 0) + syp);
     total += syp;
   }

@@ -25,6 +25,7 @@ import { useI18n } from '../lib/i18n';
 import { getMigrationStatus, migrateCryptoV1ToV2, type MigrationStatus } from '../lib/migration';
 import { monthlyReportHtml, txsToCsv } from '../lib/export';
 import { sharePdf, shareCsv } from '../lib/share';
+import { refreshNotifications } from '../lib/notifications';
 import { todayMonthKey } from '../lib/selectors';
 
 /** العملات القابلة للتعديل (الليرة ثابتة ١/١) */
@@ -78,6 +79,7 @@ export default function SettingsScreen() {
   }, []);
   const [busy, setBusy] = useState(false);
   const [rateMsg, setRateMsg] = useState('');
+  const [notifyMsg, setNotifyMsg] = useState('');
 
   // حالة التعديل اليدوي لعملة واحدة
   const [editing, setEditing] = useState<Currency | null>(null);
@@ -114,6 +116,15 @@ export default function SettingsScreen() {
     loadBackups().then(setBackups);
     loadRestoreSnapshot().then((snap) => setPreRestore(snap));
   }, []);
+
+  /** إعادة جدولة التنبيهات المحلية يدوياً (تعمل بلا إنترنت بالكامل) */
+  const rescheduleNotifications = async () => {
+    setNotifyMsg('');
+    const result = await refreshNotifications(db);
+    if (result.scheduled > 0) setNotifyMsg(t('notify.synced', { n: result.scheduled }));
+    else if (result.reason === 'permission-denied') setNotifyMsg(t('notify.denied'));
+    else setNotifyMsg(t('notify.none'));
+  };
 
   const shareExport = async () => {
     const payload = exportText();
@@ -563,6 +574,33 @@ export default function SettingsScreen() {
           </Text>
           <Btn label={t('export.pdfMonth')} onPress={() => sharePdf(monthlyReportHtml(db, todayMonthKey()), t('export.pdfName'))} />
           <Btn label={t('export.csvAll')} variant="soft" onPress={() => shareCsv(txsToCsv(db, db.txs), t('export.csvName'))} />
+        </Card>
+
+        <SectionTitle>{t('csv.title')}</SectionTitle>
+        <Card style={{ gap: 10 }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{t('csv.hint')}</Text>
+          <Btn
+            label={t('settings.importCsv')}
+            icon="📥"
+            variant="soft"
+            onPress={() => router.push('/import-csv')}
+          />
+        </Card>
+
+        <SectionTitle>{t('settings.notifyTitle')}</SectionTitle>
+        <Card style={{ gap: 10 }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            {t('settings.notifyHint')}
+          </Text>
+          <Btn
+            label={t('settings.notifyRefresh')}
+            icon="🔔"
+            variant="soft"
+            onPress={rescheduleNotifications}
+          />
+          {notifyMsg ? (
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{notifyMsg}</Text>
+          ) : null}
         </Card>
 
         <SectionTitle>{t('backup.title')}</SectionTitle>

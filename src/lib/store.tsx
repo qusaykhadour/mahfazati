@@ -5,6 +5,10 @@ import { getActiveProfileId, listProfiles, setActiveProfileId } from './profiles
 import { themeOf, type Theme } from './theme';
 import type { Account, Budget, Category, DB, Debt, Goal, RecurringRule, Settings, Tx } from './types';
 import { todayISO } from './selectors';
+import { snapshotRate } from './money';
+import { appendRateHistory } from './rate-history';
+import { clearAllReceipts, removeReceiptFile } from './receipts';
+import { cancelPlannedNotifications } from './notifications';
 
 export function newId(prefix = 'id'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -17,7 +21,8 @@ interface StoreValue {
   profileCount: number;
   theme: Theme;
   setTheme: (theme: 'light' | 'dark') => void;
-  addTx: (input: Omit<Tx, 'id'>) => void;
+  /** يضيف حركة ويعيد معرّفها — معرّف صريح اختياري لربط إيصال مشفّر قبل الحفظ */
+  addTx: (input: Omit<Tx, 'id'>, id?: string) => string;
   updateTx: (id: string, patch: Partial<Tx>) => void;
   removeTx: (id: string) => void;
   addAccount: (input: Omit<Account, 'id'>) => void;
@@ -133,15 +138,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setTheme: (theme) =>
         patch((current) => ({ ...current, settings: { ...current.settings, theme } })),
 
-      addTx: (input) =>
-        patch((current) => ({ ...current, txs: [{ ...input, id: newId('tx') }, ...current.txs] })),
+      addTx: (input, explicitId) => {
+        const id = explicitId ?? newId('tx');
+        patch((current) => {
+          // لقطة سعر مجمّدة: أرقام التقارير القديمة لا تتغير بعد تحديث جدول الأسعار
+          const tx: Tx = { ...input, id };
+          const snapshot = input.appliedRate ?? snapshotRate(current.settings, input.currency);
+          if (snapshot) tx.appliedRate = snapshot;
+          else delete tx.appliedRate;
+          return { ...current, txs: [tx, ...current.txs] };
+        });
+        return id;
+      },
       updateTx: (id, next) =>
         patch((current) => ({
           ...current,
-          txs: current.txs.map((tx) => (tx.id === id ? { ...tx, ...next } : tx)),
+          txs: current.txs.map((tx) => {
+            if (tx.id !== id) return tx;
+            const merged: Tx = { ...tx, ...next };
+            // تغيير العملة يبطل اللقطة القديمة — نلتقط سعراً جديداً
+            if (next.currency && next.currency !== tx.currency) {
+              const snapshot = snapshotRate(current.settings, next.currency);
+              if (snapshot) merged.appliedRate = snapshot;
+              else delete merged.appliedRate;
+            }
+            return merged;
+          }),
         })),
-      removeTx: (id) =>
-        patch((current) => ({ ...current, txs: current.txs.filter((tx) => tx.id !== id) })),
+      removeTx: (id) => {
+        const victim = db.txs.find((tx) => tx.id === id);
+        if (victim?.receipt) void removeReceiptFile(victim.receipt);
+        patch((current) => ({ ...current, txs: current.txs.filter((tx) => tx.id !== id) }));
+      },
 
       addAccount: (input) =>
         patch((current) => ({
@@ -153,12 +181,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ...current,
           accounts: current.accounts.map((a) => (a.id === id ? { ...a, ...next } : a)),
         })),
-      removeAccount: (id) =>
+      removeAccount: (id) => {
+        for (const tx of db.txs) {
+          if ((tx.accountId === id || tx.toAccountId === id) && tx.receipt) void removeReceiptFile(tx.receipt);
+        }
         patch((current) => ({
           ...current,
           accounts: current.accounts.filter((a) => a.id !== id),
           txs: current.txs.filter((tx) => tx.accountId !== id && tx.toAccountId !== id),
-        })),
+        }));
+      },
 
       addDebt: (input) =>
         patch((current) => ({
@@ -254,7 +286,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         })),
 
       updateSettings: (next) =>
-        patch((current) => ({ ...current, settings: { ...current.settings, ...next } })),
+        patch((current) => {
+          const settings = { ...current.settings, ...next };
+          // أي كتابة على جدول الأسعار تُسجَّل في السجل التاريخي (نقطة لكل عملة/سوق في اليوم)
+          const rateHistory = next.rates
+            ? appendRateHistory(current.rateHistory, next.rates)
+            : current.rateHistory;
+          return { ...current, settings, rateHistory };
+        }),
 
       replaceDB: (next) => {
         writableRef.current = true;
@@ -271,6 +310,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       resetAll: async () => {
         await purgeAll();
+        await clearAllReceipts();
+        await cancelPlannedNotifications();
         writableRef.current = true;
         setDb(defaultDB());
       },

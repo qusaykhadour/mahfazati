@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Account, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateQuote, RecurringRule, Settings, Tx, DB } from './types';
+import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, DB } from './types';
 import { CURRENCY_ORDER } from './money';
 import {
   decryptText,
@@ -57,6 +57,8 @@ const MAX_TXS = 20000;
 const MAX_DEBTS = 2000;
 const MAX_GOALS = 200;
 const MAX_CATEGORIES = 200;
+/** سقف نقاط سجل أسعار الصرف المحفوظة (≈ سنة كاملة لخمس عملات وسوقين) */
+export const MAX_RATE_POINTS = 3000;
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat-food', name: 'طعام', kind: 'expense', color: '#F97316', emoji: '🍽️' },
@@ -95,6 +97,7 @@ export function defaultDB(): DB {
     goals: [],
     budgets: [],
     recurring: [],
+    rateHistory: [],
     categories: DEFAULT_CATEGORIES,
     settings: {
       theme: 'dark',
@@ -144,6 +147,63 @@ function isValidCurrency(value: unknown): value is Currency {
   return CURRENCY_ORDER.includes(value as Currency);
 }
 
+/** لقطة سعر مجمّدة داخل حركة — بلا كسور خيالية ولا قيم سالبة */
+function sanitizeAppliedRate(raw: unknown): AppliedRate | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const buy = Number(r.buy);
+  const sell = Number(r.sell);
+  if (!Number.isFinite(buy) || !Number.isFinite(sell)) return null;
+  if (buy <= 0 || sell <= 0 || buy > 1e9 || sell > 1e9) return null;
+  const market: RateMarket = r.market === 'official' ? 'official' : 'parallel';
+  const at = typeof r.at === 'string' ? boundedString(r.at, 4, 40) : null;
+  return { buy, sell, market, at: at ?? new Date().toISOString() };
+}
+
+/** مرجع إيصال — اسم ملف مسطّح فقط (يمنع أي اجتياز مسار) */
+function sanitizeReceipt(raw: unknown): ReceiptRef | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const fileName = boundedString(r.fileName, 1, 80);
+  if (!fileName || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(fileName)) return null;
+  if (fileName.includes('..')) return null;
+  const mime = boundedString(r.mime, 3, 60) ?? 'image/jpeg';
+  const bytes = capAmount(r.bytes ?? 0) ?? 0;
+  const addedAt = typeof r.addedAt === 'string' ? boundedString(r.addedAt, 4, 40) : null;
+  return { fileName, mime, bytes, addedAt: addedAt ?? new Date().toISOString() };
+}
+
+/** سجل أسعار الصرف: نقاط صالحة فقط، مرتّبة زمنياً، ومقصوصة على السقف */
+function sanitizeRateHistory(raw: unknown): RatePoint[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RatePoint[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const p = item as Record<string, unknown>;
+    const day = boundedString(p.day, 10, 10);
+    if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+    if (!isValidCurrency(p.currency)) continue;
+    const buy = Number(p.buy);
+    const sell = Number(p.sell);
+    if (!Number.isFinite(buy) || !Number.isFinite(sell)) continue;
+    if (buy <= 0 || sell <= 0 || buy > 1e9 || sell > 1e9) continue;
+    const market: RateMarket = p.market === 'official' ? 'official' : 'parallel';
+    const at = typeof p.at === 'string' ? boundedString(p.at, 4, 40) : null;
+    const source = typeof p.source === 'string' ? boundedString(p.source, 1, 120) : null;
+    const point: RatePoint = {
+      day,
+      currency: p.currency,
+      market,
+      buy,
+      sell,
+      at: at ?? `${day}T00:00:00.000Z`,
+    };
+    if (source) point.source = source;
+    out.push(point);
+  }
+  return out.slice(-MAX_RATE_POINTS);
+}
+
 function sanitizeAccount(raw: unknown): Account | null {
   if (!raw || typeof raw !== 'object') return null;
   const a = raw as Record<string, unknown>;
@@ -182,6 +242,10 @@ function sanitizeTx(raw: unknown): Tx | null {
     tx.toAmount = toAmount;
   }
   if (Number.isNaN(new Date(date).getTime())) return null;
+  const appliedRate = sanitizeAppliedRate(t.appliedRate);
+  if (appliedRate) tx.appliedRate = appliedRate;
+  const receipt = sanitizeReceipt(t.receipt);
+  if (receipt) tx.receipt = receipt;
   return tx;
 }
 
@@ -320,6 +384,7 @@ function sanitize(raw: unknown): DB {
       .map(sanitizeRecurring)
       .filter((r): r is RecurringRule => r !== null)
       .slice(0, 200),
+    rateHistory: sanitizeRateHistory(db.rateHistory),
     txs: (Array.isArray(db.txs) ? db.txs : [])
       .map(sanitizeTx)
       .filter((t): t is Tx => t !== null)

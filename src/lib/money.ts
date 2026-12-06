@@ -1,4 +1,4 @@
-import type { Currency, RateMarket, RateQuote, Settings } from './types';
+import type { AppliedRate, Currency, RateMarket, RateQuote, Settings } from './types';
 
 export const CURRENCIES: Record<
   Currency,
@@ -178,4 +178,31 @@ export function convertMinor(
 ): number {
   if (from === to) return amountMinor;
   return fromSypMinor(toSypMinor(amountMinor, from, settings, market), to, settings, market);
+}
+
+/**
+ * لقطة سعر مجمّدة لحظة تسجيل حركة — تحفظ القيمة التاريخية فلا تتغير عند تحديث الجدول.
+ * ترجع undefined لليرة نفسها أو عندما لا يتوفر سعر صالح.
+ */
+export function snapshotRate(
+  settings: Settings,
+  currency: Currency,
+  market?: RateMarket,
+  now: Date = new Date()
+): AppliedRate | undefined {
+  if (currency === 'SYP') return undefined;
+  const quote = rateQuote(settings, currency, market);
+  if (!(quote.buy > 0) || !(quote.sell > 0)) return undefined;
+  return {
+    buy: quote.buy,
+    sell: quote.sell,
+    market: market ?? settings.preferredMarket,
+    at: now.toISOString(),
+  };
+}
+
+/** كم ليرة (أصغر وحدة) يساوي مبلغاً بلقطة سعر مجمّدة */
+export function minorAtRate(amountMinor: number, currency: Currency, rate: AppliedRate): number {
+  if (currency === 'SYP') return amountMinor;
+  return Math.round((amountMinor / minorFactor(currency)) * rate.buy);
 }
