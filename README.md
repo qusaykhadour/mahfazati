@@ -19,7 +19,7 @@
 
 <br/>
 
-**🇸🇾 [العربية](#ar)** &nbsp;·&nbsp; **🇬🇧 [English](#en)** &nbsp;·&nbsp; **[✨ Features](#ar-features)** &nbsp;·&nbsp; **[📸 Screenshots](#ar-shots)** &nbsp;·&nbsp; **[🔒 Privacy Policy](PRIVACY_POLICY.md)** &nbsp;·&nbsp; **[📥 Download](https://github.com/qusaykhadour/mahfazati/releases/latest)** &nbsp;·&nbsp; **[📄 Changelog](CHANGELOG.md)**
+**🇸🇾 [العربية](#ar)** &nbsp;·&nbsp; **🇬🇧 [English](#en)** &nbsp;·&nbsp; **[✨ Features](#ar-features)** &nbsp;·&nbsp; **[📸 Screenshots](#shots)** &nbsp;·&nbsp; **[🔒 Privacy Policy](PRIVACY_POLICY.md)** &nbsp;·&nbsp; **[📥 Download](https://github.com/qusaykhadour/mahfazati/releases/latest)** &nbsp;·&nbsp; **[📄 Changelog](CHANGELOG.md)**
 
 </div>
 
@@ -30,6 +30,30 @@
 <br/>
 
 <img src="docs/assets/architecture-flow.svg" alt="Encrypted data flow: transaction with frozen FX rate, receipt compression and AES-256, Android Keystore vault, offline PDF and CSV reports" width="900" />
+<br/>
+
+<div align="center">
+
+<a id="shots"></a>
+
+### 📸 Screenshots · لقطات من التطبيق
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots-v3/splash.png" width="260" alt="Splash screen · شاشة الترحيب"/>
+      <br/><b>👋 Welcome · الترحيب</b>
+      <br/>The dark-gold banking identity · الهوية المصرفية الداكنة الذهبية
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots-v3/home.png" width="260" alt="Home screen · الشاشة الرئيسية"/>
+      <br/><b>🏠 Home · الرئيسية</b>
+      <br/>Balance, quick actions, currency exposure · الرصيد ومؤشر التعرض
+    </td>
+  </tr>
+</table>
+
+</div>
 
 ---
 
@@ -67,24 +91,6 @@
 | 🛡️ | **أمان مصرفي** | تشفير AES-256 بمفتاح داخل Android Keystore، قفل بالبصمة/الوجه، منع لقطات الشاشة، وإخفاء المبالغ |
 | 🌍 | **عربية وإنجليزية** | واجهة كاملة باللغتين باتجاه صحيح RTL/LTR، وتسميات عملات وأشهر تتبع لغتك |
 
-### 📸 لقطات من التطبيق
-
-<a id="ar-shots"></a>
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots-v3/splash.png" width="260" alt="شاشة الترحيب"/>
-      <br/><b>👋 الترحيب</b>
-      <br/><sub>الهوية المصرفية الداكنة الذهبية</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots-v3/home.png" width="260" alt="الشاشة الرئيسية"/>
-      <br/><b>🏠 الرئيسية</b>
-      <br/><sub>الرصيد، الإجراءات السريعة، مؤشر التعرض</sub>
-    </td>
-  </tr>
-</table>
 
 ### 🔨 البناء من المصدر
 
@@ -148,22 +154,6 @@ An open-source Android personal-finance app built for the Syrian context: it wor
 | 🛡️ | **Bank-grade security** | AES-256 with an Android Keystore key, fingerprint/face lock, screenshot blocking, hidden amounts |
 | 🌍 | **Arabic & English** | Fully localized UI with correct RTL/LTR direction, and currency/month names that follow your language |
 
-### 📸 Screenshots
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots-v3/splash.png" width="260" alt="Splash screen"/>
-      <br/><b>👋 Welcome</b>
-      <br/><sub>The dark-gold banking identity</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots-v3/home.png" width="260" alt="Home screen"/>
-      <br/><b>🏠 Home</b>
-      <br/><sub>Balance, quick actions, currency exposure</sub>
-    </td>
-  </tr>
-</table>
 
 ### 🔨 Building from source
 
@@ -238,8 +228,8 @@ Without them the build falls back to the debug key (testing only). R8 minificati
 
 <img src="assets/splash-icon.png" alt="Mahfazati" width="56" />
 
-<br/><sub><b>Mahfazati · محفظتي</b> — Data stays on your device. Always.</sub>
+<br/><b>Mahfazati · محفظتي</b> — Data stays on your device. Always.
 
-<br/><sub>MIT licensed · Built with React Native 0.88 + Expo SDK 58</sub>
+<br/>MIT licensed · Built with React Native 0.88 + Expo SDK 58
 
 </div>
