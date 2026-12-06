@@ -63,7 +63,10 @@ export default function SavingsScreen() {
             {formatMoney(totalUsd, 'USD', { hidden: hide })}
           </Text>
           <Text style={{ color: theme.onPrimary, opacity: 0.72, fontSize: 11.5, textAlign: alignText, marginTop: 2 }}>
-            {t('savings.ofGoals', { syp: formatMoney(targetSyp, 'SYP'), usd: formatMoney(targetUsd, 'USD') })}
+            {t('savings.ofGoals', {
+              syp: formatMoney(targetSyp, 'SYP', { hidden: hide }),
+              usd: formatMoney(targetUsd, 'USD', { hidden: hide }),
+            })}
           </Text>
         </Card>
 

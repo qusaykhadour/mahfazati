@@ -238,7 +238,7 @@ export default function HomeScreen() {
               }}
             >
               <Text style={{ color: theme.onHeader, fontSize: 10.5, fontWeight: '800' }}>
-                {t('home.accountsCount', { n: db.accounts.length })}
+                {t('home.accountsCount', { n: db.accounts.filter((account) => !account.archived).length })}
               </Text>
             </View>
           </View>
