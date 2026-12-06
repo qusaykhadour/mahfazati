@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 160" width="900" height="160" role="img" aria-label="Encrypted data flow: transaction with frozen FX rate, receipt compression and AES-256, Android Keystore vault, offline PDF and CSV reports">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0B0F17"/>
+      <stop offset="100%" stop-color="#0E1420"/>
+    </linearGradient>
+    <linearGradient id="node" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#161E2E"/>
+      <stop offset="100%" stop-color="#111725"/>
+    </linearGradient>
+    <linearGradient id="goldfill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F3E3A8"/>
+      <stop offset="100%" stop-color="#B8892A"/>
+    </linearGradient>
+    <linearGradient id="flow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0.75"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#D4AF37" fill-opacity="0.85"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="160" rx="18" fill="url(#bg)"/>
+  <rect x="0.75" y="0.75" width="898.5" height="158.5" rx="17.25" fill="none" stroke="#D4AF37" stroke-opacity="0.16"/>
+
+  <text x="24" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#D4AF37" letter-spacing="1.1">ENCRYPTED DATA FLOW</text>
+  <text x="24" y="48" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="10.5" fill="#6E7686">كل خطوة تحدث على جهازك — لا شبكة ولا خادم ولا نسخة صريحة على القرص</text>
+
+  <!-- ١: الحركة + سعر مجمّد -->
+  <g transform="translate(24,66)">
+    <rect width="186" height="76" rx="12" fill="url(#node)" stroke="#D4AF37" stroke-opacity="0.28"/>
+    <circle cx="26" cy="24" r="11" fill="#D4AF37" fill-opacity="0.12" stroke="#D4AF37" stroke-opacity="0.45"/>
+    <text x="26" y="28" text-anchor="middle" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11" font-weight="700" fill="#F3E3A8">1</text>
+    <text x="45" y="21" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#F0EAD8">Transaction</text>
+    <text x="45" y="36" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10" fill="#9A9483">+ Frozen FX Rate</text>
+    <path d="M14,48 H172" stroke="#D4AF37" stroke-opacity="0.14"/>
+    <text x="14" y="64" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="9.5" fill="#8C8474">سعر الصرف يُجمَّد لحظة التسجيل</text>
+  </g>
+
+  <path d="M214,104 H254" stroke="url(#flow)" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- ٢: الإيصال + التشفير -->
+  <g transform="translate(258,66)">
+    <rect width="186" height="76" rx="12" fill="url(#node)" stroke="#D4AF37" stroke-opacity="0.28"/>
+    <circle cx="26" cy="24" r="11" fill="#D4AF37" fill-opacity="0.12" stroke="#D4AF37" stroke-opacity="0.45"/>
+    <text x="26" y="28" text-anchor="middle" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11" font-weight="700" fill="#F3E3A8">2</text>
+    <text x="45" y="21" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#F0EAD8">Receipt + AES-256</text>
+    <text x="45" y="36" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10" fill="#9A9483">Compress, then encrypt</text>
+    <path d="M14,48 H172" stroke="#D4AF37" stroke-opacity="0.14"/>
+    <text x="14" y="64" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="9.5" fill="#8C8474">ضغط ثم تشفير قبل أي كتابة</text>
+  </g>
+
+  <path d="M448,104 H488" stroke="url(#flow)" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- ٣: خزنة Keystore -->
+  <g transform="translate(492,66)">
+    <rect width="186" height="76" rx="12" fill="url(#node)" stroke="#D4AF37" stroke-opacity="0.45"/>
+    <circle cx="26" cy="24" r="11" fill="#D4AF37" fill-opacity="0.20" stroke="#D4AF37" stroke-opacity="0.60"/>
+    <text x="26" y="28" text-anchor="middle" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11" font-weight="700" fill="#F3E3A8">3</text>
+    <text x="45" y="21" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#F0EAD8">Keystore Vault</text>
+    <text x="45" y="36" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10" fill="#9A9483">Android Keystore</text>
+    <path d="M14,48 H172" stroke="#D4AF37" stroke-opacity="0.14"/>
+    <text x="14" y="64" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="9.5" fill="#8C8474">المفتاح لا يخرج من الجهاز أبداً</text>
+  </g>
+
+  <path d="M682,104 H722" stroke="url(#flow)" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- ٤: التقارير -->
+  <g transform="translate(726,66)">
+    <rect width="150" height="76" rx="12" fill="url(#node)" stroke="#3FCE7E" stroke-opacity="0.28"/>
+    <circle cx="26" cy="24" r="11" fill="#3FCE7E" fill-opacity="0.12" stroke="#3FCE7E" stroke-opacity="0.45"/>
+    <text x="26" y="28" text-anchor="middle" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11" font-weight="700" fill="#9FE7BE">4</text>
+    <text x="45" y="21" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#F0EAD8">Reports</text>
+    <text x="45" y="36" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10" fill="#9A9483">PDF · CSV · Offline</text>
+    <path d="M14,48 H136" stroke="#3FCE7E" stroke-opacity="0.14"/>
+    <text x="14" y="64" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="9.5" fill="#8C8474">تصدير محلي بلا رفع</text>
+  </g>
+</svg>

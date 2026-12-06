@@ -1,188 +1,245 @@
-# محفظتي · Mahfazati
-
 <div align="center">
 
-![Version](https://img.shields.io/badge/الإصدار-v3.1.0-0B6B63?style=for-the-badge&logo=shield-check&logoColor=white)
-![Platform](https://img.shields.io/badge/Android-7%2B·APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)
-![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=for-the-badge&logo=react&logoColor=black)
-![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=for-the-badge&logo=expo&logoColor=white)
-![License](https://img.shields.io/badge/الترخيص-MIT-green?style=for-the-badge)
-[![CI](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml/badge.svg)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Download](https://img.shields.io/badge/⬇️_تحميل_مباشر-Releases-0B6B63?style=for-the-badge&logo=github)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+<img src="docs/assets/hero-banner.svg" alt="Mahfazati · محفظتي — Offline-first encrypted multi-currency personal finance for Android" width="900" />
+
+<br/>
+
+![Version](https://img.shields.io/badge/version-3.1.0-D4AF37?style=flat-square&labelColor=0B0F17)
+![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
+![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
+![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
+![Encryption](https://img.shields.io/badge/AES--256-Keystore-D4AF37?style=flat-square&labelColor=0B0F17)
+![Tests](https://img.shields.io/badge/tests-221_passing-3FCE7E?style=flat-square&labelColor=0B0F17)
+![Privacy](https://img.shields.io/badge/data_collected-none-3FCE7E?style=flat-square&labelColor=0B0F17)
+![License](https://img.shields.io/badge/license-MIT-D4AF37?style=flat-square&labelColor=0B0F17)
+
+[![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/badge/release-v3.1.0-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
+
+<br/>
+
+**🇸🇾 [العربية](#ar)** &nbsp;·&nbsp; **🇬🇧 [English](#en)** &nbsp;·&nbsp; **[✨ Features](#ar-features)** &nbsp;·&nbsp; **[📸 Screenshots](#ar-shots)** &nbsp;·&nbsp; **[🔒 Privacy Policy](PRIVACY_POLICY.md)** &nbsp;·&nbsp; **[📥 Download](https://github.com/qusaykhadour/mahfazati/releases/latest)** &nbsp;·&nbsp; **[📄 Changelog](CHANGELOG.md)**
 
 </div>
 
-<div dir="rtl">
+<br/>
 
-## 💰 محفظتي — دفتر حساباتك الشخصي على هاتفك، بلا إنترنت وبلا خوادم
+<img src="docs/assets/highlights-cards.svg" alt="Highlights: AES-256 encryption, 100% offline, 221 passing tests, multi-currency" width="900" />
 
-تطبيق أندرويد مفتوح المصدر لإدارة المال الشخصي مصمم للسياق السوري: يعمل **بشكل كامل دون إنترنت**، يحفظ كل بياناتك **مشفّرة محلياً على جهازك فقط**، ويفهم واقع التعامل بعملات متعددة مع أسعار صرف متغيرة.
+<br/>
 
-### لماذا محفظتي؟
-- **بلا إنترنت أولاً**: كل شيء يعمل أوفلاين — لا حسابات، لا تسجيل دخول، لا خوادم. بياناتك لا تغادر جهازك أبداً.
-- **مستخدمون متعددون**: شخصيات مستقلة على نفس الهاتف — لكل مستخدم بياناته وقفله بالبصمة الخاص به، مع انتقال آمن بين الشخصيات.
-- **عملات متعددة بأسعار واقعية**: ليرة سورية (سوق سودا ورسمي)، دولار، يورو، ليرة تركية، يوان — مع أسعار شراء/بيع منفصلة كما في السوق الفعلية.
-- **عربية وإنجليزية بالكامل**: واجهة كاملة باللغتين مع اتجاه صحيح RTL/LTR، وتسميات عملات وأسماء أشهر تتبع لغتك.
-- **أسعار تلقائية أو يدوية**: حدّث أسعار السوق السودا (دمشق) بضغطة زر من مصدر sp-today، أو أدخلها يدوياً.
-- **حماية بالبصمة/الوجه**: قفل التطبيق مع قفل تلقائي بعد ربع ساعة غياب، ووضع إخفاء الأرقام، ومنع لقطات الشاشة.
-- **تشفير كامل**: البيانات المالية والنسخ الاحتياطية الداخلية محفوظة مشفّرة AES-256 ومفتاحها داخل Android Keystore.
-- **نسخ احتياطي ذكي**: نسخة تلقائية يومية (آخر ٧ أيام) + تصدير/استيراد كامل بصيغة JSON + نسخة أمان قبل أي استرجاع.
-- **هوية مصرفية داكنة فخمة**: ثيم داكن افتراضي بلمسات ذهبية عبر كل الشاشات.
-- **إيصالات وفواتير محفوظة مع الحركة**: صورة الإيصال تُضغط وتُشفّر محلياً وتُربط بالحركة وتُحذف معها.
-- **جاهز للنشر على Google Play**: حزمة .aab موقّعة تُبنى تلقائياً في CI، مع R8 وتقليص الموارد وملف تعيين mapping.txt لتتبّع الأعطال.
-
-### المميزات
-| الميزة | الوصف |
-|---|---|
-| 👥 المستخدمون | شخصيات مستقلة على نفس الهاتف، لكل واحدة قفلها وبياناتها |
-| 🏠 الرئيسية | إجمالي الثروة بجميع العملات، موازنات شهرية، ومؤشر التعرض للعملة |
-| 💳 الحسابات | نقداً، مصرف، محافظ إلكترونية — بعملات مختلفة، مع أرشفة |
-| ➖➕ المعاملات | مصروف/دخل/تحويل بين حسابات مع تحويل عملات تلقائي |
-| 🔁 المعاملات المتكررة | قوالب دخل/مصروف دورية مع تتبع الاستحقاق |
-| 🎯 الموازنات | ميزانية شهرية لكل تصنيف مع تتبع التجاوز |
-| 🤝 الديون | «لي عند الناس» و«عليّ للناس» مع تتبع المسدَّد ومقاصة الديون |
-| 🎯 المدخرات | أهداف ادخار مع شريط تقدم، مع أرشفة |
-| 📊 التقارير | توزيع المصاريف بالتصنيفات ورسوم بيانية، وتصدير PDF/CSV |
-| 📈 سجل أسعار الصرف | رسم خطي تفاعلي لتطور السعر خلال ٧/٣٠ يوماً، يُحفظ محلياً مع كل تحديث |
-| 🔒 تجميد السعر | كل حركة بعملة أجنبية تحمل لقطة سعر الصرف لحظة تسجيلها — التقارير القديمة لا تتغيّر رجعياً |
-| 🧾 إيصالات مشفّرة | إرفاق صورة فاتورة/إيصال مع الحركة، مضغوطة ومشفّرة محلياً، وتُحذف مع الحركة |
-| 🔍 بحث وفلترة | بحث عربي ذكي في الملاحظات والتصنيفات والحسابات + فلترة بالحساب/التصنيف/العملة/النوع/التاريخ |
-| 📅 مقارنة شهرية | تحليل التدفق النقدي: الشهر الحالي مقابل السابق مع نسبة التغيّر لكل تصنيف |
-| 📥 استيراد من CSV | استيراد حركات من ملف CSV مع ربط الأعمدة ومعاينة ورفض المكرّر |
-| 🔔 تنبيهات محلية | تنبيهات مجدولة للديون قريبة الاستحقاق والمعاملات المتكررة — بلا إنترنت ولا خوادم |
-| ⚙️ الإعدادات | ثيم داكن/فاتح، عربية/إنجليزية، تصنيفات مخصصة، أسعار صرف، أمان، استيراد وتنبيهات |
-
-### التقنيات
-React Native 0.88 · Expo SDK 58 · expo-router · TypeScript · Hermes · AES-256 (aes-js) + Android Keystore
+<img src="docs/assets/architecture-flow.svg" alt="Encrypted data flow: transaction with frozen FX rate, receipt compression and AES-256, Android Keystore vault, offline PDF and CSV reports" width="900" />
 
 ---
 
-## 📱 لقطات من التطبيق · Screenshots
+<div dir="rtl">
 
-<div align="center">
+<a id="ar"></a>
+
+## 💰 محفظتي — دفتر حساباتك المشفّر على هاتفك، بلا إنترنت وبلا خوادم
+
+تطبيق أندرويد مفتوح المصدر لإدارة المال الشخصي، مصمّم لواقع السوق السوري: يعمل **بالكامل دون إنترنت**، ويحفظ كل بياناتك **مشفّرة على جهازك وحده**، ويفهم التعامل بعملات متعددة مع أسعار صرف متغيّرة.
+
+> **المبدأ المقدّس:** بياناتك لا تغادر جهازك أبداً. لا حساب، لا تسجيل دخول، لا خادم، لا تتبّع.
+
+<a id="ar-features"></a>
+
+### ✨ المزايا
+
+| | الميزة | الوصف |
+|:--:|---|---|
+| 🏠 | **الرئيسية** | إجمالي الثروة بكل العملات، موازنات الشهر، مؤشر التعرض للعملة، وآخر الحركات |
+| 💳 | **الحسابات** | نقداً · مصرف · محافظ إلكترونية، بعملات مختلفة، مع أرشفة بدل الحذف |
+| ➖➕ | **الحركات** | مصروف / دخل / تحويل بين الحسابات مع تحويل عملات تلقائي |
+| 🔒 | **تجميد سعر الصرف** | كل حركة بعملة أجنبية تحمل لقطة السعر لحظة تسجيلها، فلا تتغيّر التقارير القديمة بأثر رجعي |
+| 📈 | **سجل أسعار الصرف** | رسم خطي تفاعلي لتطور السعر خلال ٧ و٣٠ يوماً، يُحفظ محلياً مع كل تحديث |
+| 🧾 | **إيصالات مشفّرة** | إرفاق صورة فاتورة أو إيصال مع الحركة: تُضغط وتُشفّر محلياً وتُحذف مع الحركة |
+| 🔍 | **بحث وفلترة متقدمة** | بحث عربي ذكي (يتجاوز الهمزات والتشكيل) + فلترة بالحساب والتصنيف والعملة والنوع والتاريخ |
+| 📅 | **مقارنة شهرية** | تحليل التدفق النقدي: الشهر الحالي مقابل السابق مع نسبة التغيّر لكل تصنيف |
+| 📥 | **استيراد من CSV** | استيراد حركات من ملف خارجي مع ربط الأعمدة ومعاينة لكل سطر ورفض المكرّر تلقائياً |
+| 🔔 | **تنبيهات محلية** | تذكير بالديون قريبة الاستحقاق والمعاملات المتكررة — يعمل بلا إنترنت |
+| 🔁 | **معاملات متكررة** | قوالب دخل ومصروف دورية مع تتبّع الاستحقاق |
+| 🎯 | **ميزانيات ومدخرات** | سقف شهري لكل تصنيف مع تتبّع التجاوز، وأهداف ادخار بشريط تقدّم |
+| 🤝 | **الديون والمقاصة** | «لي عند الناس» و«عليّ للناس» مع تتبّع المسدَّد ومقاصة صافية لكل شخص |
+| 📊 | **تقارير وتصدير** | توزيع بالتصنيفات ورسوم بيانية، وتصدير PDF/CSV للمشاركة |
+| 👥 | **مستخدمون متعددون** | شخصيات مستقلة على نفس الهاتف، لكل واحدة قفلها البصري وبياناتها المعزولة |
+| 🛡️ | **أمان مصرفي** | تشفير AES-256 بمفتاح داخل Android Keystore، قفل بالبصمة/الوجه، منع لقطات الشاشة، وإخفاء المبالغ |
+| 🌍 | **عربية وإنجليزية** | واجهة كاملة باللغتين باتجاه صحيح RTL/LTR، وتسميات عملات وأشهر تتبع لغتك |
+
+### 📸 لقطات من التطبيق
+
+<a id="ar-shots"></a>
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots-v3/splash.png" width="220"/><br/><b>👋 الترحيب</b><br/><sub>الثيم المصرفي الداكن الذهبي</sub></td>
-    <td align="center"><img src="docs/screenshots-v3/home.png" width="220"/><br/><b>🏠 الرئيسية</b><br/><sub>الرصيد، الإجراءات السريعة، مؤشر التعرض</sub></td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots-v3/splash.png" width="260" alt="شاشة الترحيب"/>
+      <br/><b>👋 الترحيب</b>
+      <br/><sub>الهوية المصرفية الداكنة الذهبية</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots-v3/home.png" width="260" alt="الشاشة الرئيسية"/>
+      <br/><b>🏠 الرئيسية</b>
+      <br/><sub>الرصيد، الإجراءات السريعة، مؤشر التعرض</sub>
+    </td>
   </tr>
 </table>
 
-<div dir="rtl">
+### 🔨 البناء من المصدر
 
-بقية الشاشات (الحسابات، الديون، المدخرات، التقارير، الإعدادات) بنفس الهوية الداكنة الذهبية — جرّبها مباشرة من ملف APK في قسم [Releases](../../releases).
+المشروع يعتمد **الجيل المستمر الأصلي (CNG)**: مجلد `android/` غير مرفوع ويُولَّد عبر `expo prebuild`.
 
-</div>
+```bash
+git clone https://github.com/qusaykhadour/mahfazati.git
+cd mahfazati
+npm install
+npx expo prebuild -p android --no-install
+cd android && ./gradlew assembleRelease bundleRelease --no-daemon
+# APK للتجربة:  android/app/build/outputs/apk/release/app-release.apk
+# حزمة المتجر:   android/app/build/outputs/bundle/release/app-release.aab
+# خريطة R8:      android/app/build/outputs/mapping/release/mapping.txt
+```
+
+أسهل طريقة: **CI يبني تلقائياً** — كل دفعة إلى `main` تُنتج APK وAAB في تبويب Actions. وعند توفّر أسرار التوقيع الأربعة تكون الحزمة موقّعة بمفتاح الإصدار الرسمي ومعها ملف `mapping.txt` لفك رموز الأعطال.
+
+### 🔒 الخصوصية والأمان
+
+- **لا تجميع ولا مشاركة ولا تتبّع** — لا يوجد خادم أصلاً، ولا حزم تحليلات.
+- **تشفير كامل قبل الكتابة** بمعيار AES-256 (وضع CTR مع مصادقة HMAC-SHA256)، والمفتاح داخل Android Keystore.
+- **الشبكة اختيارية**: تُستخدم فقط لقراءة أسعار السوق عند طلبك، ويمكنك إدخالها يدوياً.
+- **الصلاحيات محجوبة**: الكاميرا · الميكروفون · التخزين الخارجي · النافذة العائمة — غير موجودة في التطبيق.
+- **نسخ أندرويد السحابية معطّلة** (`allowBackup=false`).
+- التفاصيل الكاملة: **[سياسة الخصوصية](PRIVACY_POLICY.md)** · **[سياسة الأمان](SECURITY.md)**
 
 </div>
 
 ---
 
-</div>
+<div dir="ltr">
 
-## 💰 Mahfazati — Your Personal Wallet, Fully Offline, Fully Yours
+<a id="en"></a>
 
-An open-source Android personal finance app built for the Syrian context: works **completely offline**, stores all your data **encrypted locally on your device only**, and understands the reality of multi-currency money with shifting exchange rates.
+## 💰 Mahfazati — Your encrypted ledger, on your phone, fully offline
 
-### Why Mahfazati?
-- **Offline-first**: Everything works without internet — no accounts, no sign-in, no servers. Your data never leaves your device.
-- **Multiple profiles**: Independent profiles on one phone — each with its own data and its own biometric lock, with safe profile switching.
-- **Multi-currency with realistic rates**: Syrian Pound (parallel "souq" & official market), USD, EUR, TRY, CNY — with separate buy/sell rates, just like the real market.
-- **Full Arabic & English**: A fully localized interface in both languages with correct RTL/LTR direction — currency labels, default names and month/day names all follow your language.
-- **Auto or manual rates**: Refresh Damascus parallel-market rates with one tap (source: sp-today), or enter them manually.
-- **Biometric lock**: Fingerprint/face lock with auto-lock after 15 minutes away, hidden-amounts mode, and screenshot blocking.
-- **Full encryption**: Financial data and internal backups are stored AES-256-encrypted with the key protected by Android Keystore.
-- **Smart backups**: Automatic daily backups (last 7 days) + full JSON export/import + a safety snapshot before any restore.
-- **Premium dark banking identity**: dark theme by default with gold accents across every screen.
-- **Receipts stored with the transaction**: receipt photos are compressed, encrypted locally, attached to their transaction, and deleted with it.
-- **Google Play ready**: a signed .aab is built automatically in CI with R8 + resource shrinking, and an R8 mapping.txt deobfuscation file is uploaded as an artifact.
+An open-source Android personal-finance app built for the Syrian context: it works **completely offline**, keeps every bit of your data **encrypted on your own device**, and understands multi-currency money with shifting exchange rates.
 
-### Features
-| Feature | Description |
+> **Non-negotiable:** your data never leaves your phone. No account, no sign-in, no server, no tracking.
+
+### ✨ Features
+
+| | Feature | Description |
+|:--:|---|---|
+| 🏠 | **Home** | Total wealth across currencies, monthly budgets, currency-exposure indicator, recent activity |
+| 💳 | **Accounts** | Cash · bank · e-wallets in different currencies, with archiving instead of deleting |
+| ➖➕ | **Transactions** | Expense / income / transfers with automatic currency conversion |
+| 🔒 | **Frozen FX rate** | Every foreign-currency transaction stores the rate that applied when it was recorded, so old reports never drift |
+| 📈 | **Rate history** | Interactive 7/30-day line chart of the exchange rate, saved locally on every update |
+| 🧾 | **Encrypted receipts** | Attach an invoice or receipt photo: compressed, encrypted locally, deleted together with the transaction |
+| 🔍 | **Advanced search** | Arabic-aware search (diacritics, hamza and Arabic-Indic digits normalized) plus filters by account, category, currency, kind and date range |
+| 📅 | **Monthly comparison** | Cash-flow analysis of the current month versus the previous one, with a percentage change per category |
+| 📥 | **CSV import** | Import external transactions with column mapping, per-row preview, explicit rejection reasons and duplicate detection |
+| 🔔 | **Local notifications** | Reminders for debts due soon and recurring transactions — no internet, no servers |
+| 🔁 | **Recurring rules** | Repeating income/expense templates with due tracking |
+| 🎯 | **Budgets & savings** | Monthly per-category caps with overspend tracking, and savings goals with progress bars |
+| 🤝 | **Debts & netting** | "Owed to me" and "I owe", paid tracking, and a net position per person |
+| 📊 | **Reports & export** | Category breakdown with charts, plus shareable PDF/CSV exports |
+| 👥 | **Multiple profiles** | Independent profiles on one phone, each with its own biometric lock and isolated data |
+| 🛡️ | **Bank-grade security** | AES-256 with an Android Keystore key, fingerprint/face lock, screenshot blocking, hidden amounts |
+| 🌍 | **Arabic & English** | Fully localized UI with correct RTL/LTR direction, and currency/month names that follow your language |
+
+### 📸 Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots-v3/splash.png" width="260" alt="Splash screen"/>
+      <br/><b>👋 Welcome</b>
+      <br/><sub>The dark-gold banking identity</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots-v3/home.png" width="260" alt="Home screen"/>
+      <br/><b>🏠 Home</b>
+      <br/><sub>Balance, quick actions, currency exposure</sub>
+    </td>
+  </tr>
+</table>
+
+### 🔨 Building from source
+
+<details>
+<summary><b>Local build (CNG · Expo prebuild + Gradle)</b></summary>
+
+<br/>
+
+The project uses **Continuous Native Generation**: the `android/` folder is not committed and is generated by `expo prebuild`.
+
+```bash
+git clone https://github.com/qusaykhadour/mahfazati.git
+cd mahfazati
+npm install
+npx expo prebuild -p android --no-install
+cd android && ./gradlew assembleRelease bundleRelease --no-daemon
+
+# Test APK:    android/app/build/outputs/apk/release/app-release.apk
+# Play bundle: android/app/build/outputs/bundle/release/app-release.aab
+# R8 mapping:  android/app/build/outputs/mapping/release/mapping.txt
+```
+
+</details>
+
+<details>
+<summary><b>CI build &amp; signing secrets</b></summary>
+
+<br/>
+
+Every push to `main` produces an APK **and** a store `.aab` in the Actions tab. Release signing is applied only when these repository secrets exist:
+
+| Secret | Value |
 |---|---|
-| 👥 Profiles | Independent profiles on one phone, each with its own lock and data |
-| 🏠 Home | Total wealth across all currencies, monthly budgets, currency-exposure indicator |
-| 💳 Accounts | Cash, bank, e-wallets — in different currencies, with archiving |
-| ➖➕ Transactions | Expense / income / transfers with automatic currency conversion |
-| 🔁 Recurring | Repeating income/expense templates with due tracking |
-| 🎯 Budgets | Monthly per-category budgets with overspend tracking |
-| 🤝 Debts | "owed to me" & "I owe" with paid tracking and debt netting |
-| 🎯 Savings | Savings goals with progress bars, with archiving |
-| 📊 Reports | Expense breakdown by category with charts, plus PDF/CSV export |
-| 📈 Rate history | Interactive 7/30-day exchange-rate chart, saved locally on every rate update |
-| 🔒 Frozen rate | Every foreign-currency transaction keeps the rate snapshot from when it was recorded — old reports never change retroactively |
-| 🧾 Encrypted receipts | Attach an invoice/receipt photo to a transaction: compressed, encrypted locally, deleted with the transaction |
-| 🔍 Search & filters | Smart Arabic-aware search across notes/categories/accounts + filters by account, category, currency, kind and date range |
-| 📅 Monthly comparison | Cash-flow analysis: current month vs. previous, with a percentage change per category |
-| 📥 CSV import | Import transactions from a CSV file with column mapping, preview and duplicate rejection |
-| 🔔 Local notifications | Scheduled reminders for due debts and recurring transactions — no internet, no servers |
-| ⚙️ Settings | Dark/light theme, Arabic/English, custom categories, exchange rates, security, import & notifications |
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 signing/mahfazati.keystore` |
+| `ANDROID_STORE_PASSWORD` | keystore password |
+| `ANDROID_KEY_ALIAS` | key alias |
+| `ANDROID_KEY_PASSWORD` | key password |
 
-### Tech Stack
-React Native 0.88 · Expo SDK 58 · expo-router · TypeScript · Hermes · AES-256 (aes-js) + Android Keystore
+Without them the build falls back to the debug key (testing only). R8 minification and resource shrinking are enabled in release, so `mapping.txt` is uploaded as the `mahfazati-r8-mapping` artifact for Play Console deobfuscation.
+
+</details>
+
+<details>
+<summary><b>Project documentation</b></summary>
+
+<br/>
+
+| Document | Purpose |
+|---|---|
+| [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) | Store-ready privacy policy (Arabic & English) + Data-safety answers |
+| [`SECURITY.md`](SECURITY.md) | Encryption architecture and responsible disclosure |
+| [`CHANGELOG.md`](CHANGELOG.md) | Version-by-version history |
+| [`PROJECT_HANDOVER.md`](PROJECT_HANDOVER.md) | Full engineering handover for any future maintainer |
+| [`docs/`](docs/) | Workplan, decisions, progress log, file map, AI-agent system prompts |
+
+</details>
+
+### 🔒 Privacy & Security
+
+- **No collection, no sharing, no tracking** — there is no server and no analytics SDK in the app.
+- **Everything is encrypted before it touches disk** with AES-256 (CTR + HMAC-SHA256 authentication), keyed from the Android Keystore.
+- **Networking is optional**: it only reads a public exchange-rate page when you ask, and you can enter rates manually.
+- **Blocked permissions**: camera · microphone · external storage · overlay windows — not present in the app.
+- **Android cloud backup is disabled** (`allowBackup=false`).
+- Read the full **[Privacy Policy](PRIVACY_POLICY.md)** and **[Security Policy](SECURITY.md)**.
+
+</div>
 
 ---
 
-## 📥 Installation · التحميل
+<div align="center">
 
-<div dir="rtl">
+<img src="assets/splash-icon.png" alt="Mahfazati" width="56" />
 
-حمّل `Mahfazati-3.1.0.apk` من قسم [Releases](../../releases)، فعّل «التثبيت من مصادر غير معروفة»، ثم ثبّت الملف. التطبيق مجاني وبلا إعلانات وبلا أي صلاحيات إلا اللازم.
+<br/><sub><b>Mahfazati · محفظتي</b> — Data stays on your device. Always.</sub>
 
-</div>
-
-Download `Mahfazati-3.1.0.apk` from the [Releases](../../releases) section, allow "Install from unknown sources", and install. Free, no ads, and requests only the permissions it truly needs.
-
-## 🔨 Building from source · البناء من المصدر
-
-<div dir="rtl">
-
-المشروع يعتمد **الجيل المستمر الأصلي (CNG)**: مجلد `android/` غير مرفوع ويُولَّد عبر `npx expo prebuild`. لذلك الطريقة الصحيحة للبناء محلياً:
-
-```bash
-git clone <repo-url> && cd <repo>
-npm install
-npx expo prebuild -p android --no-install
-cd android && ./gradlew assembleRelease bundleRelease --no-daemon
-# APK: android/app/build/outputs/apk/release/app-release.apk
-# AAB (Play): android/app/build/outputs/bundle/release/app-release.aab
-# R8 mapping: android/app/build/outputs/mapping/release/mapping.txt
-```
-
-أو ببساطة: CI يبني تلقائياً — كل دفعة إلى main أو وسم إصدار تُنتج APK و AAB في تبويب Actions (workflow: ci.yml). عند توفّر أسرار التوقيع الأربعة (ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) تكون الحزمة موقّعة بمفتاح الإصدار الرسمي ومعها mapping.txt؛ وبدونها يبقى البناء بمفتاح debug للتجربة فقط.
+<br/><sub>MIT licensed · Built with React Native 0.88 + Expo SDK 58</sub>
 
 </div>
-
-The project uses **Continuous Native Generation (CNG)**: the `android/` folder is not committed and is generated by `npx expo prebuild`. To build locally:
-
-```bash
-git clone <repo-url> && cd <repo>
-npm install
-npx expo prebuild -p android --no-install
-cd android && ./gradlew assembleRelease bundleRelease --no-daemon
-# APK: android/app/build/outputs/apk/release/app-release.apk
-# AAB (Play): android/app/build/outputs/bundle/release/app-release.aab
-# R8 mapping: android/app/build/outputs/mapping/release/mapping.txt
-```
-
-Or simply let CI do it — every push to main (or a version tag) produces an APK **and** a store .aab in the Actions tab (workflow ci.yml). With the four signing secrets set (ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) the bundle is signed with the real release key and ships with mapping.txt; without them the build stays on the debug key (testing only).
-
-## 🔒 Privacy & Security · الخصوصية والأمان
-
-<div dir="rtl">
-
-**لا يجمع التطبيق ولا يرسل أي بيانات** — الشبكة تُستخدم فقط لجلب أسعار الصرف عند طلبك. البيانات محفوظة مشفّرة على جهازك، ولا يمكن استخراجها إلا من داخل التطبيق. لا تُنسخ البيانات مع نسخ أندرويد السحابية (allowBackup=false). إن مسحت التطبيق تُمسح البيانات معه — صدّر نسخة احتياطية أولاً.
-
-</div>
-
-The app **collects and sends nothing** — the network is used only to fetch exchange rates when you ask. Data is stored encrypted on your device and cannot be read outside the app. Android cloud backup is disabled (`allowBackup=false`). Uninstalling the app deletes its data — export a backup first.
-
-## 📄 Privacy Policy · سياسة الخصوصية
-
-النص الكامل الرسمي المعتمد للمتجر: **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** — بالعربية والإنجليزية.
-
-The full, store-ready privacy policy (Arabic & English): **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)**.
-
-## 📄 License
-
-MIT — see [LICENSE](LICENSE).

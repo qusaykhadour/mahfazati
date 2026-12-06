@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 260" width="900" height="260" role="img" aria-label="Mahfazati — offline-first encrypted multi-currency personal finance for Android">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0F17"/>
+      <stop offset="55%" stop-color="#111828"/>
+      <stop offset="100%" stop-color="#0B0F17"/>
+    </linearGradient>
+    <linearGradient id="goldline" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.15"/>
+      <stop offset="20%" stop-color="#D4AF37" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#F3E3A8" stop-opacity="0.95"/>
+      <stop offset="80%" stop-color="#D4AF37" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0.15"/>
+    </linearGradient>
+    <linearGradient id="goldfill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F3E3A8"/>
+      <stop offset="100%" stop-color="#B8892A"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#D4AF37" fill-opacity="0.10"/>
+    </pattern>
+  </defs>
+
+  <!-- خلفية داكنة فخمة -->
+  <rect width="900" height="260" rx="20" fill="url(#bg)"/>
+  <rect width="900" height="260" rx="20" fill="url(#grid)"/>
+  <ellipse cx="790" cy="70" rx="220" ry="180" fill="url(#glow)"/>
+  <ellipse cx="120" cy="220" rx="200" ry="140" fill="url(#glow)" opacity="0.55"/>
+
+  <!-- إطار ذهبي رفيع -->
+  <rect x="1" y="1" width="898" height="258" rx="19" fill="none" stroke="url(#goldline)" stroke-width="1.5"/>
+  <rect x="10" y="10" width="880" height="240" rx="14" fill="none" stroke="#D4AF37" stroke-opacity="0.14" stroke-width="1"/>
+
+  <!-- شعار: درع + محفظة -->
+  <g transform="translate(78,130)">
+    <path d="M0,-56 L44,-38 L44,4 C44,32 23,48 0,58 C-23,48 -44,32 -44,4 L-44,-38 Z"
+          fill="#0E1420" stroke="url(#goldfill)" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M-26,-16 h52 a7,7 0 0 1 7,7 v26 a7,7 0 0 1 -7,7 h-52 a7,7 0 0 1 -7,-7 v-26 a7,7 0 0 1 7,-7 z"
+          fill="#141B29" stroke="#D4AF37" stroke-width="1.8"/>
+    <circle cx="19" cy="7" r="4.2" fill="none" stroke="#F3E3A8" stroke-width="1.8"/>
+    <path d="M-33,-4 h26" stroke="#D4AF37" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+  </g>
+
+  <!-- العنوان -->
+  <text x="152" y="86" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="42" font-weight="700" fill="#F0EAD8" letter-spacing="0.5">Mahfazati</text>
+  <circle cx="368" cy="70" r="4" fill="#D4AF37"/>
+  <text x="388" y="86" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="30" font-weight="700" fill="#D4AF37">محفظتي</text>
+
+  <text x="152" y="118" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15" fill="#9A9483">Offline-First Encrypted Multi-Currency Personal Finance for Android</text>
+
+  <!-- شارات مصغرة -->
+  <g font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="600">
+    <g transform="translate(152,146)">
+      <rect x="0" y="0" width="96" height="28" rx="14" fill="#D4AF37" fill-opacity="0.10" stroke="#D4AF37" stroke-opacity="0.45"/>
+      <circle cx="15" cy="14" r="3.4" fill="#D4AF37"/>
+      <text x="26" y="18.4" fill="#E9D793">AES-256</text>
+    </g>
+    <g transform="translate(258,146)">
+      <rect x="0" y="0" width="118" height="28" rx="14" fill="#D4AF37" fill-opacity="0.10" stroke="#D4AF37" stroke-opacity="0.45"/>
+      <circle cx="15" cy="14" r="3.4" fill="#3FCE7E"/>
+      <text x="26" y="18.4" fill="#E9D793">100% Offline</text>
+    </g>
+    <g transform="translate(386,146)">
+      <rect x="0" y="0" width="120" height="28" rx="14" fill="#D4AF37" fill-opacity="0.10" stroke="#D4AF37" stroke-opacity="0.45"/>
+      <circle cx="15" cy="14" r="3.4" fill="#D4AF37"/>
+      <text x="26" y="18.4" fill="#E9D793">Multi-Profile</text>
+    </g>
+    <g transform="translate(516,146)">
+      <rect x="0" y="0" width="142" height="28" rx="14" fill="#D4AF37" fill-opacity="0.10" stroke="#D4AF37" stroke-opacity="0.45"/>
+      <circle cx="15" cy="14" r="3.4" fill="#3FCE7E"/>
+      <text x="26" y="18.4" fill="#E9D793">Google Play Ready</text>
+    </g>
+  </g>
+
+  <!-- سطر سفلي -->
+  <path d="M152,196 H840" stroke="#D4AF37" stroke-opacity="0.16" stroke-width="1"/>
+  <text x="152" y="220" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11.5" fill="#6E7686">SYP · USD · EUR · TRY · CNY   ·   React Native 0.88   ·   Expo SDK 58   ·   Android 7+</text>
+  <text x="152" y="240" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="11" fill="#6E7686">بياناتك على جهازك وحده — مشفّرة AES-256 بمفتاح داخل Android Keystore</text>
+</svg>

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 140" width="900" height="140" role="img" aria-label="Mahfazati highlights: AES-256 encryption, 100% offline, 221 passing tests, multi-currency">
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#161E2E"/>
+      <stop offset="100%" stop-color="#111725"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0.12"/>
+    </linearGradient>
+    <linearGradient id="goldfill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F3E3A8"/>
+      <stop offset="100%" stop-color="#B8892A"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="900" height="140" rx="18" fill="#0B0F17"/>
+  <rect x="0.75" y="0.75" width="898.5" height="138.5" rx="17.25" fill="none" stroke="url(#edge)" stroke-width="1.5"/>
+
+  <!-- بطاقة ١: AES-256 -->
+  <g transform="translate(14,14)">
+    <rect width="211" height="112" rx="14" fill="url(#card)" stroke="#D4AF37" stroke-opacity="0.22"/>
+    <circle cx="34" cy="34" r="17" fill="#D4AF37" fill-opacity="0.10" stroke="#D4AF37" stroke-opacity="0.45"/>
+    <g transform="translate(34,34)" fill="none" stroke="url(#goldfill)" stroke-width="1.8" stroke-linecap="round">
+      <rect x="-6.5" y="-2" width="13" height="10" rx="2.5"/>
+      <path d="M-3.5,-2 v-3 a3.5,3.5 0 0 1 7,0 v3"/>
+    </g>
+    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F0EAD8">AES-256 + Keystore</text>
+    <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10.5" fill="#9A9483">Full Local Encryption</text>
+    <path d="M20,72 H191" stroke="#D4AF37" stroke-opacity="0.12"/>
+    <text x="20" y="92" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="10.5" fill="#B7B0A0">تشفير كامل قبل الكتابة على القرص</text>
+  </g>
+
+  <!-- بطاقة ٢: Offline -->
+  <g transform="translate(240,14)">
+    <rect width="211" height="112" rx="14" fill="url(#card)" stroke="#3FCE7E" stroke-opacity="0.20"/>
+    <circle cx="34" cy="34" r="17" fill="#3FCE7E" fill-opacity="0.10" stroke="#3FCE7E" stroke-opacity="0.40"/>
+    <g transform="translate(34,34)" fill="none" stroke="#3FCE7E" stroke-width="1.8" stroke-linecap="round">
+      <path d="M-8,-1 a11,11 0 0 1 16,0"/>
+      <path d="M-3.5,4 a5,5 0 0 1 7,0"/>
+      <circle cx="0" cy="8" r="1.3" fill="#3FCE7E" stroke="none"/>
+    </g>
+    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F0EAD8">100% Offline-First</text>
+    <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10" fill="#9A9483">Zero Servers, No Tracking</text>
+    <path d="M20,72 H191" stroke="#3FCE7E" stroke-opacity="0.12"/>
+    <text x="20" y="92" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="10.5" fill="#B7B0A0">يعمل بلا إنترنت ولا حسابات</text>
+  </g>
+
+  <!-- بطاقة ٣: الاختبارات -->
+  <g transform="translate(466,14)">
+    <rect width="211" height="112" rx="14" fill="url(#card)" stroke="#D4AF37" stroke-opacity="0.22"/>
+    <circle cx="34" cy="34" r="17" fill="#D4AF37" fill-opacity="0.10" stroke="#D4AF37" stroke-opacity="0.45"/>
+    <g transform="translate(34,34)" fill="none" stroke="url(#goldfill)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="0" cy="0" r="10"/>
+      <path d="M-4.5,0.5 L-1,4 L5,-4"/>
+    </g>
+    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F0EAD8">221 Passing Tests</text>
+    <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10.5" fill="#9A9483">Verified Quality &amp; CI</text>
+    <path d="M20,72 H191" stroke="#D4AF37" stroke-opacity="0.12"/>
+    <text x="20" y="92" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="10.5" fill="#B7B0A0">٢٣ مجموعة اختبار على كل دفعة</text>
+  </g>
+
+  <!-- بطاقة ٤: العملات -->
+  <g transform="translate(692,14)">
+    <rect width="194" height="112" rx="14" fill="url(#card)" stroke="#D4AF37" stroke-opacity="0.22"/>
+    <circle cx="34" cy="34" r="17" fill="#D4AF37" fill-opacity="0.10" stroke="#D4AF37" stroke-opacity="0.45"/>
+    <g transform="translate(34,34)" fill="none" stroke="url(#goldfill)" stroke-width="1.7" stroke-linecap="round">
+      <circle cx="-4" cy="1" r="8"/>
+      <circle cx="5" cy="-2" r="8"/>
+      <path d="M-9,-2 h6 M-8,1 h6 M1,-5 h6 M2,-2 h6"/>
+    </g>
+    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#F0EAD8">Multi-Currency</text>
+    <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10" fill="#9A9483">5 currencies + live FX</text>
+    <path d="M20,72 H174" stroke="#D4AF37" stroke-opacity="0.12"/>
+    <text x="20" y="92" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#B7B0A0">SYP · USD · EUR · TRY · CNY</text>
+  </g>
+</svg>
