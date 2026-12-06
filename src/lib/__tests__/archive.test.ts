@@ -1,5 +1,11 @@
 import { __reset } from '../../__mocks__/async-storage';
-import { setAccountArchived, setDebtArchived, monthlySeries } from '../selectors';
+import {
+  setAccountArchived,
+  setDebtArchived,
+  monthlySeries,
+  sumAccountsIn,
+  totalWealth,
+} from '../selectors';
 import { defaultDB } from '../storage';
 import type { DB, Tx } from '../types';
 
@@ -47,5 +53,41 @@ describe('monthlySeries', () => {
     expect(series[3].expenseMinor).toBe(50000);
     const total = series.reduce((s, p) => s + p.incomeMinor + p.expenseMinor, 0);
     expect(total).toBe(300000 + 100000 + 50000);
+  });
+
+  it('converts mixed-currency movements into SYP', () => {
+    const db = defaultDB();
+    db.settings.rates.USD = {
+      parallel: { buy: 15000, sell: 15200, manual: true },
+      official: { buy: 13000, sell: 13200, manual: true },
+    };
+    db.txs = [
+      {
+        id: 'usd-income',
+        kind: 'income',
+        amount: 200,
+        currency: 'USD',
+        accountId: 'acc-cash',
+        date: '2026-11-12',
+      },
+    ];
+    const series = monthlySeries(db, 1, new Date(2026, 10, 24));
+    expect(series[0].incomeMinor).toBe(30000);
+  });
+});
+
+describe('archived account totals', () => {
+  it('excludes archived accounts from wealth totals', () => {
+    const db = defaultDB();
+    db.settings.rates.USD = {
+      parallel: { buy: 15000, sell: 15200, manual: true },
+      official: { buy: 13000, sell: 13200, manual: true },
+    };
+    db.accounts = [
+      { id: 'active', name: 'حالي', kind: 'cash', currency: 'SYP', opening: 10000 },
+      { id: 'archived', name: 'قديم', kind: 'cash', currency: 'USD', opening: 100 * 100, archived: true },
+    ];
+    expect(sumAccountsIn(db, 'SYP')).toBe(10000);
+    expect(totalWealth(db).syp).toBe(10000);
   });
 });

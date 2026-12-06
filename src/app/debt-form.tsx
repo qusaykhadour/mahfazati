@@ -6,6 +6,7 @@ import { BackBar, Btn, Card, Field, ProgressBar, Screen, Segmented, useTheme } f
 import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount, percent } from '../lib/money';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import { isValidDueDate } from '../lib/storage';
 import type { Currency, DebtDirection } from '../lib/types';
 
 export default function DebtFormScreen() {
@@ -25,6 +26,7 @@ export default function DebtFormScreen() {
   const [paid, setPaid] = useState(existing ? amountToInput(existing.paid, existing.currency) : '');
   const [currency, setCurrency] = useState<Currency>(existing?.currency ?? 'SYP');
   const [note, setNote] = useState(existing?.note ?? '');
+  const [dueDate, setDueDate] = useState(existing?.dueDate ?? '');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -45,6 +47,11 @@ export default function DebtFormScreen() {
       setError(t('debts.form.errOver'));
       return;
     }
+    const dueDateValue = dueDate.trim();
+    if (dueDateValue && !isValidDueDate(dueDateValue)) {
+      setError(t('debts.form.errDueDate'));
+      return;
+    }
     const payload = {
       direction,
       person: person.trim(),
@@ -52,6 +59,7 @@ export default function DebtFormScreen() {
       paid: paidMinor,
       currency,
       note: note.trim() || undefined,
+      dueDate: dueDateValue || undefined,
     };
     if (existing) updateDebt(existing.id, payload);
     else addDebt({ ...payload, date: new Date().toISOString() });
@@ -95,6 +103,13 @@ export default function DebtFormScreen() {
           onChangeText={setPaid}
           placeholder="0"
           keyboardType="decimal-pad"
+        />
+        <Field
+          label={t('debts.form.dueDate')}
+          value={dueDate}
+          onChangeText={setDueDate}
+          placeholder={t('debts.form.dueDateHint')}
+          autoCapitalize="none"
         />
         <Field label={t("debts.form.note")} value={note} onChangeText={setNote} placeholder={t("debts.form.notePh")} />
       </Card>

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { defaultDB, saveDB, parseImportedDB, purgeAll } from './storage';
+import { defaultDB, saveDB, loadDB, setProfileScope, parseImportedDB, purgeAll } from './storage';
 import { bootstrap } from './boot';
+import { getActiveProfileId, listProfiles, setActiveProfileId } from './profiles';
 import { themeOf, type Theme } from './theme';
 import type { Account, Budget, Category, DB, Debt, Goal, RecurringRule, Settings, Tx } from './types';
 import { todayISO } from './selectors';
@@ -39,6 +40,8 @@ interface StoreValue {
   removeCategory: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   replaceDB: (next: DB) => void;
+  switchProfile: (id: string) => Promise<void>;
+  reloadActiveProfile: () => Promise<void>;
   importFromText: (text: string) => void;
   resetAll: () => Promise<void>;
   exportText: () => string;
@@ -52,6 +55,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [profileCount, setProfileCount] = useState(0);
   // false بعد إقلاع فاشل (مخزون تالف بلا استعادة) — يمنع الحفظ التلقائي فوق المخزون
   const writableRef = useRef(true);
+  const switchingProfileRef = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -78,7 +82,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // الحفظ فقط بعد اكتمال الإقلاع وعندما يكون المخزون قابلاً للكتابة
   useEffect(() => {
-    if (!ready || !writableRef.current) return;
+    if (!ready || !writableRef.current || switchingProfileRef.current) return;
     saveDB(db).catch(() => {});
   }, [db, ready]);
 
@@ -87,6 +91,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // أي تعديل من المستخدم إجراء صريح — يُخوّل الكتابة حتى بعد إقلاع فاشل
       writableRef.current = true;
       setDb((current) => fn(current));
+    };
+
+    const reloadActiveProfile = async () => {
+      switchingProfileRef.current = true;
+      writableRef.current = false;
+      try {
+        const [profileId, profiles] = await Promise.all([getActiveProfileId(), listProfiles()]);
+        setProfileScope(profileId);
+        const result = await loadDB();
+        setDb(result.db);
+        setProfileCount(profiles.length);
+        writableRef.current = result.ok;
+      } finally {
+        switchingProfileRef.current = false;
+      }
+    };
+
+    const switchProfile = async (id: string) => {
+      const profiles = await listProfiles();
+      if (!profiles.some((profile) => profile.id === id)) {
+        throw new Error('الشخصية المطلوبة غير موجودة');
+      }
+      await saveDB(db);
+      switchingProfileRef.current = true;
+      writableRef.current = false;
+      try {
+        setProfileScope(id);
+        await setActiveProfileId(id);
+        await reloadActiveProfile();
+      } finally {
+        switchingProfileRef.current = false;
+      }
     };
 
     return {
@@ -224,6 +260,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         writableRef.current = true;
         setDb({ ...next, version: 2 });
       },
+
+      switchProfile,
+      reloadActiveProfile,
 
       importFromText: (text) => {
         writableRef.current = true;

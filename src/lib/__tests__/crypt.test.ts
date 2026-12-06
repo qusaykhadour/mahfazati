@@ -4,6 +4,8 @@ import * as SecureStoreMock from '../../__mocks__/expo-secure-store';
 import * as AsyncStorageMock from '../../__mocks__/async-storage';
 import {
   decryptRecovery,
+  decryptText,
+  encryptText,
   encryptRecovery,
   fromHex,
   hmacSha256Hex,
@@ -111,7 +113,19 @@ describe('PBKDF2 للبذور الجديدة (تقوية 2.0.0)', () => {
   });
 });
 
-describe('encryptRecovery / decryptRecovery (تنسيق mahfazati.enc.v1)', () => {
+describe('encryption envelope v2 and v1 compatibility', () => {
+  it('encrypts using v2 and continues reading v1 payloads', async () => {
+    jest
+      .spyOn(Crypto, 'getRandomBytesAsync')
+      .mockImplementation(async (size: number) => new Uint8Array(size).fill(0x5a));
+    const text = 'بيانات عربية';
+    const v2 = await encryptText(text);
+    expect(v2.startsWith('mahfazati.enc.v2:')).toBe(true);
+    expect(await decryptText(v2)).toBe(text);
+    const v1 = v2.replace('mahfazati.enc.v2:', 'mahfazati.enc.v1:');
+    expect(await decryptText(v1)).toBe(text);
+  });
+
   it('تشفير ثم فك يعيد النص الأصلي', async () => {
     jest
       .spyOn(Crypto, 'getRandomBytesAsync')
@@ -120,9 +134,10 @@ describe('encryptRecovery / decryptRecovery (تنسيق mahfazati.enc.v1)', () =
     await AsyncStorageMock.__reset();
     const text = 'بيانات عربية 123 — §$';
     const enc = await encryptRecovery(text);
-    expect(enc.startsWith('mahfazati.enc.v1:')).toBe(true);
+    expect(enc.startsWith('mahfazati.enc.v2:')).toBe(true);
     expect(enc).not.toContain(text);
     expect(await decryptRecovery(enc)).toBe(text);
+    expect(await decryptRecovery(enc.replace('mahfazati.enc.v2:', 'mahfazati.enc.v1:'))).toBe(text);
   });
   it('العبث في النص المشفر يُكتشف عبر HMAC', async () => {
     jest

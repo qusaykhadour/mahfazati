@@ -18,9 +18,10 @@ function RootStack() {
   const router = useRouter();
   const [navigated, setNavigated] = React.useState(false);
   useEffect(() => {
+    if (!ready) return;
     // ترحيل التشفير عند الإقلاع (SPEC §4): آمن للتكرار، لا يحذف v1 قبل نجاح إعادة التشفير
     migrateCryptoV1ToV2().catch((e) => console.warn('crypto migration:', e));
-  }, []);
+  }, [ready]);
   // توجيه واحد بعد الجاهزية: منتقي الشخصيات عند وجود شخصيتين أو أكثر، وإلا الشاشة الرئيسية
   // (وهي نفسها توجّه إلى onboarding عند أول تشغيل). قرار واحد من bootTarget — بلا سباق.
   useEffect(() => {

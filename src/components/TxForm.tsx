@@ -10,10 +10,11 @@ import type { Tx, TxKind } from '../lib/types';
 
 export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; defaultKind?: TxKind }) {
   const { db, addTx, updateTx, removeTx } = useStore();
-  const { t, categoryName, currencyLabel } = useI18n();
+  const { t, categoryName, currencyLabel, locale } = useI18n();
   const theme = useTheme();
-  const { align: alignText } = useDir();
+  const { align: alignText, row } = useDir();
   const router = useRouter();
+  const activeAccounts = db.accounts.filter((item) => !item.archived);
   const KIND_OPTIONS: { value: TxKind; label: string; emoji: string }[] = [
     { value: 'expense', label: t('tx.kindExpense'), emoji: '➖' },
     { value: 'income', label: t('tx.kindIncome'), emoji: '➕' },
@@ -22,7 +23,9 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
 
   const [kind, setKind] = useState<TxKind>(initial?.kind ?? defaultKind);
   const [amount, setAmount] = useState(initial ? amountToInput(initial.amount, initial.currency) : '');
-  const [accountId, setAccountId] = useState(initial?.accountId ?? db.accounts[0]?.id ?? '');
+  const [accountId, setAccountId] = useState(
+    initial?.accountId ?? activeAccounts[0]?.id ?? ''
+  );
   const [toAccountId, setToAccountId] = useState(initial?.toAccountId ?? '');
   const [toAmount, setToAmount] = useState(() => {
     if (initial?.toAmount == null) return '';
@@ -105,7 +108,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
     router.back();
   };
 
-  if (db.accounts.length === 0) {
+  if (activeAccounts.length === 0) {
     return (
       <Screen>
         <BackBar title={t('tx.newTitle')} onBack={() => router.back()} />
@@ -141,8 +144,8 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
         <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>
           {kind === 'transfer' ? t('tx.fromAccount') : t('tx.account')}
         </Text>
-        <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
-          {db.accounts.filter((item) => !item.archived).map((item) => (
+        <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
+          {activeAccounts.map((item) => (
             <Chip
               key={item.id}
               label={`${item.name} · ${CURRENCIES[item.currency].symbol}`}
@@ -155,8 +158,8 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
         {kind === 'transfer' ? (
           <>
             <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('tx.toAccount')}</Text>
-            <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
-              {db.accounts
+            <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
+              {activeAccounts
                 .filter((item) => item.id !== accountId)
                 .map((item) => (
                   <Chip
@@ -187,7 +190,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
         ) : (
           <>
             <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('tx.category')}</Text>
-            <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
+            <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
               {categories.map((category) => (
                 <Chip
                   key={category.id}
@@ -206,7 +209,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
 
       {initial ? (
         <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-          {t('tx.dated', { date: new Date(initial.date).toLocaleDateString('ar-SY') })}
+          {t('tx.dated', { date: new Date(initial.date).toLocaleDateString(locale) })}
         </Text>
       ) : null}
 
@@ -222,7 +225,7 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
 
       {initial ? (
         confirmDelete ? (
-          <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+          <View style={{ flexDirection: row, gap: 8 }}>
             <Btn
               label={t("tx.confirmDelete")}
               variant="danger"

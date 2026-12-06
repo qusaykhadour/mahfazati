@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { defaultDB, loadDB, setProfileScope, LEGACY_KEY } from './storage';
+import { RECOVERY_STORAGE_KEY } from './crypt';
 import { listProfiles, createProfile, setActiveProfileId, getActiveProfileId, profileDataKey, type ProfileMeta } from './profiles';
 import { saveDailyBackup } from './backups';
 import type { DB } from './types';
@@ -28,6 +29,20 @@ export async function bootstrap(): Promise<BootResult> {
       const legacy = await AsyncStorage.getItem(LEGACY_KEY);
       if (legacy) {
         await AsyncStorage.setItem(profileDataKey(first.id, 'db.v2'), legacy);
+      }
+      const recovery = await AsyncStorage.getItem(RECOVERY_STORAGE_KEY);
+      if (recovery) {
+        await AsyncStorage.setItem(profileDataKey(first.id, 'recovery.v1'), recovery);
+      }
+      for (const suffix of [
+        'db.backups.v1',
+        'db.pre-restore.v1',
+        'db.rescue.v1',
+        'db.pre-migration.v1',
+      ]) {
+        const key = `mahfazati.${suffix}`;
+        const stored = await AsyncStorage.getItem(key);
+        if (stored) await AsyncStorage.setItem(profileDataKey(first.id, suffix), stored);
       }
       profiles = [first];
     }

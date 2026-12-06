@@ -1,39 +1,54 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useStore } from '../lib/store';
 import { Screen, Header, Card, Btn } from '../components/ui';
 import { useI18n } from '../lib/i18n';
 import { useDir } from '../components/rtl';
-import { listProfiles, createProfile, setActiveProfileId, type ProfileMeta } from '../lib/profiles';
+import { listProfiles, createProfile, getActiveProfileId, type ProfileMeta } from '../lib/profiles';
 
 /** منتقي الشخصيات: يظهر عند الإقلاع إذا وُجد أكثر من شخصية، أو من زر تبديل الشخصية */
 export default function ProfileSelector() {
   const { align: alignText } = useDir();
   const { t } = useI18n();
-  const theme = useStore().theme;
+  const { theme, switchProfile } = useStore();
   const [profiles, setProfiles] = useState<ProfileMeta[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
 
   useFocusEffect(
     useCallback(() => {
-      listProfiles().then(setProfiles).catch(() => setProfiles([]));
+      Promise.all([listProfiles(), getActiveProfileId()])
+        .then(([items, activeId]) => {
+          setProfiles(items);
+          setActiveProfileId(activeId);
+        })
+        .catch(() => setProfiles([]));
     }, [])
   );
 
   const activate = async (id: string) => {
-    await setActiveProfileId(id);
-    // إعادة تحميل كاملة لبيانات الشخصية المختارة من الصفر
-    router.replace('/');
+    try {
+      await switchProfile(id);
+      router.replace('/');
+    } catch (error) {
+      Alert.alert(t('profiles.title'), t('profiles.switchFailed'));
+      console.warn('profile switch failed:', error);
+    }
   };
 
   const addProfile = async () => {
-    const profile = await createProfile(name);
-    setCreating(false);
-    setName('');
-    await setActiveProfileId(profile.id);
-    router.replace('/onboarding');
+    try {
+      const profile = await createProfile(name);
+      await switchProfile(profile.id);
+      setCreating(false);
+      setName('');
+      router.replace('/onboarding');
+    } catch (error) {
+      Alert.alert(t('profiles.title'), t('profiles.switchFailed'));
+      console.warn('profile creation failed:', error);
+    }
   };
 
   return (
@@ -82,10 +97,9 @@ export default function ProfileSelector() {
           <Btn label={t('profiles.addNew')} onPress={() => setCreating(true)} variant="primary" />
           {profiles.length > 0 ? (
             <Btn
-              label={t('profiles.switchHint')}
-              onPress={() => {
-                if (profiles.length === 1) void activate(profiles[0].id);
-              }}
+              label={profiles.length > 1 ? t('profiles.continue') : t('profiles.switchHint')}
+              disabled={profiles.length > 1 && !activeProfileId}
+              onPress={() => void activate(activeProfileId ?? profiles[0].id)}
               variant="ghost"
             />
           ) : null}

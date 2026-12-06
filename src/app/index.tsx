@@ -386,7 +386,12 @@ export default function HomeScreen() {
                 return (
                   <View key={r.currency} style={{ marginTop: 8 }}>
                     <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
-                      {t('exposure.share', { cur: r.currency, pct })} · {t('exposure.impact', { cur: r.currency, up: sens.up, down: sens.down })}
+                      {t('exposure.share', { cur: r.currency, pct })} ·{' '}
+                      {t('exposure.impact', {
+                        cur: r.currency,
+                        up: formatMoney(sens.up, 'SYP', { hidden: hide }),
+                        down: formatMoney(sens.down, 'SYP', { hidden: hide }),
+                      })}
                     </Text>
                     <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.cardAlt, marginTop: 4, overflow: 'hidden' }}>
                       <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.gold, width: `${Math.max(2, pct)}%` }} />

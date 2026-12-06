@@ -7,7 +7,7 @@ import { TabBar } from '../components/TabBar';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { categoryById } from '../lib/selectors';
-import { CURRENCIES, formatMoney } from '../lib/money';
+import { CURRENCIES, formatMoney, parseAmount } from '../lib/money';
 import type { Currency, RecurringRule } from '../lib/types';
 
 export default function RecurringScreen() {
@@ -21,12 +21,14 @@ export default function RecurringScreen() {
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<Currency>('SYP');
-  const [accountId, setAccountId] = useState('');
+  const [accountId, setAccountId] = useState(db.accounts.find((a) => !a.archived)?.id ?? '');
   const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
   const [dayOfMonth, setDayOfMonth] = useState('');
   const [note, setNote] = useState('');
+  const [error, setError] = useState('');
 
   const rules = db.recurring;
+  const activeAccounts = db.accounts.filter((a) => !a.archived);
 
   /** اقتراح بضغطة واحدة من السجل: أعلى مصروف/دخل متكرر بالاسم المماثل خلال ٣ أشهر */
   const suggestions = useMemo(() => {
@@ -36,16 +38,29 @@ export default function RecurringScreen() {
       if (new Date(tx.date).getTime() < cutoff) continue;
       const label = (tx.note ?? '').trim() || categoryById(db, tx.categoryId)?.name || '';
       if (!label) continue;
+      if (!db.accounts.some((account) => account.id === tx.accountId && !account.archived)) continue;
       const k = `${tx.kind}|${label}|${tx.amount}|${tx.currency}`;
       const prev = stats.get(k);
       stats.set(k, { kind: tx.kind as 'expense' | 'income', amount: tx.amount, currency: tx.currency, accountId: tx.accountId, categoryId: tx.categoryId, note: tx.note, count: (prev?.count ?? 0) + 1, label });
     }
     return [...stats.values()].filter((s) => s.count >= 2).sort((a, b) => b.count - a.count).slice(0, 4);
-  }, [db.txs]);
+  }, [db.accounts, db.categories, db.txs]);
 
   const save = () => {
-    const amountMinor = Math.round(parseFloat(amount.replace(',', '.')) * 100);
-    if (!name.trim() || !Number.isFinite(amountMinor) || amountMinor <= 0 || !accountId) return;
+    setError('');
+    if (!name.trim()) {
+      setError(t('recurring.errName'));
+      return;
+    }
+    const amountMinor = parseAmount(amount, currency);
+    if (amountMinor <= 0) {
+      setError(t('recurring.errAmount'));
+      return;
+    }
+    if (!activeAccounts.some((account) => account.id === accountId)) {
+      setError(t('recurring.errAccount'));
+      return;
+    }
     const day = dayOfMonth.trim() === '' ? null : Math.min(31, Math.max(1, parseInt(dayOfMonth, 10) || 0)) || null;
     addRecurring({
       kind,
@@ -95,7 +110,7 @@ export default function RecurringScreen() {
                       })
                     }
                     style={{
-                      backgroundColor: theme.primarySoft,
+                      backgroundColor: theme.primary,
                       borderRadius: 12,
                       paddingHorizontal: 12,
                       paddingVertical: 6,
@@ -173,7 +188,7 @@ export default function RecurringScreen() {
           </View>
           <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 6, textAlign: alignText }}>{t('tx.account')}</Text>
           <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-            {db.accounts.filter((a) => !a.archived).map((a) => (
+            {activeAccounts.map((a) => (
               <Pressable key={a.id} onPress={() => pickAccount(a.id)} style={{ backgroundColor: accountId === a.id ? theme.primary : theme.cardAlt, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: accountId === a.id ? theme.primary : theme.border }}>
                 <Text style={{ color: accountId === a.id ? theme.onPrimary : theme.text, fontSize: 12.5 }}>{a.name}</Text>
               </Pressable>
@@ -181,6 +196,11 @@ export default function RecurringScreen() {
           </View>
           <Field label={t('recurring.dayOptional')} value={dayOfMonth} onChangeText={setDayOfMonth} keyboardType="number-pad" placeholder="1-31" />
           <Text style={{ color: theme.muted, fontSize: 11.5, marginBottom: 8, textAlign: alignText }}>{t('recurring.dayNote')}</Text>
+          {error ? (
+            <Text style={{ color: theme.expense, fontSize: 12.5, textAlign: alignText }}>
+              {error}
+            </Text>
+          ) : null}
           <Btn label={t('recurring.save')} onPress={save} />
         </Card>
       </Screen>

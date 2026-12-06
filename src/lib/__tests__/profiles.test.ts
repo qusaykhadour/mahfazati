@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { __reset as resetAsync } from '../../__mocks__/async-storage';
 import * as SecureStoreMock from '../../__mocks__/expo-secure-store';
 import { __resetCryptStateForTests } from '../crypt';
+import { getRecoveryStorageKey } from '../crypt';
+import { loadBackups } from '../backups';
 
 import { defaultDB, saveDB, loadDB, setProfileScope, LEGACY_KEY } from '../storage';
 import {
@@ -77,6 +79,26 @@ describe('persistence after restart (force-close bug)', () => {
 });
 
 describe('multi-profile isolation', () => {
+  it('scopes recovery cards and daily backups to each profile', async () => {
+    const a = await createProfile('Backup A');
+    const b = await createProfile('Backup B');
+    setProfileScope(a.id);
+    await saveDB(defaultDB());
+    const recoveryA = await AsyncStorage.getItem(getRecoveryStorageKey());
+    const backupsA = await loadBackups();
+    expect(recoveryA).toBeTruthy();
+    expect(backupsA).toHaveLength(1);
+
+    setProfileScope(b.id);
+    expect(getRecoveryStorageKey()).toBe(profileDataKey(b.id, 'recovery.v1'));
+    expect(await loadBackups()).toEqual([]);
+    await saveDB(defaultDB());
+
+    expect(await AsyncStorage.getItem(profileDataKey(a.id, 'db.backups.v1'))).toBeTruthy();
+    expect(await AsyncStorage.getItem(profileDataKey(b.id, 'db.backups.v1'))).toBeTruthy();
+    expect(await AsyncStorage.getItem(profileDataKey(a.id, 'recovery.v1'))).toBe(recoveryA);
+  });
+
   it('two profiles have fully separate storage keys and data', async () => {
     const a = await createProfile('Ahmed');
     const b = await createProfile('Lina');

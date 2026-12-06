@@ -7,7 +7,7 @@ import { TabBar } from '../components/TabBar';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { budgetRows, todayMonthKey, categoryById } from '../lib/selectors';
-import { formatMoney, toSypMinor } from '../lib/money';
+import { formatMoney, parseAmount } from '../lib/money';
 
 export default function BudgetsScreen() {
   const { db, addBudget, removeBudget } = useStore();
@@ -19,14 +19,23 @@ export default function BudgetsScreen() {
   const rows = useMemo(() => budgetRows(db, month), [db]);
   const [pickCategoryId, setPickCategoryId] = useState('');
   const [cap, setCap] = useState('');
+  const [error, setError] = useState('');
 
   const expenseCats = db.categories.filter((c) => c.kind === 'expense');
   const anyOver = rows.some((r) => r.level === 'over');
   const anyWarn = rows.some((r) => r.level === 'warn');
 
   const save = () => {
-    const amount = Math.round(parseFloat(cap.replace(',', '.')) * 100);
-    if (!pickCategoryId || !Number.isFinite(amount) || amount <= 0) return;
+    setError('');
+    if (!pickCategoryId) {
+      setError(t('budgets.errCategory'));
+      return;
+    }
+    const amount = parseAmount(cap, 'SYP');
+    if (amount <= 0) {
+      setError(t('budgets.errAmount'));
+      return;
+    }
     addBudget({ categoryId: pickCategoryId, capMinor: amount, month });
     setPickCategoryId('');
     setCap('');
@@ -139,6 +148,11 @@ export default function BudgetsScreen() {
             keyboardType="decimal-pad"
             placeholder="150000"
           />
+          {error ? (
+            <Text style={{ color: theme.expense, fontSize: 12.5, textAlign: alignText }}>
+              {error}
+            </Text>
+          ) : null}
           <Btn label={t('budgets.save')} onPress={save} />
         </Card>
       </Screen>

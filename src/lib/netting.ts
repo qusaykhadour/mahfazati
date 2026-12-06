@@ -46,13 +46,26 @@ export interface DueSoonDebt {
 /** ديون مستحقة خلال ٧ أيام أو متأخرة — بلا إشعارات نظام، بانر داخل التطبيق فقط */
 export function debtsDueSoon(db: DB, today = new Date(), windowDays = 7): DueSoonDebt[] {
   const out: DueSoonDebt[] = [];
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const start = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   for (const d of db.debts) {
     if (d.archived || !d.dueDate) continue;
     const remaining = d.amount - d.paid;
     if (remaining <= 0) continue;
-    const due = new Date(d.dueDate);
-    const daysLeft = Math.round((due.getTime() - start.getTime()) / (24 * 60 * 60 * 1000));
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d.dueDate);
+    const due = dateOnly
+      ? new Date(Date.UTC(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])))
+      : new Date(d.dueDate);
+    if (Number.isNaN(due.getTime())) continue;
+    if (
+      dateOnly &&
+      (due.getUTCFullYear() !== Number(dateOnly[1]) ||
+        due.getUTCMonth() !== Number(dateOnly[2]) - 1 ||
+        due.getUTCDate() !== Number(dateOnly[3]))
+    ) {
+      continue;
+    }
+    const dueDay = dateOnly ? due.getTime() : Date.UTC(due.getFullYear(), due.getMonth(), due.getDate());
+    const daysLeft = Math.round((dueDay - start) / (24 * 60 * 60 * 1000));
     if (daysLeft <= windowDays) out.push({ debt: d, daysLeft });
   }
   return out.sort((a, b) => a.daysLeft - b.daysLeft);

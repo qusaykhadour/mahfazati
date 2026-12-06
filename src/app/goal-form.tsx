@@ -93,8 +93,10 @@ export default function GoalFormScreen() {
           </View>
           <ProgressBar value={targetMinor > 0 ? Math.min(1, savedMinor / targetMinor) : 0} />
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('goals.form.remainingPct', { pct: percent(savedMinor, targetMinor), rem: formatMoney(targetMinor - savedMinor, currency) })}
-            {formatMoney(Math.max(0, targetMinor - savedMinor), currency)}
+            {t('goals.form.remainingPct', {
+              pct: percent(savedMinor, targetMinor),
+              rem: formatMoney(Math.max(0, targetMinor - savedMinor), currency),
+            })}
           </Text>
         </Card>
       ) : null}

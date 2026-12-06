@@ -5,8 +5,9 @@ import {
   isEncryptedPayload,
   decryptRecovery,
   demoteToFallback,
-  RECOVERY_STORAGE_KEY,
+  getRecoveryStorageKey,
 } from './crypt';
+import { getActiveDataKey, getProfileStorageKey } from './storage';
 
 /**
  * ترحيل التشفير v1 → v2 (عقد SPEC §4):
@@ -23,7 +24,7 @@ export type MigrationStatus = 'pending' | 'done' | 'failed';
 
 export async function getMigrationStatus(): Promise<MigrationStatus> {
   try {
-    const raw = await AsyncStorage.getItem(MIGRATION_KEY);
+    const raw = await AsyncStorage.getItem(migrationStorageKey());
     return raw === 'done' || raw === 'failed' ? raw : 'pending';
   } catch {
     return 'pending';
@@ -31,15 +32,21 @@ export async function getMigrationStatus(): Promise<MigrationStatus> {
 }
 
 export async function setMigrationStatus(status: MigrationStatus): Promise<void> {
-  await AsyncStorage.setItem(MIGRATION_KEY, status);
+  await AsyncStorage.setItem(migrationStorageKey(), status);
 }
 
 /** النسخة الاحتياطية المشفرة قبل الترحيل — مستقلة عن حالة الترحيل */
-const PRE_MIGRATION_BACKUP_KEY = 'mahfazati.db.pre-migration.v1';
+function migrationStorageKey(): string {
+  return getProfileStorageKey('migration.v2');
+}
+
+function preMigrationBackupKey(): string {
+  return getProfileStorageKey('db.pre-migration.v1');
+}
 
 export async function getPreMigrationBackup(): Promise<string | null> {
   try {
-    return await AsyncStorage.getItem(PRE_MIGRATION_BACKUP_KEY);
+    return await AsyncStorage.getItem(preMigrationBackupKey());
   } catch {
     return null;
   }
@@ -52,7 +59,7 @@ export interface MigrationResult {
 }
 
 /**
- * يفحص مخزون الجذر:
+ * يفحص مخزون الشخصية النشطة:
  *  - v2 → انتهينا (already-v2).
  *  - v1 → نسخة احتياطية ثم إعادة تشفير بنفس المفاتيح الصالحة (v2 = صيغة أعلى دورات PBKDF2 للبذور الجديدة
  *         والمفاتيح نفسها تظل صالحة للقراءة في كلا الإصدارين) ثم حذف v1 على النجاح فقط.
@@ -64,7 +71,7 @@ export async function migrateCryptoV1ToV2(): Promise<MigrationResult> {
 
   let v1Raw: string | null = null;
   try {
-    v1Raw = await AsyncStorage.getItem('mahfazati.db.v1');
+    v1Raw = await AsyncStorage.getItem(getActiveDataKey());
   } catch (e) {
     return { status: 'failed', error: String(e) };
   }
@@ -87,22 +94,23 @@ export async function migrateCryptoV1ToV2(): Promise<MigrationResult> {
     } catch (decErr) {
       // مفتاح Keystore ضاع بعد إعادة التشغيل (بعض الأجهزة): decryption في الوضع locked.
       // بطاقة الاسترجاع مشفرة دائماً بالمفتاح المحلي المشتق — تنقذ الترحيل كما تنقذ loadDB
-      const recRaw = await AsyncStorage.getItem(RECOVERY_STORAGE_KEY);
+      const recRaw = await AsyncStorage.getItem(getRecoveryStorageKey());
       if (!recRaw) throw decErr;
       plain = await decryptRecovery(recRaw);
       await demoteToFallback();
     }
 
     // نسخة احتياطية مشفرة قبل أي تعديل — لا نكمل بدونها
-    await AsyncStorage.setItem(PRE_MIGRATION_BACKUP_KEY, v1Raw);
+    await AsyncStorage.setItem(preMigrationBackupKey(), v1Raw);
 
     const reEncrypted = await encryptText(plain);
 
     // كتابة v2 فقط بعد نجاح إعادة التشفير
-    await AsyncStorage.setItem('mahfazati.db.v1', reEncrypted);
+    const activeDataKey = getActiveDataKey();
+    await AsyncStorage.setItem(activeDataKey, reEncrypted);
 
     // تحقق من القراءة قبل حذف النسخة القديمة
-    const verify = await AsyncStorage.getItem('mahfazati.db.v1');
+    const verify = await AsyncStorage.getItem(activeDataKey);
     if (verify !== reEncrypted) throw new Error('verify-failed');
 
     await setMigrationStatus('done');

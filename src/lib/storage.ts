@@ -1,26 +1,52 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Account, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateQuote, RecurringRule, Settings, Tx, DB } from './types';
 import { CURRENCY_ORDER } from './money';
-import { decryptText, encryptText, isEncryptedPayload, encryptRecovery, decryptRecovery, demoteToFallback, RECOVERY_STORAGE_KEY } from './crypt';
-import { profileDataKey } from './profiles';
-import { saveDailyBackup } from './backups';
+import {
+  decryptText,
+  encryptText,
+  isEncryptedPayload,
+  encryptRecovery,
+  decryptRecovery,
+  demoteToFallback,
+  getRecoveryStorageKey,
+  RECOVERY_STORAGE_KEY,
+  setCryptProfileScope,
+} from './crypt';
+import {
+  ACTIVE_PROFILE_KEY,
+  listProfiles,
+  profileDataKey,
+  PROFILES_KEY,
+} from './profiles';
+import { loadBackups, saveDailyBackup, setBackupProfileScope } from './backups';
 
 /** مفتاح البيانات القديم (مستخدم واحد) — يبقى مصدر ترحيل أول شخصية */
 export const LEGACY_KEY = 'mahfazati.db.v1';
-const RESCUE_KEY = 'mahfazati.db.rescue.v1';
 
 /**
  * مفتاح البيانات النشط: مفتاح الشخصية الحالية إن وُجدت، وإلا المفتاح القديم.
  * يضبطه setProfileScope عند الإقلاع أو تبديل الشخصية قبل أي قراءة/كتابة.
  */
 let activeKey = LEGACY_KEY;
+let activeProfileId: string | null = null;
 
 export function setProfileScope(profileId: string | null): void {
+  activeProfileId = profileId;
   activeKey = profileId ? profileDataKey(profileId, 'db.v2') : LEGACY_KEY;
+  setCryptProfileScope(profileId);
+  setBackupProfileScope(profileId);
 }
 
 export function getProfileScope(): string | null {
-  return activeKey === LEGACY_KEY ? null : activeKey;
+  return activeProfileId;
+}
+
+export function getProfileStorageKey(baseKey: string): string {
+  return activeProfileId ? profileDataKey(activeProfileId, baseKey) : `mahfazati.${baseKey}`;
+}
+
+export function getActiveDataKey(): string {
+  return activeKey;
 }
 
 /** سقف المبلغ بأصغر وحدة: 10^15 = مليون مليار ليرة — يمنع الأرقام الخيالية */
@@ -95,6 +121,25 @@ function boundedString(value: unknown, min: number, max: number): string | null 
   return s;
 }
 
+export function isValidDueDate(value: string): boolean {
+  const datePart = value.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return false;
+  const [year, month, day] = datePart.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return false;
+  }
+  if (value.length === 10) return true;
+  return (
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    !Number.isNaN(Date.parse(value))
+  );
+}
+
 function isValidCurrency(value: unknown): value is Currency {
   return CURRENCY_ORDER.includes(value as Currency);
 }
@@ -108,7 +153,9 @@ function sanitizeAccount(raw: unknown): Account | null {
   const opening = capAmount(a.opening ?? 0);
   if (!id || !name || !kind || opening === null) return null;
   if (!isValidCurrency(a.currency)) return null;
-  return { id, name, kind, currency: a.currency, opening };
+  const account: Account = { id, name, kind, currency: a.currency, opening };
+  if (typeof a.archived === 'boolean') account.archived = a.archived;
+  return account;
 }
 
 function sanitizeTx(raw: unknown): Tx | null {
@@ -153,6 +200,11 @@ function sanitizeDebt(raw: unknown): Debt | null {
   const debt: Debt = { id, direction, person, amount, paid, currency: d.currency, date };
   const note = d.note == null ? undefined : boundedString(d.note, 1, 300);
   if (note) debt.note = note;
+  if (typeof d.archived === 'boolean') debt.archived = d.archived;
+  if (typeof d.dueDate === 'string') {
+    const dueDate = boundedString(d.dueDate, 10, 40);
+    if (dueDate && isValidDueDate(dueDate)) debt.dueDate = dueDate;
+  }
   return debt;
 }
 
@@ -340,7 +392,7 @@ export async function loadDB(): Promise<LoadResult> {
       } catch {
         // خدعة شاومي: مفتاح Keystore ضاع بعد إعادة التشغيل — نحاول بطاقة الاسترجاع
         // (مشفرة دائماً بالمفتاح المحلي المشتق) ثم ننتقل هادئاً لوضع fallback
-        const recRaw = await AsyncStorage.getItem(RECOVERY_STORAGE_KEY);
+        const recRaw = await AsyncStorage.getItem(getRecoveryStorageKey());
         if (recRaw) {
           const recText = await decryptRecovery(recRaw);
           const db = sanitize(JSON.parse(recText));
@@ -357,7 +409,7 @@ export async function loadDB(): Promise<LoadResult> {
     // لا نسمح بالحفظ فوق المخزون التالف إلا بعد نجاح الاستعادة أو تأكيد المستخدم
     try {
       const raw = await AsyncStorage.getItem(activeKey);
-      if (raw) await AsyncStorage.setItem(RESCUE_KEY, raw);
+      if (raw) await AsyncStorage.setItem(getProfileStorageKey('db.rescue.v1'), raw);
     } catch {
       // تجاهل
     }
@@ -371,19 +423,14 @@ export async function loadDB(): Promise<LoadResult> {
 async function tryRestoreFromBackups(): Promise<DB | null> {
   const candidates: Array<() => Promise<string | null>> = [
     async () => {
-      const backupsRaw = await AsyncStorage.getItem('mahfazati.db.backups.v1');
-      if (!backupsRaw) return null;
-      const text = isEncryptedPayload(backupsRaw) ? await decryptText(backupsRaw) : backupsRaw;
-      const backups = JSON.parse(text) as Array<{ data: DB }>;
+      const backups = await loadBackups();
       for (const entry of backups) {
-        if (entry && entry.data && Array.isArray(entry.data.txs)) {
-          return entry.data;
-        }
+        if (entry?.data && Array.isArray(entry.data.txs)) return entry.data;
       }
       return null;
     },
     async () => {
-      const rescue = await AsyncStorage.getItem(RESCUE_KEY);
+      const rescue = await AsyncStorage.getItem(getProfileStorageKey('db.rescue.v1'));
       if (!rescue) return null;
       const text = isEncryptedPayload(rescue) ? await decryptText(rescue) : rescue;
       return JSON.parse(text);
@@ -407,18 +454,21 @@ async function tryRestoreFromBackups(): Promise<DB | null> {
 
 export async function saveDB(db: DB): Promise<void> {
   // Fail-Closed: التشفير شرط للكتابة. إذا تعذّر التشفير (وضع locked) لا نكتب شيئاً
+  const dataKey = activeKey;
+  const profileId = activeProfileId;
+  const recoveryKey = getRecoveryStorageKey();
   const json = JSON.stringify(db);
   const payload = await encryptText(json);
-  await AsyncStorage.setItem(activeKey, payload);
+  await AsyncStorage.setItem(dataKey, payload);
   // بطاقة الاسترجاع بالمفتاح المحلي المشتق — تنقذ البيانات إذا ضاع مفتاح Keystore
   try {
-    await AsyncStorage.setItem(RECOVERY_STORAGE_KEY, await encryptRecovery(json));
+    await AsyncStorage.setItem(recoveryKey, await encryptRecovery(json));
   } catch {
     // الأصل المشفر هو الحكم — فشل بطاقة الاسترجاع لا يعطل الحفظ
   }
   // نسخة يومية: أول حفظ في اليوم يكتب نسخة تُسترجع إذا تعطّل المخزون الأساسي
   try {
-    await saveDailyBackup(db);
+    await saveDailyBackup(db, profileId);
   } catch {
     // النسخ الداخلية لا تعطل الحفظ أبداً
   }
@@ -435,14 +485,36 @@ export async function purgeAll(): Promise<void> {
     const targets = keys.filter((k) => k.startsWith('mahfazati.'));
     await AsyncStorage.multiRemove(targets);
   } catch {
+    const profileKeys = await listProfiles()
+      .then((profiles) =>
+        profiles.flatMap((profile) => [
+          profileDataKey(profile.id, 'db.v2'),
+          profileDataKey(profile.id, 'db.rescue.v1'),
+          profileDataKey(profile.id, 'recovery.v1'),
+          profileDataKey(profile.id, 'db.backups.v1'),
+          profileDataKey(profile.id, 'db.pre-restore.v1'),
+          profileDataKey(profile.id, 'migration.v2'),
+          profileDataKey(profile.id, 'db.pre-migration.v1'),
+        ])
+      )
+      .catch(() => []);
     await Promise.all([
       AsyncStorage.removeItem(activeKey),
-      AsyncStorage.removeItem(RESCUE_KEY),
+      AsyncStorage.removeItem(getProfileStorageKey('db.rescue.v1')),
+      AsyncStorage.removeItem(getRecoveryStorageKey()),
+      AsyncStorage.removeItem(getProfileStorageKey('db.backups.v1')),
+      AsyncStorage.removeItem(getProfileStorageKey('db.pre-restore.v1')),
+      AsyncStorage.removeItem(LEGACY_KEY),
       AsyncStorage.removeItem(RECOVERY_STORAGE_KEY),
       AsyncStorage.removeItem('mahfazati.db.backups.v1'),
       AsyncStorage.removeItem('mahfazati.db.pre-restore.v1'),
+      AsyncStorage.removeItem('mahfazati.db.pre-migration.v1'),
+      AsyncStorage.removeItem('mahfazati.db.rescue.v1'),
+      AsyncStorage.removeItem(PROFILES_KEY),
+      AsyncStorage.removeItem(ACTIVE_PROFILE_KEY),
       AsyncStorage.removeItem('mahfazati.crypt.mode.v1'),
       AsyncStorage.removeItem('mahfazati.crypt.fallback.seed.v1'),
+      ...profileKeys.map((key) => AsyncStorage.removeItem(key)),
     ]).catch(() => {});
   }
 }

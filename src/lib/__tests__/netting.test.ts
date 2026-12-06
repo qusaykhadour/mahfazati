@@ -35,10 +35,14 @@ describe('netting', () => {
 
   it('converts currencies to SYP before netting', () => {
     const db = defaultDB();
-    const usdBuy = defaultDB().settings.rates.USD?.parallel.buy ?? 0;
+    const usdBuy = 15000;
+    db.settings.rates.USD = {
+      parallel: { buy: usdBuy, sell: 15200, manual: true },
+      official: { buy: 13000, sell: 13200, manual: true },
+    };
     db.debts = [
       debt({ id: 'a', direction: 'owing', person: 'سامر', currency: 'USD', amount: 100 * 100 }), // 100 دولار
-      debt({ id: 'b', direction: 'owed', person: 'سامر', currency: 'SYP', amount: 100 * 100 * usdBuy }), // نفس القيمة بالليرة
+      debt({ id: 'b', direction: 'owed', person: 'سامر', currency: 'SYP', amount: 100 * usdBuy }), // نفس القيمة بالليرة
     ];
     expect(netWithPerson(db, 'سامر')).toBe(0);
     expect(nettingPairs(db)).toHaveLength(0);
@@ -62,5 +66,13 @@ describe('netting', () => {
     expect(due.map((d) => d.debt.id).sort()).toEqual(['past', 'soon']);
     expect(due.find((d) => d.debt.id === 'past')!.daysLeft).toBe(-4);
     expect(due.find((d) => d.debt.id === 'soon')!.daysLeft).toBe(2);
+  });
+
+  it('calculates date-only due dates as local calendar days', () => {
+    const db = defaultDB();
+    db.debts = [debt({ id: 'tomorrow', dueDate: '2026-11-25' })];
+    const due = debtsDueSoon(db, new Date(2026, 10, 24, 23, 30));
+    expect(due).toHaveLength(1);
+    expect(due[0].daysLeft).toBe(1);
   });
 });

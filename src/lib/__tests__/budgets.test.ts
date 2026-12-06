@@ -59,11 +59,14 @@ describe('budgetRows', () => {
   it('converts foreign-currency expenses into SYP minor', () => {
     const db = dbWith(
       [{ id: 'b1', categoryId: 'cat-food', capMinor: 1000000000, month: '2026-11' }],
-      [tx({ categoryId: 'cat-food', currency: 'USD', amount: 100 })], // 100 دولار = 100*100 = 10000 سنت
+      [tx({ categoryId: 'cat-food', currency: 'USD', amount: 100 * 100 })], // 100 دولار = 10000 سنت
     );
+    db.settings.rates.USD = {
+      parallel: { buy: 15000, sell: 15200, manual: true },
+      official: { buy: 13000, sell: 13200, manual: true },
+    };
     const [row] = budgetRows(db, '2026-11');
-    const usd = db.settings.rates.USD;
-    expect(row.spentMinor).toBe(100 * 100 * (usd ? usd.parallel.buy : 0));
+    expect(row.spentMinor).toBe(100 * 15000);
   });
 
   it('ignores budgets of other months', () => {

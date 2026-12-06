@@ -23,6 +23,7 @@ export default function AccountsScreen() {
   const hide = db.settings.hideAmounts === true;
   const totalSyp = sumAccountsIn(db, 'SYP');
   const totalUsd = sumAccountsIn(db, 'USD');
+  const activeAccounts = db.accounts.filter((account) => !account.archived);
 
   return (
     <View style={{ flex: 1 }}>
@@ -64,18 +65,18 @@ export default function AccountsScreen() {
 
         <SectionTitle
           right={
-            <Text style={{ color: theme.muted, fontSize: 12 }}>{t('accounts.count', { n: db.accounts.length })}</Text>
+            <Text style={{ color: theme.muted, fontSize: 12 }}>{t('accounts.count', { n: activeAccounts.length })}</Text>
           }
         >
           {t('accounts.section')}
         </SectionTitle>
 
-        {db.accounts.length === 0 ? (
+        {activeAccounts.length === 0 ? (
           <Card>
             <Empty emoji="💳" text={t('accounts.empty')} hint={t('accounts.emptyHint')} />
           </Card>
         ) : (
-          db.accounts.map((account) => {
+          activeAccounts.map((account) => {
             const balance = accountBalance(db, account.id);
             const txs = db.txs.filter(
               (tx) => tx.accountId === account.id || tx.toAccountId === account.id

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { DB } from './types';
 import { decryptText, encryptText, isEncryptedPayload } from './crypt';
+import { profileDataKey } from './profiles';
 
 /**
  * نسخ احتياطية داخلية يومية: آخر ٧ أيام محفوظة على الجهاز نفسه.
@@ -8,6 +9,18 @@ import { decryptText, encryptText, isEncryptedPayload } from './crypt';
  */
 
 const BACKUPS_KEY = 'mahfazati.db.backups.v1';
+const SNAPSHOT_KEY = 'mahfazati.db.pre-restore.v1';
+let activeProfileId: string | null = null;
+
+export function setBackupProfileScope(profileId: string | null): void {
+  activeProfileId = profileId;
+}
+
+function scopedKey(key: string, profileId = activeProfileId): string {
+  if (!profileId) return key;
+  return profileDataKey(profileId, key.replace(/^mahfazati\./, ''));
+}
+
 export const MAX_BACKUPS = 7;
 
 export interface StoredBackup {
@@ -24,9 +37,9 @@ function dayKeyOf(date = new Date()): string {
   ).padStart(2, '0')}`;
 }
 
-export async function loadBackups(): Promise<StoredBackup[]> {
+export async function loadBackups(profileId = activeProfileId): Promise<StoredBackup[]> {
   try {
-    const raw = await AsyncStorage.getItem(BACKUPS_KEY);
+    const raw = await AsyncStorage.getItem(scopedKey(BACKUPS_KEY, profileId));
     if (!raw) return [];
     const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw; // النسخ القديمة نص صريح — تُقرأ وتُشفَّر عند الحفظ التالي
     const parsed = JSON.parse(text) as StoredBackup[];
@@ -37,21 +50,21 @@ export async function loadBackups(): Promise<StoredBackup[]> {
   }
 }
 
-async function writeBackups(list: StoredBackup[]): Promise<void> {
+async function writeBackups(list: StoredBackup[], profileId = activeProfileId): Promise<void> {
   // Fail-Closed: لا نكتب إلا مشفراً — تعطّل التشفير يعني تعطيل الكتابة
   const payload = await encryptText(JSON.stringify(list));
-  await AsyncStorage.setItem(BACKUPS_KEY, payload);
+  await AsyncStorage.setItem(scopedKey(BACKUPS_KEY, profileId), payload);
 }
 
 /** يحفظ نسخة اليوم (يستبدل نسخة اليوم إن وجدت) ويحتفظ بآخر ٧ أيام */
-export async function saveDailyBackup(db: DB): Promise<void> {
+export async function saveDailyBackup(db: DB, profileId = activeProfileId): Promise<void> {
   try {
-    const list = await loadBackups();
+    const list = await loadBackups(profileId);
     const today = dayKeyOf();
     const entry: StoredBackup = { day: today, createdAt: new Date().toISOString(), data: db };
     const others = list.filter((b) => b.day !== today);
     const next = [entry, ...others].sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, MAX_BACKUPS);
-    await writeBackups(next);
+    await writeBackups(next, profileId);
   } catch {
     // النسخ الداخلية لا تعطل التطبيق أبداً
   }
@@ -59,19 +72,17 @@ export async function saveDailyBackup(db: DB): Promise<void> {
 
 export async function clearBackups(): Promise<void> {
   try {
-    await AsyncStorage.removeItem(BACKUPS_KEY);
+    await AsyncStorage.removeItem(scopedKey(BACKUPS_KEY));
   } catch {
     // تجاهل
   }
 }
 
 /** نسخة أمان من البيانات الحالية قبل أي استرجاع — تُستعمل للتراجع عن الاسترجاع */
-const SNAPSHOT_KEY = 'mahfazati.db.pre-restore.v1';
-
 export async function saveRestoreSnapshot(db: DB): Promise<void> {
   try {
     const entry: StoredBackup = { day: 'pre-restore', createdAt: new Date().toISOString(), data: db };
-    await writeBackupsEntry(SNAPSHOT_KEY, entry);
+    await writeBackupsEntry(scopedKey(SNAPSHOT_KEY), entry);
   } catch {
     // تجاهل
   }
@@ -79,7 +90,7 @@ export async function saveRestoreSnapshot(db: DB): Promise<void> {
 
 export async function loadRestoreSnapshot(): Promise<StoredBackup | null> {
   try {
-    const raw = await AsyncStorage.getItem(SNAPSHOT_KEY);
+    const raw = await AsyncStorage.getItem(scopedKey(SNAPSHOT_KEY));
     if (!raw) return null;
     const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
     const parsed = JSON.parse(text) as StoredBackup;

@@ -22,7 +22,7 @@ export interface MonthPoint {
   expenseMinor: number;
 }
 
-/** دخل ومصروف آخر n شهر (بالعملة الأصلية مجمعة كما هي — للرسم فقط) */
+/** دخل ومصروف آخر n شهر محوّلاً إلى الليرة السورية */
 export function monthlySeries(db: DB, n = 6, now = new Date()): MonthPoint[] {
   const months: string[] = [];
   for (let i = n - 1; i >= 0; i -= 1) {
@@ -34,8 +34,8 @@ export function monthlySeries(db: DB, n = 6, now = new Date()): MonthPoint[] {
     const key = tx.date.slice(0, 7);
     const point = map.get(key);
     if (!point) continue;
-    if (tx.kind === 'income') point.incomeMinor += tx.amount;
-    else if (tx.kind === 'expense') point.expenseMinor += tx.amount;
+    if (tx.kind === 'income') point.incomeMinor += toSypMinor(tx.amount, tx.currency, db.settings);
+    else if (tx.kind === 'expense') point.expenseMinor += toSypMinor(tx.amount, tx.currency, db.settings);
   }
   return months.map((m) => map.get(m)!);
 }
@@ -107,7 +107,7 @@ export function accountBalance(db: DB, accountId: string): number {
 /** مجموع كل الحسابات محوّلاً إلى عملة واحدة (بالسوق المعتد) */
 export function sumAccountsIn(db: DB, currency: Currency): number {
   const syp = db.accounts.reduce(
-    (sum, a) => sum + toSypMinor(accountBalance(db, a.id), a.currency, db.settings),
+    (sum, a) => sum + (a.archived ? 0 : toSypMinor(accountBalance(db, a.id), a.currency, db.settings)),
     0
   );
   return fromSypMinor(syp, currency, db.settings);
@@ -116,7 +116,7 @@ export function sumAccountsIn(db: DB, currency: Currency): number {
 /** إجمالي الثروة: كل العملات محوّلة للليرة، وما يعادلها بالدولار */
 export function totalWealth(db: DB): { syp: number; usd: number } {
   const syp = db.accounts.reduce(
-    (sum, a) => sum + toSypMinor(accountBalance(db, a.id), a.currency, db.settings),
+    (sum, a) => sum + (a.archived ? 0 : toSypMinor(accountBalance(db, a.id), a.currency, db.settings)),
     0
   );
   const usd = fromSypMinor(syp, 'USD', db.settings);

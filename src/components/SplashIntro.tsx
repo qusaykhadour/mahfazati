@@ -3,11 +3,15 @@ import { Animated, Easing, Platform, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Logo } from './Logo';
 import { useStore } from '../lib/store';
+import { useI18n } from '../lib/i18n';
+import { useDir } from './rtl';
 
 const USE_NATIVE = Platform.OS !== 'web';
 
 export function SplashIntro() {
   const theme = useStore().theme;
+  const { t } = useI18n();
+  const { row } = useDir();
   const [visible, setVisible] = useState(true);
   const opacity = useRef(new Animated.Value(1)).current;
   const logoScale = useRef(new Animated.Value(0.82)).current;
@@ -79,10 +83,10 @@ export function SplashIntro() {
           }}
         >
           <Text style={{ color: '#ffffff', fontSize: 27, fontWeight: '900', letterSpacing: 0.5 }}>
-            محفظتي
+            {t('splash.title')}
           </Text>
           <Text style={{ color: 'rgba(255,255,255,0.78)', fontSize: 12.5 }}>
-            مصاريفك وديونك ومدخراتك — محلياً على جهازك
+            {t('splash.tagline')}
           </Text>
         </Animated.View>
 
@@ -90,13 +94,15 @@ export function SplashIntro() {
           style={{
             position: 'absolute',
             bottom: 54,
-            flexDirection: 'row-reverse',
+            flexDirection: row,
             alignItems: 'center',
             gap: 6,
           }}
         >
           <View style={{ width: 5, height: 5, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.55)' }} />
-          <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11 }}>ل.س · $</Text>
+          <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11 }}>
+            {t('splash.currencies')}
+          </Text>
         </View>
       </LinearGradient>
     </Animated.View>

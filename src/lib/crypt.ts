@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import aesjs from 'aes-js';
+import { profileDataKey } from './profiles';
 
 /**
  * تشفير البيانات الحساسة (AES-256-CTR + HMAC-SHA256) قبل حفظها في AsyncStorage.
@@ -15,13 +16,15 @@ import aesjs from 'aes-js';
  *                توليد مفتاح جديد أو الكتابة فوق البيانات؛ يعمل التطبيق للقراءة فقط
  *                حتى يستورد المستخدم نسخته الاحتياطية أو يمسح البيانات بوعي.
  *
- * الصيغة: mahfazati.enc.v1:<iv-hex>:<mac-hex>:<cipher-hex>
+ * الصيغة الحالية v2 مع إبقاء قراءة الصيغة v1 للتوافق الخلفي.
  */
 
 const KEY_NAME = 'mahfazati.db.key.v1';
-const PREFIX = 'mahfazati.enc.v1:';
+const PREFIX_V1 = 'mahfazati.enc.v1:';
+const PREFIX_V2 = 'mahfazati.enc.v2:';
 /** نسخة استرجاع مشفرة دائماً بالمفتاح المحلي المشتق — تنقذ البيانات إذا ضاع مفتاح Keystore */
-const RECOVERY_KEY = 'mahfazati.db.recovery.v1';
+let recoveryKey = 'mahfazati.db.recovery.v1';
+let activeDataKey = 'mahfazati.db.v1';
 /** علامة الوضع في AsyncStorage (تخزين موثوق على كل الأجهزة) */
 const MODE_MARKER = 'mahfazati.crypt.mode.v1';
 /** بذرة المفتاح المحلي (عشوائية، داخل التطبيق) */
@@ -208,11 +211,22 @@ async function writeSecureKey(hex: string): Promise<boolean> {
 
 async function hasEncryptedBlob(): Promise<boolean> {
   try {
-    const raw = await AsyncStorage.getItem('mahfazati.db.v1');
+    const raw = await AsyncStorage.getItem(activeDataKey);
     return !!raw && isEncryptedPayload(raw);
   } catch {
     return false;
   }
+}
+
+export function setCryptProfileScope(profileId: string | null): void {
+  activeDataKey = profileId ? profileDataKey(profileId, 'db.v2') : 'mahfazati.db.v1';
+  recoveryKey = profileId
+    ? profileDataKey(profileId, 'recovery.v1')
+    : 'mahfazati.db.recovery.v1';
+}
+
+export function getRecoveryStorageKey(): string {
+  return recoveryKey;
 }
 
 export function strToHex(s: string): string {
@@ -327,13 +341,14 @@ export async function encryptRecovery(text: string): Promise<string> {
   const ivHex = toHex(iv);
   const ctHex = toHex(cipher);
   const mac = await hmacSha256Hex(state.mac, ivHex + ':' + ctHex);
-  return `${PREFIX}${ivHex}:${mac}:${ctHex}`;
+  return `${PREFIX_V2}${ivHex}:${mac}:${ctHex}`;
 }
 
 /** يفك بطاقة الاسترجاع — ينجح فقط إذا كان المحتوى مشفراً بالمفتاح المحلي المشتق */
 export async function decryptRecovery(payload: string): Promise<string> {
   if (!isEncryptedPayload(payload)) throw new Error('حمولة غير مشفرة');
-  const parts = payload.slice(PREFIX.length).split(':');
+  const prefix = payload.startsWith(PREFIX_V2) ? PREFIX_V2 : PREFIX_V1;
+  const parts = payload.slice(prefix.length).split(':');
   if (parts.length !== 3) throw new Error('صيغة مشفرة غير صالحة');
   const [ivHex, macHex, ctHex] = parts;
   const state = await loadFallbackState();
@@ -362,7 +377,7 @@ export function __resetCryptStateForTests(): void {
 }
 
 /** مفتاح بطاقة الاسترجاع في AsyncStorage — لمسحه عند المسح الشامل */
-export const RECOVERY_STORAGE_KEY = RECOVERY_KEY;
+export const RECOVERY_STORAGE_KEY = 'mahfazati.db.recovery.v1';
 
 /** true = يوجد مخزون مشفر لا يمكن قراءته — الوضع للقراءة فقط بلا كتابة */
 export async function isCryptoLocked(): Promise<boolean> {
@@ -372,7 +387,7 @@ export async function isCryptoLocked(): Promise<boolean> {
 /* ---------- تشفير/فك التشفير ---------- */
 
 export function isEncryptedPayload(raw: string): boolean {
-  return typeof raw === 'string' && raw.startsWith(PREFIX);
+  return typeof raw === 'string' && (raw.startsWith(PREFIX_V1) || raw.startsWith(PREFIX_V2));
 }
 
 /** يشفّر نصاً (JSON عادة) ويرجع حمولة موقعة ببادئة الصيغة — يرمي خطأً في وضع locked */
@@ -386,13 +401,14 @@ export async function encryptText(text: string): Promise<string> {
   const ivHex = toHex(iv);
   const ctHex = toHex(cipher);
   const mac = await hmacSha256Hex(state.mac, ivHex + ':' + ctHex);
-  return `${PREFIX}${ivHex}:${mac}:${ctHex}`;
+  return `${PREFIX_V2}${ivHex}:${mac}:${ctHex}`;
 }
 
 /** يفك تشفير حمولة محفوظة — يرمي خطأً عند فشل الـ MAC (عبث أو تلف أو مفتاح آخر) */
 export async function decryptText(payload: string): Promise<string> {
   if (!isEncryptedPayload(payload)) throw new Error('حمولة غير مشفرة');
-  const parts = payload.slice(PREFIX.length).split(':');
+  const prefix = payload.startsWith(PREFIX_V2) ? PREFIX_V2 : PREFIX_V1;
+  const parts = payload.slice(prefix.length).split(':');
   if (parts.length !== 3) throw new Error('صيغة مشفرة غير صالحة');
   const [ivHex, macHex, ctHex] = parts;
   if (!/^[0-9a-f]{32}$/.test(ivHex) || !/^[0-9a-f]{64}$/.test(macHex)) {

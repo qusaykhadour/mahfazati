@@ -14,7 +14,6 @@ import {
 import { useDir } from './rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
-import { useI18n } from '../lib/i18n';
 
 export function useTheme() {
   return useStore().theme;
@@ -80,10 +79,9 @@ export function Header({
   right?: React.ReactNode;
 }) {
   const theme = useTheme();
-  const { isRTL } = useI18n();
-  const align = isRTL ? ('right' as const) : ('left' as const);
+  const { isRTL, row, align } = useDir();
   return (
-    <View style={[isRTL ? styles.headerRow : styles.headerRowLtr, { marginBottom: 2 }]}>
+    <View style={[styles.headerRow, { flexDirection: row, marginBottom: 2 }]}>
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={{ color: theme.text, fontSize: 26, fontWeight: '900', textAlign: align }}>
           {title}
@@ -99,10 +97,9 @@ export function Header({
 
 export function BackBar({ title, onBack }: { title: string; onBack: () => void }) {
   const theme = useTheme();
-  const { isRTL } = useI18n();
-  const align = isRTL ? ('right' as const) : ('left' as const);
+  const { isRTL, row, align } = useDir();
   return (
-    <View style={[isRTL ? styles.headerRow : styles.headerRowLtr, { marginBottom: 6 }]}>
+    <View style={[styles.headerRow, { flexDirection: row, marginBottom: 6 }]}>
       <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: align, flex: 1 }}>
         {title}
       </Text>
@@ -155,9 +152,9 @@ export function Card({
 
 export function SectionTitle({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   const theme = useTheme();
-  const { align: alignText } = useDir();
+  const { align: alignText, row } = useDir();
   return (
-    <View style={[styles.headerRow, { marginTop: 8, marginBottom: -2 }]}>
+    <View style={[styles.headerRow, { flexDirection: row, marginTop: 8, marginBottom: -2 }]}>
       <Text style={{ color: theme.text, fontWeight: '900', fontSize: 16.5, textAlign: alignText, flex: 1 }}>
         {children}
       </Text>
@@ -186,6 +183,7 @@ export function Btn({
   small?: boolean;
 }) {
   const theme = useTheme();
+  const { row } = useDir();
   const bg =
     variant === 'primary'
       ? theme.primary
@@ -207,6 +205,7 @@ export function Btn({
       disabled={disabled}
       style={({ pressed }) => [
         styles.btn,
+        { flexDirection: row },
         small && { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 12 },
         variant === 'primary' && cardShadow(theme),
         {
@@ -239,7 +238,7 @@ export function Field({
   ...props
 }: TextInputProps & { label?: string; style?: StyleProp<ViewStyle>; inputStyle?: StyleProp<TextStyle> }) {
   const theme = useTheme();
-  const { align: alignText } = useDir();
+  const { align: alignText, isRTL } = useDir();
   return (
     <View style={[{ gap: 6 }, style]}>
       {label ? (
@@ -259,7 +258,7 @@ export function Field({
             paddingVertical: 12,
             fontSize: 15.5,
             textAlign: alignText,
-            writingDirection: 'rtl',
+            writingDirection: isRTL ? 'rtl' : 'ltr',
           },
           inputStyle,
         ]}
@@ -284,10 +283,11 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   const theme = useTheme();
+  const { row } = useDir();
   return (
     <View
       style={{
-        flexDirection: 'row-reverse',
+        flexDirection: row,
         backgroundColor: theme.cardAlt,
         borderRadius: 15,
         padding: 4,
@@ -340,6 +340,7 @@ export function Chip({
   color?: string;
 }) {
   const theme = useTheme();
+  const { row } = useDir();
   const accent = color ?? theme.primary;
   return (
     <Pressable
@@ -391,6 +392,7 @@ export function Empty({ emoji, text, hint }: { emoji: string; text: string; hint
 
 export function ProgressBar({ value, color }: { value: number; color?: string }) {
   const theme = useTheme();
+  const { row } = useDir();
   const clamped = Math.max(0, Math.min(1, value));
   return (
     <View
@@ -399,7 +401,7 @@ export function ProgressBar({ value, color }: { value: number; color?: string })
         borderRadius: 999,
         backgroundColor: theme.cardAlt,
         overflow: 'hidden',
-        flexDirection: 'row-reverse',
+        flexDirection: row,
       }}
     >
       <View
@@ -434,21 +436,9 @@ export function Tag({ label, color, bg }: { label: string; color: string; bg: st
 }
 
 const styles = StyleSheet.create({
-  headerRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
-  headerRowLtr: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerRow: { alignItems: 'center', gap: 12 },
   card: { borderRadius: 20, borderWidth: 1, padding: 16 },
   btn: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    paddingVertical: 13,
-    paddingHorizontal: 18,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
-  btnLtr: {
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,

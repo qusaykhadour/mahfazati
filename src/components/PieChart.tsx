@@ -33,11 +33,12 @@ export function PieChart({
   const total = slices.reduce((sum, slice) => sum + slice.value, 0);
   const radius = (size - thickness) / 2;
   const center = size / 2;
+  const visibleSlices = slices.filter((slice) => slice.value > 0);
 
   let cursor = 0;
-  const arcs = slices
-    .filter((slice) => slice.value > 0)
-    .map((slice, index) => {
+  const arcs = visibleSlices.length === 1
+    ? null
+    : visibleSlices.map((slice, index) => {
       const sweep = total > 0 ? (slice.value / total) * 360 : 0;
       const start = cursor;
       const end = Math.min(360, cursor + sweep);
@@ -65,7 +66,16 @@ export function PieChart({
           strokeWidth={thickness}
           fill="none"
         />
-        {arcs}
+        {visibleSlices.length === 1 ? (
+          <Circle
+            cx={center}
+            cy={center}
+            r={radius}
+            stroke={visibleSlices[0].color}
+            strokeWidth={thickness}
+            fill="none"
+          />
+        ) : arcs}
       </Svg>
     </View>
   );
