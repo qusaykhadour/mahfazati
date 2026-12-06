@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/الإصدار-v3.0.0-0B6B63?style=for-the-badge&logo=shield-check&logoColor=white)
+![Version](https://img.shields.io/badge/الإصدار-v3.1.0-0B6B63?style=for-the-badge&logo=shield-check&logoColor=white)
 ![Platform](https://img.shields.io/badge/Android-7%2B·APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=for-the-badge&logo=react&logoColor=black)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=for-the-badge&logo=expo&logoColor=white)
@@ -28,6 +28,8 @@
 - **تشفير كامل**: البيانات المالية والنسخ الاحتياطية الداخلية محفوظة مشفّرة AES-256 ومفتاحها داخل Android Keystore.
 - **نسخ احتياطي ذكي**: نسخة تلقائية يومية (آخر ٧ أيام) + تصدير/استيراد كامل بصيغة JSON + نسخة أمان قبل أي استرجاع.
 - **هوية مصرفية داكنة فخمة**: ثيم داكن افتراضي بلمسات ذهبية عبر كل الشاشات.
+- **إيصالات وفواتير محفوظة مع الحركة**: صورة الإيصال تُضغط وتُشفّر محلياً وتُربط بالحركة وتُحذف معها.
+- **جاهز للنشر على Google Play**: حزمة .aab موقّعة تُبنى تلقائياً في CI، مع R8 وتقليص الموارد وملف تعيين mapping.txt لتتبّع الأعطال.
 
 ### المميزات
 | الميزة | الوصف |
@@ -41,7 +43,14 @@
 | 🤝 الديون | «لي عند الناس» و«عليّ للناس» مع تتبع المسدَّد ومقاصة الديون |
 | 🎯 المدخرات | أهداف ادخار مع شريط تقدم، مع أرشفة |
 | 📊 التقارير | توزيع المصاريف بالتصنيفات ورسوم بيانية، وتصدير PDF/CSV |
-| ⚙️ الإعدادات | ثيم داكن/فاتح، عربية/إنجليزية، تصنيفات مخصصة، أسعار صرف، أمان |
+| 📈 سجل أسعار الصرف | رسم خطي تفاعلي لتطور السعر خلال ٧/٣٠ يوماً، يُحفظ محلياً مع كل تحديث |
+| 🔒 تجميد السعر | كل حركة بعملة أجنبية تحمل لقطة سعر الصرف لحظة تسجيلها — التقارير القديمة لا تتغيّر رجعياً |
+| 🧾 إيصالات مشفّرة | إرفاق صورة فاتورة/إيصال مع الحركة، مضغوطة ومشفّرة محلياً، وتُحذف مع الحركة |
+| 🔍 بحث وفلترة | بحث عربي ذكي في الملاحظات والتصنيفات والحسابات + فلترة بالحساب/التصنيف/العملة/النوع/التاريخ |
+| 📅 مقارنة شهرية | تحليل التدفق النقدي: الشهر الحالي مقابل السابق مع نسبة التغيّر لكل تصنيف |
+| 📥 استيراد من CSV | استيراد حركات من ملف CSV مع ربط الأعمدة ومعاينة ورفض المكرّر |
+| 🔔 تنبيهات محلية | تنبيهات مجدولة للديون قريبة الاستحقاق والمعاملات المتكررة — بلا إنترنت ولا خوادم |
+| ⚙️ الإعدادات | ثيم داكن/فاتح، عربية/إنجليزية، تصنيفات مخصصة، أسعار صرف، أمان، استيراد وتنبيهات |
 
 ### التقنيات
 React Native 0.88 · Expo SDK 58 · expo-router · TypeScript · Hermes · AES-256 (aes-js) + Android Keystore
@@ -85,6 +94,8 @@ An open-source Android personal finance app built for the Syrian context: works 
 - **Full encryption**: Financial data and internal backups are stored AES-256-encrypted with the key protected by Android Keystore.
 - **Smart backups**: Automatic daily backups (last 7 days) + full JSON export/import + a safety snapshot before any restore.
 - **Premium dark banking identity**: dark theme by default with gold accents across every screen.
+- **Receipts stored with the transaction**: receipt photos are compressed, encrypted locally, attached to their transaction, and deleted with it.
+- **Google Play ready**: a signed .aab is built automatically in CI with R8 + resource shrinking, and an R8 mapping.txt deobfuscation file is uploaded as an artifact.
 
 ### Features
 | Feature | Description |
@@ -98,7 +109,14 @@ An open-source Android personal finance app built for the Syrian context: works 
 | 🤝 Debts | "owed to me" & "I owe" with paid tracking and debt netting |
 | 🎯 Savings | Savings goals with progress bars, with archiving |
 | 📊 Reports | Expense breakdown by category with charts, plus PDF/CSV export |
-| ⚙️ Settings | Dark/light theme, Arabic/English, custom categories, exchange rates, security |
+| 📈 Rate history | Interactive 7/30-day exchange-rate chart, saved locally on every rate update |
+| 🔒 Frozen rate | Every foreign-currency transaction keeps the rate snapshot from when it was recorded — old reports never change retroactively |
+| 🧾 Encrypted receipts | Attach an invoice/receipt photo to a transaction: compressed, encrypted locally, deleted with the transaction |
+| 🔍 Search & filters | Smart Arabic-aware search across notes/categories/accounts + filters by account, category, currency, kind and date range |
+| 📅 Monthly comparison | Cash-flow analysis: current month vs. previous, with a percentage change per category |
+| 📥 CSV import | Import transactions from a CSV file with column mapping, preview and duplicate rejection |
+| 🔔 Local notifications | Scheduled reminders for due debts and recurring transactions — no internet, no servers |
+| ⚙️ Settings | Dark/light theme, Arabic/English, custom categories, exchange rates, security, import & notifications |
 
 ### Tech Stack
 React Native 0.88 · Expo SDK 58 · expo-router · TypeScript · Hermes · AES-256 (aes-js) + Android Keystore
@@ -109,11 +127,11 @@ React Native 0.88 · Expo SDK 58 · expo-router · TypeScript · Hermes · AES-2
 
 <div dir="rtl">
 
-حمّل `Mahfazati-3.0.0.apk` من قسم [Releases](../../releases)، فعّل «التثبيت من مصادر غير معروفة»، ثم ثبّت الملف. التطبيق مجاني وبلا إعلانات وبلا أي صلاحيات إلا اللازم.
+حمّل `Mahfazati-3.1.0.apk` من قسم [Releases](../../releases)، فعّل «التثبيت من مصادر غير معروفة»، ثم ثبّت الملف. التطبيق مجاني وبلا إعلانات وبلا أي صلاحيات إلا اللازم.
 
 </div>
 
-Download `Mahfazati-3.0.0.apk` from the [Releases](../../releases) section, allow "Install from unknown sources", and install. Free, no ads, and requests only the permissions it truly needs.
+Download `Mahfazati-3.1.0.apk` from the [Releases](../../releases) section, allow "Install from unknown sources", and install. Free, no ads, and requests only the permissions it truly needs.
 
 ## 🔨 Building from source · البناء من المصدر
 
@@ -125,11 +143,13 @@ Download `Mahfazati-3.0.0.apk` from the [Releases](../../releases) section, allo
 git clone <repo-url> && cd <repo>
 npm install
 npx expo prebuild -p android --no-install
-cd android && ./gradlew assembleRelease --no-daemon
+cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 # APK: android/app/build/outputs/apk/release/app-release.apk
+# AAB (Play): android/app/build/outputs/bundle/release/app-release.aab
+# R8 mapping: android/app/build/outputs/mapping/release/mapping.txt
 ```
 
-أو ببساطة: CI يبني تلقائياً — كل دفعة إلى `main` أو وسم إصدار تُنتج APK جاهزاً في تبويب Actions (workflow: `ci.yml`، خطوتا «Expo prebuild (android)» و«Build release APK»).
+أو ببساطة: CI يبني تلقائياً — كل دفعة إلى main أو وسم إصدار تُنتج APK و AAB في تبويب Actions (workflow: ci.yml). عند توفّر أسرار التوقيع الأربعة (ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) تكون الحزمة موقّعة بمفتاح الإصدار الرسمي ومعها mapping.txt؛ وبدونها يبقى البناء بمفتاح debug للتجربة فقط.
 
 </div>
 
@@ -139,21 +159,29 @@ The project uses **Continuous Native Generation (CNG)**: the `android/` folder i
 git clone <repo-url> && cd <repo>
 npm install
 npx expo prebuild -p android --no-install
-cd android && ./gradlew assembleRelease --no-daemon
+cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 # APK: android/app/build/outputs/apk/release/app-release.apk
+# AAB (Play): android/app/build/outputs/bundle/release/app-release.aab
+# R8 mapping: android/app/build/outputs/mapping/release/mapping.txt
 ```
 
-Or simply let CI do it — every push to `main` (or a version tag) produces an installable APK in the Actions tab (workflow `ci.yml`).
+Or simply let CI do it — every push to main (or a version tag) produces an APK **and** a store .aab in the Actions tab (workflow ci.yml). With the four signing secrets set (ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) the bundle is signed with the real release key and ships with mapping.txt; without them the build stays on the debug key (testing only).
 
 ## 🔒 Privacy & Security · الخصوصية والأمان
 
 <div dir="rtl">
 
-التطبيق **لا يجمع ولا يرسل أي بيانات** — الشبكة تُستخدم فقط لجلب أسعار الصرف عند طلبك. البيانات محفوظة مشفّرة على جهازك، ولا يمكن استخراجها إلا من داخل التطبيق. لا تُنسخ البيانات مع نسخ أندرويد السحابية (allowBackup=false). إن مسحت التطبيق تُمسح البيانات معه — صدّر نسخة احتياطية أولاً.
+**لا يجمع التطبيق ولا يرسل أي بيانات** — الشبكة تُستخدم فقط لجلب أسعار الصرف عند طلبك. البيانات محفوظة مشفّرة على جهازك، ولا يمكن استخراجها إلا من داخل التطبيق. لا تُنسخ البيانات مع نسخ أندرويد السحابية (allowBackup=false). إن مسحت التطبيق تُمسح البيانات معه — صدّر نسخة احتياطية أولاً.
 
 </div>
 
 The app **collects and sends nothing** — the network is used only to fetch exchange rates when you ask. Data is stored encrypted on your device and cannot be read outside the app. Android cloud backup is disabled (`allowBackup=false`). Uninstalling the app deletes its data — export a backup first.
+
+## 📄 Privacy Policy · سياسة الخصوصية
+
+النص الكامل الرسمي المعتمد للمتجر: **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** — بالعربية والإنجليزية.
+
+The full, store-ready privacy policy (Arabic & English): **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)**.
 
 ## 📄 License
 

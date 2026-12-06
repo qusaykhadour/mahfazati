@@ -175,3 +175,41 @@ cd android && ./gradlew bundleRelease
 3. ارفع الـAAB على Internal testing أولاً، وجرّبه على جهازين (واحد بشاومي لاختبار وضع `fallback`).
 4. اختبر المسار الحرج يدوياً: إرفاق إيصال، استيراد CSV، تنبيه دين، مقارنة شهرية — على البناء الحقيقي لا على Metro.
 5. بعد استقرار الاختبار الداخلي: production rollout، ثم ارفع تقرير المرحلة الثالثة في `docs/02-progress-log.md`.
+
+## 12. الإصدار 3.1.0 — الإغلاق النهائي (2026-12-06)
+
+**النسخة:** `3.1.0` · **versionCode:** `3` · **الحزمة:** `com.mahfazati.app`
+
+### ما تغيّر في هذا الإصدار
+
+| المجال | الملفات | الحالة |
+|---|---|---|
+| رقم الإصدار والصلاحيات | `app.json`, `package.json` | ✅ `3.1.0` / `versionCode 3` / حجب `CAMERA` + التخزين + الصوت + النافذة العائمة |
+| تقليص وتشويش R8 | `app.json` (إضافة `expo-build-properties`) | ✅ `minifyEnabled` + `shrinkResources` + `crunchPngs` = true |
+| ملف تعيين الأعطال | `.github/workflows/ci.yml` | ✅ يرفع `mapping.txt` كقطعة `mahfazati-r8-mapping` |
+| بقايا الذاكرة بعد المسح | `src/lib/crypt.ts` (`clearCryptState`), `src/lib/store.tsx` | ✅ نطاق الشخصية + عدّاد الشخصيات + مفاتيح الجلسة تُصفَّر |
+| لقطة السعر في CSV | `src/lib/csv-import.ts` | ✅ `appliedRate` تُجمَّد عند الاستيراد كما في الإدخال اليدوي |
+| تكرار التنبيهات | `src/lib/notifications.ts` (`notificationSignature`), `src/app/_layout.tsx` | ✅ بصمة واحدة + مؤقّت واحد يُستبدل ولا يتراكم |
+| سياسة الخصوصية | `PRIVACY_POLICY.md` (جديد) | ✅ عربي/إنجليزي + جدول «أمان البيانات» جاهز للنسخ في Play Console |
+| التوثيق | `README.md`, `CHANGELOG.md`, `docs/02-progress-log.md` | ✅ محدّثة بالكامل للإصدار الجديد |
+
+### حالة الفحوص النهائية
+
+- `npx expo prebuild -p android --clean` → ناجح بلا تحذيرات.
+- المانيفست المولّد: `CAMERA` · `READ/WRITE_EXTERNAL_STORAGE` · `RECORD_AUDIO` · `SYSTEM_ALERT_WINDOW` كلها `tools:node="remove"`، والمسموح فعلياً: `INTERNET` · `USE_BIOMETRIC` · `USE_FINGERPRINT` · `VIBRATE` (+ `POST_NOTIFICATIONS` و`RECEIVE_BOOT_COMPLETED` من وحدة الإشعارات).
+- `MainActivity.kt`: `FLAG_SECURE` محقون عبر `plugins/withFlagSecure.js` (سطر العلامة `// mahfazati: flag_secure`).
+- `android/gradle.properties`: `android.enableMinifyInReleaseBuilds=true` و`android.enableShrinkResourcesInReleaseBuilds=true`.
+- `npx tsc --noEmit` → 0 أخطاء · `npm run check:i18n` → 531/531 · `npm test` → **23 مجموعة / 221 اختباراً ناجحاً**.
+- `npx expo export --platform android` → الحزمة تُبنى (1420 وحدة) — تم في المرحلة السابقة وما زال صالحاً.
+
+### 🔴 ما يبقى على المالك قبل الرفع
+
+1. إضافة الأسرار الأربعة على GitHub: `ANDROID_KEYSTORE_BASE64` · `ANDROID_STORE_PASSWORD` · `ANDROID_KEY_ALIAS` · `ANDROID_KEY_PASSWORD` (Base64 للملف: `base64 -w0 signing/mahfazati.keystore`).
+2. تشغيل CI والتأكد من نجاح `assembleRelease bundleRelease` وظهور `mahfazati-playstore-aab` و`mahfazati-r8-mapping`.
+3. إنشاء التطبيق في Play Console، رفع `PRIVACY_POLICY.md` كسياسة خصوصية، وملء «أمان البيانات» بالجواب «لا نجمع ولا نشارك أي بيانات».
+4. رفع الـAAB على Internal testing أولاً، وتجربة المسار الحرج على جهاز حقيقي (إيصال، استيراد CSV، تنبيه دين، مقارنة شهرية).
+5. أي رفع لاحق: ارفع `versionCode` إلى 4 و`version` إلى 3.1.1 أو 3.2.0.
+
+### ملاحظة مهمة عن R8
+
+تفعيل `minifyEnabled` يجعل `mapping.txt` إجبارياً لفك رموز الأعطال — احتفظ به لكل إصدار تُنشره، ولا تُعِد استخدام خريطة إصدار آخر. إن ظهر عطل `ClassNotFoundException` بعد التفعيل على جهاز حقيقي، فالحل إضافة قاعدة `-keep` في `android/app/proguard-rules.pro` عبر `extraProguardRules` في `expo-build-properties` (لا تُعطّل R8 كاملاً).

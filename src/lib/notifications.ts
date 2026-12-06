@@ -96,6 +96,24 @@ export function planNotifications(db: DB, now: Date = new Date(), windowDays = 7
   return planned.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
+/**
+ * بصمة الحالة المؤثرة على التنبيهات: الديون النشطة + قواعد التكرار فقط.
+ * تُستعمل لمنع إعادة الجدولة بلا داعٍ: نفس البصمة = نفس الخطة = لا عمل.
+ * (أي تغيير في مبالغ/تواريخ الديون أو أيام التكرار يغيّر البصمة).
+ */
+export function notificationSignature(db: DB): string {
+  const debts = (Array.isArray(db?.debts) ? db.debts : [])
+    .filter((debt) => !debt.archived)
+    .map((debt) =>
+      [debt.id, debt.dueDate ?? '', debt.amount - debt.paid, debt.currency].join('~')
+    )
+    .sort();
+  const recurring = (Array.isArray(db?.recurring) ? db.recurring : [])
+    .map((rule) => [rule.id, rule.dayOfMonth ?? 0, rule.lastRun ?? '', rule.amount, rule.currency].join('~'))
+    .sort();
+  return `d:${debts.join('|')}#r:${recurring.join('|')}`;
+}
+
 /** يطلب صلاحية الإشعارات ويعرّف قناة أندرويد الافتراضية — يعيد false بهدوء عند الرفض */
 export async function ensureNotificationPermission(): Promise<boolean> {
   try {

@@ -385,3 +385,21 @@
 | 2026-12-06 | صفوف «تحويل» في CSV تُقبل ثم يرفضها التحقق العميق عند أول تحميل (فقدان صامت) | الاستيراد لا يجلب حساباً مقابل ولا مبلغاً واصلاً | صارت تُرفض صراحةً مع سبب عربي واضح، وحُدّث اختبارها |
 | 2026-12-06 | خطأ نوع في `transactions.tsx`: `isAll ? null : option.value` | TypeScript لا يضيّق النوع من متغير منطقي منفصل | صار التضييق صريحاً بالمقارنة `option.value === 'all'` |
 | 2026-12-06 | تحذير Jest «عامل اختبار لم يخرج بسلامة» ظهر مرة واحدة | غير محدد (تسريب مؤقتات أو تقطير) | فحص `--detectOpenHandles` على المجموعة كاملة لم يجد أي مقبض مفتوح ولم يتكرر التحذير |
+
+## 2026-12-06 — إغلاق الإصدار 3.1.0 (Final Polish قبل رفع AAB)
+
+- **النسخة والصلاحيات**: `version` صار `3.1.0` في `app.json` و`package.json`، و`android.versionCode` صار `3`، وأُضيف `android.permission.CAMERA` إلى `blockedPermissions` بجانب التخزين والصوت والنافذة العائمة — يعتمد التطبيق على منتقي صور النظام، فلا حاجة لطلب الكاميرا ولا لنموذج تبرير في Google Play.
+- **تقليص وتشويش الإصدار**: ثُبّت `expo-build-properties` وضُبط بـ`enableMinifyInReleaseBuilds` و`enableShrinkResourcesInReleaseBuilds` و`enablePngCrunchInReleaseBuilds`، فصار `gradle.properties` يضبط `android.enableMinifyInReleaseBuilds=true` و`android.enableShrinkResourcesInReleaseBuilds=true`، و`build.gradle` يترجمها إلى `minifyEnabled` و`shrinkResources` مع `proguard-android-optimize.txt`.
+- **ملف تعيين R8**: `ci.yml` يرفع `android/app/build/outputs/mapping/release/mapping.txt` كقطعة `mahfazati-r8-mapping` (و`-tagged` في مهمة الوسم) لرفعه في Play Console لفك رموز الأعطال.
+- **إغلاق ملاحظات المراجعة الثلاث**:
+  1. `resetAll()` في `store.tsx` صار يمنع الكتابة أثناء المسح، ثم `setProfileScope(null)` و`clearCryptState()` (دالة جديدة في `crypt.ts` تصفّر `resolvedKeys` و`resolving` و`fallbackState`) و`setProfileCount(0)` — لا بقايا مفاتيح أو نطاق شخصية في الذاكرة بعد المسح الشامل.
+  2. `csv-import.ts` أصبح يجمّد سعر الصرف للحركات بعملة أجنبية عبر `snapshotRate(ctx.settings, currency)` ويحفظه في `ImportCandidate.appliedRate` وينقله `candidatesToTxs` إلى الحركة — مطابق تماماً للإدخال اليدوي.
+  3. `_layout.tsx` صار يعتمد بصمة بيانات ثابتة `notificationSignature(db)` كمُدخل وحيد للتأثير، مع مؤقّت واحد يُستبدل ولا متراكم — فلا تداخل بين جدولة الإقلاع وجدولة تغيّر الديون/المتكررات.
+- **التوثيق**: `README.md` (عربي/إنجليزي) يعرض v3.1.0 مع كل الميزات الجديدة وأوامر بناء APK+AAB+mapping، و`CHANGELOG.md` فيه قسم كامل `[3.1.0]`، وأُنشئ `PRIVACY_POLICY.md` (عربي/إنجليزي + جدول إجابات «أمان البيانات»).
+- **الفحوص**: `npx expo prebuild --clean` ناجح بلا تحذيرات — المانيفست المولّد يحمل `tools:node="remove"` على CAMERA والتخزين والصوت والنافذة العائمة، و`FLAG_SECURE` محقون في `MainActivity`، و`versionCode 3 / versionName 3.1.0`، و`minifyEnabled` مُفعَّل؛ `npx tsc --noEmit` ناجح؛ `npm run check:i18n` ناجح (531/531)؛ `npm test` ناجح **23 مجموعة / 221 اختباراً**.
+
+### أعطال هذه المرحلة (إضافات إلى سجل الأعطال الدائم)
+| التاريخ | العطل | السبب | الحل |
+|---|---|---|---|
+| 2026-12-06 | خطأ كتابة أثناء تعديل `resetAll` (`writableRef.backcurrent`) | تعديل يدوي سريع بلا مراجعة فورية | صُحّح إلى `writableRef.current` وتحقّق بـ`tsc` قبل المتابعة |
+| 2026-12-06 | تعذّر استبدال مقاطع README عبر PowerShell | ملف README بنهايات أسطر CRLF وبقفلات Markdown تفسّرها PowerShell | توحيد النهايات في الذاكرة أثناء التعديل ثم إعادة CRLF، وتجنّب الأقفال داخل النصوص |

@@ -376,6 +376,18 @@ export function __resetCryptStateForTests(): void {
   resolving = null;
 }
 
+/**
+ * تصفير كل حالة المفاتيح المخزّنة في ذاكرة الجلسة — بعد المسح الشامل أو تبديل الشخصية.
+ * يشمل المفتاح المحلي المشتق (بطاقة الاسترجاع) كذلك، حتى لا تبقى أي بقايا مفاتيح
+ * قابلة للاستعمال في الذاكرة بعد أن مُسحت البيانات من القرص.
+ * أي عملية تشفير لاحقة تُعيد اشتقاق الحالة من جديد من المصدر (Keystore أو البذرة).
+ */
+export function clearCryptState(): void {
+  resolvedKeys = null;
+  resolving = null;
+  fallbackState = null;
+}
+
 /** مفتاح بطاقة الاسترجاع في AsyncStorage — لمسحه عند المسح الشامل */
 export const RECOVERY_STORAGE_KEY = 'mahfazati.db.recovery.v1';
 

@@ -55,6 +55,9 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     I18nManager.allowRTL(true);
     I18nManager.forceRTL(locale === 'ar');
     const nativeRTL = I18nManager.getConstants().isRTL as unknown as boolean;
+    // بيئة بلا معلومات اتجاه أصلية (الويب/بيئة الاختبار) لا تعيد التحميل إطلاقاً:
+    // هذا يمنع مؤقتات معلّقة ويجنّب محاولة reload بلا معنى.
+    if (typeof nativeRTL !== 'boolean') return;
     if (nativeRTL !== (locale === 'ar')) {
       const RELOAD_FLAG = `${STORAGE_KEY}.rtlReloaded`;
       AsyncStorage.getItem(RELOAD_FLAG)

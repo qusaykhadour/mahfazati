@@ -10,8 +10,8 @@ import { RootErrorBoundary } from '../components/RootErrorBoundary';
 import { LockGate } from '../components/LockGate';
 import { migrateCryptoV1ToV2 } from '../lib/migration';
 import { bootTarget } from '../lib/boot';
-import { refreshNotifications } from '../lib/notifications';
-import { useEffect } from 'react';
+import { notificationSignature, refreshNotifications } from '../lib/notifications';
+import { useEffect, useMemo } from 'react';
 
 function RootStack() {
   const theme = useStore().theme;
@@ -32,15 +32,33 @@ function RootStack() {
   }, [ready, navigated]);
 
   // مزامنة التنبيهات المحلية المجدولة (ديون مستحقة + معاملات متكررة) بعد أي تغيير يمسّها.
-  // مؤجلة قصيراً حتى لا تزاحم اكتمال أول تصيير، ومحصورة على هذه البيانات كي لا تتكرر بلا سبب.
+  // الحماية من التكرار: بصمة الحالة (notificationSignature) — نفس البصمة لا تُعيد الجدولة.
+  // إن تغيّرت البصمة قبل انتهاء المهلة نستبدل المؤقت، فلا تعمل إلا أحدث حالة.
+  const notifySignature = useMemo(() => notificationSignature(db), [db.debts, db.recurring]);
+  const pendingSync = React.useRef<{ signature: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+
   useEffect(() => {
     if (!ready) return;
-    if (db.debts.length === 0 && db.recurring.length === 0) return;
+    const pending = pendingSync.current;
+    // نفس الحالة المجدولة سابقاً (الإقلاع أو تغيير غير مؤثر) — لا جدولة مكرّرة
+    if (pending?.signature === notifySignature) return;
+    if (pending) clearTimeout(pending.timer);
     const timer = setTimeout(() => {
+      pendingSync.current = null;
       void refreshNotifications(db);
     }, 2000);
-    return () => clearTimeout(timer);
-  }, [ready, db.debts, db.recurring]);
+    pendingSync.current = { signature: notifySignature, timer };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, notifySignature]);
+
+  // تنظيف عند تفكيك الشاشة فقط (لا يلغي المؤقت عند كل تغيير حالة)
+  useEffect(
+    () => () => {
+      if (pendingSync.current) clearTimeout(pendingSync.current.timer);
+      pendingSync.current = null;
+    },
+    []
+  );
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />

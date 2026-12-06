@@ -7,6 +7,7 @@ import type { Account, Budget, Category, DB, Debt, Goal, RecurringRule, Settings
 import { todayISO } from './selectors';
 import { snapshotRate } from './money';
 import { appendRateHistory } from './rate-history';
+import { clearCryptState } from './crypt';
 import { clearAllReceipts, removeReceiptFile } from './receipts';
 import { cancelPlannedNotifications } from './notifications';
 
@@ -309,10 +310,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
 
       resetAll: async () => {
-        await purgeAll();
-        await clearAllReceipts();
-        await cancelPlannedNotifications();
-        writableRef.current = true;
+        // ترتيب مقصود: منع أي كتابة أثناء المسح، ثم مسح المخزون والملفات والتنبيهات،
+        // ثم تصفير نطاق الشخصية والمفاتيح في الذاكرة وعدّاد الشخصيات.
+        switchingProfileRef.current = true;
+        writableRef.current = false;
+        try {
+          await purgeAll();
+          await clearAllReceipts();
+          await cancelPlannedNotifications();
+          // لا نترك أي بقايا في الذاكرة: نطاق الشخصية + مفاتيح التشفير المشتقة
+          setProfileScope(null);
+          clearCryptState();
+          setProfileCount(0);
+        } finally {
+          switchingProfileRef.current = false;
+          // بيانات فارغة جديدة: الكتابة مسموحة بعدها
+          writableRef.current = true;
+        }
         setDb(defaultDB());
       },
 

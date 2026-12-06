@@ -1,10 +1,11 @@
-import type { Account, Category, Currency, Settings, Tx, TxKind } from './types';
+import type { Account, AppliedRate, Category, Currency, Settings, Tx, TxKind } from './types';
 import {
   CURRENCIES,
   CURRENCY_LABELS_EN,
   CURRENCY_ORDER,
   normalizeDigits,
   parseAmount,
+  snapshotRate,
 } from './money';
 import { normalizeSearch } from './tx-filter';
 
@@ -470,6 +471,8 @@ export interface ImportCandidate {
   accountId?: string;
   categoryId?: string;
   note?: string;
+  /** لقطة سعر الصرف المجمّدة للحركات بعملة أجنبية — تُحفظ مع الحركة كما في الإدخال اليدوي */
+  appliedRate?: AppliedRate;
   /** مكرّر: يطابق حركة موجودة أو سابقة في نفس الملف */
   duplicate?: boolean;
   /** بصمة التكرار */
@@ -605,6 +608,10 @@ export function buildCandidates(parsed: ParsedCsv, map: CsvColumnMap, ctx: Impor
       duplicate,
       fingerprint,
     };
+    // عملة أجنبية: نجمّد سعر الصرف السائد لحظة الاستيراد — تماماً كالإدخال اليدوي،
+    // حتى لا تتغيّر قيمة الحركة في التقارير لاحقاً عند تحديث جدول الأسعار.
+    const appliedRate = currency === 'SYP' ? undefined : snapshotRate(ctx.settings, currency);
+    if (appliedRate) candidate.appliedRate = appliedRate;
     if (categoryId) candidate.categoryId = categoryId;
     if (note) candidate.note = note;
     candidates.push(candidate);
@@ -631,6 +638,8 @@ export function candidatesToTxs(candidates: ImportCandidate[]): Omit<Tx, 'id'>[]
     };
     if (candidate.categoryId) tx.categoryId = candidate.categoryId;
     if (candidate.note) tx.note = candidate.note;
+    // تمرير لقطة السعر كما التُقطت لحظة الاستيراد — لا نعيد حسابها عند الحفظ
+    if (candidate.appliedRate) tx.appliedRate = candidate.appliedRate;
     txs.push(tx);
   }
   return txs;

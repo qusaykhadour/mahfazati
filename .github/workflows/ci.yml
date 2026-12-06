@@ -87,6 +87,13 @@ jobs:
           name: mahfazati-playstore-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+      # ملف تعيين R8: يُرفع في Play Console (Deobfuscation file) لفك رموز أعطال النسخة المنشورة
+      - name: Upload R8 mapping (deobfuscation)
+        uses: actions/upload-artifact@v4
+        with:
+          name: mahfazati-r8-mapping
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
 
   release:
     name: Android APK + AAB (tagged, signed when secrets exist)
@@ -145,3 +152,10 @@ jobs:
           name: mahfazati-playstore-aab-signed
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+      # ملف تعيين R8 للوسم أيضاً — هو الملف الذي يُرفع مع الحزمة المنشورة فعلياً
+      - name: Upload R8 mapping (deobfuscation, tagged build)
+        uses: actions/upload-artifact@v4
+        with:
+          name: mahfazati-r8-mapping-tagged
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
