@@ -1,0 +1,16 @@
+# ============================================================================
+# .mailmap — توحيد هوية المساهمين في سجل Git (محفظتي)
+#
+# الصيغة:  الاسم الرسمي <البريد الرسمي>   الاسم القديم <البريد القديم>
+# - سطر فيه بريد قديم فقط  → يربط أي اسم مسجّل بذلك البريد إلى الهوية الرسمية.
+# - سطر فيه اسم وبريد قديمان → يربط ذلك الثنائي بالذات إلى الهوية الرسمية.
+# - سطر فيه اسم قديم فقط   → يربط أي بريد مسجّل بذلك الاسم.
+#
+# الهوية الرسمية المعتمدة لحساب GitHub (qusaykhadour).
+# ============================================================================
+
+Qusay khadour <qusay.khadoor@gmail.com> qusay
+Qusay khadour <qusay.khadoor@gmail.com> <qusay@users.noreply.github.com>
+Qusay khadour <qusay.khadoor@gmail.com> <qusaykhadour@users.noreply.github.com>
+Qusay khadour <qusay.khadoor@gmail.com> qusaykhadour <qusaykhadour@users.noreply.github.com>
+Qusay khadour <qusay.khadoor@gmail.com> qusay <qusay@users.noreply.github.com>

@@ -14,6 +14,11 @@
 // - الحقن في بداية onCreate وبعد super.onCreate(savedInstanceState) إن وُجد،
 //   أي قبل رسم أي محتوى.
 // - العملية آمنة للتكرار (idempotent): إن وُجد العلامة أو FLAG_SECURE لا نضيف شيئاً.
+// - السطر محاط بشرط `if (!BuildConfig.DEBUG)`: لقطات الشاشة تُلتقط بحرّية في
+//   نسخ التطوير/المعاينة (Debug/Preview) لأجل متجر Google Play والمستودع، بينما
+//   تبقى الحماية 100% في نسخ Release و AAB (حيث DEBUG = false).
+// - `BuildConfig` مولّد في نفس حزمة النشاط الرئيسي، فلا حاجة إلى import.
+// - إن كان الملف قد حُقن سابقاً بصيغة قديمة بلا شرط، نُرقّي الحقن إلى الصيغة المشروطة.
 // ============================================================================
 
 const { withMainActivity } = require('@expo/config-plugins');
@@ -24,6 +29,52 @@ const MARKER = '// mahfazati: flag_secure';
 // السطر المحقون (Kotlin و Java كلاهما يقبل هذه الصيغة)
 const FLAG_SECURE_LINE =
   'getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)';
+
+// شرط الحماية: نمنع لقطات الشاشة في نسخ الإصدار فقط (Release/AAB)، بينما يبقى
+// تطوير/معاينة (Debug) قابلاً لالتقاط لقطات نظيفة للمتجر والمستودع.
+const DEBUG_GUARD = 'if (!BuildConfig.DEBUG) {';
+
+/**
+ * يهرّب محارف regex الخاصة لاستخدام نص حرفي داخل تعبير نمطي.
+ * @param {string} text
+ * @returns {string}
+ */
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * يُرقّي حقناً قديماً (بلا شرط) إلى الحقن المشروط بـ BuildConfig.DEBUG.
+ * ضروري لأن expo prebuild لا يعيد توليد MainActivity إذا كان مجلد android موجوداً،
+ * فيبقى السطر القديم ويُعطّل حارس التكرار.
+ * @param {string} contents محتوى الملف
+ * @param {string} language 'kt' أو 'java'
+ * @returns {string|null} المحتوى بعد الترقية، أو null إن لم يكن هناك حقن قديم
+ */
+function upgradeLegacyInjection(contents, language) {
+  const markerRe = new RegExp(`^([ \\t]*)${escapeRegExp(MARKER)}[ \\t]*\\r?$`, 'm');
+  const markerMatch = markerRe.exec(contents);
+  if (!markerMatch) return null;
+
+  const indent = markerMatch[1];
+  const after = contents.slice(markerMatch.index + markerMatch[0].length);
+  const callRe = new RegExp(
+    `^\\r?\\n[ \\t]*${escapeRegExp(FLAG_SECURE_LINE)}[ \\t]*;?[ \\t]*\\r?$`,
+    'm'
+  );
+  if (!callRe.test(after)) return null; // مُرقّى مسبقاً أو لا يوجد سطر مباشر
+
+  const eol = contents.includes('\r\n') ? '\r\n' : '\n';
+  const call = language === 'java' ? `${FLAG_SECURE_LINE};` : FLAG_SECURE_LINE;
+  const block = [
+    `${indent}${MARKER}`,
+    `${indent}${DEBUG_GUARD}`,
+    `${indent}  ${call}`,
+    `${indent}}`,
+  ].join(eol);
+
+  return contents.slice(0, markerMatch.index) + block + after.slice(callRe.exec(after)[0].length);
+}
 
 /**
  * يبحث عن أول قوس فتح في النص ويُرجع موضع قوس الإغلاق المطابق له، مع تجاهل
@@ -97,6 +148,10 @@ function findMatchingBrace(text, openIndex) {
 function injectFlagSecure(contents, language) {
   if (typeof contents !== 'string' || contents.length === 0) return contents;
 
+  // ترقية أي حقن قديم غير مشروط إلى الصيغة المشروطة (Debug يسمح بلقطات الشاشة)
+  const upgraded = upgradeLegacyInjection(contents, language);
+  if (upgraded !== null) return upgraded;
+
   // آمن للتكرار: العلامة موجودة أو FLAG_SECURE مفعّل أصلاً
   if (contents.includes(MARKER) || contents.includes('FLAG_SECURE')) return contents;
 
@@ -158,7 +213,11 @@ function injectFlagSecure(contents, language) {
 
   if (baseIndent == null) baseIndent = '    ';
 
-  const injected = `${baseIndent}${MARKER}${eol}${baseIndent}${flagLine}${eol}`;
+  const injected =
+    `${baseIndent}${MARKER}${eol}` +
+    `${baseIndent}${DEBUG_GUARD}${eol}` +
+    `${baseIndent}  ${flagLine}${eol}` +
+    `${baseIndent}}${eol}`;
 
   return contents.slice(0, insertAt) + injected + contents.slice(insertAt);
 }
