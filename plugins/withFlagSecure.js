@@ -14,14 +14,17 @@
 // - الحقن في بداية onCreate وبعد super.onCreate(savedInstanceState) إن وُجد،
 //   أي قبل رسم أي محتوى.
 // - العملية آمنة للتكرار (idempotent): إن وُجد العلامة أو FLAG_SECURE لا نضيف شيئاً.
-// - السطر محاط بشرط `if (!BuildConfig.DEBUG)`: لقطات الشاشة تُلتقط بحرّية في
-//   نسخ التطوير/المعاينة (Debug/Preview) لأجل متجر Google Play والمستودع، بينما
-//   تبقى الحماية 100% في نسخ Release و AAB (حيث DEBUG = false).
+// - السطر محاط بشرط `if (!BuildConfig.ALLOW_SCREENSHOTS)`: القيمة تُحقن في
+//   `android/app/build.gradle` وتُقرأ من متغيّر البيئة MAHFAZATI_ALLOW_SCREENSHOTS
+//   وقت تشغيل Gradle. الافتراضي `false` (الحماية مفعّلة دائماً)، ولا تكون `true`
+//   إلا في خطوة بناء APK الاختباري على CI — فتسمح بلقطات شاشة نظيفة لنسخة
+//   الاختبار، بينما تبقى حزمة المتجر (AAB) والـAPK المرفق بصفحة Releases محميين.
 // - `BuildConfig` مولّد في نفس حزمة النشاط الرئيسي، فلا حاجة إلى import.
-// - إن كان الملف قد حُقن سابقاً بصيغة قديمة بلا شرط، نُرقّي الحقن إلى الصيغة المشروطة.
+// - إن كان الملف قد حُقن سابقاً بصيغة قديمة (بلا شرط، أو بشرط BuildConfig.DEBUG)
+//   نُرقّي الحقن إلى الصيغة الحالية.
 // ============================================================================
 
-const { withMainActivity } = require('@expo/config-plugins');
+const { withMainActivity, withAppBuildGradle } = require('@expo/config-plugins');
 
 // علامة تدل على أن الحقن تم — تُستخدم لكشف التكرار
 const MARKER = '// mahfazati: flag_secure';
@@ -30,9 +33,17 @@ const MARKER = '// mahfazati: flag_secure';
 const FLAG_SECURE_LINE =
   'getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)';
 
-// شرط الحماية: نمنع لقطات الشاشة في نسخ الإصدار فقط (Release/AAB)، بينما يبقى
-// تطوير/معاينة (Debug) قابلاً لالتقاط لقطات نظيفة للمتجر والمستودع.
-const DEBUG_GUARD = 'if (!BuildConfig.DEBUG) {';
+// شرط الحماية: نمنع لقطات الشاشة إلا إذا كانت نسخة الاختبار قد بُنيت مع
+// MAHFAZATI_ALLOW_SCREENSHOTS=true. أي نسخة أخرى (AAB / APK منشور) تبقى محمية.
+const SCREENSHOT_GUARD = 'if (!BuildConfig.ALLOW_SCREENSHOTS) {';
+
+// الشرط القديم (إصدارات سابقة من هذه الإضافة) — يُرقّى إلى SCREENSHOT_GUARD
+const LEGACY_DEBUG_GUARD = 'if (!BuildConfig.DEBUG) {';
+
+// حقن buildConfigField في android/app/build.gradle داخل defaultConfig (مصدر قيمة
+// ALLOW_SCREENSHOTS لكل الأنواع — كي يُترجم MainActivity في debug و release معاً)
+const GRADLE_MARKER = '// mahfazati: allow_screenshots';
+const ALLOW_SCREENSHOTS_ENV = 'MAHFAZATI_ALLOW_SCREENSHOTS';
 
 /**
  * يهرّب محارف regex الخاصة لاستخدام نص حرفي داخل تعبير نمطي.
@@ -44,7 +55,7 @@ function escapeRegExp(text) {
 }
 
 /**
- * يُرقّي حقناً قديماً (بلا شرط) إلى الحقن المشروط بـ BuildConfig.DEBUG.
+ * يُرقّي حقناً قديماً (بلا شرط) إلى الحقن المشروط بـ BuildConfig.ALLOW_SCREENSHOTS.
  * ضروري لأن expo prebuild لا يعيد توليد MainActivity إذا كان مجلد android موجوداً،
  * فيبقى السطر القديم ويُعطّل حارس التكرار.
  * @param {string} contents محتوى الملف
@@ -68,7 +79,7 @@ function upgradeLegacyInjection(contents, language) {
   const call = language === 'java' ? `${FLAG_SECURE_LINE};` : FLAG_SECURE_LINE;
   const block = [
     `${indent}${MARKER}`,
-    `${indent}${DEBUG_GUARD}`,
+    `${indent}${SCREENSHOT_GUARD}`,
     `${indent}  ${call}`,
     `${indent}}`,
   ].join(eol);
@@ -148,12 +159,20 @@ function findMatchingBrace(text, openIndex) {
 function injectFlagSecure(contents, language) {
   if (typeof contents !== 'string' || contents.length === 0) return contents;
 
-  // ترقية أي حقن قديم غير مشروط إلى الصيغة المشروطة (Debug يسمح بلقطات الشاشة)
+  // ترقية أي حقن قديم غير مشروط إلى الصيغة المشروطة الحالية
   const upgraded = upgradeLegacyInjection(contents, language);
   if (upgraded !== null) return upgraded;
 
-  // آمن للتكرار: العلامة موجودة أو FLAG_SECURE مفعّل أصلاً
-  if (contents.includes(MARKER) || contents.includes('FLAG_SECURE')) return contents;
+  // ترقية شرط قديم على BuildConfig.DEBUG إلى BuildConfig.ALLOW_SCREENSHOTS
+  if (contents.includes(MARKER)) {
+    if (contents.includes(LEGACY_DEBUG_GUARD)) {
+      return contents.split(LEGACY_DEBUG_GUARD).join(SCREENSHOT_GUARD);
+    }
+    return contents;
+  }
+
+  // آمن للتكرار: FLAG_SECURE مفعّل أصلاً بلا علامتنا
+  if (contents.includes('FLAG_SECURE')) return contents;
 
   // 1) نحدّد توقيع onCreate (يدعم Kotlin و Java)
   const signature = /onCreate\s*\(\s*(?:savedInstanceState\s*:\s*Bundle\??|Bundle\s+[A-Za-z_$][\w$]*)\s*\)/;
@@ -215,7 +234,7 @@ function injectFlagSecure(contents, language) {
 
   const injected =
     `${baseIndent}${MARKER}${eol}` +
-    `${baseIndent}${DEBUG_GUARD}${eol}` +
+    `${baseIndent}${SCREENSHOT_GUARD}${eol}` +
     `${baseIndent}  ${flagLine}${eol}` +
     `${baseIndent}}${eol}`;
 
@@ -223,12 +242,49 @@ function injectFlagSecure(contents, language) {
 }
 
 /**
- * الإضافة نفسها: تُسجّل على موديفاير MainActivity في expo prebuild.
+ * يحقن `buildConfigField "boolean", "ALLOW_SCREENSHOTS", ...` داخل defaultConfig
+ * في android/app/build.gradle. القيمة تُقرأ من متغيّر البيئة وقت تشغيل Gradle،
+ * فالافتراضي false (حماية كاملة) ولا تُفعّل إلا ببناء نسخة الاختبار.
+ * موضعها defaultConfig لأنها تُطبَّق على كل الأنواع (debug و release)، فيُترجم
+ * MainActivity في أي نسخة، بينما نسخ AAB و APK المنشور تبقى false دائماً.
+ * آمن للتكرار: وجود GRADLE_MARKER يمنع الحقن مرة ثانية.
+ * @param {string} contents محتوى android/app/build.gradle
+ * @returns {string} المحتوى بعد الحقن، أو نفسه إن لم نجد defaultConfig
+ */
+function injectAllowScreenshotsField(contents) {
+  if (typeof contents !== 'string' || contents.length === 0) return contents;
+  if (contents.includes(GRADLE_MARKER)) return contents;
+
+  const dcMatch = /\bdefaultConfig\s*\{/.exec(contents);
+  if (!dcMatch) return contents;
+  const dcOpen = dcMatch.index + dcMatch[0].length - 1;
+  if (contents[dcOpen] !== '{' || findMatchingBrace(contents, dcOpen) === -1) return contents;
+
+  const lineStart = contents.lastIndexOf('\n', dcMatch.index) + 1;
+  const indentMatch = /^[ \t]*/.exec(contents.slice(lineStart));
+  const indent = `${indentMatch ? indentMatch[0] : ''}    `;
+  const eol = contents.includes('\r\n') ? '\r\n' : '\n';
+  const lineEnd = contents.indexOf('\n', dcOpen);
+  const insertAt = lineEnd === -1 ? dcOpen + 1 : lineEnd + 1;
+
+  const block =
+    [
+      `${indent}${GRADLE_MARKER}`,
+      `${indent}def mahfazatiAllowScreenshots = System.getenv("${ALLOW_SCREENSHOTS_ENV}") ?: "false"`,
+      `${indent}buildConfigField "boolean", "ALLOW_SCREENSHOTS", mahfazatiAllowScreenshots`,
+    ].join(eol) + eol;
+
+  return contents.slice(0, insertAt) + block + contents.slice(insertAt);
+}
+
+/**
+ * الإضافة نفسها: تسجّل موديفاير MainActivity (حقن FLAG_SECURE المشروط)
+ * وموديفاير build.gradle (إعلان ALLOW_SCREENSHOTS) عند expo prebuild.
  * @param {object} config إعدادات Expo
  * @returns {object} الإعدادات بعد التعديل
  */
 module.exports = function withFlagSecure(config) {
-  return withMainActivity(config, (cfg) => {
+  const withActivity = withMainActivity(config, (cfg) => {
     const mod = cfg.modResults;
     if (!mod || typeof mod.contents !== 'string') return cfg;
 
@@ -241,7 +297,19 @@ module.exports = function withFlagSecure(config) {
     }
     return cfg;
   });
+
+  return withAppBuildGradle(withActivity, (cfg) => {
+    const mod = cfg.modResults;
+    if (!mod || typeof mod.contents !== 'string') return cfg;
+
+    const patched = injectAllowScreenshotsField(mod.contents);
+    if (patched !== mod.contents) {
+      mod.contents = patched;
+    }
+    return cfg;
+  });
 };
 
 // تُصدَّر للاختبار المحلي فقط (لا تؤثر على استدعاء Expo للإضافة)
 module.exports.injectFlagSecure = injectFlagSecure;
+module.exports.injectAllowScreenshotsField = injectAllowScreenshotsField;

@@ -54,8 +54,9 @@ jobs:
           java-version: 17
       - name: Expo prebuild (android)
         run: npx expo prebuild -p android --no-install
-      # debug APK لا يحزم JS ويتطلب Metro على localhost:8081 — يعلق على الـ splash على الجهاز.
-      # release (موقّع بمفتاح debug افتراضياً في قالب expo prebuild) يحزم JS ويُثبَّت مباشرة.
+      # APK الاختباري هو نسخة release كاملة (تحزم JS، تُثبَّت وتعمل بلا Metro) لكن مع
+      # ALLOW_SCREENSHOTS=true لالتقاط لقطات نظيفة؛ AAB المتجر يُبنى بعده بلا المتغيّر
+      # فيبقى محمياً بـFLAG_SECURE. التوقيع الحقيقي أدناه يغطي الحزمتين.
       - name: Configure release signing (optional)
         shell: bash
         run: |
@@ -73,20 +74,23 @@ jobs:
           keyPassword=${ANDROID_KEY_PASSWORD}
           EOF
           node scripts/ci-sign-android.mjs
-      - name: Build release APK + AAB
+      # ALLOW_SCREENSHOTS في BuildConfig تُقرأ من MAHFAZATI_ALLOW_SCREENSHOTS وقت Gradle
+      # (تُحقن في defaultConfig عبر plugins/withFlagSecure.js، والافتراضي false).
+      # APK الاختباري يُبنى مع true → مستقل تماماً بلا Metro + يسمح بلقطات الشاشة.
+      - name: Build test APK (screenshots allowed)
         working-directory: android
-        run: ./gradlew assembleRelease bundleRelease --no-daemon
+        env:
+          MAHFAZATI_ALLOW_SCREENSHOTS: 'true'
+        run: ./gradlew assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: app-release-test-apk
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-      # نسخة Debug منفصلة لالتقاط لقطات الشاشة: قاعدة withFlagSecure تمنع FLAG_SECURE
-      # في وضع التطوير فقط، فتُلتقط اللقطات من هذه النسخة بينما تبقى Release محمية.
-      # ملاحظة: Debug لا يحزم JS — يحتاج Metro على localhost:8081 (adb reverse tcp:8081 tcp:8081).
-      - name: Build debug APK (for store screenshots)
+      # حزمة المتجر: بلا متغيّر البيئة → ALLOW_SCREENSHOTS=false → FLAG_SECURE مفعّل بالكامل.
+      - name: Build Play Store AAB (FLAG_SECURE enforced)
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew bundleRelease --no-daemon
       - name: Upload Play Store AAB
         uses: actions/upload-artifact@v4
         with:
@@ -100,13 +104,6 @@ jobs:
           name: mahfazati-r8-mapping
           path: android/app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: warn
-      # APK وضع التطوير (بلا FLAG_SECURE) — مصدر لقطات الشاشة النظيفة للمتجر والمستودع
-      - name: Upload debug APK (store screenshots)
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
 
   release:
     name: Android APK + AAB (tagged, signed when secrets exist)
