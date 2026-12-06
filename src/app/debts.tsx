@@ -21,7 +21,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
 export default function DebtsScreen() {
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const { db, theme, setDebtArchived } = useStore();
   const { t } = useI18n();
   const router = useRouter();
@@ -106,7 +106,7 @@ export default function DebtsScreen() {
                 onPress={() => router.push({ pathname: '/debt-form', params: { id: debt.id } })}
               >
                 <Card style={{ gap: 8 }}>
-                  <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 18 }}>{isOwed ? '📥' : '📤'}</Text>
                     <Text
                       style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: alignText }}
@@ -159,7 +159,7 @@ export default function DebtsScreen() {
             <SectionTitle>{t('debts.archivedTitle')}</SectionTitle>
             {archivedList.map((debt) => (
               <Card key={debt.id}>
-                <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                   <Text style={{ color: theme.muted, fontSize: 12.5, flex: 1, textAlign: alignText }}>
                     {debt.person} · {formatMoney(debtRemaining(debt.paid, debt.amount), debt.currency, { hidden: hide })}
                   </Text>

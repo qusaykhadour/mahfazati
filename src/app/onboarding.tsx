@@ -12,7 +12,7 @@ export default function OnboardingScreen() {
   const { db, updateSettings } = useStore();
   const { t, isRTL } = useI18n();
   const theme = useTheme();
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [name, setName] = useState(db.settings.userName ?? '');
@@ -54,7 +54,7 @@ export default function OnboardingScreen() {
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('onboarding.nameNote')}
           </Text>
-          <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+          <View style={{ flexDirection: dirRow, gap: 8 }}>
             <Btn label={t('common.back')} variant="soft" style={{ flex: 1 }} onPress={() => setStep(0)} />
             <Btn label={t('onboarding.next')} style={{ flex: 1 }} onPress={() => setStep(2)} />
           </View>
@@ -73,7 +73,7 @@ export default function OnboardingScreen() {
         </Card>
       ) : null}
 
-      <View style={{ flexDirection: 'row-reverse', justifyContent: 'center', gap: 6, paddingVertical: 10 }}>
+      <View style={{ flexDirection: dirRow, justifyContent: 'center', gap: 6, paddingVertical: 10 }}>
         {[0, 1, 2].map((i) => (
           <View
             key={i}

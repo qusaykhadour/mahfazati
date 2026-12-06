@@ -18,7 +18,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
 export default function SavingsScreen() {
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const { t } = useI18n();
   const { db, theme } = useStore();
   const router = useRouter();
@@ -87,7 +87,7 @@ export default function SavingsScreen() {
                 onPress={() => router.push({ pathname: '/goal-form', params: { id: goal.id } })}
               >
                 <Card style={{ gap: 8 }}>
-                  <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 18 }}>{done ? '🏆' : '🎯'}</Text>
                     <Text
                       style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: alignText }}
@@ -98,7 +98,7 @@ export default function SavingsScreen() {
                       {percent(goal.saved, goal.target)}%
                     </Text>                  </View>
                   <ProgressBar value={ratio} color={done ? theme.income : theme.primary} />
-                  <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                  <View style={{ flexDirection: dirRow, justifyContent: 'space-between', alignItems: 'baseline' }}>
                     <Text style={{ color: theme.text, fontSize: 12.5, fontWeight: '700' }} numberOfLines={1}>
                       {formatMoney(goal.saved, goal.currency, { hidden: hide })}
                     </Text>

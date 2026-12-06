@@ -19,7 +19,7 @@
 
 <br/>
 
-**🇸🇾 [العربية](#ar)** &nbsp;·&nbsp; **🇬🇧 [English](#en)** &nbsp;·&nbsp; **[✨ Features](#ar-features)** &nbsp;·&nbsp; **[📸 Screenshots](#shots)** &nbsp;·&nbsp; **[🔒 Privacy Policy](PRIVACY_POLICY.md)** &nbsp;·&nbsp; **[📥 Download](https://github.com/qusaykhadour/mahfazati/releases/latest)** &nbsp;·&nbsp; **[📄 Changelog](CHANGELOG.md)**
+**🌐 [العربية](#ar)** &nbsp;·&nbsp; **🌐 [English](#en)** &nbsp;·&nbsp; **[✨ Features](#ar-features)** &nbsp;·&nbsp; **[📸 Screenshots](#shots)** &nbsp;·&nbsp; **[🔒 Privacy Policy](PRIVACY_POLICY.md)** &nbsp;·&nbsp; **[📥 Download](https://github.com/qusaykhadour/mahfazati/releases/latest)** &nbsp;·&nbsp; **[📄 Changelog](CHANGELOG.md)**
 
 </div>
 
@@ -226,7 +226,7 @@ Without them the build falls back to the debug key (testing only). R8 minificati
 
 <div align="center">
 
-<img src="assets/splash-icon.png" alt="Mahfazati" width="56" />
+<img src="assets/icon.png" alt="Mahfazati" width="72" height="72" />
 
 <br/><b>Mahfazati · محفظتي</b> — Data stays on your device. Always.
 

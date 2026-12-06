@@ -4,7 +4,7 @@ export const CURRENCIES: Record<
   Currency,
   { decimals: number; symbol: string; label: string; short: string; flag: string }
 > = {
-  SYP: { decimals: 0, symbol: 'ل.س', label: 'ليرة سورية', short: 'ل.س', flag: '🇸🇾' },
+  SYP: { decimals: 0, symbol: 'ل.س', label: 'ليرة سورية', short: 'ل.س', flag: 'ل.س' },
   TRY: { decimals: 2, symbol: '₺', label: 'ليرة تركية', short: 'ل.ت', flag: '🇹🇷' },
   USD: { decimals: 2, symbol: '$', label: 'دولار أمريكي', short: '$', flag: '🇺🇸' },
   EUR: { decimals: 2, symbol: '€', label: 'يورو', short: '€', flag: '🇪🇺' },

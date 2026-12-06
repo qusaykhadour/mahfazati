@@ -21,7 +21,7 @@ export default function AccountFormScreen() {
   const { db, addAccount, updateAccount, removeAccount, setAccountArchived } = useStore();
   const { t, currencyLabel } = useI18n();
   const theme = useTheme();
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = db.accounts.find((a) => a.id === id);
@@ -126,7 +126,7 @@ export default function AccountFormScreen() {
 
       {existing ? (
         confirmDelete ? (
-          <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+          <View style={{ flexDirection: dirRow, gap: 8 }}>
             <Btn
               label={t("accounts.form.confirmDelete")}
               variant="danger"

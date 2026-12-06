@@ -12,7 +12,7 @@ export default function GoalFormScreen() {
   const { db, addGoal, updateGoal, removeGoal } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = db.goals.find((g) => g.id === id);
@@ -85,7 +85,7 @@ export default function GoalFormScreen() {
 
       {targetMinor > 0 ? (
         <Card style={{ gap: 8 }}>
-          <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between' }}>
+          <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
             <Text style={{ color: theme.muted, fontSize: 12 }}>{t('goals.form.progress')}</Text>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>
               {formatMoney(savedMinor, currency)} / {formatMoney(targetMinor, currency)}
@@ -113,7 +113,7 @@ export default function GoalFormScreen() {
 
       {existing ? (
         confirmDelete ? (
-          <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+          <View style={{ flexDirection: dirRow, gap: 8 }}>
             <Btn
               label={t('goals.form.confirmDelete')}
               variant="danger"

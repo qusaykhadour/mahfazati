@@ -2,6 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 import { useTheme } from './ui';
+import { useDir } from './rtl';
 import { useI18n } from '../lib/i18n';
 import { formatMoney } from '../lib/money';
 import type { MonthPoint } from '../lib/selectors';
@@ -13,6 +14,7 @@ function poly(points: [number, number][]): string {
 /** رسم خطي خفيف (SVG) لدخل ومصروف آخر أشهر */
 export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean }) {
   const theme = useTheme();
+  const { row } = useDir();
   const { t } = useI18n();
   const W = 320;
   const H = 120;
@@ -27,7 +29,7 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
 
   return (
     <View>
-      <View style={{ flexDirection: 'row-reverse', gap: 12, marginBottom: 6 }}>
+      <View style={{ flexDirection: row, gap: 12, marginBottom: 6 }}>
         <Text style={{ color: theme.income, fontSize: 11 }}>{t('chart.income')}</Text>
         <Text style={{ color: theme.expense, fontSize: 11 }}>{t('chart.expense')}</Text>
         <Text style={{ color: theme.muted, fontSize: 11, flex: 1, textAlign: 'left' }}>
@@ -40,7 +42,7 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
           <Polyline points={poly(expensePts)} fill="none" stroke={theme.expense} strokeWidth={2.5} strokeDasharray="5 3" />
         </Svg>
       </View>
-      <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', marginTop: 4 }}>
+      <View style={{ flexDirection: row, justifyContent: 'space-between', marginTop: 4 }}>
         {data.map((d) => (
           <Text key={d.month} style={{ color: theme.muted, fontSize: 9.5 }}>
             {d.month.slice(5)}

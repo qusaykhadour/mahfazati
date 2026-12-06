@@ -9,7 +9,7 @@ import { listProfiles, createProfile, getActiveProfileId, type ProfileMeta } fro
 
 /** منتقي الشخصيات: يظهر عند الإقلاع إذا وُجد أكثر من شخصية، أو من زر تبديل الشخصية */
 export default function ProfileSelector() {
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const { t } = useI18n();
   const { theme, switchProfile } = useStore();
   const [profiles, setProfiles] = useState<ProfileMeta[]>([]);
@@ -53,12 +53,12 @@ export default function ProfileSelector() {
 
   return (
     <Screen>
-      <Header title={t('profiles.title')} subtitle={t('profiles.subtitle')} />
+      <Header title={t('profiles.title')} subtitle={t('profiles.subtitle')} showSettings={false} />
 
       <View style={{ gap: 10, marginTop: 12 }}>
         {profiles.map((p) => (
           <Pressable key={p.id} onPress={() => activate(p.id)}>
-            <Card style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Card style={{ flexDirection: dirRow, alignItems: 'center', justifyContent: 'space-between' }}>
               <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15, textAlign: alignText }}>
                 {p.name}
               </Text>

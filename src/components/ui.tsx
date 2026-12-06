@@ -11,6 +11,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useDir } from './rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
@@ -69,17 +70,50 @@ export function cardShadow(theme: ReturnType<typeof useTheme>): ViewStyle {
       };
 }
 
+export function SettingsButton({ onPress }: { onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={10}
+      accessibilityRole="button"
+      style={{
+        width: 40,
+        height: 40,
+        borderRadius: 999,
+        backgroundColor: theme.card,
+        borderWidth: 1,
+        borderColor: theme.border,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Text style={{ fontSize: 17 }}>⚙️</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * ترويسة الشاشة: العنوان على جهة اللغة (يمين في العربية) وأيقونة الترس على الجهة
+ * المقابلة. الترس موجود افتراضياً في كل شاشة لأن تبويب «الإعدادات» أُزيل من
+ * الشريط السفلي — بدونه لا تصل شاشات الحسابات/الديون/المدخرات/التقارير للإعدادات.
+ */
 export function Header({
   title,
   subtitle,
   right,
+  showSettings = true,
+  onSettings,
 }: {
   title: string;
   subtitle?: string;
   right?: React.ReactNode;
+  showSettings?: boolean;
+  onSettings?: () => void;
 }) {
   const theme = useTheme();
-  const { isRTL, row, align } = useDir();
+  const { row, align } = useDir();
+  const router = useRouter();
   return (
     <View style={[styles.headerRow, { flexDirection: row, marginBottom: 2 }]}>
       <View style={{ flex: 1, gap: 3 }}>
@@ -91,6 +125,9 @@ export function Header({
         ) : null}
       </View>
       {right}
+      {showSettings ? (
+        <SettingsButton onPress={onSettings ?? (() => router.push('/settings'))} />
+      ) : null}
     </View>
   );
 }

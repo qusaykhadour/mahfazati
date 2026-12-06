@@ -21,7 +21,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
 export default function ReportsScreen() {
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const { t, categoryName, currencyLabel, locale } = useI18n();
   const { db, theme } = useStore();
   const [month, setMonth] = useState(monthKey(new Date()));
@@ -48,7 +48,7 @@ export default function ReportsScreen() {
       <Screen>
         <Header title={t('reports.title')} subtitle={monthLabel(month, locale)} />
 
-        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+        <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
           <Pressable
             onPress={() => setMonth(shiftMonth(month, 1))}
             style={{
@@ -91,7 +91,7 @@ export default function ReportsScreen() {
           {t('reports.allSyp')}
         </Text>
 
-        <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+        <View style={{ flexDirection: dirRow, gap: 8 }}>
           <Card style={{ flex: 1, gap: 3 }}>
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{t('reports.income')}</Text>
             <Text style={{ color: theme.income, fontWeight: '800', fontSize: 14, textAlign: alignText }}>
@@ -128,7 +128,7 @@ export default function ReportsScreen() {
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('reports.compareSub')}
           </Text>
-          <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+          <View style={{ flexDirection: dirRow, gap: 8 }}>
             {[
               {
                 key: 'income',
@@ -201,7 +201,7 @@ export default function ReportsScreen() {
                 return (
                   <View
                     key={row.categoryId}
-                    style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}
+                    style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}
                   >
                     <Text style={{ fontSize: 14 }}>{row.emoji}</Text>
                     <Text
@@ -259,7 +259,7 @@ export default function ReportsScreen() {
 
         <SectionTitle>{t('reports.ratesTitle')}</SectionTitle>
         <Card style={{ gap: 10 }}>
-          <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 8 }}>
             {(['USD', 'EUR', 'TRY', 'CNY'] as Currency[]).map((code) => (
               <Chip
                 key={code}
@@ -283,7 +283,7 @@ export default function ReportsScreen() {
             <Card style={{ gap: 10 }}>
               {slices.map((slice) => (
                 <View key={slice.categoryId} style={{ gap: 5 }}>
-                  <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 15 }}>{slice.emoji}</Text>
                     <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '700', flex: 1, textAlign: alignText }}>
                       {categoryName({ id: slice.categoryId, name: slice.name })}
@@ -295,7 +295,7 @@ export default function ReportsScreen() {
                       {formatMoney(slice.total, 'SYP', { hidden: hide })}
                     </Text>
                   </View>
-                  <View style={{ height: 6, borderRadius: 999, backgroundColor: theme.cardAlt, flexDirection: 'row-reverse' }}>
+                  <View style={{ height: 6, borderRadius: 999, backgroundColor: theme.cardAlt, flexDirection: dirRow }}>
                     <View
                       style={{
                         width: `${Math.max(2, percent(slice.total, expense))}%`,
@@ -317,7 +317,7 @@ export default function ReportsScreen() {
               {incomeSlices.map((slice) => (
                 <View
                   key={slice.categoryId}
-                  style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}
+                  style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}
                 >
                   <Text style={{ fontSize: 15 }}>{slice.emoji}</Text>
                   <Text style={{ color: theme.text, fontSize: 13.5, flex: 1, textAlign: alignText }}>

@@ -16,7 +16,7 @@ import type { Currency, Tx } from '../lib/types';
  */
 function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
   const theme = useTheme();
-  const { align } = useDir();
+  const { align, row: dirRow } = useDir();
   const { t } = useI18n();
   const db = useStore().db;
   const hidden = db.settings.hideAmounts === true;
@@ -39,7 +39,7 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
     <Pressable
       onPress={onPress}
       style={({ pressed }) => ({
-        flexDirection: 'row-reverse',
+        flexDirection: dirRow,
         alignItems: 'center',
         gap: 11,
         paddingVertical: 9,

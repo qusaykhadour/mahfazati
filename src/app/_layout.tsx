@@ -11,12 +11,15 @@ import { LockGate } from '../components/LockGate';
 import { migrateCryptoV1ToV2 } from '../lib/migration';
 import { bootTarget } from '../lib/boot';
 import { notificationSignature, refreshNotifications } from '../lib/notifications';
+import { useI18n } from '../lib/i18n';
 import { useEffect, useMemo } from 'react';
 
 function RootStack() {
   const theme = useStore().theme;
   const { db, ready, profileCount } = useStore();
   const router = useRouter();
+  // اتجاه حركة الانتقال يتبع لغة التطبيق المختارة، لا لغة نظام الهاتف
+  const { isRTL } = useI18n();
   const [navigated, setNavigated] = React.useState(false);
   useEffect(() => {
     if (!ready) return;
@@ -67,7 +70,7 @@ function RootStack() {
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: theme.bg },
-            animation: 'slide_from_left',
+            animation: isRTL ? 'slide_from_right' : 'slide_from_left',
           }}
         />
         <SplashIntro />

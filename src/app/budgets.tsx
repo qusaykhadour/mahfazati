@@ -13,7 +13,7 @@ export default function BudgetsScreen() {
   const { db, addBudget, removeBudget } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const router = useRouter();
   const month = todayMonthKey();
   const rows = useMemo(() => budgetRows(db, month), [db]);
@@ -74,7 +74,7 @@ export default function BudgetsScreen() {
             const pct = Math.round(Math.min(ratio, 1) * 100);
             return (
               <Card key={budget.id}>
-                <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                   <Text style={{ fontSize: 18 }}>{cat?.emoji ?? '🏷️'}</Text>
                   <Text style={{ color: theme.text, fontWeight: '800', flex: 1, textAlign: alignText }}>
                     {cat?.name ?? budget.categoryId}
@@ -118,7 +118,7 @@ export default function BudgetsScreen() {
           <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8, textAlign: alignText }}>
             {t('budgets.pickCategory')}
           </Text>
-          <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
+          <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 6 }}>
             {expenseCats.map((c) => {
               const active = pickCategoryId === c.id;
               return (

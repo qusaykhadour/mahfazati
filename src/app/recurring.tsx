@@ -14,7 +14,7 @@ export default function RecurringScreen() {
   const { db, addRecurring, removeRecurring, runRecurring } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const router = useRouter();
 
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
@@ -88,7 +88,7 @@ export default function RecurringScreen() {
             <SectionTitle>{t('recurring.suggestions')}</SectionTitle>
             {suggestions.map((s, i) => (
               <Card key={i}>
-                <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                   <Text style={{ fontSize: 15 }}>{s.kind === 'income' ? '➕' : '➖'}</Text>
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13, textAlign: alignText }}>{s.label}</Text>
@@ -134,7 +134,7 @@ export default function RecurringScreen() {
         ) : (
           rules.map((r) => (
             <Card key={r.id}>
-              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 15 }}>{r.kind === 'income' ? '➕' : '➖'}</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13.5, textAlign: alignText }}>{r.name}</Text>
@@ -159,7 +159,7 @@ export default function RecurringScreen() {
 
         <SectionTitle>{t('recurring.addTitle')}</SectionTitle>
         <Card>
-          <View style={{ flexDirection: 'row-reverse', gap: 6, marginBottom: 10 }}>
+          <View style={{ flexDirection: dirRow, gap: 6, marginBottom: 10 }}>
             {(['expense', 'income'] as const).map((k) => (
               <Pressable
                 key={k}
@@ -179,7 +179,7 @@ export default function RecurringScreen() {
           <Field label={t('recurring.name')} value={name} onChangeText={setName} placeholder={t('recurring.namePh')} />
           <Field label={t('tx.amount', { sym: CURRENCIES[currency].symbol })} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="25000" />
           <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 6, textAlign: alignText }}>{t('accounts.form.currency')}</Text>
-          <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+          <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
             {(Object.keys(CURRENCIES) as Currency[]).map((c) => (
               <Pressable key={c} onPress={() => setCurrency(c)} style={{ backgroundColor: currency === c ? theme.primary : theme.cardAlt, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: currency === c ? theme.primary : theme.border }}>
                 <Text style={{ color: currency === c ? theme.onPrimary : theme.text, fontSize: 12.5 }}>{c}</Text>
@@ -187,7 +187,7 @@ export default function RecurringScreen() {
             ))}
           </View>
           <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 6, textAlign: alignText }}>{t('tx.account')}</Text>
-          <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+          <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
             {activeAccounts.map((a) => (
               <Pressable key={a.id} onPress={() => pickAccount(a.id)} style={{ backgroundColor: accountId === a.id ? theme.primary : theme.cardAlt, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: accountId === a.id ? theme.primary : theme.border }}>
                 <Text style={{ color: accountId === a.id ? theme.onPrimary : theme.text, fontSize: 12.5 }}>{a.name}</Text>

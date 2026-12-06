@@ -529,5 +529,10 @@
   "notify.synced": "Scheduled {n} notification(s)",
   "notify.none": "Nothing due right now",
   "notify.denied": "Notifications are not allowed — enable them in the device settings.",
-  "txList.activeFilters": "Active filters: {n}"
+  "txList.activeFilters": "Active filters: {n}",
+  "backup.exportFile": "Export & share a backup file",
+  "backup.importFile": "Import a backup from file",
+  "backup.exported": "File ready — choose where to save it or which app to share it with ✅",
+  "backup.exportFailed": "Could not create the backup file — please try again.",
+  "backup.fileNote": "The backup is a JSON file meant for Mahfazati. Keep it safe: anyone holding it can read your data."
 }

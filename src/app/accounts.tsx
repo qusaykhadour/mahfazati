@@ -16,7 +16,7 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 export default function AccountsScreen() {
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const { db, theme } = useStore();
   const { t, currencyLabel } = useI18n();
   const router = useRouter();
@@ -48,7 +48,7 @@ export default function AccountsScreen() {
           }
         />
 
-        <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+        <View style={{ flexDirection: dirRow, gap: 10 }}>
           <Card style={{ flex: 1, gap: 3 }}>
             <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('accounts.totalSyp')}</Text>
             <Text style={{ color: theme.text, fontSize: 17, fontWeight: '800', textAlign: alignText }}>
@@ -87,7 +87,7 @@ export default function AccountsScreen() {
                 onPress={() => router.push({ pathname: '/account-form', params: { id: account.id } })}
               >
                 <Card style={{ gap: 8 }}>
-                  <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 18 }}>
                       {account.kind === 'bank' ? '🏦' : account.kind === 'wallet' ? '📱' : '💵'}
                     </Text>

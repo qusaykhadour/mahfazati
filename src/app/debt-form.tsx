@@ -13,7 +13,7 @@ export default function DebtFormScreen() {
   const { db, addDebt, updateDebt, removeDebt } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; direction?: string }>();
   const existing = db.debts.find((d) => d.id === params.id);
@@ -116,7 +116,7 @@ export default function DebtFormScreen() {
 
       {totalMinor > 0 ? (
         <Card style={{ gap: 8 }}>
-          <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between' }}>
+          <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
             <Text style={{ color: theme.muted, fontSize: 12 }}>{t('debts.form.remaining')}</Text>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>
               {formatMoney(Math.max(0, totalMinor - paidMinor), currency)}
@@ -144,7 +144,7 @@ export default function DebtFormScreen() {
 
       {existing ? (
         confirmDelete ? (
-          <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+          <View style={{ flexDirection: dirRow, gap: 8 }}>
             <Btn
               label={t("accounts.form.confirmDelete")}
               variant="danger"

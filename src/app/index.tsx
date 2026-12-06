@@ -27,7 +27,7 @@ import { useI18n } from '../lib/i18n';
 
 function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
   const theme = useTheme();
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const db = useStore().db;
   const { t, locale } = useI18n();
   const txHidden = db.settings.hideAmounts === true;
@@ -55,7 +55,7 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
     <Pressable
       onPress={onPress}
       style={({ pressed }) => ({
-        flexDirection: 'row-reverse',
+        flexDirection: dirRow,
         alignItems: 'center',
         gap: 11,
         paddingVertical: 9,
@@ -142,7 +142,7 @@ function QuickAction({
 }
 
 export default function HomeScreen() {
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const { t, locale } = useI18n();
   const { db, theme, ready, profileCount } = useStore();
   const router = useRouter();
@@ -164,7 +164,7 @@ export default function HomeScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 11 }}>
+        <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 11 }}>
           <View style={{ borderRadius: 15, overflow: 'hidden' }}>
             <Logo size={42} />
           </View>
@@ -225,7 +225,7 @@ export default function HomeScreen() {
             }}
           />
 
-          <View style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
+          <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
             <Text style={{ color: theme.onHeaderMuted, fontSize: 12.5, flex: 1, textAlign: alignText }}>
               {t('home.total')}
             </Text>
@@ -260,7 +260,7 @@ export default function HomeScreen() {
             ≈ {formatMoney(wealth.usd, 'USD', { hidden: hide })}
           </Text>
 
-          <View style={{ flexDirection: 'row-reverse', gap: 8, marginTop: 10 }}>
+          <View style={{ flexDirection: dirRow, gap: 8, marginTop: 10 }}>
             <View
               style={{
                 paddingHorizontal: 10,
@@ -288,7 +288,7 @@ export default function HomeScreen() {
           </View>
         </LinearGradient>
 
-        <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+        <View style={{ flexDirection: dirRow, gap: 10 }}>
           <QuickAction
             emoji="➖"
             label={t('home.expense')}
@@ -313,7 +313,7 @@ export default function HomeScreen() {
         </View>
 
         <Card style={{ paddingVertical: 14 }}>
-          <View style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
+          <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
                 {t('home.monthIncome')}
@@ -354,7 +354,7 @@ export default function HomeScreen() {
                     : theme.border,
               }}
             >
-              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>🧮</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
@@ -408,7 +408,7 @@ export default function HomeScreen() {
         {debtsDueSoon(db).length > 0 ? (
           <Pressable onPress={() => router.push('/debts')}>
             <Card style={{ paddingVertical: 12, marginTop: 10, borderWidth: 1, borderColor: theme.expense }}>
-              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>🤝</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
@@ -429,7 +429,7 @@ export default function HomeScreen() {
         {nettingPairs(db).length > 0 ? (
           <Pressable onPress={() => router.push('/debts')}>
             <Card style={{ paddingVertical: 12, marginTop: 10 }}>
-              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>⚖️</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
@@ -461,7 +461,7 @@ export default function HomeScreen() {
                 borderColor: theme.transfer,
               }}
             >
-              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>🔁</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
@@ -482,7 +482,7 @@ export default function HomeScreen() {
 
         <SectionTitle
           right={
-            <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 12 }}>
+            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 12 }}>
               <Pressable onPress={() => router.push('/transactions')}>
                 <Text style={{ color: theme.text, fontSize: 12, fontWeight: '800' }}>{t('txList.open')}</Text>
               </Pressable>

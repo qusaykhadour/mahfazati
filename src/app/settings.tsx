@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Share, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
@@ -19,12 +19,13 @@ import Constants from 'expo-constants';
 import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, type StoredBackup } from '../lib/backups';
 import { checkBiometric, type BiometricStatus } from '../lib/security';
 import { fetchRates, type FetchedRates } from '../lib/rates';
+import { parseImportedDB } from '../lib/storage';
 import { useStore } from '../lib/store';
 import type { Currency, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
 import { getMigrationStatus, migrateCryptoV1ToV2, type MigrationStatus } from '../lib/migration';
 import { monthlyReportHtml, txsToCsv } from '../lib/export';
-import { sharePdf, shareCsv } from '../lib/share';
+import { sharePdf, shareCsv, shareBackupJson } from '../lib/share';
 import { refreshNotifications } from '../lib/notifications';
 import { todayMonthKey } from '../lib/selectors';
 
@@ -48,7 +49,7 @@ function LanguageSwitcher() {
       value={locale}
       onChange={setLocale}
       options={[
-        { value: 'ar', label: t('settings.language.ar'), emoji: '🇸🇾' },
+        { value: 'ar', label: t('settings.language.ar'), emoji: '🌐' },
         { value: 'en', label: t('settings.language.en'), emoji: '🌐' },
       ]}
     />
@@ -57,7 +58,7 @@ function LanguageSwitcher() {
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { align: alignText } = useDir();
+  const { align: alignText, row: dirRow } = useDir();
   const {
     db,
     theme,
@@ -65,7 +66,6 @@ export default function SettingsScreen() {
     updateSettings,
     addCategory,
     removeCategory,
-    importFromText,
     resetAll,
     exportText,
     replaceDB,
@@ -93,7 +93,6 @@ export default function SettingsScreen() {
   const [catKind, setCatKind] = useState<'expense' | 'income'>('expense');
   const [catMsg, setCatMsg] = useState('');
 
-  const [backup, setBackup] = useState('');
   const [backupMsg, setBackupMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -126,20 +125,52 @@ export default function SettingsScreen() {
     else setNotifyMsg(t('notify.none'));
   };
 
-  const shareExport = async () => {
-    const payload = exportText();
+  /**
+   * تصدير نسخة احتياطية إلى ملف .json ومشاركتها عبر نافذة النظام.
+   * لا يُعرض أي كود خام للمستخدم، ولا يُرسل الملف إلى أي خادم — المشاركة تختارها أنت.
+   */
+  const exportBackupToFile = async () => {
+    setBackupMsg('');
     try {
-      const result = await Share.share({
-        message: t('backup.shareBody', { payload }),
-        title: t('backup.shareTitle'),
-      });
-      if (result.action === Share.sharedAction) {
-        setBackupMsg(t('backup.shared'));
-      } else if (result.action === Share.dismissedAction) {
-        setBackupMsg(t('backup.cancelled'));
-      }
+      const payload = exportText();
+      const stamp = new Date().toISOString().slice(0, 10);
+      const ok = await shareBackupJson(payload, stamp);
+      setBackupMsg(ok ? t('backup.exported') : t('backup.exportFailed'));
     } catch {
-      setBackupMsg(t('backup.shareFailed'));
+      setBackupMsg(t('backup.exportFailed'));
+    }
+  };
+
+  /**
+   * استيراد نسخة احتياطية من ملف .json عبر منتقي الملفات.
+   * نتحقّق من الملف أولاً ثم نحفظ نسخة أمان من الوضع الحالي قبل الاستبدال،
+   * فأي ملف تالف لا يمسّ بياناتك الحالية.
+   */
+  const importBackupFromFile = async () => {
+    setBackupMsg('');
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const picker = require('expo-document-picker') as typeof import('expo-document-picker');
+      const picked = await picker.getDocumentAsync({
+        type: ['application/json', 'text/plain', 'application/octet-stream'],
+        copyToCacheDirectory: true,
+      });
+      if (picked.canceled || !picked.assets?.[0]?.uri) return;
+
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const fileSystem = require('expo-file-system') as typeof import('expo-file-system');
+      const text = await new fileSystem.File(picked.assets[0].uri).text();
+
+      // التحقق قبل أي كتابة — يرمي خطأً عند ملف غير صالح
+      const parsed = parseImportedDB(text);
+      await saveRestoreSnapshot(db);
+      replaceDB(parsed);
+      loadBackups().then(setBackups);
+      loadRestoreSnapshot().then((snap) => setPreRestore(snap));
+      setBackupMsg(t('backup.imported'));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : t('backup.invalidFile');
+      setBackupMsg(t('backup.importFailed', { msg: message }));
     }
   };
 
@@ -259,15 +290,6 @@ export default function SettingsScreen() {
     setCatMsg(t('cats.added'));
   };
 
-  const runImport = () => {
-    try {
-      importFromText(backup);
-      setBackupMsg(t('backup.imported'));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : t('backup.invalidFile');
-      setBackupMsg(t('backup.importFailed', { msg: message }));
-    }
-  };
 
   const expenseCats = db.categories.filter((c) => c.kind === 'expense');
   const incomeCats = db.categories.filter((c) => c.kind === 'income');
@@ -279,7 +301,7 @@ export default function SettingsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        <Header title={t('settings.title')} subtitle={t('settings.subtitle')} />
+        <Header title={t('settings.title')} subtitle={t('settings.subtitle')} showSettings={false} />
         {migrationStatus === 'done' ? (
           <Card>
             <Text style={{ color: theme.income, fontSize: 12.5, textAlign: alignText }}>
@@ -367,7 +389,7 @@ export default function SettingsScreen() {
                   borderColor: isEditing ? theme.primary : theme.border,
                 }}
               >
-                <View style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
+                <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
                   <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14, flex: 1, textAlign: alignText }}>
                     {CURRENCIES[code].flag ?? ''} {CURRENCIES[code].label}
                   </Text>
@@ -382,13 +404,13 @@ export default function SettingsScreen() {
                   )}
                 </View>
 
-                <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between' }}>
+                <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
                   <Text style={{ color: theme.muted, fontSize: 11.5 }}>
                     {t('settings.rates.market')}: {parallel.buy ? t('settings.rates.buySell', { buy: parallel.buy, sell: parallel.sell }) : t('settings.rates.na')}
                   </Text>
                   <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(parallel.updatedAt, t)}</Text>
                 </View>
-                <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between' }}>
+                <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
                   <Text style={{ color: theme.muted, fontSize: 11.5 }}>
                     {t('settings.rates.official')}: {official.buy ? t('settings.rates.buySell', { buy: official.buy, sell: official.sell }) : t('settings.rates.naEntered')}
                   </Text>
@@ -400,7 +422,7 @@ export default function SettingsScreen() {
                     <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
                       {t('settings.rates.keepAuto')}
                     </Text>
-                    <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+                    <View style={{ flexDirection: dirRow, gap: 8 }}>
                       <Field
                         label={t('settings.rates.marketBuy')}
                         value={editParallelBuy}
@@ -416,7 +438,7 @@ export default function SettingsScreen() {
                         style={{ flex: 1 }}
                       />
                     </View>
-                    <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+                    <View style={{ flexDirection: dirRow, gap: 8 }}>
                       <Field
                         label={t('settings.rates.officialBuy')}
                         value={editOfficialBuy}
@@ -494,12 +516,12 @@ export default function SettingsScreen() {
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
             {t('cats.expenseCount', { n: expenseCats.length })}
           </Text>
-          <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
+          <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 6 }}>
             {expenseCats.map((category) => (
               <View
                 key={category.id}
                 style={{
-                  flexDirection: 'row-reverse',
+                  flexDirection: dirRow,
                   alignItems: 'center',
                   gap: 6,
                   paddingVertical: 6,
@@ -524,12 +546,12 @@ export default function SettingsScreen() {
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
             {t('cats.incomeCount', { n: incomeCats.length })}
           </Text>
-          <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
+          <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 6 }}>
             {incomeCats.map((category) => (
               <View
                 key={category.id}
                 style={{
-                  flexDirection: 'row-reverse',
+                  flexDirection: dirRow,
                   alignItems: 'center',
                   gap: 6,
                   paddingVertical: 6,
@@ -608,28 +630,16 @@ export default function SettingsScreen() {
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('backup.note')}
           </Text>
-          <Btn label={t('backup.share')} icon="📤" variant="soft" onPress={shareExport} />
-          <Field
-            value={backup}
-            onChangeText={setBackup}
-            placeholder='{"version":2,...}'
-            multiline
-            numberOfLines={5}
-            inputStyle={{ minHeight: 110, textAlign: 'left', writingDirection: 'ltr' }}
+          <Btn
+            label={t('backup.exportFile')}
+            icon="📤"
+            variant="soft"
+            onPress={exportBackupToFile}
           />
-          <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
-            <Btn
-              label={t('backup.generate')}
-              icon="⬇️"
-              variant="soft"
-              style={{ flex: 1 }}
-              onPress={() => {
-                setBackup(exportText());
-                setBackupMsg(t('backup.generated'));
-              }}
-            />
-            <Btn label={t('backup.import')} icon="⬆️" style={{ flex: 1 }} onPress={runImport} />
-          </View>
+          <Btn label={t('backup.importFile')} icon="📥" onPress={importBackupFromFile} />
+          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
+            {t('backup.fileNote')}
+          </Text>
           {backupMsg ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{backupMsg}</Text>
           ) : null}
@@ -648,12 +658,12 @@ export default function SettingsScreen() {
             backups.map((item, index) => (
               <View key={item.day}>
                 {index > 0 ? <Divider /> : null}
-                <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
+                <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 4 }}>
                   <Text style={{ color: theme.text, fontSize: 12.5, flex: 1, textAlign: alignText }}>
                     {backupLabel(item)}
                   </Text>
                   {restoreArmed === item.day ? (
-                    <View style={{ flexDirection: 'row-reverse', gap: 6 }}>
+                    <View style={{ flexDirection: dirRow, gap: 6 }}>
                       <Text
                         onPress={() => restoreBackup(item)}
                         style={{ color: theme.expense, fontWeight: '900', fontSize: 12.5 }}
@@ -680,7 +690,7 @@ export default function SettingsScreen() {
             ))
           )}
           {preRestore ? (
-            <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingTop: 4 }}>
+            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingTop: 4 }}>
               <Text style={{ color: theme.muted, fontSize: 11.5, flex: 1, textAlign: alignText }}>
                 {t('backups.safetyCopy')}
               </Text>
@@ -702,7 +712,7 @@ export default function SettingsScreen() {
         <SectionTitle>{t('danger.title')}</SectionTitle>
         <Card style={{ gap: 10 }}>
           {confirmReset ? (
-            <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+            <View style={{ flexDirection: dirRow, gap: 8 }}>
               <Btn
                 label={t('danger.confirmWipe')}
                 variant="danger"

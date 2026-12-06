@@ -4,15 +4,10 @@ import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import { useDir } from './rtl';
+import { TAB_ITEMS } from '../lib/tabs';
 
-const ITEMS = [
-  { route: '/', key: 'tab.home', emoji: '🏠' },
-  { route: '/accounts', key: 'tab.accounts', emoji: '💳' },
-  { route: '/debts', key: 'tab.debts', emoji: '🤝' },
-  { route: '/savings', key: 'tab.savings', emoji: '🎯' },
-  { route: '/reports', key: 'tab.reports', emoji: '📊' },
-  { route: '/settings', key: 'tab.settings', emoji: '⚙️' },
-] as const;
+// التبويبات معرّفة في وحدة نقية قابلة للاختبار: src/lib/tabs.ts
 
 export function TabBar() {
   const router = useRouter();
@@ -20,6 +15,8 @@ export function TabBar() {
   const insets = useSafeAreaInsets();
   const theme = useStore().theme;
   const { t } = useI18n();
+  // اتجاه الصف من لغة التطبيق: العربية تبدأ بـ«الرئيسية» من أقصى اليمين
+  const { row } = useDir();
 
   return (
     <View
@@ -36,7 +33,7 @@ export function TabBar() {
         borderTopRightRadius: 24,
         borderTopWidth: 1,
         borderColor: theme.border,
-        flexDirection: 'row-reverse',
+        flexDirection: row,
         shadowColor: theme.shadow,
         shadowOffset: { width: 0, height: -6 },
         shadowOpacity: 1,
@@ -44,7 +41,7 @@ export function TabBar() {
         elevation: 12,
       }}
     >
-      {ITEMS.map((item) => {
+      {TAB_ITEMS.map((item) => {
         const active = pathname === item.route;
         return (
           <Pressable
