@@ -41,17 +41,17 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/screenshots-v3/welcome.png" width="240" alt="Welcome screen · شاشة الترحيب"/>
+      <img src="docs/screenshots-v3/welcome.jpg" width="240" alt="Welcome screen · شاشة الترحيب"/>
       <br/><b>👋 Welcome · الترحيب</b>
       <br/>The dark-gold banking identity · الهوية المصرفية الداكنة الذهبية
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots-v3/home.png" width="240" alt="Home screen · الشاشة الرئيسية"/>
+      <img src="docs/screenshots-v3/home.jpg" width="240" alt="Home screen · الشاشة الرئيسية"/>
       <br/><b>🏠 Home · الرئيسية</b>
       <br/>Balance, quick actions, currency exposure · الرصيد ومؤشر التعرض
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots-v3/reports.png" width="240" alt="Reports screen · شاشة التقارير والمقارنة"/>
+      <img src="docs/screenshots-v3/reports.jpg" width="240" alt="Reports screen · شاشة التقارير والمقارنة"/>
       <br/><b>📊 Reports · التقارير والمقارنة</b>
       <br/>Monthly comparison and exposure per currency · المقارنة الشهرية والتعرض لكل عملة
     </td>
@@ -236,7 +236,5 @@ Without them the build falls back to the debug key (testing only). R8 minificati
 <br/><b>Mahfazati · محفظتي</b> — Data stays on your device. Always.
 
 <br/>MIT licensed · Built with React Native 0.88 + Expo SDK 58
-
-<br/><sub>📌 Repository upkeep: keep the GitHub <b>About</b> description and <b>Topics</b> in sync with this README · حدّث وصف قسم <code>About</code> ووسوم <code>Topics</code> في واجهة GitHub.</sub>
 
 </div>
