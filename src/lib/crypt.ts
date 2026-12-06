@@ -131,6 +131,22 @@ export function xorHex(a: string, b: string): string {
   return out;
 }
 
+/**
+ * مقارنة سلسلتين hex بزمن ثابت بالنسبة للمحتوى (مقاومة لهجمات التوقيت).
+ * الطول ليس سراً، لذا يُسمح بالخروج المبكر عند اختلافه؛ أما بعد تطابق الطول
+ * فتُجمع فروق كل الحروف بـ XOR دون أي توقف مبكر (لا === ولا some ولا break).
+ */
+export function timingSafeEqualHex(a: string, b: string): boolean {
+  const x = typeof a === 'string' ? a.toLowerCase() : '';
+  const y = typeof b === 'string' ? b.toLowerCase() : '';
+  if (x.length !== y.length) return false;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) {
+    diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 /* ---------- تجزئة و HMAC و PBKDF2 (كل التمثيلات hex) ---------- */
 
 export async function sha256Hex(data: string): Promise<string> {
@@ -206,6 +222,19 @@ async function writeSecureKey(hex: string): Promise<boolean> {
     return back === hex;
   } catch {
     return false;
+  }
+}
+
+/**
+ * حذف مفتاح قاعدة البيانات من Android Keystore — أفضل جهد فقط.
+ * لا يرمي أبداً: SecureStore قد يكون معطلاً (شاومي) أو غائباً في بيئة الاختبار،
+ * وفشل حذفه لا يجوز أن يوقف المسح الشامل.
+ */
+export async function deleteSecureKeyAsync(): Promise<void> {
+  try {
+    await SecureStore.deleteItemAsync(KEY_NAME);
+  } catch {
+    // تجاهل: الحذف وسيلة تنظيف لا شرط لنجاح المسح
   }
 }
 
@@ -353,7 +382,10 @@ export async function decryptRecovery(payload: string): Promise<string> {
   const [ivHex, macHex, ctHex] = parts;
   const state = await loadFallbackState();
   const expected = await hmacSha256Hex(state.mac, ivHex + ':' + ctHex);
-  if (expected !== macHex) throw new Error('بطاقة الاسترجاع لا تطابق المفتاح المحلي');
+  // مقارنة بزمن ثابت: لا يكفي أن نرفض العبث، بل بلا تسريب عدد الحروف المطابقة
+  if (!timingSafeEqualHex(expected, macHex)) {
+    throw new Error('بطاقة الاسترجاع لا تطابق المفتاح المحلي');
+  }
   const ctr = new aesjs.ModeOfOperation.ctr(state.enc, new aesjs.Counter(fromHex(ivHex)));
   return bytesToUtf8(ctr.decrypt(fromHex(ctHex)));
 }
@@ -429,7 +461,10 @@ export async function decryptText(payload: string): Promise<string> {
   const state = await loadDerivedKeys();
   if (state.mode === 'locked') throw new Error('crypto-locked: مفتاح فك المخزون غير متوفر');
   const expected = await hmacSha256Hex(state.mac, ivHex + ':' + ctHex);
-  if (expected !== macHex) throw new Error('فشل التحقق من سلامة البيانات (MAC)');
+  // مقارنة بزمن ثابت (انظر timingSafeEqualHex) — نفس الرسالة والنفي عند فشل الـ MAC
+  if (!timingSafeEqualHex(expected, macHex)) {
+    throw new Error('فشل التحقق من سلامة البيانات (MAC)');
+  }
   const ctr = new aesjs.ModeOfOperation.ctr(state.enc, new aesjs.Counter(fromHex(ivHex)));
   return bytesToUtf8(ctr.decrypt(fromHex(ctHex)));
 }

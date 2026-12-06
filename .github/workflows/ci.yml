@@ -35,12 +35,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     if: github.event_name == 'push' || github.event_name == 'pull_request'
-    # أسرار التوقيع اختيارية: إن غابت يبقى البناء بمفتاح debug كما كان
+    # أسرار التوقيع اختيارية: إن غابت يبقى البناء بمفتاح debug كما كان.
+    # وتُحجب عن أحداث pull_request (من فروعات غير موثوقة) فلا تُمرَّر أي أسرار للـPR،
+    # والنتيجة '' وهذا يعيد نفس سلوك البناء بمفتاح debug.
     env:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+      ANDROID_STORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_STORE_PASSWORD || '' }}
+      ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
+      ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,9 +56,24 @@ jobs:
           java-version: 17
       - name: Expo prebuild (android)
         run: npx expo prebuild -p android --no-install
-      # APK الاختباري هو نسخة release كاملة (تحزم JS، تُثبَّت وتعمل بلا Metro) لكن مع
-      # ALLOW_SCREENSHOTS=true لالتقاط لقطات نظيفة؛ AAB المتجر يُبنى بعده بلا المتغيّر
-      # فيبقى محمياً بـFLAG_SECURE. التوقيع الحقيقي أدناه يغطي الحزمتين.
+      # ترتيب الخطوات هنا مقصود لأسباب أمنية: نبني APK الاختباري قبل خطوة توقيع
+      # الإصدار، فيبقى موقّعاً بمفتاح debug الافتراضي ولا يلمس مفتاح الإصدار الرسمي.
+      # قيمة ALLOW_SCREENSHOTS في BuildConfig تُقرأ من متغيّر البيئة أدناه وقت Gradle
+      # (تُحقن في defaultConfig عبر plugins/withFlagSecure.js، والافتراضي false).
+      # APK الاختباري يُبنى مع true → مستقل تماماً بلا Metro + يسمح بلقطات الشاشة.
+      - name: Build test APK (screenshots allowed)
+        working-directory: android
+        env:
+          MAHFAZATI_ALLOW_SCREENSHOTS: 'true'
+        run: ./gradlew assembleRelease --no-daemon
+      # الرفع يأتي قبل تطبيق التوقيع الرسمي — فيبقى هذا الـAPK بمفتاح debug كما هو مطلوب للقطات
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-release-test-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+      # الآن فقط نطبّق توقيع الإصدار الحقيقي: فك الـkeystore ثم keystore.properties
+      # ثم رقعة build.gradle — وبهذا يخرج AAB المتجر أدناه موقّعاً بالمفتاح الرسمي.
       - name: Configure release signing (optional)
         shell: bash
         run: |
@@ -74,19 +91,6 @@ jobs:
           keyPassword=${ANDROID_KEY_PASSWORD}
           EOF
           node scripts/ci-sign-android.mjs
-      # ALLOW_SCREENSHOTS في BuildConfig تُقرأ من MAHFAZATI_ALLOW_SCREENSHOTS وقت Gradle
-      # (تُحقن في defaultConfig عبر plugins/withFlagSecure.js، والافتراضي false).
-      # APK الاختباري يُبنى مع true → مستقل تماماً بلا Metro + يسمح بلقطات الشاشة.
-      - name: Build test APK (screenshots allowed)
-        working-directory: android
-        env:
-          MAHFAZATI_ALLOW_SCREENSHOTS: 'true'
-        run: ./gradlew assembleRelease --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: app-release-test-apk
-          path: android/app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
       # حزمة المتجر: بلا متغيّر البيئة → ALLOW_SCREENSHOTS=false → FLAG_SECURE مفعّل بالكامل.
       - name: Build Play Store AAB (FLAG_SECURE enforced)
         working-directory: android
@@ -114,12 +118,13 @@ jobs:
     # نشر صفحة الإصدار يحتاج كتابة محتوى — تُمنح لهذه الوظيفة وحدها
     permissions:
       contents: write
-    # نفس أسرار التوقيع الاختيارية: بدونها يبقى السلوك السابق (APK بمفتاح debug)
+    # نفس أسرار التوقيع الاختيارية: بدونها يبقى السلوك السابق (APK بمفتاح debug).
+    # ومثل مهمة apk تُحجب هذه الأسرار عن أحداث pull_request ('' أي بلا أسرار).
     env:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+      ANDROID_STORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_STORE_PASSWORD || '' }}
+      ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
+      ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -149,6 +154,8 @@ jobs:
           keyPassword=${ANDROID_KEY_PASSWORD}
           EOF
           node scripts/ci-sign-android.mjs
+      # نسخة الوسم لا يُضبط لها متغيّر السماح باللقطات إطلاقاً (لا في job ولا في الخطوة)
+      # → ALLOW_SCREENSHOTS=false → FLAG_SECURE مفعّل بالكامل، والتوقيع توقيع إصدار حقيقي.
       - name: Build release APK + AAB
         working-directory: android
         run: ./gradlew assembleRelease bundleRelease --no-daemon

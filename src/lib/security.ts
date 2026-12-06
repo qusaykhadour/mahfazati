@@ -1,4 +1,7 @@
 import * as LocalAuthentication from 'expo-local-authentication';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { decryptText, isEncryptedPayload } from './crypt';
+import { profileDataKey } from './profiles';
 import { t as translate } from './i18n/translate';
 
 /** مدة الغياب قبل القفل التلقائي: ربع ساعة */
@@ -24,6 +27,25 @@ export async function checkBiometric(): Promise<BiometricStatus> {
     return { available: hasHardware, enrolled, label };
   } catch {
     return { available: false, enrolled: false, label: translate('bio.finger') };
+  }
+}
+
+/**
+ * هل القفل مفعّل على شخصية معيّنة؟ تُقرأ من مخزون الشخصية نفسها (وليس من الحالة الحالية).
+ * تُستدعى قبل تبديل الشخصية: الشخصية الهدف قد تكون محمية بقفل حتى لو الحالية ليست كذلك.
+ *
+ * Fail-Safe إجباري: أي خطأ أو مخزون تالف أو حمولة مشفّرة لا يمكن فكها ⇒ true،
+ * أي أن شخصية غير قابلة للقراءة لا تستطيع أبداً تجاوز القفل.
+ */
+export async function getProfileLockEnabled(profileId: string): Promise<boolean> {
+  try {
+    const raw = await AsyncStorage.getItem(profileDataKey(profileId, 'db.v2'));
+    if (!raw) return true; // لا مخزون = لا نستطيع إثبات أن القفل مطفأ ⇒ نتحوّط
+    const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
+    const parsed = JSON.parse(text) as { settings?: { lockEnabled?: unknown } } | null;
+    return parsed?.settings?.lockEnabled === true;
+  } catch {
+    return true;
   }
 }
 

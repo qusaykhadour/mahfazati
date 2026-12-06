@@ -1,4 +1,5 @@
 import { decryptText, encryptText, isEncryptedPayload } from './crypt';
+import { clearAllReceiptDirs } from './cleanup';
 import { getProfileScope } from './storage';
 import type { ReceiptRef } from './types';
 
@@ -117,12 +118,12 @@ export async function removeReceiptFile(ref: ReceiptRef | undefined | null): Pro
   }
 }
 
-/** يمسح كل إيصالات الشخصية الحالية — يُستدعى عند المسح الشامل */
+/**
+ * يمسح إيصالات **كل الشخصيات** مرة واحدة — يُستدعى بعد المسح الشامل فقط.
+ * كان يمسح مجلد الشخصية الحالية، فرُفعت المسؤولية إلى cleanup.clearAllReceiptDirs
+ * (جذر document/receipts) حتى لا تبقى صور لشخصيات أخرى بعد المسح، وبقيت هذه
+ * الدالة واجهة متوافقة لمن يناديها.
+ */
 export async function clearAllReceipts(): Promise<void> {
-  try {
-    const dir = receiptsDir();
-    if (dir.exists) dir.delete();
-  } catch {
-    // تجاهل
-  }
+  await clearAllReceiptDirs();
 }

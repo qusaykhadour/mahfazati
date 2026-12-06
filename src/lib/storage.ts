@@ -2,7 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, DB } from './types';
 import { CURRENCY_ORDER } from './money';
 import {
+  clearCryptState,
   decryptText,
+  deleteSecureKeyAsync,
   encryptText,
   isEncryptedPayload,
   encryptRecovery,
@@ -12,6 +14,7 @@ import {
   RECOVERY_STORAGE_KEY,
   setCryptProfileScope,
 } from './crypt';
+import { cleanupCacheDir, clearAllReceiptDirs } from './cleanup';
 import {
   ACTIVE_PROFILE_KEY,
   listProfiles,
@@ -446,7 +449,22 @@ export interface LoadResult {
   ok: boolean;
 }
 
+/** يضمن أن تنظيف الكاش يحدث مرة واحدة فقط في الجلسة (لا وسط عملية حفظ/قراءة جارية) */
+let bootCacheCleanupStarted = false;
+
+/**
+ * تنظيف مرة واحدة عند الإقلاع: نسخ المستندات/الصور المؤقتة في الكاش لا تتراكم.
+ * fire-and-forget مقصود: بطء الملفات أو فشلها لا يؤخر ظهور البيانات ولا يمنع الإقلاع
+ * (وحدة cleanup لا ترمي أبداً، فالمؤجل لا ينتج عنه رفض غير معالَج).
+ */
+function scheduleBootCacheCleanup(): void {
+  if (bootCacheCleanupStarted) return;
+  bootCacheCleanupStarted = true;
+  void cleanupCacheDir();
+}
+
 export async function loadDB(): Promise<LoadResult> {
+  scheduleBootCacheCleanup();
   try {
     const raw = await AsyncStorage.getItem(activeKey);
     if (!raw) return { db: defaultDB(), ok: true };
@@ -543,7 +561,13 @@ export async function clearDB(): Promise<void> {
   await AsyncStorage.removeItem(activeKey);
 }
 
-/** مسح شامل بوعي المستخدم: كل المخزون المشفر + الإنقاذ + النسخ الداخلية + بذرة المفتاح المحلي + بيانات كل الشخصيات */
+/**
+ * مسح شامل بوعي المستخدم — لا يرمي أبداً.
+ * الترتيب: (١) كل مفاتيح AsyncStorage ذات بادئة mahfazati. — أو قائمة صريحة إن تعذّر
+ * تعداد المفاتيح — ثم (٢) مفتاح Keystore، (٣) جذر مجلد الإيصالات لكل الشخصيات،
+ * (٤) مدخلات الكاش المؤقتة، وأخيراً (٥) تصفير المفاتيح المشتقة في الذاكرة
+ * (بما فيها مفتاح بطاقة الاسترجاع) فلا تبقى أي بقايا قابلة للاستعمال بعد المسح.
+ */
 export async function purgeAll(): Promise<void> {
   try {
     const keys = await AsyncStorage.getAllKeys();
@@ -579,9 +603,32 @@ export async function purgeAll(): Promise<void> {
       AsyncStorage.removeItem(ACTIVE_PROFILE_KEY),
       AsyncStorage.removeItem('mahfazati.crypt.mode.v1'),
       AsyncStorage.removeItem('mahfazati.crypt.fallback.seed.v1'),
+      // عدد دورات PBKDF2 للبذرة المحلية — بذرة بلا دورات تبقى قابلة للاشتقاق، فتُمسح معها
+      AsyncStorage.removeItem('mahfazati.crypt.kdf.rounds.v2'),
       ...profileKeys.map((key) => AsyncStorage.removeItem(key)),
     ]).catch(() => {});
   }
+  // خارج الفرعين: بقايا القرص والذاكرة تُمسح حتى لو تعذّر تعداد المفاتيح
+  await purgeResidualArtifacts();
+}
+
+/**
+ * المسح العميق بعد AsyncStorage: مفتاح Keystore + ملفات الإيصالات لكل الشخصيات
+ * + الكاش المؤقت + مفاتيح الذاكرة. أفضل جهد بالكامل (نمط allSettled): فشل مسار
+ * واحد (Keystore معطّل، ملف مقفل، وحدة أصلية غائبة) لا يوقف البقية ولا يُفشل purgeAll.
+ */
+async function purgeResidualArtifacts(): Promise<void> {
+  try {
+    await Promise.allSettled([
+      deleteSecureKeyAsync(),
+      clearAllReceiptDirs(),
+      cleanupCacheDir(),
+    ]);
+  } catch {
+    // تجاهل: أقصى ما يمكن فعله هو المحاولة
+  }
+  // لا مفاتيح مشتقة تبقى في الذاكرة بعد مسح القرص — تُعاد الاشتقاق لاحقاً عند الحاجة
+  clearCryptState();
 }
 
 export function parseImportedDB(text: string): DB {

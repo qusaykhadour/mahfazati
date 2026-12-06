@@ -12,6 +12,7 @@ import {
   pbkdf2Hex,
   sha256Hex,
   strToHex,
+  timingSafeEqualHex,
   toHex,
   xorHex,
 } from '../crypt';
@@ -149,5 +150,66 @@ describe('encryption envelope v2 and v1 compatibility', () => {
     const parts = enc.split(':');
     parts[3] = parts[3].slice(0, -2) + (parts[3].slice(-2) === '00' ? '01' : '00');
     await expect(decryptRecovery(parts.join(':'))).rejects.toThrow();
+  });
+});
+
+describe('timingSafeEqualHex — مقارنة MAC بزمن ثابت', () => {
+  const mac = 'a3f1c2b4d5e6f7089a0b1c2d3e4f5061728394a5b6c7d8e9f0a1b2c3d4e5f607';
+
+  it('نفس الهيكس → true (وحالة الأحرف لا تفرق في hex)', () => {
+    expect(timingSafeEqualHex(mac, mac)).toBe(true);
+    expect(timingSafeEqualHex(mac, mac.toUpperCase())).toBe(true);
+    expect(timingSafeEqualHex('', '')).toBe(true);
+  });
+
+  it('تغيير حرف واحد → false (أول حرف، وسط، آخر حرف)', () => {
+    const flip = (s: string, i: number) =>
+      s.slice(0, i) + (s[i] === '0' ? '1' : '0') + s.slice(i + 1);
+    expect(timingSafeEqualHex(mac, flip(mac, 0))).toBe(false);
+    expect(timingSafeEqualHex(mac, flip(mac, 32))).toBe(false);
+    expect(timingSafeEqualHex(mac, flip(mac, mac.length - 1))).toBe(false);
+    // كل الحروف متطابقة إلا الأخير — يفشل مع ذلك (لا توقف مبكر يحسب البادئة)
+    expect(timingSafeEqualHex(mac, mac.slice(0, -1) + (mac.endsWith('7') ? '8' : '7'))).toBe(
+      false
+    );
+  });
+
+  it('طول مختلف → false', () => {
+    expect(timingSafeEqualHex(mac, mac.slice(0, mac.length - 2))).toBe(false);
+    expect(timingSafeEqualHex(mac, mac + '00')).toBe(false);
+    expect(timingSafeEqualHex(mac, '')).toBe(false);
+  });
+});
+
+describe('مسار فك التشفير يستعمل المقارنة بزمن ثابت', () => {
+  it('حمولة DB سليمة تُفك، والعبث في النص المشفر يُرفض برسالة MAC', async () => {
+    jest
+      .spyOn(Crypto, 'getRandomBytesAsync')
+      .mockImplementation(async (n: number) => new Uint8Array(n).fill(0x5a));
+    await SecureStoreMock.__reset();
+    await AsyncStorageMock.__reset();
+    const chatter = '{"accounts":[],"note":"سرّ"}';
+    const enc = await encryptText(chatter);
+    expect(await decryptText(enc)).toBe(chatter);
+
+    const parts = enc.split(':');
+    parts[3] = parts[3].slice(0, -2) + (parts[3].slice(-2) === '00' ? '01' : '00');
+    await expect(decryptText(parts.join(':'))).rejects.toThrow(/MAC/);
+  });
+
+  it('العبث في قيمة الـ MAC نفسها يُرفض (بدل واحد في آخر حرف)', async () => {
+    jest
+      .spyOn(Crypto, 'getRandomBytesAsync')
+      .mockImplementation(async (n: number) => new Uint8Array(n).fill(0x5a));
+    await SecureStoreMock.__reset();
+    await AsyncStorageMock.__reset();
+    const enc = await encryptText('بيانات');
+    const parts = enc.split(':');
+    expect(parts[2]).toMatch(/^[0-9a-f]{64}$/);
+    const last = parts[2].slice(-1);
+    parts[2] = parts[2].slice(0, -1) + (last === '0' ? '1' : '0');
+    await expect(decryptText(parts.join(':'))).rejects.toThrow(/MAC/);
+    // والحمولة الأصلية تبقى مقروءة — لم نُفسد المخزون أثناء الاختبار
+    expect(await decryptText(enc)).toBe('بيانات');
   });
 });

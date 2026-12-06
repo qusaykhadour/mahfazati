@@ -20,6 +20,7 @@ import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, typ
 import { checkBiometric, type BiometricStatus } from '../lib/security';
 import { fetchRates, type FetchedRates } from '../lib/rates';
 import { parseImportedDB } from '../lib/storage';
+import { preservePrivacySettings } from '../lib/privacy-settings';
 import { useStore } from '../lib/store';
 import type { Currency, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
@@ -164,7 +165,11 @@ export default function SettingsScreen() {
       // التحقق قبل أي كتابة — يرمي خطأً عند ملف غير صالح
       const parsed = parseImportedDB(text);
       await saveRestoreSnapshot(db);
-      replaceDB(parsed);
+      // حارس الخصوصية: ملف مستورد لا يُطفئ القفل ولا يُظهر المبالغ المخفية
+      replaceDB({
+        ...parsed,
+        settings: preservePrivacySettings(db.settings, parsed.settings),
+      });
       loadBackups().then(setBackups);
       loadRestoreSnapshot().then((snap) => setPreRestore(snap));
       setBackupMsg(t('backup.imported'));
@@ -177,7 +182,11 @@ export default function SettingsScreen() {
   const restoreBackup = async (target: StoredBackup) => {
     // نسخة أمان من الوضع الحالي قبل الاستبدال — تسمح بالتراجع عن ال{t('backups.restore')}
     await saveRestoreSnapshot(db);
-    replaceDB(target.data);
+    // حارس الخصوصية: نسخة قديمة لا تُطفئ القفل ولا تُظهر المبالغ المخفية
+    replaceDB({
+      ...target.data,
+      settings: preservePrivacySettings(db.settings, target.data.settings),
+    });
     loadBackups().then(setBackups);
     setRestoreArmed(null);
     setBackupMsg(t('backup.restored', { target: backupLabel(target) }));
@@ -186,7 +195,11 @@ export default function SettingsScreen() {
 
   const undoRestore = () => {
     if (!preRestore) return;
-    replaceDB(preRestore.data);
+    // حارس الخصوصية: التراجع أيضاً لا يُطفئ القفل ولا يُظهر المبالغ المخفية
+    replaceDB({
+      ...preRestore.data,
+      settings: preservePrivacySettings(db.settings, preRestore.data.settings),
+    });
     setBackupMsg(t('backup.undone'));
     setPreRestore(null);
   };

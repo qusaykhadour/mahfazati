@@ -28,7 +28,7 @@ Payload format:  mahfazati.enc.v2:<iv-hex>:<mac-hex>:<cipher-hex>
 Cipher:          AES-256-CTR (aes-js)
 Authentication:  HMAC-SHA256 over iv:ciphertext (encrypt-then-MAC, constant-time compare)
 Key derivation:  Android Keystore (primary) · PBKDF2-HMAC-SHA256, 10,000 rounds (fallback seed)
-Recovery card:   a second encrypted copy of the database, always sealed with the device-derived key
+Recovery card:   a second encrypted copy of the database, always sealed with the app-local derived key
 Receipts:        image → downscale/compress (JPEG) → same AES/HMAC path → private app directory
 ```
 
@@ -43,7 +43,35 @@ The fallback path exists because some vendor ROMs (notably MIUI/HyperOS) lose Ke
 
 ---
 
-## 2. Supported versions · الإصدارات المدعومة
+## 2. Local Recovery Card · بطاقة الاسترجاع المحلية
+
+### ما هي
+بطاقة الاسترجاع هي **نسخة ثانية مشفّرة من قاعدة البيانات** تُكتب تلقائياً مع كل عملية حفظ، في مفتاح منفصل عن المخزون الأساسي:
+`mahfazati.db.recovery.v1` للمستخدم الواحد (النسخة القديمة)، و`mahfazati.<profile>.recovery.v1` لكل شخصية.
+
+### كيف تُشفَّر
+- الخوارزمية نفسها المستخدمة في المخزون الأساسي: **AES-256-CTR + HMAC-SHA256** (encrypt-then-MAC) — لا مسار بيانات صريحة إطلاقاً، ولا تُكتب بطاقة بلا مصادقة.
+- المفتاح **ليس** مفتاح Android Keystore: يُشتق بـ **PBKDF2-HMAC-SHA256** (10,000 دورة للبذور الجديدة، والبذور الأقدم بعدد دوراتها المحفوظ) من بذرة عشوائية بطول 256-bit تُولَّد على الجهاز وتُحفظ داخل AsyncStorage الخاص بالتطبيق (`mahfazati.crypt.fallback.seed.v1`)، لا داخل الـ Keystore.
+
+### لماذا توجد (سبب عملي، لا افتراضي)
+على أجهزة شاومي (**MIUI / HyperOS**) ظهر في **اختبار فعلي** أن مفتاح Android Keystore قد يصبح غير قابل للقراءة بعد إعادة تشغيل الجهاز. بلا بطاقة الاسترجاع كان التطبيق يصبح **مقفلاً نهائياً** على بيانات المستخدم — أي فقدان كامل للسجل المالي. البطاقة تضمن أن البيانات تبقى قابلة للفك ما دامت البذرة المحلية موجودة، ويُنتقل إليها هادئاً (وضع fallback) عند فشل الـ Keystore.
+
+### المقايضة بصراحة — بلا مبالغة
+- بطاقة الاسترجاع **لا تقدّم حماية بمستوى Android Keystore**، ولا تدّعي ذلك. مفتاحها مشتق من بذرة محفوظة داخل مساحة التطبيق الخاصة، لذلك:
+  - من يستطيع قراءة التخزين الخاص بالتطبيق — جهاز **rooted**، نسخة احتياطية كاملة، أو صورة جنائية (forensic image) — يمكنه استخراج البذرة، واشتقاق المفتاح، وفك البطاقة.
+  - لذلك هي تحمي من **ضياع المفتاح** (فقدان البيانات)، وليس من **اختراق الجهاز بالكامل**. من يملك الجهاز مفتوحاً يملك البيانات.
+- **لا خادم ولا سحابة ولا مزامنة**: البذرة والبطاقة لا تغادران الجهاز، ولا يُرسل أي شيء إلى أي جهة، ولا توجد أي نسخة على الشبكة يمكن طلبها أو استرجاعها.
+- يبقى مفتاح Keystore هو الخيار الأول متى توفّر؛ بطاقة الاسترجاع مسار إنقاذ احتياطي فقط.
+
+### ما ينبغي للمستخدم فعله
+1. **قفل شاشة قوي** (PIN أو كلمة مرور، مع البصمة إن أمكن) — بلا قفل لا معنى للتشفير.
+2. **نسخة احتياطية مشفّرة** تُحفظ خارج الجهاز، ومعاملة كل تصدير (PDF/CSV/JSON) كملف حسّاس لأنه صريح بعد التصدير.
+3. **المسح الشامل** قبل بيع الجهاز أو تسليمه أو نقله لشخص آخر — المسح يزيل مفاتيح التخزين، ومفتاح الـ Keystore، وبطاقة الاسترجاع، وملفات الإيصالات، والكاش المؤقت.
+4. عدم تثبيت روم معدَّل أو روت على الجهاز الذي يحمل بياناتك.
+
+---
+
+## 3. Supported versions · الإصدارات المدعومة
 
 | Version | Supported |
 |---|---|
@@ -55,7 +83,7 @@ Only builds produced by this repository's CI (or a local `expo prebuild` from a 
 
 ---
 
-## 3. Reporting a vulnerability · الإبلاغ عن ثغرة
+## 4. Reporting a vulnerability · الإبلاغ عن ثغرة
 
 **Please do not open a public GitHub issue for security problems.**
 
@@ -98,22 +126,24 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 4. Hardening already in place · تقوية مطبّقة
+## 5. Hardening already in place · تقوية مطبّقة
 
-- Encrypt-then-MAC on every payload; MAC verified before any decryption is returned.
+- Encrypt-then-MAC on every payload; MAC verified before any decryption is returned, with a **constant-time** comparison so a wrong MAC cannot be probed byte by byte.
 - Fail-closed writes: no plaintext fallback path exists in the codebase.
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
-- `purgeAll()` removes every key, backup, receipt and in-memory key material.
-- 221 unit tests, including tamper-detection and frozen-FX-rate regression tests, run on every push.
+- `purgeAll()` removes every `mahfazati.*` key (all profiles), the Android Keystore key, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material — best-effort, never throwing.
+- Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
+- 257 unit tests, including tamper-detection, constant-time MAC comparison and frozen-FX-rate regression tests, run on every push.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 
 ---
 
-## 5. Arabic summary · ملخّص عربي
+## 6. Arabic summary · ملخّص عربي
 
 - التطبيق محلي بالكامل: لا خادم، لا حساب، لا تتبّع، ولا جمع بيانات.
 - كل ما يُكتب على القرص مشفّر AES-256 مع مصادقة HMAC-SHA256، والمفتاح داخل Android Keystore ولا يغادر الجهاز.
+- **بطاقة الاسترجاع**: نسخة ثانية مشفّرة من قاعدة البيانات، مفتاحها مشتق داخل التطبيق من بذرة محلية (لا من الـ Keystore) لإنقاذ البيانات إذا ضاع مفتاح الـ Keystore على أجهزة شاومي. تفاصيلها وحدود حمايتها في القسم ٢ — هي تحمي من ضياع المفتاح لا من اختراق الجهاز.
 - عند تعذّر التشفير يمتنع التطبيق عن الكتابة (Fail-Closed) — لا بديل نصّي صريح.
 - الصلاحيات الحساسة (الكاميرا، الميكروفون، التخزين، النافذة العائمة) محجوبة وقت البناء، ونسخ أندرويد السحابية معطّلة.
 - **للإبلاغ عن ثغرة:** راسل `qusay.khadoor@gmail.com` بعنوان يبدأ بـ `[SECURITY]`، دون فتح قضية عامة. الرد خلال ٧٢ ساعة، ونافذة إفصاح منسّق ٩٠ يوماً.
