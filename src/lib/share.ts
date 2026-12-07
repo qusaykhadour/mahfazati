@@ -3,7 +3,7 @@ import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import { Alert, Platform } from 'react-native';
 
-import { savePdfCopy } from './mahfazati-folder';
+import { savePdfCopy, savePdfCopyQuiet } from './mahfazati-folder';
 
 /**
  * المشاركة الخارجية للملفات المصدَّرة — بلا رفع لأي خادم.
@@ -69,6 +69,26 @@ export async function sharePdf(html: string, fileName: string): Promise<boolean>
     return true;
   } finally {
     // الحذف في finally يجري قبل إتمام الوعد، فلا تبقى نسخة صريحة في الكاش
+    await deleteTempFile(tempUri);
+  }
+}
+
+/**
+ * حفظ PDF هادئ بلا نافذة مشاركة: طباعة ← نسخ إلى مجلد «محفظتي» ← حذف المؤقت.
+ * يعيد true إذا نجح حفظ نسخة واحدة على الأقل (داخلية أو خارجية).
+ */
+export async function savePdfQuietly(html: string, fileName: string): Promise<boolean> {
+  let tempUri: string | null = null;
+  try {
+    const printed = await Print.printToFileAsync({ html });
+    tempUri = printed.uri || null;
+    if (!tempUri) return false;
+    const saved = await savePdfCopyQuiet(fileName, tempUri);
+    return !!(saved.internal || saved.external);
+  } catch {
+    return false;
+  } finally {
+    // حذف النسخة المؤقتة إجباري: PDF مالي لا يبقى في الكاش بعد الحفظ
     await deleteTempFile(tempUri);
   }
 }

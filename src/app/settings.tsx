@@ -28,29 +28,33 @@ import {
   decryptBackupFromMfz,
   encryptBackupToMfz,
   hasPinSet,
-  isMfzText,
-  parseMfzHeader,
   setPin,
   validatePinFormat,
   verifyPin,
-  type MfzHeader,
 } from '../lib/pin-crypto';
 import {
   initFolder,
-  listBackups,
-  readText,
+  listAllBackups,
+  readAnyText,
   requestFolderPermission,
-  saveBackup,
+  saveBackupQuiet,
   type FolderEntry,
   type FolderPermission,
 } from '../lib/mahfazati-folder';
-import { getActiveProfileId, listProfiles } from '../lib/profiles';
+import {
+  exportUserBundle,
+  getActiveUser,
+  importUserBundle,
+  parseUserBundle,
+  spacesOfUser,
+  type UserBundle,
+} from '../lib/profiles';
 import { useStore } from '../lib/store';
 import type { Currency, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
 import { getMigrationStatus, migrateCryptoV1ToV2, type MigrationStatus } from '../lib/migration';
 import { monthlyReportHtml, txsToCsv } from '../lib/export';
-import { sharePdf, shareCsv, shareBackupJson } from '../lib/share';
+import { sharePdf, shareCsv, shareTextFile } from '../lib/share';
 import { refreshNotifications } from '../lib/notifications';
 import { todayMonthKey } from '../lib/selectors';
 
@@ -92,8 +96,8 @@ export default function SettingsScreen() {
     addCategory,
     removeCategory,
     resetAll,
-    exportText,
     replaceDB,
+    switchProfile,
   } = useStore();
   const { t } = useI18n();
 
@@ -113,6 +117,8 @@ export default function SettingsScreen() {
   const [editOfficialBuy, setEditOfficialBuy] = useState('');
   const [editOfficialSell, setEditOfficialSell] = useState('');
 
+  // التصنيفات — أكورديون مطوي افتراضياً
+  const [catsOpen, setCatsOpen] = useState(false);
   const [catName, setCatName] = useState('');
   const [catEmoji, setCatEmoji] = useState('🏷️');
   const [catKind, setCatKind] = useState<'expense' | 'income'>('expense');
@@ -150,28 +156,238 @@ export default function SettingsScreen() {
     else setNotifyMsg(t('notify.none'));
   };
 
+  /* ================= النسخ الاحتياطي الموحّد (.mfz) ================= */
+  // عدد مساحات المستخدم النشط — يظهر في القسم للتوضيح فقط
+  const [spacesCount, setSpacesCount] = useState<number | null>(null);
+
+  const refreshUserScope = async () => {
+    try {
+      const user = await getActiveUser();
+      setSpacesCount(user ? (await spacesOfUser(user.id)).length : null);
+    } catch {
+      setSpacesCount(null);
+    }
+  };
+
+  useEffect(() => {
+    void refreshUserScope();
+  }, []);
+
+  // مجلد محفظتي (SAF) — التصريح والملفات
+  const [folderPerm, setFolderPerm] = useState<FolderPermission | null>(null);
+  const [folderFiles, setFolderFiles] = useState<FolderEntry[]>([]);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderMsg, setFolderMsg] = useState('');
+
+  const refreshFolderList = async () => {
+    try {
+      setFolderFiles(await listAllBackups());
+    } catch {
+      setFolderFiles([]);
+    }
+  };
+
+  useEffect(() => {
+    initFolder()
+      .then(async (perm) => {
+        setFolderPerm(perm);
+        await refreshFolderList();
+      })
+      .catch(() => setFolderPerm(null));
+  }, []);
+
+  const chooseFolder = async () => {
+    setFolderBusy(true);
+    setFolderMsg('');
+    try {
+      const perm = await requestFolderPermission();
+      if (!perm) {
+        setFolderMsg(t('folder.missing'));
+        return;
+      }
+      setFolderPerm(perm);
+      await refreshFolderList();
+    } catch {
+      setFolderMsg(t('folder.missing'));
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  // إنشاء النسخة: لوحة رمز تشفير مضمّنة (لا حاجة لقفل التطبيق)
+  const [pinPanel, setPinPanel] = useState<'none' | 'save' | 'share'>('none');
+  const [backupPin, setBackupPin] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [lastBackup, setLastBackup] = useState<{ text: string; name: string } | null>(null);
+
+  const startBackup = (intent: 'save' | 'share') => {
+    setPinPanel(intent);
+    setBackupPin('');
+    setPinError('');
+    setBackupMsg('');
+  };
+
   /**
-   * تصدير نسخة احتياطية إلى ملف .json ومشاركتها عبر نافذة النظام.
-   * لا يُعرض أي كود خام للمستخدم، ولا يُرسل الملف إلى أي خادم — المشاركة تختارها أنت.
+   * المسار الموحّد: حزمة المستخدم النشط (كل مساحاته) ← تشفير بـ PIN ←
+   * إمّا حفظ صامت (داخلي + خارجي) أو مشاركة عبر نافذة النظام عند الطلب فقط.
    */
-  const exportBackupToFile = async () => {
+  const runBackup = async () => {
+    if (backupBusy) return;
+    if (!backupPin.trim()) {
+      setPinError(t('backup2.pinNeeded'));
+      return;
+    }
+    if (!validatePinFormat(backupPin)) {
+      setPinError(t('security.pin.invalid'));
+      return;
+    }
+    setBackupBusy(true);
+    setPinError('');
     setBackupMsg('');
     try {
-      const payload = exportText();
-      const stamp = new Date().toISOString().slice(0, 10);
-      const ok = await shareBackupJson(payload, stamp);
-      setBackupMsg(ok ? t('backup.exported') : t('backup.exportFailed'));
+      const bundle = await exportUserBundle();
+      if (!bundle) {
+        setBackupMsg(t('backup2.failed'));
+        return;
+      }
+      const text = await encryptBackupToMfz(JSON.stringify(bundle), backupPin, {
+        profileId: bundle.user.id,
+        profileName: bundle.user.name,
+      });
+      const name = buildMfzFileName(bundle.user.name);
+      setLastBackup({ text, name });
+
+      if (pinPanel === 'share') {
+        const ok = await shareTextFile(text, name, 'application/json');
+        setBackupMsg(ok ? t('backup.shared') : t('backup.exportFailed'));
+      } else {
+        const saved = await saveBackupQuiet(name, text);
+        if (saved.internal || saved.external) {
+          const lines = [t('backup2.saved', { name })];
+          if (saved.internal) lines.push(t('backup2.savedInternal', { name }));
+          if (saved.external) lines.push(t('backup2.savedExternal', { name }));
+          setBackupMsg(lines.join('\n'));
+          await refreshFolderList();
+        } else {
+          setBackupMsg(t('backup2.failed'));
+        }
+      }
+      setBackupPin('');
+      setPinPanel('none');
     } catch {
-      setBackupMsg(t('backup.exportFailed'));
+      setBackupMsg(t('backup2.failed'));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  /** يفتح نافذة المشاركة للنص المشفّر نفسه — لا نُنشئ نسخة جديدة */
+  const shareLastOrStart = async () => {
+    if (lastBackup) {
+      const ok = await shareTextFile(lastBackup.text, lastBackup.name, 'application/json');
+      setBackupMsg(ok ? t('backup.shared') : t('backup.exportFailed'));
+      return;
+    }
+    startBackup('share');
+  };
+
+  // الاسترجاع: النسخة المختارة + رمزها
+  const [pendingRestore, setPendingRestore] = useState<FolderEntry | null>(null);
+  const [restorePin, setRestorePin] = useState('');
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreMsg, setRestoreMsg] = useState('');
+
+  const startRestore = (entry: FolderEntry) => {
+    setPendingRestore(entry);
+    setRestoreMsg('');
+  };
+
+  const applyRestore = async (bundle: UserBundle, name: string) => {
+    setRestoreBusy(true);
+    try {
+      const result = await importUserBundle(bundle);
+      await switchProfile(result.firstSpaceId);
+      setRestorePin('');
+      setPendingRestore(null);
+      setBackupMsg(t('folder.restored', { name }));
+      await refreshFolderList();
+      await refreshUserScope();
+    } catch {
+      setRestoreMsg(t('folder.restoreFailed'));
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
+
+  const runRestore = async () => {
+    if (restoreBusy || !pendingRestore) return;
+    if (!validatePinFormat(restorePin)) {
+      setRestoreMsg(t('security.pin.invalid'));
+      return;
+    }
+    setRestoreBusy(true);
+    setRestoreMsg('');
+    try {
+      const text = await readAnyText(pendingRestore.uri);
+      if (!text) {
+        setRestoreMsg(t('folder.restoreFailed'));
+        return;
+      }
+      let decrypted: { dbJson: string };
+      try {
+        decrypted = await decryptBackupFromMfz(text, restorePin);
+      } catch (error) {
+        setRestoreMsg(
+          error instanceof Error && error.message === 'mfz-wrong-pin'
+            ? t('folder.wrongPin')
+            : t('folder.restoreFailed')
+        );
+        return;
+      }
+      const bundle = parseUserBundle(decrypted.dbJson);
+      if (!bundle) {
+        setRestoreMsg(t('folder.restoreFailed'));
+        return;
+      }
+      const name = pendingRestore.name;
+      Alert.alert(t('backup2.restoreTitle'), t('folder.restoreConfirm'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.confirm'), style: 'destructive', onPress: () => void applyRestore(bundle, name) },
+      ]);
+    } catch {
+      setRestoreMsg(t('folder.restoreFailed'));
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
+
+  /** استرجاع من ملف .mfz خارجي عبر منتقي النظام */
+  const pickExternalBackup = async () => {
+    setRestoreMsg('');
+    setFolderBusy(true);
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const picker = require('expo-document-picker') as typeof import('expo-document-picker');
+      const picked = await picker.getDocumentAsync({
+        type: ['application/json', 'text/plain', 'application/octet-stream'],
+        copyToCacheDirectory: true,
+      });
+      if (picked.canceled || !picked.assets?.[0]?.uri) return;
+      const asset = picked.assets[0];
+      setPendingRestore({ uri: asset.uri, name: asset.name ?? 'backup.mfz' });
+    } catch {
+      setRestoreMsg(t('folder.restoreFailed'));
+    } finally {
+      setFolderBusy(false);
     }
   };
 
   /**
-   * استيراد نسخة احتياطية من ملف .json عبر منتقي الملفات.
-   * نتحقّق من الملف أولاً ثم نحفظ نسخة أمان من الوضع الحالي قبل الاستبدال،
-   * فأي ملف تالف لا يمسّ بياناتك الحالية.
+   * استيراد نسخة .json قديمة (توافق خلفي فقط): نتحقق أولاً ثم نحفظ نسخة أمان
+   * من الوضع الحالي قبل الاستبدال، مع حارس الخصوصية.
    */
-  const importBackupFromFile = async () => {
+  const legacyImport = async () => {
     setBackupMsg('');
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -204,7 +420,7 @@ export default function SettingsScreen() {
   };
 
   const restoreBackup = async (target: StoredBackup) => {
-    // نسخة أمان من الوضع الحالي قبل الاستبدال — تسمح بالتراجع عن ال{t('backups.restore')}
+    // نسخة أمان من الوضع الحالي قبل الاستبدال — تسمح بالتراجع
     await saveRestoreSnapshot(db);
     // حارس الخصوصية: نسخة قديمة لا تُطفئ القفل ولا تُظهر المبالغ المخفية
     replaceDB({
@@ -290,177 +506,6 @@ export default function SettingsScreen() {
       setPinMsg(message === 'pin-exists' ? t('security.pin.wrong') : t('security.pin.invalid'));
     } finally {
       setPinBusy(false);
-    }
-  };
-
-  /* ================= مجلد محفظتي والنسخ المشفرة .mfz ================= */
-  const [folderPerm, setFolderPerm] = useState<FolderPermission | null>(null);
-  const [folderFiles, setFolderFiles] = useState<FolderEntry[]>([]);
-  const [folderBusy, setFolderBusy] = useState(false);
-  const [folderWorking, setFolderWorking] = useState<'encrypt' | 'decrypt' | null>(null);
-  const [folderMsg, setFolderMsg] = useState('');
-  const [mfzPin, setMfzPin] = useState('');
-
-  useEffect(() => {
-    initFolder()
-      .then(async (perm) => {
-        setFolderPerm(perm);
-        if (perm) setFolderFiles(await listBackups());
-      })
-      .catch(() => setFolderPerm(null));
-  }, []);
-
-  const chooseFolder = async () => {
-    setFolderBusy(true);
-    setFolderMsg('');
-    try {
-      const perm = await requestFolderPermission();
-      if (!perm) {
-        setFolderMsg(t('folder.missing'));
-        return;
-      }
-      setFolderPerm(perm);
-      setFolderFiles(await listBackups());
-    } catch {
-      setFolderMsg(t('folder.missing'));
-    } finally {
-      setFolderBusy(false);
-    }
-  };
-
-  /** تصدير بضغطة واحدة: نسخة .mfz مشفّرة برمز القفل داخل مجلد محفظتي */
-  const exportMfz = async () => {
-    setFolderMsg('');
-    if (pinSet !== true) {
-      setFolderMsg(t('folder.needPin'));
-      return;
-    }
-    if (!folderPerm) {
-      setFolderMsg(t('folder.needPermission'));
-      return;
-    }
-    if (!validatePinFormat(mfzPin)) {
-      setFolderMsg(t('security.pin.invalid'));
-      return;
-    }
-    setFolderBusy(true);
-    setFolderWorking('encrypt');
-    try {
-      const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
-      const active = profiles.find((profile) => profile.id === activeId);
-      const profileName = active?.name ?? 'Mahfazati';
-      const name = buildMfzFileName(profileName);
-      const payload = await encryptBackupToMfz(exportText(), mfzPin, {
-        profileId: activeId ?? 'default',
-        profileName,
-      });
-      const uri = await saveBackup(name, payload);
-      if (!uri) {
-        setFolderMsg(t('folder.exportFailed'));
-        return;
-      }
-      setMfzPin('');
-      setFolderMsg(t('folder.exported', { name }));
-      setFolderFiles(await listBackups());
-    } catch {
-      setFolderMsg(t('folder.exportFailed'));
-    } finally {
-      setFolderBusy(false);
-      setFolderWorking(null);
-    }
-  };
-
-  /** فك نسخة .mfz واستبدال البيانات — مع نسخة أمان أولاً وحارس الخصوصية */
-  const restoreMfz = async (text: string, label: string) => {
-    setFolderMsg('');
-    if (!isMfzText(text)) {
-      setFolderMsg(t('folder.restoreFailed'));
-      return;
-    }
-    if (!validatePinFormat(mfzPin)) {
-      setFolderMsg(t('security.pin.invalid'));
-      return;
-    }
-    setFolderBusy(true);
-    setFolderWorking('decrypt');
-    try {
-      let decrypted: { dbJson: string; header: MfzHeader };
-      try {
-        decrypted = await decryptBackupFromMfz(text, mfzPin);
-      } catch (error) {
-        setFolderMsg(
-          error instanceof Error && error.message === 'mfz-wrong-pin'
-            ? t('folder.wrongPin')
-            : t('folder.restoreFailed')
-        );
-        return;
-      }
-      const parsed = parseImportedDB(decrypted.dbJson);
-      await saveRestoreSnapshot(db);
-      replaceDB({ ...parsed, settings: preservePrivacySettings(db.settings, parsed.settings) });
-      loadBackups().then(setBackups);
-      loadRestoreSnapshot().then((snap) => setPreRestore(snap));
-      setMfzPin('');
-      setFolderMsg(t('folder.restored', { name: label }));
-    } catch {
-      setFolderMsg(t('folder.restoreFailed'));
-    } finally {
-      setFolderBusy(false);
-      setFolderWorking(null);
-    }
-  };
-
-  const requestRestore = (text: string, label: string, otherProfile?: string) => {
-    Alert.alert(
-      t('folder.title'),
-      otherProfile ? t('folder.otherProfile', { name: otherProfile }) : t('folder.restoreConfirm'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('common.confirm'), style: 'destructive', onPress: () => void restoreMfz(text, label) },
-      ]
-    );
-  };
-
-  const restoreFromFolder = async (entry: FolderEntry) => {
-    setFolderBusy(true);
-    setFolderMsg('');
-    try {
-      const text = await readText(entry.uri);
-      if (!text) {
-        setFolderMsg(t('folder.restoreFailed'));
-        return;
-      }
-      const header = parseMfzHeader(text);
-      const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
-      const scope = activeId ?? 'default';
-      const other = header && header.profileId !== scope ? header.profileName : undefined;
-      requestRestore(text, entry.name, other);
-    } catch {
-      setFolderMsg(t('folder.restoreFailed'));
-    } finally {
-      setFolderBusy(false);
-    }
-  };
-
-  const restoreFromExternal = async () => {
-    setFolderMsg('');
-    setFolderBusy(true);
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const picker = require('expo-document-picker') as typeof import('expo-document-picker');
-      const picked = await picker.getDocumentAsync({
-        type: ['application/json', 'text/plain', 'application/octet-stream'],
-        copyToCacheDirectory: true,
-      });
-      if (picked.canceled || !picked.assets?.[0]?.uri) return;
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const fileSystem = require('expo-file-system') as typeof import('expo-file-system');
-      const text = await new fileSystem.File(picked.assets[0].uri).text();
-      requestRestore(text, picked.assets[0].name ?? 'backup.mfz');
-    } catch {
-      setFolderMsg(t('folder.restoreFailed'));
-    } finally {
-      setFolderBusy(false);
     }
   };
 
@@ -563,13 +608,43 @@ export default function SettingsScreen() {
     setCatMsg(t('cats.added'));
   };
 
-
   const expenseCats = db.categories.filter((c) => c.kind === 'expense');
   const incomeCats = db.categories.filter((c) => c.kind === 'income');
   const usdParallel = rateQuote(db.settings, 'USD');
   const stale =
     usdParallel.updatedAt &&
     Date.now() - new Date(usdParallel.updatedAt).getTime() > 24 * 60 * 60 * 1000;
+  const canLock = biometric.enrolled || pinSet === true;
+
+  /** شرائح التصنيفات القابلة للحذف — نفس الشكل للمصروف والدخل */
+  const renderCategoryChips = (categories: typeof db.categories) => (
+    <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 6 }}>
+      {categories.map((category) => (
+        <View
+          key={category.id}
+          style={{
+            flexDirection: dirRow,
+            alignItems: 'center',
+            gap: 6,
+            paddingVertical: 6,
+            paddingHorizontal: 10,
+            borderRadius: 999,
+            backgroundColor: theme.cardAlt,
+          }}
+        >
+          <Text style={{ color: theme.text, fontSize: 12.5 }}>
+            {category.emoji} {category.name}
+          </Text>
+          <Text
+            onPress={() => removeCategory(category.id)}
+            style={{ color: theme.expense, fontSize: 13, fontWeight: '900' }}
+          >
+            ×
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
 
   return (
     <View style={{ flex: 1 }}>
@@ -743,11 +818,10 @@ export default function SettingsScreen() {
         <Card style={{ gap: 10 }}>
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('security.lock')}</Text>
           <Segmented
-            value={biometric.enrolled || pinSet === true ? String(db.settings.lockEnabled === true) : 'off'}
+            value={canLock ? String(db.settings.lockEnabled === true) : 'off'}
             onChange={(value) => {
               const wantsLock = value === 'true';
-              // القفل صار مزدوجاً: يكفي رمز القفل لتفعيله حتى لو لا توجد بصمة على الجهاز
-              const canLock = biometric.enrolled || pinSet === true;
+              // القفل مزدوج: يكفي رمز القفل لتفعيله حتى لو لا توجد بصمة على الجهاز
               if (wantsLock && !canLock) {
                 setSecurityMsg(
                   biometric.available
@@ -766,16 +840,10 @@ export default function SettingsScreen() {
               );
             }}
             options={
-              biometric.enrolled || pinSet === true
+              canLock
                 ? [
-                    { value: 'false', label: t('security.none'), emoji: '🔓' },
-                    {
-                      value: 'true',
-                      label: biometric.enrolled
-                        ? t('security.withLock', { label: biometric.label })
-                        : t('security.pin.title'),
-                      emoji: '🔒',
-                    },
+                    { value: 'false', label: t('security.lockDisable'), emoji: '🔓' },
+                    { value: 'true', label: t('security.lockEnable'), emoji: '🔒' },
                   ]
                 : [{ value: 'off', label: t('security.unavailable'), emoji: '⚠️' }]
             }
@@ -876,11 +944,6 @@ export default function SettingsScreen() {
           {pinMsg ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{pinMsg}</Text>
           ) : null}
-          {db.settings.lockEnabled !== true ? (
-            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
-              {t('security.pin.needLock')}
-            </Text>
-          ) : null}
 
           {securityMsg ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{securityMsg}</Text>
@@ -889,87 +952,56 @@ export default function SettingsScreen() {
 
         <SectionTitle>{t('cats.title')}</SectionTitle>
         <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
-            {t('cats.expenseCount', { n: expenseCats.length })}
-          </Text>
-          <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 6 }}>
-            {expenseCats.map((category) => (
-              <View
-                key={category.id}
-                style={{
-                  flexDirection: dirRow,
-                  alignItems: 'center',
-                  gap: 6,
-                  paddingVertical: 6,
-                  paddingHorizontal: 10,
-                  borderRadius: 999,
-                  backgroundColor: theme.cardAlt,
-                }}
-              >
-                <Text style={{ color: theme.text, fontSize: 12.5 }}>
-                  {category.emoji} {category.name}
-                </Text>
-                <Text
-                  onPress={() => removeCategory(category.id)}
-                  style={{ color: theme.expense, fontSize: 13, fontWeight: '900' }}
-                >
-                  ×
-                </Text>
-              </View>
-            ))}
-          </View>
+          {/* صف واحد مطوي — يفتح الأكورديون عند الضغط */}
+          <Pressable
+            onPress={() => setCatsOpen((open) => !open)}
+            style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
+          >
+            <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+              {t('cats.summary', { n: db.categories.length })}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 15, fontWeight: '900' }}>
+              {catsOpen ? '▴' : '▾'}
+            </Text>
+          </Pressable>
 
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
-            {t('cats.incomeCount', { n: incomeCats.length })}
-          </Text>
-          <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 6 }}>
-            {incomeCats.map((category) => (
-              <View
-                key={category.id}
-                style={{
-                  flexDirection: dirRow,
-                  alignItems: 'center',
-                  gap: 6,
-                  paddingVertical: 6,
-                  paddingHorizontal: 10,
-                  borderRadius: 999,
-                  backgroundColor: theme.cardAlt,
-                }}
-              >
-                <Text style={{ color: theme.text, fontSize: 12.5 }}>
-                  {category.emoji} {category.name}
-                </Text>
-                <Text
-                  onPress={() => removeCategory(category.id)}
-                  style={{ color: theme.expense, fontSize: 13, fontWeight: '900' }}
-                >
-                  ×
-                </Text>
-              </View>
-            ))}
-          </View>
+          {catsOpen ? (
+            <>
+              <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+                {t('cats.expenseCount', { n: expenseCats.length })}
+              </Text>
+              {renderCategoryChips(expenseCats)}
 
-          <Segmented
-            value={catKind}
-            onChange={setCatKind}
-            options={[
-              { value: 'expense', label: t('cats.kindExpense') },
-              { value: 'income', label: t('cats.kindIncome') },
-            ]}
-          />
-          <Field label={t('cats.newName')} value={catName} onChangeText={setCatName} placeholder={t('cats.namePh')} />
-          <Field label={t('cats.emoji')} value={catEmoji} onChangeText={setCatEmoji} placeholder="☕" />
-          <Btn label={t('cats.add')} variant="soft" onPress={submitCategory} />
-          {catMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{catMsg}</Text>
+              <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+                {t('cats.incomeCount', { n: incomeCats.length })}
+              </Text>
+              {renderCategoryChips(incomeCats)}
+
+              <Segmented
+                value={catKind}
+                onChange={setCatKind}
+                options={[
+                  { value: 'expense', label: t('cats.kindExpense') },
+                  { value: 'income', label: t('cats.kindIncome') },
+                ]}
+              />
+              <Field label={t('cats.newName')} value={catName} onChangeText={setCatName} placeholder={t('cats.namePh')} />
+              <Field label={t('cats.emoji')} value={catEmoji} onChangeText={setCatEmoji} placeholder="☕" />
+              <Btn label={t('cats.add')} variant="soft" onPress={submitCategory} />
+              {catMsg ? (
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{catMsg}</Text>
+              ) : null}
+            </>
           ) : null}
         </Card>
 
-        <SectionTitle>{t('folder.title')}</SectionTitle>
+        <SectionTitle>{t('backup2.title')}</SectionTitle>
         <Card style={{ gap: 10 }}>
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('folder.note')}
+            {t('backup2.note')}
           </Text>
+
+          {/* مجلد محفظتي — التصريح والحالة */}
           <Text
             style={{
               color: folderPerm ? theme.primary : theme.muted,
@@ -988,68 +1020,264 @@ export default function SettingsScreen() {
               disabled={folderBusy}
               onPress={chooseFolder}
             />
-            {folderPerm ? (
-              <Btn
-                label={t('folder.refresh')}
-                variant="ghost"
-                style={{ flex: 1 }}
-                disabled={folderBusy}
-                onPress={() => {
-                  void listBackups().then(setFolderFiles);
-                }}
-              />
-            ) : null}
           </View>
+          {spacesCount !== null ? (
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+              {t('backup2.spacesIncluded', { n: spacesCount })}
+            </Text>
+          ) : null}
+          {folderMsg ? (
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{folderMsg}</Text>
+          ) : null}
 
-          <Field
-            label={t('folder.pinPrompt')}
-            value={mfzPin}
-            onChangeText={setMfzPin}
-            keyboardType="number-pad"
-            secureTextEntry
-            maxLength={6}
-            placeholder={t('lock.pinHint')}
-          />
+          <Divider />
+
+          {/* إنشاء نسخة مشفّرة */}
           <Btn
-            label={t('folder.export')}
+            label={t('backup2.now')}
             icon="🔐"
-            disabled={folderBusy || pinSet !== true || !folderPerm}
-            onPress={() => void exportMfz()}
+            disabled={backupBusy || restoreBusy}
+            onPress={() => startBackup('save')}
           />
           <Btn
-            label={t('folder.importExternal')}
+            label={t('backup2.share')}
+            icon="📤"
             variant="soft"
-            disabled={folderBusy || pinSet !== true}
-            onPress={() => void restoreFromExternal()}
+            disabled={backupBusy || restoreBusy}
+            onPress={() => void shareLastOrStart()}
           />
 
+          {pinPanel !== 'none' ? (
+            <View
+              style={{
+                gap: 8,
+                padding: 10,
+                borderRadius: 14,
+                backgroundColor: theme.cardAlt,
+                borderWidth: 1,
+                borderColor: theme.border,
+              }}
+            >
+              <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+                {t('backup2.pinTitle')}
+              </Text>
+              <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+                {t('backup2.pinBody')}
+              </Text>
+              <Field
+                label={t('backup2.pinField')}
+                value={backupPin}
+                onChangeText={setBackupPin}
+                keyboardType="number-pad"
+                secureTextEntry
+                maxLength={6}
+                placeholder={t('lock.pinHint')}
+              />
+              <View style={{ flexDirection: dirRow, gap: 8 }}>
+                <Btn
+                  label={backupBusy ? t('backup2.working') : t('backup2.encrypt')}
+                  style={{ flex: 1 }}
+                  disabled={backupBusy}
+                  onPress={() => void runBackup()}
+                />
+                <Btn
+                  label={t('common.cancel')}
+                  variant="soft"
+                  style={{ flex: 1 }}
+                  disabled={backupBusy}
+                  onPress={() => {
+                    setPinPanel('none');
+                    setBackupPin('');
+                    setPinError('');
+                  }}
+                />
+              </View>
+              {pinError ? (
+                <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{pinError}</Text>
+              ) : null}
+            </View>
+          ) : null}
+
+          {backupBusy ? (
+            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <ActivityIndicator color={theme.primary} />
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                {t('backup2.working')}
+              </Text>
+            </View>
+          ) : null}
+          {backupMsg ? (
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{backupMsg}</Text>
+          ) : null}
+
+          <Divider />
+
+          {/* قائمة النسخ: الداخلية + مجلد محفظتي */}
           <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
             {t('folder.importFolder')}
           </Text>
           {folderFiles.length === 0 ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-              {t('folder.empty')}
+              {t('backup2.noBackups')}
             </Text>
           ) : (
-            folderFiles.map((entry) => (
-              <Text
-                key={entry.uri}
-                onPress={() => {
-                  if (!folderBusy) void restoreFromFolder(entry);
-                }}
-                style={{ color: theme.primary, fontSize: 12.5, fontWeight: '800', textAlign: alignText }}
-              >
-                📄 {entry.name}
-              </Text>
-            ))
+            folderFiles.map((entry) => {
+              const selected = pendingRestore?.uri === entry.uri;
+              return (
+                <Pressable
+                  key={entry.uri}
+                  onPress={() => {
+                    if (!restoreBusy) startRestore(entry);
+                  }}
+                  style={{
+                    paddingVertical: 6,
+                    paddingHorizontal: 8,
+                    borderRadius: 10,
+                    backgroundColor: selected ? theme.cardAlt : 'transparent',
+                    borderWidth: selected ? 1 : 0,
+                    borderColor: theme.primary,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: selected ? theme.primary : theme.text,
+                      fontSize: 12.5,
+                      fontWeight: selected ? '900' : '700',
+                      textAlign: alignText,
+                    }}
+                  >
+                    📄 {entry.name}
+                  </Text>
+                </Pressable>
+              );
+            })
           )}
-          {pinSet !== true ? (
-            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
-              {t('folder.needPin')}
+          <Btn
+            label={t('backup2.refresh')}
+            variant="ghost"
+            small
+            disabled={folderBusy || restoreBusy}
+            onPress={() => {
+              setFolderMsg('');
+              void refreshFolderList();
+            }}
+          />
+
+          <Divider />
+
+          {/* استرجاع نسخة مشفّرة */}
+          <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+            {t('backup2.restoreTitle')}
+          </Text>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            {t('backup2.restoreNote')}
+          </Text>
+          {pendingRestore ? (
+            <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: '800', textAlign: alignText }}>
+              📄 {pendingRestore.name}
             </Text>
           ) : null}
-          {folderMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{folderMsg}</Text>
+          <Field
+            label={t('backup2.pinField')}
+            value={restorePin}
+            onChangeText={setRestorePin}
+            keyboardType="number-pad"
+            secureTextEntry
+            maxLength={6}
+            placeholder={t('lock.pinHint')}
+          />
+          <View style={{ flexDirection: dirRow, gap: 8 }}>
+            <Btn
+              label={restoreBusy ? t('settings.workingDecrypt') : t('backups.restore')}
+              style={{ flex: 1 }}
+              disabled={restoreBusy || !pendingRestore}
+              onPress={() => void runRestore()}
+            />
+            <Btn
+              label={t('folder.importExternal')}
+              variant="soft"
+              style={{ flex: 1 }}
+              disabled={restoreBusy || folderBusy}
+              onPress={() => void pickExternalBackup()}
+            />
+          </View>
+          {restoreBusy ? (
+            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <ActivityIndicator color={theme.primary} />
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                {t('settings.workingDecrypt')}
+              </Text>
+            </View>
+          ) : null}
+          {restoreMsg ? (
+            <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{restoreMsg}</Text>
+          ) : null}
+
+          <Divider />
+
+          {/* توافق خلفي: نسخة .json القديمة */}
+          <Btn label={t('backup2.legacyImport')} variant="ghost" small onPress={legacyImport} />
+          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
+            {t('backup2.legacyNote')}
+          </Text>
+
+          <Divider />
+
+          {/* النسخ الداخلية اليومية — مدمجة ومصغّرة */}
+          <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+            {t('backup2.daily')}
+          </Text>
+          {backups.length === 0 ? (
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              {t('backups.empty')}
+            </Text>
+          ) : (
+            backups.map((item) => (
+              <View
+                key={item.day}
+                style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
+              >
+                <Text style={{ color: theme.text, fontSize: 11.5, flex: 1, textAlign: alignText }}>
+                  {backupLabel(item)}
+                </Text>
+                {restoreArmed === item.day ? (
+                  <View style={{ flexDirection: dirRow, gap: 6 }}>
+                    <Text
+                      onPress={() => restoreBackup(item)}
+                      style={{ color: theme.expense, fontWeight: '900', fontSize: 11.5 }}
+                    >
+                      {t('backups.confirmRestore')}
+                    </Text>
+                    <Text
+                      onPress={() => setRestoreArmed(null)}
+                      style={{ color: theme.muted, fontWeight: '800', fontSize: 11.5 }}
+                    >
+                      {t('settings.rates.cancel')}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text
+                    onPress={() => setRestoreArmed(item.day)}
+                    style={{ color: theme.primary, fontWeight: '800', fontSize: 11.5 }}
+                  >
+                    {t('backups.restore')}
+                  </Text>
+                )}
+              </View>
+            ))
+          )}
+          {preRestore ? (
+            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <Text style={{ color: theme.muted, fontSize: 11, flex: 1, textAlign: alignText }}>
+                {t('backups.safetyCopy')}
+              </Text>
+              <Text
+                onPress={undoRestore}
+                style={{ color: theme.primary, fontWeight: '800', fontSize: 11.5 }}
+              >
+                {t('backups.undo')}
+              </Text>
+            </View>
           ) : null}
         </Card>
 
@@ -1086,85 +1314,6 @@ export default function SettingsScreen() {
           />
           {notifyMsg ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{notifyMsg}</Text>
-          ) : null}
-        </Card>
-
-        <SectionTitle>{t('backup.title')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('backup.note')}
-          </Text>
-          <Btn
-            label={t('backup.exportFile')}
-            icon="📤"
-            variant="soft"
-            onPress={exportBackupToFile}
-          />
-          <Btn label={t('backup.importFile')} icon="📥" onPress={importBackupFromFile} />
-          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
-            {t('backup.fileNote')}
-          </Text>
-          {backupMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{backupMsg}</Text>
-          ) : null}
-        </Card>
-
-        <SectionTitle>{t('backups.title')}</SectionTitle>
-        <Card style={{ gap: 8 }}>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('backups.note')}
-          </Text>
-          {backups.length === 0 ? (
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
-              {t('backups.empty')}
-            </Text>
-          ) : (
-            backups.map((item, index) => (
-              <View key={item.day}>
-                {index > 0 ? <Divider /> : null}
-                <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 4 }}>
-                  <Text style={{ color: theme.text, fontSize: 12.5, flex: 1, textAlign: alignText }}>
-                    {backupLabel(item)}
-                  </Text>
-                  {restoreArmed === item.day ? (
-                    <View style={{ flexDirection: dirRow, gap: 6 }}>
-                      <Text
-                        onPress={() => restoreBackup(item)}
-                        style={{ color: theme.expense, fontWeight: '900', fontSize: 12.5 }}
-                      >
-                        {t('backups.confirmRestore')}
-                      </Text>
-                      <Text
-                        onPress={() => setRestoreArmed(null)}
-                        style={{ color: theme.muted, fontWeight: '800', fontSize: 12.5 }}
-                      >
-                        {t('settings.rates.cancel')}
-                      </Text>
-                    </View>
-                  ) : (
-                    <Text
-                      onPress={() => setRestoreArmed(item.day)}
-                      style={{ color: theme.primary, fontWeight: '800', fontSize: 12.5 }}
-                    >
-                      {t('backups.restore')}
-                    </Text>
-                  )}
-                </View>
-              </View>
-            ))
-          )}
-          {preRestore ? (
-            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingTop: 4 }}>
-              <Text style={{ color: theme.muted, fontSize: 11.5, flex: 1, textAlign: alignText }}>
-                {t('backups.safetyCopy')}
-              </Text>
-              <Text
-                onPress={undoRestore}
-                style={{ color: theme.primary, fontWeight: '800', fontSize: 12.5 }}
-              >
-                {t('backups.undo')}
-              </Text>
-            </View>
           ) : null}
         </Card>
 

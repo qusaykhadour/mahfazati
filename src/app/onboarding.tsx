@@ -6,36 +6,66 @@ import { Btn, Card, Chip, Field, Screen, useTheme } from '../components/ui';
 import { Logo } from '../components/Logo';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
-import { renameProfile, getActiveProfileId } from '../lib/profiles';
+import {
+  createSpace,
+  createUser,
+  ensureUserLayer,
+  getActiveProfileId,
+  getActiveUser,
+  listProfiles,
+  renameSpace,
+  renameUser,
+} from '../lib/profiles';
 
 /** اقتراحات سريعة لاسم المساحة الأولى — تُملأ بالضغط على الشريحة */
 const QUICK_NAMES = ['onboarding.quickPersonal', 'onboarding.quickHome', 'onboarding.quickWork'] as const;
 
-/** شاشة الترحيب الأولى — تظهر مرة واحدة فقط (٣ خطوات سريعة) */
+/**
+ * شاشة الترحيب الأولى — تظهر مرة واحدة فقط.
+ * تسأل عن اسم المستخدم (الحساب) واسم أول مساحة له، فتصبح البنية جاهزة:
+ * مستخدم واحد ← مساحة واحدة معزولة، والبيانات تبقى محلية على الجهاز.
+ */
 export default function OnboardingScreen() {
-  const { db, updateSettings } = useStore();
-  const { t, isRTL } = useI18n();
+  const { db, updateSettings, switchProfile } = useStore();
+  const { t } = useI18n();
   const theme = useTheme();
   const { align: alignText, row: dirRow } = useDir();
   const router = useRouter();
   const [step, setStep] = useState(0);
-  const [name, setName] = useState(db.settings.userName ?? '');
+  const [userName, setUserName] = useState(db.settings.userName ?? '');
+  const [spaceName, setSpaceName] = useState('');
 
   /**
-   * إنهاء الترحيب: الاسم هنا صار اسم «المساحة» الأولى، فيُكتب على الشخصية
-   * النشِطة إن وُجدت (أفضل جهد — لا نُعلّق المستخدم إن فشل التسمية).
+   * إنهاء الترحيب:
+   *  - إن وُجدت مساحة نشِطة (ترحيل قديم أو إعادة تشغيل): نُعيد تسمية مستخدمها ومساحتها.
+   *  - إن لم توجد أي مساحة: نُنشئ مستخدماً (عند الحاجة) وأول مساحة له ثم نفعّلها.
+   * كل شيء داخل try: فشل التسمية لا يمنع الدخول للرئيسية أبداً.
    */
   const finish = async () => {
-    const spaceName = name.trim();
-    updateSettings({ welcomed: true, userName: spaceName || undefined });
-    if (spaceName) {
-      try {
-        const activeId = await getActiveProfileId();
-        if (activeId) await renameProfile(activeId, spaceName);
-      } catch {
-        // تجاهل بهدوء: التسمية تُعاد من شاشة المساحات لاحقاً
+    const wantedUser = userName.trim();
+    const wantedSpace = spaceName.trim();
+    try {
+      const users = await ensureUserLayer();
+      const [activeUser, activeId] = await Promise.all([getActiveUser(), getActiveProfileId()]);
+      const activeSpace = activeId
+        ? ((await listProfiles()).find((space) => space.id === activeId) ?? null)
+        : null;
+
+      if (activeSpace) {
+        // مسار قائم: نُعيد التسمية فقط — لا مساحة ولا بيانات تُنشأ من جديد
+        if (activeUser && wantedUser) await renameUser(activeUser.id, wantedUser);
+        if (wantedSpace) await renameSpace(activeSpace.id, wantedSpace);
+      } else {
+        let owner = activeUser ?? users[0] ?? null;
+        if (!owner) owner = await createUser(wantedUser || 'User');
+        else if (wantedUser) await renameUser(owner.id, wantedUser);
+        const space = await createSpace(wantedSpace || t('onboarding.quickPersonal'), owner.id);
+        await switchProfile(space.id);
       }
+    } catch {
+      // تجاهل بهدوء: التسمية تُعاد من شاشة المساحات لاحقاً
     }
+    updateSettings({ welcomed: true, userName: wantedUser || undefined });
     router.replace('/');
   };
 
@@ -62,16 +92,23 @@ export default function OnboardingScreen() {
 
       {step === 1 ? (
         <Card style={{ gap: 10 }}>
+          {/* المستخدم = الحساب، والمساحة = محفظة معزولة داخله */}
           <Field
-            label={t('onboarding.nameLabel')}
-            value={name}
-            onChangeText={setName}
-            placeholder={t('onboarding.namePlaceholder')}
+            label={t('onboarding.userLabel')}
+            value={userName}
+            onChangeText={setUserName}
+            placeholder={t('onboarding.userPlaceholder')}
+          />
+          <Field
+            label={t('onboarding.spaceLabel')}
+            value={spaceName}
+            onChangeText={setSpaceName}
+            placeholder={t('onboarding.spacePlaceholder')}
           />
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('onboarding.nameNote')}
           </Text>
-          {/* اقتراحات جاهزة تملأ الحقل بنقرة — أسرع من الكتابة على الهاتف */}
+          {/* اقتراحات جاهزة تملأ حقل المساحة بنقرة — أسرع من الكتابة على الهاتف */}
           <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 8 }}>
             {QUICK_NAMES.map((key) => {
               const hint = t(key);
@@ -79,8 +116,8 @@ export default function OnboardingScreen() {
                 <Chip
                   key={key}
                   label={hint}
-                  active={name.trim() === hint}
-                  onPress={() => setName(hint)}
+                  active={spaceName.trim() === hint}
+                  onPress={() => setSpaceName(hint)}
                 />
               );
             })}

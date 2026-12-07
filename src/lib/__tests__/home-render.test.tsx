@@ -9,6 +9,9 @@ jest.mock('expo-router', () => {
   return {
     useRouter: () => ({ replace, push }),
     usePathname: () => '/',
+    // تصيير النص (renderToString) لا ينفّذ التأثيرات — mock بلا تنفيذ يكفي
+    useFocusEffect: () => undefined,
+    useLocalSearchParams: () => ({}),
     __setMockReplace: replace,
   };
 });

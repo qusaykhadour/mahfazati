@@ -431,6 +431,197 @@ export async function savePdfCopy(name: string, sourceUri: string): Promise<stri
   }
 }
 
+/* ==================== المجلد الداخلي (دائماً متاح، بلا تصريح) ==================== */
+
+/**
+ * مجلد «محفظتي» داخل مساحة التطبيق المعزولة — لا يحتاج أي تصريح من المستخدم،
+ * فهو موجود دائماً. مجلد SAF الخارجي اختياري وفوقه طبقة إضافية فقط.
+ */
+export function internalFolderUri(): string | null {
+  try {
+    const doc = legacyModule()?.documentDirectory;
+    if (!doc) return null;
+    const base = doc.endsWith('/') ? doc : `${doc}/`;
+    return `${base}${MFZ_FOLDER_NAME}/`;
+  } catch {
+    return null;
+  }
+}
+
+/** ينشئ المجلد الداخلي عند الطلب ويعيد وحدته ومساره — null إن تعذّر */
+async function ensureInternalFolder(): Promise<{ legacy: LegacyModule; dir: string } | null> {
+  try {
+    const legacy = legacyModule();
+    const dir = internalFolderUri();
+    if (!legacy || !dir) return null;
+    try {
+      await legacy.makeDirectoryAsync(dir, { intermediates: true });
+    } catch {
+      // موجود مسبقاً — نكمل، فالكتابة هي الحكم
+    }
+    return { legacy, dir };
+  } catch {
+    return null;
+  }
+}
+
+/** وقت تعديل تقريبي لأي URI — صفر حين لا يوفّره النظام */
+async function mtimeOf(legacy: LegacyModule | null, uri: string): Promise<number> {
+  try {
+    const info = await legacy?.getInfoAsync(uri);
+    if (info && info.exists && !info.isDirectory && typeof info.modificationTime === 'number') {
+      return info.modificationTime;
+    }
+    return 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** يكتب نصاً في المجلد الداخلي باسم آمن — URI الملف أو null */
+async function writeInternal(fileName: string, content: string): Promise<string | null> {
+  try {
+    if (!isBackupName(fileName)) return null;
+    const prepared = await ensureInternalFolder();
+    if (!prepared) return null;
+    const target = `${prepared.dir}${fileName}`;
+    await prepared.legacy.writeAsStringAsync(target, typeof content === 'string' ? content : '', {
+      encoding: 'utf8',
+    });
+    return target;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * حفظ صامت لنسخة احتياطية: الداخلي دائماً، والخارجي عند وجود تصريح SAF.
+ * لا نافذة مشاركة ولا سؤال — تُستدعى من النسخ التلقائي/الصامت.
+ */
+export async function saveBackupQuiet(
+  name: string,
+  content: string
+): Promise<{ internal: string | null; external: string | null }> {
+  const fileName = forceExtension(sanitizeFileName(name), '.mfz');
+  const text = typeof content === 'string' ? content : '';
+  const internal = await writeInternal(fileName, text);
+  let external: string | null = null;
+  try {
+    external = await saveBackup(fileName, text);
+  } catch {
+    external = null;
+  }
+  return { internal, external };
+}
+
+/**
+ * كل النسخ الاحتياطية (‎.mfz) من المجلدين: الداخلي أولاً (file://) ثم الخارجي
+ * (content://)، بلا تكرار بالاسم — الداخلية تُعتبر النسخة الحاكمة عند التطابق.
+ */
+export async function listAllBackups(): Promise<FolderEntry[]> {
+  const collected: Array<{ entry: FolderEntry; mtime: number }> = [];
+  const seen = new Set<string>();
+
+  try {
+    const prepared = await ensureInternalFolder();
+    if (prepared) {
+      const names = await prepared.legacy.readDirectoryAsync(prepared.dir);
+      for (const rawName of Array.isArray(names) ? names : []) {
+        const name = decodeSafName(String(rawName));
+        if (!name || !isBackupName(name) || seen.has(name)) continue;
+        seen.add(name);
+        const uri = `${prepared.dir}${name}`;
+        collected.push({ entry: { name, uri }, mtime: await mtimeOf(prepared.legacy, uri) });
+      }
+    }
+  } catch {
+    // تعذّرت قراءة الداخلي — نكمل بالخارجي فقط
+  }
+
+  try {
+    const external = await listBackups();
+    for (const entry of external) {
+      if (!entry || !isBackupName(entry.name) || seen.has(entry.name)) continue;
+      seen.add(entry.name);
+      collected.push({ entry, mtime: await mtimeOf(legacyModule(), entry.uri) });
+    }
+  } catch {
+    // تعذّرت قراءة الخارجي — الداخلي يكفي
+  }
+
+  collected.sort((a, b) => {
+    if (b.mtime !== a.mtime) return b.mtime - a.mtime;
+    return b.entry.name.localeCompare(a.entry.name);
+  });
+  return collected.map((item) => item.entry);
+}
+
+/**
+ * يقرأ نصاً من: اسم مجرّد (المجلد الداخلي)، `file://` أو `content://`.
+ * أي شكل آخر أو فشل قراءة يعيد null — لا يرمي أبداً.
+ */
+export async function readAnyText(uriOrName: string): Promise<string | null> {
+  try {
+    const input = typeof uriOrName === 'string' ? uriOrName.trim() : '';
+    if (!input) return null;
+    if (/^(content|file):\/\//i.test(input)) return readText(input);
+    if (!isBackupName(input)) return null;
+    const prepared = await ensureInternalFolder();
+    if (!prepared) return null;
+    return readText(`${prepared.dir}${input}`);
+  } catch {
+    return null;
+  }
+}
+
+/** هل الـ URI يشير لمجلد «محفظتي» الداخلي؟ */
+export function isInternalUri(uri: string): boolean {
+  try {
+    if (typeof uri !== 'string' || !uri) return false;
+    const dir = internalFolderUri();
+    if (dir && uri.startsWith(dir)) return true;
+    // مسار ملف داخلي بلا معرفة documentDirectory (بيئة غير أصلية)
+    return /^file:\/\//i.test(uri) && uri.includes(`/${MFZ_FOLDER_NAME}/`);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * نسخة PDF صامتة: الداخلي دائماً ثم الخارجي عند التصريح.
+ * تُستخدم من `savePdfQuietly` — لا نافذة مشاركة إطلاقاً.
+ */
+export async function savePdfCopyQuiet(
+  name: string,
+  sourceUri: string
+): Promise<{ internal: string | null; external: string | null }> {
+  let internal: string | null = null;
+  try {
+    if (typeof sourceUri === 'string' && sourceUri.trim()) {
+      const fileName = forceExtension(sanitizeFileName(name), '.pdf');
+      const prepared = await ensureInternalFolder();
+      if (prepared) {
+        const base64 = await prepared.legacy.readAsStringAsync(sourceUri, { encoding: 'base64' });
+        if (typeof base64 === 'string' && base64) {
+          const target = `${prepared.dir}${fileName}`;
+          await prepared.legacy.writeAsStringAsync(target, base64, { encoding: 'base64' });
+          internal = target;
+        }
+      }
+    }
+  } catch {
+    internal = null;
+  }
+
+  let external: string | null = null;
+  try {
+    external = await savePdfCopy(name, sourceUri);
+  } catch {
+    external = null;
+  }
+  return { internal, external };
+}
+
 /** تصفير الذاكرة الداخلية للاختبارات فقط — لا يُستدعى من التطبيق */
 export function __resetFolderStateForTests(): void {
   cachedUri = null;

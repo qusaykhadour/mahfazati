@@ -1,47 +1,176 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { decryptText, encryptText, isEncryptedPayload } from './crypt';
+import { parseImportedDB } from './storage';
 
 /**
- * تعدد المستخدمين على نفس الجهاز:
- *  - فهرس ملفات الشخصيات في مفتاح واحد، وبيانات كل شخصية في مفاتيح مستقلة تماماً.
- *  - المفاتيح القديمة `mahfazati.db.v1` تبقى مصدر الترحيل لأول شخصية.
+ * طبقتان على نفس الجهاز:
+ *  - «مستخدم» (حساب) مجرد فهرس أسماء — لا يخزّن أي بيانات بنفسه.
+ *  - «مساحة» داخل المستخدم = شخصية قديمة بنفس مفاتيحها المعزولة تماماً
+ *    (`mahfazati.profile.<id>.db.v2` + مفاتيح الاسترجاع/النسخ/الإنقاذ).
+ *
+ * العزل مقصود: كل مساحة قاعدة بيانات مستقلة مشفّرة بمفتاح الجهاز، وحذف مساحة
+ * يمحو كل مفاتيحها السبعة، فلا يمكن قراءة بقاياها من مساحة أخرى.
+ *
+ * الترحيل كسول ولا يرمي أبداً: إن وُجدت مساحات بلا فهرس مستخدمين، يُنشأ
+ * «المستخدم الافتراضي» (u-default) ويُنسب إليه كل الملفات القديمة.
  */
+
+/** مستخدم (حساب) — طبقة فهرسة فقط */
+export interface UserMeta {
+  id: string;
+  name: string;
+  createdAt: string;
+}
 
 export interface ProfileMeta {
   id: string;
   name: string;
   createdAt: string;
-  /** لقطة تصغيرية لآخر استخدام — للفرز في منتقي الشخصيات */
+  /** لقطة تصغيرية لآخر استخدام — للفرز في منتقي المساحات */
   lastUsedAt: string;
+  /** المستخدم المالك — السجلات القديمة تُنسب للمستخدم الافتراضي عند القراءة */
+  userId: string;
+}
+
+/** حزمة تصدير/استيراد مستخدم كامل بكل مساحاته (‎.mfz) */
+export interface UserBundle {
+  kind: 'mahfazati-user';
+  version: 1;
+  user: { id: string; name: string };
+  exportedAt: string;
+  spaces: Array<{ id: string; name: string; db: unknown }>;
 }
 
 export const PROFILES_KEY = 'mahfazati.profiles.v1';
 export const ACTIVE_PROFILE_KEY = 'mahfazati.profile.active.v1';
+/** فهرس المستخدمين — قائمة أسماء فقط، لا بيانات */
+export const USERS_KEY = 'mahfazati.users.v1';
+/** معرّف المستخدم الافتراضي المولَّد بالترحيل الكسول */
+export const DEFAULT_USER_ID = 'u-default';
+/** المفتاح القديم للمستخدم الواحد — يُقرأ فقط لاستخراج الاسم عند الترحيل */
+const LEGACY_KEY = 'mahfazati.db.v1';
 
-/** بادئة مفاتيح بيانات الشخصية الواحدة — يكملها storage.ts بكل مفاتيح قاعدة البيانات */
+/** بادئة مفاتيح بيانات المساحة الواحدة — يكملها storage.ts بكل مفاتيح قاعدة البيانات */
 export const PROFILE_DATA_PREFIX = 'mahfazati.profile.';
+
+/** كل مفاتيح مساحة واحدة — تُمسح معاً عند حذف المساحة */
+export const SPACE_KEY_SUFFIXES = [
+  'db.v2',
+  'recovery.v1',
+  'db.backups.v1',
+  'db.rescue.v1',
+  'db.pre-restore.v1',
+  'migration.v2',
+  'db.pre-migration.v1',
+] as const;
+
+/** حدود الأسماء — تمنع أسماء ملفات/مستخدمين مفتعَلة ضخمة */
+const MAX_NAME_LENGTH = 60;
+/** سقف مفاتيح المساحة الواحدة عند الاستيراد — حماية من حزمة ضخمة */
+const MAX_BUNDLE_SPACES = 50;
+/** سقف طول نص الحزمة المقروء — يمنع تحليل ملفات خبيثة عملاقة */
+const MAX_BUNDLE_CHARS = 32_000_000;
 
 export function profileDataKey(profileId: string, baseKey: string): string {
   return `${PROFILE_DATA_PREFIX}${profileId}.${baseKey}`;
+}
+
+function nowISO(): string {
+  return new Date().toISOString();
 }
 
 function newProfileId(): string {
   return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function newUserId(): string {
+  return `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** اسم عرض منظّف — بلا فواصل أسطر ولا أطوال خيالية */
+function boundedName(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const clean = raw.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return fallback;
+  return clean.slice(0, MAX_NAME_LENGTH);
+}
+
+/** معرّف آمن من حزمة خارجية — لا يقبل حقن رموز مسار أو أطوالاً ضخمة */
+function boundedId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.trim();
+  if (!clean || clean.length > 64) return null;
+  if (!/^[A-Za-z0-9._:-]+$/.test(clean)) return null;
+  if (clean.includes('..')) return null;
+  return clean;
+}
+
+/* ==================== قراءة/كتابة فهرس المستخدمين ==================== */
+
+async function readUsers(): Promise<UserMeta[]> {
+  try {
+    const raw = await AsyncStorage.getItem(USERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const out: UserMeta[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const id = boundedId((item as { id?: unknown }).id);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const record = item as { name?: unknown; createdAt?: unknown };
+      out.push({
+        id,
+        name: boundedName(record.name, 'User'),
+        createdAt:
+          typeof record.createdAt === 'string' && record.createdAt ? record.createdAt : nowISO(),
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function writeUsers(users: UserMeta[]): Promise<void> {
+  await AsyncStorage.setItem(USERS_KEY, JSON.stringify(users));
+}
+
+/* ==================== قراءة/كتابة فهرس المساحات ==================== */
+
+/**
+ * قراءة متسامحة مع السجلات القديمة: أي مساحة بلا `userId` صالح تُنسب
+ * للمستخدم الافتراضي، فلا تنكسر `boot.ts`/`store.tsx` القديمة.
+ */
 export async function listProfiles(): Promise<ProfileMeta[]> {
-  const raw = await AsyncStorage.getItem(PROFILES_KEY);
+  const raw = await AsyncStorage.getItem(PROFILES_KEY).catch(() => null);
   if (!raw) return [];
   try {
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string')
-      .map((p) => ({
+    const out: ProfileMeta[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const p = item as {
+        id?: unknown;
+        name?: unknown;
+        createdAt?: unknown;
+        lastUsedAt?: unknown;
+        userId?: unknown;
+      };
+      if (typeof p.id !== 'string' || typeof p.name !== 'string') continue;
+      const createdAt = String(p.createdAt ?? nowISO());
+      out.push({
         id: String(p.id),
         name: String(p.name),
-        createdAt: String(p.createdAt ?? new Date().toISOString()),
-        lastUsedAt: String(p.lastUsedAt ?? p.createdAt ?? new Date().toISOString()),
-      }));
+        createdAt,
+        lastUsedAt: String(p.lastUsedAt ?? createdAt),
+        userId: boundedId(p.userId) ?? DEFAULT_USER_ID,
+      });
+    }
+    return out;
   } catch {
     return [];
   }
@@ -52,40 +181,401 @@ async function writeProfiles(profiles: ProfileMeta[]): Promise<void> {
 }
 
 export async function getActiveProfileId(): Promise<string | null> {
-  return AsyncStorage.getItem(ACTIVE_PROFILE_KEY);
+  try {
+    return await AsyncStorage.getItem(ACTIVE_PROFILE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export async function setActiveProfileId(id: string): Promise<void> {
   await AsyncStorage.setItem(ACTIVE_PROFILE_KEY, id);
   const profiles = await listProfiles();
-  await writeProfiles(
-    profiles.map((p) => (p.id === id ? { ...p, lastUsedAt: new Date().toISOString() } : p))
+  const stamp = nowISO();
+  await writeProfiles(profiles.map((p) => (p.id === id ? { ...p, lastUsedAt: stamp } : p)));
+}
+
+/* ==================== الترحيل الكسول لطبقة المستخدمين ==================== */
+
+/** اسم المستخدم الافتراضي من مخزون المستخدم الواحد القديم — قراءة بسيطة فقط */
+async function legacyUserName(): Promise<string | null> {
+  try {
+    const raw = await AsyncStorage.getItem(LEGACY_KEY);
+    if (!raw || raw.length > MAX_BUNDLE_CHARS) return null;
+    const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
+    const parsed = JSON.parse(text) as { settings?: { userName?: unknown } } | null;
+    const name = parsed?.settings?.userName;
+    return typeof name === 'string' && name.trim() ? boundedName(name, 'User') : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * يضمن وجود فهرس مستخدمين متسق مع المساحات القائمة (ترحيل كسول، idempotent).
+ * لا يرمي أبداً: أي فشل يعيد [] ويُترك التطبيق يعمل كالمعتاد.
+ */
+export async function ensureUserLayer(): Promise<UserMeta[]> {
+  try {
+    const users = await readUsers();
+    const spaces = await listProfiles();
+
+    if (users.length === 0) {
+      if (spaces.length === 0) return [];
+      const name = (await legacyUserName()) ?? 'User';
+      const user: UserMeta = { id: DEFAULT_USER_ID, name, createdAt: nowISO() };
+      await writeUsers([user]);
+      // كل مساحة قديمة بلا مالك صريح تصبح مساحة المستخدم الافتراضي
+      if (spaces.some((space) => space.userId !== DEFAULT_USER_ID)) {
+        await writeProfiles(spaces.map((space) => ({ ...space, userId: DEFAULT_USER_ID })));
+      }
+      return [user];
+    }
+
+    // فهرس موجود: نضمن أن كل مساحة تُشير لمستخدم معروف (لا مساحات يتيمة)
+    const fallback = users.find((user) => user.id === DEFAULT_USER_ID)?.id ?? users[0].id;
+    const known = new Set(users.map((user) => user.id));
+    let changed = false;
+    const fixed = spaces.map((space) => {
+      if (known.has(space.userId)) return space;
+      changed = true;
+      return { ...space, userId: fallback };
+    });
+    if (changed) await writeProfiles(fixed);
+    return users;
+  } catch {
+    return [];
+  }
+}
+
+export async function listUsers(): Promise<UserMeta[]> {
+  return ensureUserLayer();
+}
+
+export async function createUser(name: string): Promise<UserMeta> {
+  const user: UserMeta = {
+    id: newUserId(),
+    name: boundedName(name, 'User'),
+    createdAt: nowISO(),
+  };
+  const users = await readUsers();
+  await writeUsers([...users, user]);
+  return user;
+}
+
+export async function renameUser(id: string, name: string): Promise<void> {
+  const users = await readUsers();
+  await writeUsers(
+    users.map((user) => (user.id === id ? { ...user, name: boundedName(name, user.name) } : user))
   );
 }
 
-/** إنشاء شخصية جديدة وإرجاعها (بدون تفعيلها) */
-export async function createProfile(name: string): Promise<ProfileMeta> {
-  const profile: ProfileMeta = {
+/** المستخدم صاحب المساحة النشِطة — أو أول مستخدم إن لم توجد مساحة نشِطة */
+async function activeUserIdFrom(users: UserMeta[]): Promise<string | null> {
+  const [spaces, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
+  const active = spaces.find((space) => space.id === activeId);
+  if (active) return active.userId;
+  return users[0]?.id ?? null;
+}
+
+export async function getActiveUser(): Promise<UserMeta | null> {
+  try {
+    const users = await ensureUserLayer();
+    if (users.length === 0) return null;
+    const [spaces, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
+    const active = spaces.find((space) => space.id === activeId);
+    if (active) {
+      const owner = users.find((user) => user.id === active.userId);
+      if (owner) return owner;
+    }
+    return users[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** تفعيل مستخدم: يفعّل أول مساحة له إن وُجدت، ولا ينشئ مساحة بنفسه */
+export async function setActiveUser(id: string): Promise<UserMeta | null> {
+  try {
+    const users = await ensureUserLayer();
+    const user = users.find((item) => item.id === id) ?? null;
+    if (!user) return null;
+    const spaces = (await listProfiles()).filter((space) => space.userId === user.id);
+    if (spaces.length > 0) await setActiveProfileId(spaces[0].id);
+    return user;
+  } catch {
+    return null;
+  }
+}
+
+export async function spacesOfUser(userId: string): Promise<ProfileMeta[]> {
+  const profiles = await listProfiles();
+  return profiles.filter((space) => space.userId === userId);
+}
+
+/** المستخدم المالك للمساحة الجديدة افتراضياً: النشِط، وإلا الافتراضي */
+async function ownerForNewSpace(): Promise<string> {
+  try {
+    const user = await getActiveUser();
+    if (user) return user.id;
+  } catch {
+    // الهبوط إلى الافتراضي أدناه
+  }
+  return DEFAULT_USER_ID;
+}
+
+export async function createSpace(name: string, userId?: string): Promise<ProfileMeta> {
+  const owner = userId ?? (await ownerForNewSpace());
+  const stamp = nowISO();
+  const space: ProfileMeta = {
     id: newProfileId(),
-    name: name.trim() || 'User',
-    createdAt: new Date().toISOString(),
-    lastUsedAt: new Date().toISOString(),
+    name: boundedName(name, 'Space'),
+    createdAt: stamp,
+    lastUsedAt: stamp,
+    userId: boundedId(owner) ?? DEFAULT_USER_ID,
   };
   const profiles = await listProfiles();
-  await writeProfiles([...profiles, profile]);
-  return profile;
+  await writeProfiles([...profiles, space]);
+  return space;
+}
+
+export async function renameSpace(id: string, name: string): Promise<void> {
+  const profiles = await listProfiles();
+  await writeProfiles(
+    profiles.map((space) => (space.id === id ? { ...space, name: boundedName(name, space.name) } : space))
+  );
+}
+
+/**
+ * حذف مساحة: يزيل فهرسها وكل مفاتيح بياناتها السبعة.
+ * إن كانت هي النشِطة نفعّل مساحة أخرى لنفس المستخدم، وإلا نمسح مفتاح النشاط
+ * كي لا يبقى مؤشر إلى مساحة محذوفة.
+ */
+export async function deleteSpace(id: string): Promise<void> {
+  try {
+    const profiles = await listProfiles();
+    const victim = profiles.find((space) => space.id === id) ?? null;
+    const remaining = profiles.filter((space) => space.id !== id);
+    await writeProfiles(remaining);
+    await Promise.all(
+      SPACE_KEY_SUFFIXES.map((suffix) => AsyncStorage.removeItem(profileDataKey(id, suffix)))
+    );
+    const active = await getActiveProfileId();
+    if (active !== id) return;
+    const next =
+      (victim ? remaining.find((space) => space.userId === victim.userId) : undefined) ??
+      remaining[0];
+    if (next) await setActiveProfileId(next.id);
+    else await AsyncStorage.removeItem(ACTIVE_PROFILE_KEY);
+  } catch {
+    // فشل الحذف لا يرمي: الشاشة تبقى قابلة للاستعمال
+  }
+}
+
+/** حذف مستخدم: يحذف مساحاته كلها ثم فهرسه، وينقل النشاط لمستخدم آخر */
+export async function deleteUser(id: string): Promise<void> {
+  try {
+    const users = await readUsers();
+    const spaces = (await listProfiles()).filter((space) => space.userId === id);
+    const active = await getActiveProfileId();
+    const activeInside = !!active && spaces.some((space) => space.id === active);
+
+    for (const space of spaces) await deleteSpace(space.id);
+
+    const remainingUsers = users.filter((user) => user.id !== id);
+    await writeUsers(remainingUsers);
+
+    if (!activeInside) return;
+    const all = await listProfiles();
+    let nextId: string | null = null;
+    for (const user of remainingUsers) {
+      const first = all.find((space) => space.userId === user.id);
+      if (first) {
+        nextId = first.id;
+        break;
+      }
+    }
+    if (nextId) await setActiveProfileId(nextId);
+    else await AsyncStorage.removeItem(ACTIVE_PROFILE_KEY);
+  } catch {
+    // لا نرمي: الحذف الجزئي أسوأ من لا حذف
+  }
+}
+
+/* ==================== توافق خلفي (API قديم) ==================== */
+
+/** إنشاء مساحة للمستخدم النشِط — الاسم القديم محفوظ للتوافق */
+export async function createProfile(name: string): Promise<ProfileMeta> {
+  return createSpace(name);
 }
 
 export async function renameProfile(id: string, name: string): Promise<void> {
-  const profiles = await listProfiles();
-  await writeProfiles(profiles.map((p) => (p.id === id ? { ...p, name: name.trim() || p.name } : p)));
+  await renameSpace(id, name);
 }
 
-/** حذف شخصية: يزيل مفتاح فهرس النشاط إن كان هي النشطة، ولا يمس الشخصيات الأخرى */
+/**
+ * حذف شخصية قديم الطراز: يزيل فهرسها والمفاتيح التي يمررها المستدعي فقط
+ * (اختبارات/مسار قديم). الحذف الكامل صار عبر `deleteSpace`.
+ */
 export async function deleteProfile(id: string, dataKeys: string[]): Promise<void> {
   const profiles = await listProfiles();
   await writeProfiles(profiles.filter((p) => p.id !== id));
   await Promise.all(dataKeys.map((k) => AsyncStorage.removeItem(k)));
   const active = await getActiveProfileId();
   if (active === id) await AsyncStorage.removeItem(ACTIVE_PROFILE_KEY);
+}
+
+/* ==================== حزمة المستخدم (‎.mfz) ==================== */
+
+/**
+ * يصدّر مستخدماً كاملاً: اسمه + كل مساحاته ببياناتها المفكوكة (تُشفَّر من جديد
+ * عند الاستيراد بمفتاح الجهاز الهدف).
+ */
+export async function exportUserBundle(userId?: string): Promise<UserBundle | null> {
+  try {
+    const users = await ensureUserLayer();
+    if (users.length === 0) return null;
+    const targetId = userId ?? (await activeUserIdFrom(users));
+    if (!targetId) return null;
+    const user = users.find((item) => item.id === targetId);
+    if (!user) return null;
+    const spaces = (await listProfiles()).filter((space) => space.userId === user.id);
+    if (spaces.length === 0) return null;
+    const exported: UserBundle['spaces'] = [];
+    for (const space of spaces) {
+      try {
+        const raw = await AsyncStorage.getItem(profileDataKey(space.id, 'db.v2'));
+        if (!raw) continue;
+        const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
+        exported.push({ id: space.id, name: space.name, db: JSON.parse(text) });
+      } catch {
+        // مساحة تالفة أو غير قابلة للفك — نتجاوزها بدل إفشال التصدير كله
+      }
+    }
+    if (exported.length === 0) return null;
+    return {
+      kind: 'mahfazati-user',
+      version: 1,
+      user: { id: user.id, name: user.name },
+      exportedAt: nowISO(),
+      spaces: exported,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** يحلّل حزمة مستخدم من نص — null لأي شكل غير معروف أو تالف */
+export function parseUserBundle(text: string): UserBundle | null {
+  try {
+    if (typeof text !== 'string' || !text || text.length > MAX_BUNDLE_CHARS) return null;
+    const parsed = JSON.parse(text) as unknown;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const bundle = parsed as {
+      kind?: unknown;
+      version?: unknown;
+      user?: unknown;
+      exportedAt?: unknown;
+      spaces?: unknown;
+    };
+    if (bundle.kind !== 'mahfazati-user' || bundle.version !== 1) return null;
+    if (!Array.isArray(bundle.spaces) || bundle.spaces.length === 0) return null;
+
+    const rawUser = (bundle.user ?? {}) as { id?: unknown; name?: unknown };
+    const spaces: UserBundle['spaces'] = [];
+    for (const item of bundle.spaces.slice(0, MAX_BUNDLE_SPACES)) {
+      if (!item || typeof item !== 'object') continue;
+      const space = item as { id?: unknown; name?: unknown; db?: unknown };
+      if (!space.db || typeof space.db !== 'object') continue;
+      spaces.push({
+        id: boundedId(space.id) ?? '',
+        name: boundedName(space.name, 'Space'),
+        db: space.db,
+      });
+    }
+    if (spaces.length === 0) return null;
+
+    return {
+      kind: 'mahfazati-user',
+      version: 1,
+      user: { id: boundedId(rawUser.id) ?? '', name: boundedName(rawUser.name, 'User') },
+      exportedAt:
+        typeof bundle.exportedAt === 'string' && bundle.exportedAt ? bundle.exportedAt : nowISO(),
+      spaces,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * يستورد حزمة مستخدم: يضمن فهرس المستخدم، ثم يبني كل مساحة كمخزون مشفّر
+ * جديد (تعقيم كامل عبر `parseImportedDB` قبل التشفير). مساحة تالفة تُتجاوز
+ * ولا تُفشل البقية، والعدّاد يعبّر عمّا كُتب فعلاً.
+ */
+export async function importUserBundle(
+  bundle: UserBundle
+): Promise<{ userId: string; spaces: number; firstSpaceId: string }> {
+  if (!bundle || bundle.kind !== 'mahfazati-user' || bundle.version !== 1) {
+    throw new Error('صيغة حزمة المستخدم غير مدعومة');
+  }
+
+  const users = await readUsers();
+  const wantedId = boundedId(bundle.user?.id);
+  const userId = wantedId ?? newUserId();
+  const userName = boundedName(bundle.user?.name, 'User');
+  const existingUser = users.find((user) => user.id === userId);
+  if (existingUser) {
+    await writeUsers(users.map((user) => (user.id === userId ? { ...user, name: userName } : user)));
+  } else {
+    await writeUsers([...users, { id: userId, name: userName, createdAt: nowISO() }]);
+  }
+
+  const stored = await listProfiles();
+  const byId = new Map(stored.map((space) => [space.id, space]));
+  // معرّفات مساحات مستخدمين آخرين محجوزة — لا نكتب فوقها أبداً
+  const taken = new Set(stored.filter((space) => space.userId !== userId).map((space) => space.id));
+
+  let written = 0;
+  let firstSpaceId = '';
+
+  for (const rawSpace of Array.isArray(bundle.spaces) ? bundle.spaces : []) {
+    try {
+      if (!rawSpace || typeof rawSpace !== 'object') continue;
+      let id = boundedId(rawSpace.id) ?? '';
+      if (!id || taken.has(id)) id = newProfileId();
+      taken.add(id);
+
+      const clean = parseImportedDB(JSON.stringify(rawSpace.db));
+      const payload = await encryptText(JSON.stringify(clean));
+      await AsyncStorage.setItem(profileDataKey(id, 'db.v2'), payload);
+
+      // بيانات مساحة استُبدلت بالكامل: بقايا الاسترجاع/النسخ القديمة تُمسح كي
+      // لا تعيد استعادة محتوى سابق فوق المحتوى المستورد
+      await Promise.all(
+        ['recovery.v1', 'db.backups.v1', 'db.rescue.v1', 'db.pre-restore.v1'].map((suffix) =>
+          AsyncStorage.removeItem(profileDataKey(id, suffix)).catch(() => {})
+        )
+      );
+
+      const stamp = nowISO();
+      const previous = byId.get(id);
+      byId.set(id, {
+        id,
+        name: boundedName(rawSpace.name, previous?.name ?? 'Space'),
+        createdAt: previous?.createdAt ?? stamp,
+        lastUsedAt: stamp,
+        userId,
+      });
+      written += 1;
+      if (!firstSpaceId) firstSpaceId = id;
+    } catch {
+      // مساحة واحدة تالفة لا تُسقط الاستيراد كله
+    }
+  }
+
+  await writeProfiles(Array.from(byId.values()));
+  if (firstSpaceId) await setActiveProfileId(firstSpaceId);
+
+  return { userId, spaces: written, firstSpaceId };
 }

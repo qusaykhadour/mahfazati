@@ -1,10 +1,14 @@
 import React from 'react';
-import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 /**
- * شعار التطبيق داخل الواجهة — نفس هندسة أيقونة المشغّل بالضبط (assets/icon.png):
- * نفس مسارات الدرع والمحفظة ونفس تدرّجات الزمرد والذهب، مرسومة هنا كـ SVG
+ * شعار التطبيق داخل الواجهة — نفس هندسة أيقونة المشغّل (assets/icon.png):
+ * نفس مسارات الدرع والمحفظة ونفس تدرّجات الذهب، مرسومة هنا كـ SVG
  * حتى لا يختلف شعار الشاشة عن أيقونة التطبيق.
+ *
+ * الخلفية شفافة تماماً: لا مستطيل زمردي ولا تدرّج خلف العلامة، لأن الشعار
+ * يظهر فوق بطاقات فاتحة وداكنة على حد سواء. الحدود الخارجية للمسارات
+ * (‎#8C6D1F) تعطي الشكل تعريفاً واضحاً على الخلفيتين.
  *
  * مركز الشعار العمودي في القماشة هو 561 (الدرع 250→872)، لذا نُحجّم حول
  * (512, 512) ثم نُرجع نقطة الارتكاز إلى المركز البصري للقماشة.
@@ -14,19 +18,11 @@ const SHIELD_INNER = 'M240 302 H784 V496 C784 646 640 752 512 814 C384 752 240 6
 const MOTIF = 'translate(512 512) scale(1.05) translate(-512 -561)';
 
 export function Logo({ size = 72, withBackground = true }: { size?: number; withBackground?: boolean }) {
+  // ‏withBackground محفوظ للتوافق مع الاستدعاءات القائمة — لم يعد يرسم أي خلفية
+  void withBackground;
   return (
     <Svg width={size} height={size} viewBox="0 0 1024 1024">
       <Defs>
-        <LinearGradient id="mhBg" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#0B1914" />
-          <Stop offset="0.55" stopColor="#0C2019" />
-          <Stop offset="1" stopColor="#0F2A22" />
-        </LinearGradient>
-        <RadialGradient id="mhGlow" cx="22%" cy="12%" r="72%">
-          <Stop offset="0" stopColor="#F5D061" stopOpacity={0.2} />
-          <Stop offset="0.55" stopColor="#D4AF37" stopOpacity={0.07} />
-          <Stop offset="1" stopColor="#D4AF37" stopOpacity={0} />
-        </RadialGradient>
         <LinearGradient id="mhGold" x1="0.15" y1="0" x2="0.85" y2="1">
           <Stop offset="0" stopColor="#F5D061" />
           <Stop offset="0.45" stopColor="#E5C24F" />
@@ -37,14 +33,6 @@ export function Logo({ size = 72, withBackground = true }: { size?: number; with
           <Stop offset="1" stopColor="#07130F" />
         </LinearGradient>
       </Defs>
-
-      {/* خلفية الزمرد العميقة + توهج ذهبي خفيف أعلى اليسار */}
-      {withBackground ? (
-        <>
-          <Rect width="1024" height="1024" fill="url(#mhBg)" />
-          <Rect width="1024" height="1024" fill="url(#mhGlow)" />
-        </>
-      ) : null}
 
       <G transform={MOTIF}>
         {/* الدرع الذهبي */}

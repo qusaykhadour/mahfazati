@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useDir } from '../components/rtl';
-import { useRouter } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TabBar } from '../components/TabBar';
 import { Logo } from '../components/Logo';
@@ -25,7 +25,7 @@ import type { Tx } from '../lib/types';
 import { useStore } from '../lib/store';
 import { bootTarget } from '../lib/boot';
 import { useI18n } from '../lib/i18n';
-import { listProfiles, getActiveProfileId } from '../lib/profiles';
+import { listProfiles, getActiveProfileId, getActiveUser } from '../lib/profiles';
 
 function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
   const theme = useTheme();
@@ -143,45 +143,65 @@ function QuickAction({
   );
 }
 
+/**
+ * هل عُرض منتقي المستخدمين/المساحات في هذه الجلسة؟
+ * يمنع حلقة التنقل: الإقلاع يوجّه إلى `/profiles` عند وجود أكثر من مساحة،
+ * وبعد التبديل تعود الرئيسية فتُوجَّه إليه من جديد بلا نهاية. نعرضه مرة واحدة
+ * في الجلسة، وبعدها تبقى الرئيسية هي الوجهة دائماً.
+ */
+let selectorShownThisSession = false;
+
 export default function HomeScreen() {
   const { align: alignText, row: dirRow } = useDir();
   const { t, locale } = useI18n();
   const { db, theme, ready, profileCount } = useStore();
-  const router = useRouter();
   const hide = db.settings.hideAmounts === true;
   const wealth = totalWealth(db);
 
   // أول استعمال: توجيه مبكر لشاشة الترحيب — فقط بعد اكتمال التحميل من القرص.
   // نُبعّد فقط عن الرئيسية (onboarding/profiles) ولا نعيد التوجيه إلى '/' أبداً —
   // إعادة التوجيه إلى الرئيسية وهي معروضة هي سبب حلقة التنقل والشاشة السوداء.
-  const redirectTarget = bootTarget(db, profileCount);
+  const redirectTarget = React.useMemo(() => {
+    const target = bootTarget(db, profileCount);
+    if (target === '/profiles' && selectorShownThisSession) return '/';
+    return target;
+  }, [db, profileCount]);
   React.useEffect(() => {
     if (!ready || redirectTarget === '/') return;
+    if (redirectTarget === '/profiles') selectorShownThisSession = true;
     router.replace(redirectTarget);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, redirectTarget]);
 
   /**
-   * اسم المساحة النشِطة — قراءة محلية فقط (بلا أي تعديل على المتجر).
-   * تُحدَّث عند الإقلاع وعند تغيّر عدد المساحات؛ العودة من منتقي المساحات
-   * تُعيد تركيب الشاشة (router.replace) فتُقرأ القيمة الجديدة تلقائياً.
+   * شارة «المستخدم · المساحة» النشِطة — قراءة محلية فقط (بلا أي تعديل على المتجر).
+   * تُحدَّث عند كل تركيز للشاشة (العودة من منتقي المساحات) وعند تغيّر عدد المساحات.
    */
-  const [spaceName, setSpaceName] = React.useState<string | null>(null);
-  React.useEffect(() => {
-    let alive = true;
-    Promise.all([listProfiles(), getActiveProfileId()])
-      .then(([profiles, activeId]) => {
-        if (!alive) return;
-        const active = profiles.find((p) => p.id === activeId) ?? profiles[0];
-        setSpaceName(active?.name ?? null);
-      })
-      .catch(() => {
-        if (alive) setSpaceName(null);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [ready, profileCount]);
+  const [identity, setIdentity] = React.useState<{ user: string | null; space: string | null }>({
+    user: null,
+    space: null,
+  });
+  useFocusEffect(
+    React.useCallback(() => {
+      let alive = true;
+      Promise.all([getActiveUser(), listProfiles(), getActiveProfileId()])
+        .then(([activeUser, profiles, activeId]) => {
+          if (!alive) return;
+          const active = profiles.find((space) => space.id === activeId) ?? profiles[0];
+          setIdentity({ user: activeUser?.name ?? null, space: active?.name ?? null });
+        })
+        .catch(() => {
+          if (alive) setIdentity({ user: null, space: null });
+        });
+      return () => {
+        alive = false;
+      };
+    }, [ready, profileCount])
+  );
+  const identityLabel =
+    identity.user && identity.space
+      ? `${identity.user} · ${identity.space}`
+      : identity.space ?? identity.user;
   const totals = monthTotals(db, monthKey(new Date()));
   const groups = groupByDay([...db.txs].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 80), locale);
 
@@ -217,12 +237,12 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        {/* شارة المساحة النشِطة — نقرة واحدة تفتح منتقي المساحات (القفل بالبصمة هناك) */}
+        {/* شارة «المستخدم · المساحة» — نقرة واحدة تفتح مدير المستخدمين والمساحات (القفل بالبصمة هناك) */}
         <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
           <Pressable
             onPress={() => router.push('/profiles')}
             accessibilityRole="button"
-            accessibilityLabel={t('home.activeSpace')}
+            accessibilityLabel={t('home.manageUsers')}
             hitSlop={8}
             style={({ pressed }) => ({
               flexDirection: dirRow,
@@ -237,12 +257,12 @@ export default function HomeScreen() {
               opacity: pressed ? 0.7 : 1,
             })}
           >
-            <Text style={{ fontSize: 12 }}>🏠</Text>
+            <Text style={{ fontSize: 12 }}>👤</Text>
             <Text
               numberOfLines={1}
-              style={{ color: theme.primary, fontWeight: '900', fontSize: 12.5, maxWidth: 168 }}
+              style={{ color: theme.primary, fontWeight: '900', fontSize: 12.5, maxWidth: 188 }}
             >
-              {spaceName ?? t('profiles.title')}
+              {identityLabel ?? t('profiles.title')}
             </Text>
             <View style={{ width: 1, height: 11, backgroundColor: theme.border }} />
             <Text style={{ color: theme.muted, fontWeight: '700', fontSize: 11 }}>
