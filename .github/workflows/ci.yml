@@ -56,6 +56,11 @@ jobs:
           java-version: 17
       - name: Expo prebuild (android)
         run: npx expo prebuild -p android --no-install
+      # تثبيت معماريات 64-bit في الملفات **المولّدة فعلياً**: بعض إصدارات قالب
+      # prebuild لا تكتب reactNativeArchitectures ولا abiFilters، فتصل الملفات
+      # ناقصة إلى خطوة التحقق. هذا السكربت يضمن الصيغة قبل التحقق والبناء.
+      - name: Enforce 64-bit ABIs in generated Gradle files
+        run: node scripts/enforce-android-abis.cjs android
       # حراسة توافق المتجر والإعدادات المولّدة (سريعة، قبل أي بناء):
       # 1) arm64-v8a إجباري — Google Play يرفض حزمة بلا معمارية 64-bit.
       # 2) MANAGE_EXTERNAL_STORAGE ممنوعة نهائياً (الوصول الشامل للملفات).
@@ -78,6 +83,9 @@ jobs:
           fi
           abi_source="${abis}${filters}"
           if [ -z "$abi_source" ] || [ "$abi_source" != *arm64-v8a* ]; then
+            echo "--- تشخيص: أسطر المعماريات في الملفات المولّدة ---"
+            echo "[gradle.properties]"; grep -n 'eactNativeArch' android/gradle.properties 2>/dev/null || echo "  (no reactNativeArchitectures line)"
+            echo "[app/build.gradle]"; grep -n 'abiFilters' android/app/build.gradle 2>/dev/null || echo "  (no abiFilters line)"
             fail "arm64-v8a is missing from reactNativeArchitectures/abiFilters"
           fi
 

@@ -595,3 +595,13 @@
   3. الصيغة المحقونة تطابق شرط الفحص في `ci.yml` حرفياً (`^reactNativeArchitectures` + احتواء `abiFilters` لـ`arm64-v8a`).
 - **التحقق محلياً بلا prebuild**: فحص صيغة `node --check` + اختبارات دوال نقية (إضافة/تحديث/تكرار الخاصية، حقن البلوك داخل `defaultConfig` وتوازن الأقواس، تطبيع `ndk` موجود، تجاهل أقواس داخل النصوص/التعليقات، وتسجيل مودات `manifest/gradleProperties/appBuildGradle/dangerous`) — كلها ناجحة.
 - **الفحوص**: `npx tsc --noEmit` ناجح · `npm run check:i18n` ناجح (687/687) · `npm test` **31 مجموعة / 369 اختباراً** · **صفر BOM**. **لا بناء Android محلي إطلاقاً**؛ وأُعيد تثبيت الوسم `v3.2.1` ليعيد CI البناء بالتحقق الجديد.
+
+#### 2026-12-08 (تكملة) — CI #53 فشل بنفس رسالة ABI رغم تعديل الـPlugin: الحل الحاسم بسكربت بعد prebuild
+- **الدليل**: `GET /actions/runs` أظهر أن Run **53** هو الكوميت `dfc3234` نفسه، وخطوة `Expo prebuild` **نجحت** بينما `Verify generated Android config` فشلت — أي أن الـPlugin (`withGradleProperties`/`withAppBuildGradle`) لم تُنتج الأثر المطلوب في الملفات المولّدة على قالب Expo الحالي، بلا أي خطأ ظاهر.
+- **الحل الحاسم**: سكربت جديد `scripts/enforce-android-abis.cjs` يعمل على `android/` **بعد** prebuild مباشرة ويضمن:
+  1. سطر `reactNativeArchitectures=armeabi-v7a,arm64-v8a` في `android/gradle.properties` (إضافة أو استبدال قيمة سابقة).
+  2. بلوك `ndk { abiFilters "armeabi-v7a", "arm64-v8a" }` داخل `defaultConfig` في `android/app/build.gradle` (حقن أو تطبيع بلوك موجود)، بإعادة استخدام دوال التطبيع النقية من نفس الـPlugin.
+  3. **تحقق ذاتي** بنفس شرط CI حرفياً ويفشل برسالة واضحة إن بقي ناقصاً.
+- **`ci.yml`**: خطوة `Enforce 64-bit ABIs in generated Gradle files` بعد prebuild وقبل التحقق، وأُضيفت في خطوة التحقق طباعة تشخيصية (أسطر المعماريات الفعلية) قبل أي فشل مستقبلي.
+- **الفحص محلياً بلا أي prebuild**: اختبار السكربت على مجلد أندرويد وهمي — إضافة/تحديث الخاصية، حقن/تطبيع `ndk`، التكرار idempotent، ومحاكاة greps الـCI = ناجح في كل الحالات؛ و`js-yaml` يقرأ الـworkflow مع ترتيب الخطوات الجديد.
+- **الفحوص العامة**: `npx tsc --noEmit` ناجح · `npm run check:i18n` (687/687) · `npm test` **31/369** · **صفر BOM**. ثم الرفع وإعادة تثبيت وسم `v3.2.1`.
