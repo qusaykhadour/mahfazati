@@ -91,7 +91,9 @@ jobs:
           echo "abiFilters: ${filters:-<none>}"
           # تشخيص عامّ يظهر في تبويب Annotations (لا يحتاج تنزيل سجلات)
           echo "::notice::ABI cwd=$(pwd) props=${abis:-<none>} filters=${filters:-<none>}"
-          if [ -z "$abi_source" ] || [ "$abi_source" != *arm64-v8a* ]; then
+          # ملاحظة: لا نستخدم أقواس `[` المفردة مع `*` (تُقارن حرفياً في بعض الأصداف)،
+          # بل `grep -q` وهو مطابق حرفي مضمون في bash/sh.
+          if [ -z "$abi_source" ] || ! printf '%s' "$abi_source" | grep -q 'arm64-v8a'; then
             diag_props="$(tail -n 3 android/gradle.properties 2>/dev/null | tr '\n' '|')"
             diag_gradle="$(grep -m2 -n 'abiFilters' android/app/build.gradle 2>/dev/null | tr '\n' '|')"
             echo "::warning::ABI diag cwd=$(pwd) props_exists=$([ -f android/gradle.properties ] && echo yes || echo no) gradle_exists=$([ -f android/app/build.gradle ] && echo yes || echo no)"
@@ -114,7 +116,7 @@ jobs:
           # 3) البصمة إن وُجدت: لا بد أن تكون اختيارية
           fingerprint_lines="$(grep 'android.hardware.fingerprint' "$manifest" || true)"
           if [ -n "$fingerprint_lines" ]; then
-            if [[ "$fingerprint_lines" != *'android:required="false"'* ]]; then
+            if ! printf '%s' "$fingerprint_lines" | grep -q 'android:required="false"'; then
               fail 'android.hardware.fingerprint must be declared with android:required="false"'
             fi
           fi
