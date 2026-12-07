@@ -33,6 +33,8 @@ const path = require('path');
 const {
   withAndroidManifest,
   withDangerousMod,
+  withGradleProperties,
+  withAppBuildGradle,
   AndroidConfig,
 } = require('@expo/config-plugins');
 
@@ -53,6 +55,175 @@ const OPTIONAL_FEATURES = [
 
 // صلاحية الوصول الشامل للملفات — ممنوعة في هذا المشروع نهائياً
 const FORBIDDEN_PERMISSION = 'android.permission.MANAGE_EXTERNAL_STORAGE';
+
+/* ----------------------------------------------------------------------------
+ * المعماريات (ABI) — سبب وجود هذا الجزء:
+ * فشل بناء CI في خطوة «Verify generated Android config» بالرسالة
+ *   arm64-v8a is missing from reactNativeArchitectures/abiFilters
+ * لأن قالب `expo prebuild` الحالي لم يكتب `reactNativeArchitectures` في
+ * `android/gradle.properties` ولا `ndk { abiFilters ... }` في `app/build.gradle`.
+ * Google Play يرفض حزمة بلا 64-bit، لذلك نفرض المعماريتين المطلوبتين صراحةً:
+ *   - الخاصية `reactNativeArchitectures=armeabi-v7a,arm64-v8a`
+ *   - بلوك `ndk { abiFilters "armeabi-v7a", "arm64-v8a" }` داخل `defaultConfig`
+ * الصيغة أعلاه مطابقة حرفياً لشرط الفحص في `.github/workflows/ci.yml`
+ * (grep على `^reactNativeArchitectures` ثم بحث عن `arm64-v8a` في `abiFilters`).
+ * -------------------------------------------------------------------------- */
+
+/** القيمة المفروضة لمعماريات React Native (32-bit + 64-bit فقط) */
+const ABI_VALUE = 'armeabi-v7a,arm64-v8a';
+/** اسم الخاصية في gradle.properties */
+const ABI_PROPERTY_KEY = 'reactNativeArchitectures';
+/** سطر abiFilters الذي نضمنه داخل defaultConfig */
+const ABI_FILTERS_LINE = `abiFilters "armeabi-v7a", "arm64-v8a"`;
+
+/**
+ * يضمن خاصية `reactNativeArchitectures` في قائمة خصائص gradle.properties.
+ * دالة نقية تتصرّف على مصفوفة `modResults` نفسها (بنية Expo PropertiesItem).
+ * @param {Array<object>} gradleProperties
+ * @returns {{ changed: boolean, action: 'added'|'updated'|'unchanged'|'invalid' }}
+ */
+function applyAbiGradleProperties(gradleProperties) {
+  if (!Array.isArray(gradleProperties)) return { changed: false, action: 'invalid' };
+
+  const index = gradleProperties.findIndex(
+    (item) => item && item.type === 'property' && item.key === ABI_PROPERTY_KEY
+  );
+
+  if (index >= 0) {
+    if (gradleProperties[index].value === ABI_VALUE) {
+      return { changed: false, action: 'unchanged' };
+    }
+    gradleProperties[index].value = ABI_VALUE;
+    return { changed: true, action: 'updated' };
+  }
+
+  gradleProperties.push({ type: 'property', key: ABI_PROPERTY_KEY, value: ABI_VALUE });
+  return { changed: true, action: 'added' };
+}
+
+/**
+ * يجد موضع '}' المطابق لـ '{' مع تجاهل الأقواس داخل النصوص والتعليقات (Groovy).
+ * @param {string} text
+ * @param {number} openIndex موضع '{'
+ * @returns {number} موضع '}' أو -1
+ */
+function findBlockEnd(text, openIndex) {
+  let depth = 0;
+  let i = openIndex;
+  while (i < text.length) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    // تعليق سطري
+    if (ch === '/' && next === '/') {
+      const end = text.indexOf('\n', i);
+      if (end === -1) return -1;
+      i = end + 1;
+      continue;
+    }
+    // تعليق كتلي
+    if (ch === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end === -1) return -1;
+      i = end + 2;
+      continue;
+    }
+    // نص مفرد أو مزدوج
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      i += 1;
+      while (i < text.length) {
+        if (text[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (text[i] === quote) {
+          i += 1;
+          break;
+        }
+        if (text[i] === '\n') break;
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+    i += 1;
+  }
+  return -1;
+}
+
+/**
+ * يضمن بلوك `ndk { abiFilters … }` داخل `defaultConfig` في app/build.gradle.
+ * دالة نقية على نص الملف: تعدّل نصاً موجوداً وتضيف بلوكاً جديداً عند الحاجة.
+ * @param {string} contents محتوى build.gradle المولّد
+ * @returns {{ contents: string, changed: boolean, action: string }}
+ */
+function applyAbiBuildGradle(contents) {
+  if (typeof contents !== 'string' || !contents.trim()) {
+    return { contents: contents || '', changed: false, action: 'invalid' };
+  }
+
+  // ١) بلوك ndk موجود في أي مكان: نطبّع abiFilters داخله
+  const ndkMatch = /\bndk\s*\{/.exec(contents);
+  if (ndkMatch) {
+    const open = ndkMatch.index + ndkMatch[0].length - 1;
+    const close = findBlockEnd(contents, open);
+    if (close > -1) {
+      const body = contents.slice(open + 1, close);
+      if (/\babiFilters\b/.test(body)) {
+        if (body.includes('arm64-v8a')) {
+          return { contents, changed: false, action: 'unchanged' };
+        }
+        const newBody = body.replace(/abiFilters[^\n]*/g, ABI_FILTERS_LINE);
+        return {
+          contents: contents.slice(0, open + 1) + newBody + contents.slice(close),
+          changed: true,
+          action: 'normalized',
+        };
+      }
+      // بلوك ndk بلا abiFilters: نضيف السطر داخله
+      const eol = contents.includes('\r\n') ? '\r\n' : '\n';
+      const lineStart = contents.lastIndexOf('\n', open) + 1;
+      const indent = /^[ \t]*/.exec(contents.slice(lineStart));
+      const inner = `${indent ? indent[0] : ''}    `;
+      const insertion = `${eol}${inner}${ABI_FILTERS_LINE}`;
+      return {
+        contents: contents.slice(0, close) + insertion + `${eol}${indent ? indent[0] : ''}` + contents.slice(close),
+        changed: true,
+        action: 'filled-ndk',
+      };
+    }
+  }
+
+  // ٢) لا بلوك ndk: نضيفه كأول سطر داخل defaultConfig
+  const defaultConfigMatch = /\bdefaultConfig\s*\{/.exec(contents);
+  if (!defaultConfigMatch) {
+    return { contents, changed: false, action: 'no-defaultConfig' };
+  }
+  const open = defaultConfigMatch.index + defaultConfigMatch[0].length - 1;
+  const close = findBlockEnd(contents, open);
+  if (close < 0) {
+    return { contents, changed: false, action: 'unbalanced-defaultConfig' };
+  }
+
+  const eol = contents.includes('\r\n') ? '\r\n' : '\n';
+  const lineStart = contents.lastIndexOf('\n', open) + 1;
+  const indentMatch = /^[ \t]*/.exec(contents.slice(lineStart));
+  const indent = indentMatch ? indentMatch[0] : '        ';
+  const inner = `${indent}    `;
+  const injection = `${eol}${inner}ndk {${eol}${inner}    ${ABI_FILTERS_LINE}${eol}${inner}}${eol}${indent}`;
+
+  return {
+    contents: contents.slice(0, close) + injection + contents.slice(close),
+    changed: true,
+    action: 'injected',
+  };
+}
 
 /**
  * يُرجع مصفوفة عناصر `uses-feature` في جذر المانيفست، وينشئها إن غابت.
@@ -215,7 +386,32 @@ module.exports = function withTabletFeatures(config) {
     return cfg;
   });
 
-  return withDangerousMod(withManifest, ['android', injectMarkerComment]);
+  // 3) المعماريات في gradle.properties: reactNativeArchitectures=armeabi-v7a,arm64-v8a
+  const withProps = withGradleProperties(withManifest, (cfg) => {
+    const result = applyAbiGradleProperties(cfg.modResults);
+    if (result.changed) {
+      console.log(`[${MARKER}] reactNativeArchitectures ${result.action}: ${ABI_VALUE}`);
+    } else if (result.action === 'invalid') {
+      console.warn(`[${MARKER}] gradle.properties items unavailable — ABI property skipped`);
+    }
+    return cfg;
+  });
+
+  // 4) المعماريات في app/build.gradle: ndk { abiFilters "armeabi-v7a", "arm64-v8a" }
+  const withGradle = withAppBuildGradle(withProps, (cfg) => {
+    const mod = cfg.modResults;
+    if (!mod || typeof mod !== 'object') return cfg;
+    const result = applyAbiBuildGradle(mod.contents);
+    if (result.changed) {
+      mod.contents = result.contents;
+      console.log(`[${MARKER}] ndk abiFilters ${result.action}: ${ABI_FILTERS_LINE}`);
+    } else if (result.action !== 'unchanged') {
+      console.warn(`[${MARKER}] ndk abiFilters not applied (${result.action}) — CI will verify`);
+    }
+    return cfg;
+  });
+
+  return withDangerousMod(withGradle, ['android', injectMarkerComment]);
 };
 
 // تُصدَّر للاختبار المحلي فقط (لا تؤثر على استدعاء Expo للإضافة)
@@ -225,3 +421,9 @@ module.exports.FORBIDDEN_PERMISSION = FORBIDDEN_PERMISSION;
 module.exports.applyTabletFeatures = applyTabletFeatures;
 module.exports.hasForbiddenStoragePermission = hasForbiddenStoragePermission;
 module.exports.assertNoBroadStorage = assertNoBroadStorage;
+module.exports.ABI_VALUE = ABI_VALUE;
+module.exports.ABI_PROPERTY_KEY = ABI_PROPERTY_KEY;
+module.exports.ABI_FILTERS_LINE = ABI_FILTERS_LINE;
+module.exports.applyAbiGradleProperties = applyAbiGradleProperties;
+module.exports.applyAbiBuildGradle = applyAbiBuildGradle;
+module.exports.findBlockEnd = findBlockEnd;

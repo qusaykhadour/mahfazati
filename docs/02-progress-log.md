@@ -586,3 +586,12 @@
 - **التوثيق**: `README.md` (عربي/إنجليزي)، `CHANGELOG.md` (قسمان `3.2.0` و`3.2.1`)، و`PROJECT_HANDOVER.md` (ملفات جديدة، أقسام 13/14، حالة الأفكار) حُدّثت للمزايا والقيود الصادقة.
 - **الفحوص**: `npx tsc --noEmit` ناجح · `npm run check:i18n` ناجح (687/687) · `npm test` **31 مجموعة / 369 اختباراً ناجحاً** · **صفر BOM** في `package.json`/`app.json`/`tsconfig.json`/`i18n/*.json`. **لا بناء Android محلي إطلاقاً**.
 - **النشر**: `main` + الوسم الرسمي **`v3.2.1`** (versionCode 5) لبناء الحزمة الموقّعة على GitHub Actions.
+
+### 2026-12-08 — إصلاح فشل CI: `arm64-v8a is missing from reactNativeArchitectures/abiFilters`
+- **العَرَض**: خطوة `Verify generated Android config` في `ci.yml` فشلت بعد prebuild: لا `reactNativeArchitectures` في `android/gradle.properties` ولا `abiFilters` في `android/app/build.gradle` (قالب prebuild لم يكتبهما).
+- **الإصلاح في `plugins/withTabletFeatures.js`** (نفس الـConfig Plugin المربوط في `app.json`، بلا أي تغيير في `app.json`):
+  1. `withGradleProperties`: يضمن `reactNativeArchitectures=armeabi-v7a,arm64-v8a` (إضافة أو تصحيح القيمة، idempotent).
+  2. `withAppBuildGradle`: يضمن داخل `defaultConfig` بلوك `ndk { abiFilters "armeabi-v7a", "arm64-v8a" }` — يُضاف إن غاب، ويُطبَّع إن وُجد بـ`abiFilters` ناقص (ماسح أقواس يراعي النصوص والتعليقات في Groovy)، وidempotent.
+  3. الصيغة المحقونة تطابق شرط الفحص في `ci.yml` حرفياً (`^reactNativeArchitectures` + احتواء `abiFilters` لـ`arm64-v8a`).
+- **التحقق محلياً بلا prebuild**: فحص صيغة `node --check` + اختبارات دوال نقية (إضافة/تحديث/تكرار الخاصية، حقن البلوك داخل `defaultConfig` وتوازن الأقواس، تطبيع `ndk` موجود، تجاهل أقواس داخل النصوص/التعليقات، وتسجيل مودات `manifest/gradleProperties/appBuildGradle/dangerous`) — كلها ناجحة.
+- **الفحوص**: `npx tsc --noEmit` ناجح · `npm run check:i18n` ناجح (687/687) · `npm test` **31 مجموعة / 369 اختباراً** · **صفر BOM**. **لا بناء Android محلي إطلاقاً**؛ وأُعيد تثبيت الوسم `v3.2.1` ليعيد CI البناء بالتحقق الجديد.
