@@ -62,6 +62,11 @@ function RootStack() {
     },
     []
   );
+  // ملاحظة ثبات (مهمة لقفل البصمة): `LockGate` هنا في موقع ثابت داخل `RootStack`
+  // الذي يُصيَّر مرة واحدة تحت `StoreProvider`، وليس داخل `<Stack>` ولا يحمل `key`.
+  // لذلك لا يُعاد تركيبه (unmount/mount) عند تغيّر المسار أو عند تغيّر حالة المخزن —
+  // وهذا شرط لازب حتى لا يُعاد القفل ويُطلب الحيوي من جديد بعد كل تنقّل.
+  // أي إعادة هيكلة هنا يجب أن تحافظ على هذا الموقع الثابت.
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />

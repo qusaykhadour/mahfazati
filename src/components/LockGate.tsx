@@ -3,7 +3,14 @@ import { AppState, Text, View } from 'react-native';
 import { Btn, useTheme } from './ui';
 import { Logo } from './Logo';
 import { AUTO_LOCK_MS, authenticate, checkBiometric } from '../lib/security';
-import { decideAppStateEvent } from '../lib/lock-guard';
+import {
+  canAutoPromptNow,
+  decideAppStateEvent,
+  isSessionUnlocked,
+  markSessionLocked,
+  markSessionUnlocked,
+  noteAutoTrigger,
+} from '../lib/lock-guard';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
@@ -11,19 +18,19 @@ import { useI18n } from '../lib/i18n';
  * بوابة القفل: تغمّد التطبيق كاملاً عند التفعيل، وعند العودة بعد غياب ربع ساعة.
  * تُستخدم فقط عندما يكون القفل مفعّلاً بالإعدادات. فشل القفل لا يلمس البيانات أبداً.
  *
- * ⚠️ عطل ميداني (أندرويد / MIUI / HyperOS) أُصلح هنا:
- * نافذة البصمة النظامية تُطلق أحداث `AppState` انتقالية (`active → inactive → active`)
- * عند فتحها وإغلاقها. المستمع كان يحسبها "غياباً" طويلاً فيعيد `locked = true` بعد
- * نجاح المصادقة ويستدعي البصمة من جديد → حلقة لا نهائية بلا فتح.
+ * ⚠️ عطل ميداني متكرر (أندرويد / MIUI / HyperOS) أُصلح هنا نهائياً:
+ * نافذة البصمة النظامية تُطلق `AppState` انتقالية (`active → inactive → active`)، وبعض
+ * أجهزة MIUI تُوصلها **متأخرة** بعد نجاح التحقق. المستمع كان يحسبها خمولاً فيعيد
+ * `locked = true` ويطلب البصمة من جديد → حلقة لا نهائية.
  *
- * الحل المُطبّق (ثلاثة حراس، كلهم refs لا state حتى لا يسببوا إعادة تصيير):
- *  ١) `isAuthenticatingRef`: يمنع أي استدعاء متداخل للمصادقة أثناء سير عملية التحقق.
- *  ٢) `lastAuthSuccessAtRef`: وقت آخر نجاح — يفتح فترة سماح `AUTH_GRACE_MS` (~ثانيتان)
- *     تُهمل خلالها أي أحداث `AppState` انتقالية ولا تُسجّل خمولاً ولا تعيد القفل.
- *  ٣) `autoTriggeredRef`: المصادقة التلقائية تُطلق مرة واحدة لكل قفل حقيقي فقط،
- *     ولا تُصفَّر إلا بقفل حقيقي بعد خمول فعلي (أو تفعيل القفل/إقلاع بارد)،
- *     فلا تتكرر النافذة مع كل إعادة تصيير أو تغيّر حالة.
- * زر الفتح اليدوي يبقى متاحاً دائماً (معطّلاً فقط أثناء نافذة قائمة) احتياطاً لإلغاء المستخدم.
+ * الإصلاح بأربع طبقات مستقلة (كل واحدة وحدها تكفي لكسر الحلقة):
+ *  ١) `isAuthenticatingRef`: تُهمل كل أحداث `AppState` ما دامت المصادقة جارية.
+ *  ٢) `authEndedAtRef`: فترة سماح `AUTH_GRACE_MS` (٤ ثوانٍ) تبدأ من **انتهاء**
+ *     `authenticateAsync` (في `finally`) لا من بدايته — فالتأخير المتأخر لـMIUI يقع داخلها.
+ *  ٣) تصفير `backgroundedAtRef` إلى `null` فور النجاح: لا مدة خمول قديمة تُحسب لاحقاً.
+ *  ٤) قاطع التيار في `lock-guard`: مصادقة تلقائية واحدة كل ١٠ ثوانٍ على الأكثر، وجلسة
+ *     على مستوى الوحدة تنجو من إعادة تركيب المكوّن. أي قفل غير متوقع داخل النافذة يعرض
+ *     زر «فتح القفل» اليدوي بهدوء فقط. النتيجة: الحلقة مستحيلة بنيوياً.
  */
 export function LockGate({ children }: { children: React.ReactNode }) {
   const { db } = useStore();
@@ -31,22 +38,24 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const theme = useTheme();
   const enabled = db.settings.lockEnabled === true;
 
-  const [locked, setLocked] = useState(false);
+  // القفل يبدأ من الجلسة لا من دورة حياة المكوّن: إعادة التركيب بعد نجاح الفتح
+  // لا تُعيد القفل (وإلا صار MIUI قادراً على إنتاج حلقة عبر إعادة التركيب).
+  const [locked, setLocked] = useState<boolean>(() => enabled && !isSessionUnlocked());
   const [label, setLabel] = useState(t('lock.fingerprint'));
   const [checking, setChecking] = useState(false);
   const [failedOnce, setFailedOnce] = useState(false);
 
   /** ١) حارس التزامن: مصادقة واحدة فقط في أي لحظة */
   const isAuthenticatingRef = useRef(false);
-  /** ٢) وقت آخر نجاح مصادقة — أساس فترة السماح */
-  const lastAuthSuccessAtRef = useRef(0);
-  /** ٣) هل صُرفت المحاولة التلقائية لهذا القفل؟ */
+  /** ٢) لحظة انتهاء المصادقة — بداية فترة السماح الحقيقية */
+  const authEndedAtRef = useRef(0);
+  /** ٣) وقت الخروج الحقيقي — يُصفَّر إلى null فور نجاح المصادقة */
+  const backgroundedAtRef = useRef<number | null>(null);
+  /** ٤) هل صُرفت المحاولة التلقائية لهذا القفل؟ */
   const autoTriggeredRef = useRef(false);
-  /** وقت الخروج من التطبيق (يُسجَّل فقط خارج نافذة المصادقة) */
-  const lastAway = useRef<number | null>(null);
-  const wasEnabled = useRef(false);
+  const wasEnabledRef = useRef(false);
   const mountedRef = useRef(true);
-  /** اسم طريقة التحقق واسم الترجمة عبر refs: حتى يبقى `attemptUnlock` ثابتاً بلا إعادة إنشاء */
+  /** اسم طريقة التحقق والترجمة عبر refs: حتى يبقى `attemptUnlock` ثابتاً بلا إعادة إنشاء */
   const labelRef = useRef(t('lock.fingerprint'));
   const tRef = useRef(t);
 
@@ -56,6 +65,10 @@ export function LockGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     mountedRef.current = true;
+    // تشخيص فقط: لو أعاد النظام تركيب البوابة بعد فتح القفل، نسجّل ذلك في وحدة التحكم
+    if (isSessionUnlocked()) {
+      console.warn('LockGate: أُعيد تركيبه بعد فتح القفل — حارس الجلسة منع إعادة القفل');
+    }
     return () => {
       mountedRef.current = false;
     };
@@ -73,18 +86,17 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
-  // تفعيل القفل (أو إقلاع بارد والقفل مفعّل) = قفل حقيقي جديد ⇒ محاولة تلقائية واحدة
+  // تفعيل القفل (أو إقلاع بارد) = قفل حقيقي جديد — إلا إن كانت الجلسة مفتوحة بالفعل
   useEffect(() => {
-    if (enabled && !wasEnabled.current) {
-      autoTriggeredRef.current = false;
-      lastAway.current = null;
+    if (enabled && !wasEnabledRef.current && !isSessionUnlocked()) {
+      backgroundedAtRef.current = null;
       setLocked(true);
     }
     if (!enabled) {
-      autoTriggeredRef.current = false;
+      markSessionLocked();
       setLocked(false);
     }
-    wasEnabled.current = enabled;
+    wasEnabledRef.current = enabled;
   }, [enabled]);
 
   /**
@@ -92,16 +104,17 @@ export function LockGate({ children }: { children: React.ReactNode }) {
    * فلا تُعاد إنشاؤها عند إعادة التصيير ولا تُعيد إطلاق المصادقة تلقائياً.
    */
   const attemptUnlock = useCallback(async () => {
-    if (isAuthenticatingRef.current) return; // ١) لا استدعاء متداخل أبداً
+    if (isAuthenticatingRef.current) return; // لا استدعاء متداخل أبداً
     isAuthenticatingRef.current = true;
     if (mountedRef.current) setChecking(true);
     try {
       const ok = await authenticate(tRef.current('lock.unlockWith', { label: labelRef.current }));
       if (!mountedRef.current) return;
       if (ok) {
-        // ٢) نجاح: نفتح القفل ونسجّل وقت النجاح ليفتح فترة السماح التي تُهمل
-        //    أحداث AppState الناتجة عن إغلاق نافذة البصمة النظامية.
-        lastAuthSuccessAtRef.current = Date.now();
+        // ٣) تصفير الخمول فور النجاح: لا مدة قديمة تُحسب عند إغلاق نافذة البصمة
+        backgroundedAtRef.current = null;
+        // ٤) تسجيل الفتح على مستوى الجلسة: إعادة التركيب لا تُعيد القفل
+        markSessionUnlocked();
         setFailedOnce(false);
         setLocked(false);
       } else {
@@ -112,6 +125,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       if (mountedRef.current) setFailedOnce(true);
     } finally {
       isAuthenticatingRef.current = false;
+      // ٢) فترة السماح تبدأ من **انتهاء** المصادقة (نجحت أو فشلت)، لا من بدايتها
+      authEndedAtRef.current = Date.now();
       if (mountedRef.current) setChecking(false);
     }
   }, []);
@@ -125,24 +140,29 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         enabled,
         autoLockMs: AUTO_LOCK_MS,
         authenticating: isAuthenticatingRef.current,
-        lastAuthSuccessAt: lastAuthSuccessAtRef.current,
-        lastAwayAt: lastAway.current,
+        authEndedAt: authEndedAtRef.current,
+        backgroundedAt: backgroundedAtRef.current,
       });
-      // داخل نافذة المصادقة أو فترة السماح: لا إعادة قفل ولا تسجيل خمول إطلاقاً
+      // أثناء المصادقة أو في فترة السماح: لا إعادة قفل ولا تسجيل خمول إطلاقاً
       if (decision.ignored) return;
-      lastAway.current = decision.lastAwayAt;
-      // قفل حقيقي بعد خمول فعلي: نسمح بمحاولة تلقائية واحدة لهذا القفل
-      if (decision.clearAutoTriggered) autoTriggeredRef.current = false;
-      if (decision.relock) setLocked(true);
+      backgroundedAtRef.current = decision.backgroundedAt;
+      if (decision.relock) {
+        // قفل حقيقي بعد خمول فعلي: يُصفَّر قاطع التيار ويُقفل التطبيق
+        autoTriggeredRef.current = false;
+        markSessionLocked();
+        setLocked(true);
+      }
     });
     return () => sub.remove();
   }, [enabled]);
 
-  // المصادقة التلقائية مرة واحدة فقط عند انتقال القفل إلى true — بلا حلقة
+  // المصادقة التلقائية: مرة واحدة لكل قفل، وبفاصل ١٠ ثوانٍ على الأقل — لا حلقة ممكنة
   useEffect(() => {
     if (!locked) return;
-    if (autoTriggeredRef.current) return; // ٣) محاولة واحدة لكل قفل حقيقي
+    const now = Date.now();
+    if (!canAutoPromptNow(autoTriggeredRef.current, now)) return; // قاطع التيار
     autoTriggeredRef.current = true;
+    noteAutoTrigger(now);
     void attemptUnlock();
   }, [locked, attemptUnlock]);
 

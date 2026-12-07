@@ -1,33 +1,47 @@
 import {
   AUTH_GRACE_MS,
+  AUTO_TRIGGER_COOLDOWN_MS,
+  __resetLockGuardSessionForTests,
+  canAutoPromptNow,
   decideAppStateEvent,
   isBiometricWindow,
+  isSessionUnlocked,
+  markSessionLocked,
+  markSessionUnlocked,
+  noteAutoTrigger,
+  shouldAutoTrigger,
   shouldRelockAfterReturn,
 } from '../lock-guard';
 
 /**
- * اختبار عطل ميداني: حلقة البصمة اللانهائية على أندرويد (MIUI/HyperOS).
+ * اختبارات عطل ميداني: حلقة البصمة اللانهائية على أندرويد (MIUI/HyperOS).
  *
- * نافذة البصمة النظامية تُطلق `AppState`: active → inactive → active عند فتحها وإغلاقها.
- * قبل الإصلاح كان المستمع يحسب هذا "غياباً" طويلاً فيعيد `locked = true` فور نجاح
- * المصادقة ويستدعي البصمة من جديد → حلقة بلا فتح.
+ * نافذة البصمة النظامية تُطلق `AppState`: active → inactive → active عند فتحها وإغلاقها،
+ * وبعض أجهزة MIUI تُوصل هذه الأحداث **متأخرة** بعد نجاح التحقق. قبل الإصلاح كان المستمع
+ * يحسبها خمولاً طويلاً فيعيد `locked = true` فور النجاح ويطلب البصمة من جديد → حلقة.
  *
- * هنا نحاكي نفس تتابع الأحداث بنفس دالة القرار التي تستعملها البوابة
- * (`decideAppStateEvent` من `src/lib/lock-guard.ts`)، مع مصادقة وهمية تنجح،
- * ونثبت: لا إعادة قفل، ولا موجة استدعاءات جديدة، ولا تسجيل خمول وهمي.
+ * هنا نحاكي نفس التتابع بنفس دوال القرار التي تستعملها البوابة
+ * (`src/lib/lock-guard.ts`)، وبنفس ترتيب LockGate.tsx، ونثبت:
+ *  - لا إعادة قفل بعد النجاح مهما تأخرت أحداث MIUI أو تكرّرت،
+ *  - لا أكثر من مصادقة تلقائية واحدة كل ١٠ ثوانٍ،
+ *  - حفظ الجلسة ينجو من إعادة تركيب المكوّن.
  */
 
 const AUTO_LOCK_MS = 15 * 60 * 1000; // ربع ساعة — نفس الثابت في security.ts
 const T0 = 1_000_000;
 
-/** سياق مصغّر يحاكي حراس LockGate الثلاثة (refs) بلا React */
+beforeEach(() => {
+  __resetLockGuardSessionForTests();
+});
+
+/** سياق مصغّر يحاكي حراس LockGate (refs + useState) بلا React */
 interface GateContext {
   now: number;
   enabled: boolean;
   locked: boolean;
   authenticating: boolean;
-  lastAuthSuccessAt: number;
-  lastAwayAt: number | null;
+  authEndedAt: number;
+  backgroundedAt: number | null;
   autoTriggered: boolean;
   prompts: number;
   relocks: number;
@@ -39,8 +53,8 @@ function newGate(overrides: Partial<GateContext> = {}): GateContext {
     enabled: true,
     locked: true,
     authenticating: false,
-    lastAuthSuccessAt: 0,
-    lastAwayAt: null,
+    authEndedAt: 0,
+    backgroundedAt: null,
     autoTriggered: false,
     prompts: 0,
     relocks: 0,
@@ -56,13 +70,14 @@ function deliverAppState(gate: GateContext, state: string): boolean {
     enabled: gate.enabled,
     autoLockMs: AUTO_LOCK_MS,
     authenticating: gate.authenticating,
-    lastAuthSuccessAt: gate.lastAuthSuccessAt,
-    lastAwayAt: gate.lastAwayAt,
+    authEndedAt: gate.authEndedAt,
+    backgroundedAt: gate.backgroundedAt,
   });
   if (decision.ignored) return true;
-  gate.lastAwayAt = decision.lastAwayAt;
-  if (decision.clearAutoTriggered) gate.autoTriggered = false;
+  gate.backgroundedAt = decision.backgroundedAt;
   if (decision.relock) {
+    gate.autoTriggered = false;
+    markSessionLocked();
     gate.locked = true;
     gate.relocks += 1;
   }
@@ -77,63 +92,92 @@ function startAttempt(gate: GateContext): boolean {
   return true;
 }
 
-/** نفس ما يفعله نجاح authenticateAsync في البوابة */
-function authSucceeded(gate: GateContext): void {
+/** نفس ما يفعله نجاح/فشل authenticateAsync + الـfinally في البوابة */
+function finishAuth(gate: GateContext, ok: boolean): void {
   gate.authenticating = false;
-  gate.lastAuthSuccessAt = gate.now;
-  gate.locked = false;
+  if (ok) {
+    gate.backgroundedAt = null; // تصفير الخمول فور النجاح
+    markSessionUnlocked();
+    gate.locked = false;
+  }
+  gate.authEndedAt = gate.now; // فترة السماح تبدأ من انتهاء المصادقة
 }
 
-function authFailed(gate: GateContext): void {
-  gate.authenticating = false;
+/** نفس تأثير المصادقة التلقائية في LockGate.tsx (مع قاطع التيار) */
+function autoAttempt(gate: GateContext): boolean {
+  if (!gate.locked) return false;
+  if (!canAutoPromptNow(gate.autoTriggered, gate.now)) return false;
+  gate.autoTriggered = true;
+  noteAutoTrigger(gate.now);
+  return startAttempt(gate);
 }
 
-describe('حارس بوابة القفل — منع حلقة إعادة القفل بعد نجاح البصمة', () => {
-  it('نجاح المصادقة مع تتابع AppState (inactive/active) لا يعيد القفل ولا يطلب بصمة جديدة', () => {
-    const gate = newGate();
+describe('حلقة MIUI: النجاح يصفّر الخمول فلا إعادة قفل مهما تأخرت الأحداث', () => {
+  it('تتابع MIUI المتأخر: نجاح ثم بعد 2.5 ثانية inactive → active مع خمول قديم عالق', () => {
+    // خمول حقيقي قديم (٢٠ دقيقة) — وهو ما كان يُعيد القفل بعد النجاح قبل الإصلاح
+    const gate = newGate({ backgroundedAt: T0 - 20 * 60 * 1000 });
 
-    // ١) قفل حقيقي جديد → محاولة تلقائية واحدة (autoTriggeredRef)
-    expect(startAttempt(gate)).toBe(true);
+    // ١) القفل التلقائي الأول: نافذة واحدة فقط
+    expect(autoAttempt(gate)).toBe(true);
     expect(gate.prompts).toBe(1);
-    gate.autoTriggered = true;
 
-    // ٢) نافذة البصمة تُطلق انتقالات AppState أثناء التحقق — تُهمل كلياً
+    // ٢) أثناء المصادقة: أحداث MIUI تُهمل كلياً (حتى لا يُسجَّل خمول وهمي)
     gate.now = T0 + 120;
     expect(deliverAppState(gate, 'inactive')).toBe(true);
-    gate.now = T0 + 240;
-    expect(deliverAppState(gate, 'active')).toBe(true);
 
-    // ٣) نجاح المصادقة: يُفتح القفل وتُسجَّل فترة السماح
-    gate.now = T0 + 900;
-    authSucceeded(gate);
-    expect(gate.locked).toBe(false);
-
-    // ٤) أحداث ما بعد الإغلاق داخل فترة السماح — تُهمل ولا تُسجّل خمولاً
-    gate.now = T0 + 950;
-    expect(deliverAppState(gate, 'active')).toBe(true);
-    gate.now = T0 + 1200;
-    expect(deliverAppState(gate, 'inactive')).toBe(true);
+    // ٣) نجاح المصادقة: الخمول يُصفَّر وتبدأ فترة السماح من **انتهاء** المصادقة
     gate.now = T0 + 1500;
+    finishAuth(gate, true);
+    expect(gate.locked).toBe(false);
+    expect(gate.backgroundedAt).toBeNull();
+    expect(gate.authEndedAt).toBe(T0 + 1500);
+
+    // ٤) MIUI تُوصل inactive → active متأخرة بعد ٢٫٥ ثانية (داخل فترة السماح ٤ ثوانٍ)
+    gate.now = T0 + 4000; // 2500ms بعد الانتهاء
+    expect(deliverAppState(gate, 'inactive')).toBe(true);
+    gate.now = T0 + 4100;
     expect(deliverAppState(gate, 'active')).toBe(true);
 
-    // ٥) حتى لو وصل حدث متأخر بعد ١٦ دقيقة: لا يوجد وقت خمول مسجّل ⇒ لا إعادة قفل
-    gate.now = T0 + 16 * 60 * 1000;
-    deliverAppState(gate, 'active');
+    // ٥) وحتى لو وصلت بعد انتهاء فترة السماح: الخمول null ⇒ لا إعادة قفل
+    gate.now = T0 + 5600; // 4100ms بعد الانتهاء (> 4000)
+    expect(deliverAppState(gate, 'inactive')).toBe(false);
+    expect(gate.backgroundedAt).toBe(T0 + 5600); // خروج حقيقي يُسجَّل الآن
+    gate.now = T0 + 5700;
+    expect(deliverAppState(gate, 'active')).toBe(false);
 
     expect(gate.relocks).toBe(0);
     expect(gate.locked).toBe(false);
-    expect(gate.prompts).toBe(1); // لا موجة استدعاءات جديدة
+    expect(gate.prompts).toBe(1); // لا نافذة بصمة ثانية
+    expect(isSessionUnlocked()).toBe(true);
+  });
+
+  it('حتى لو أُعيد تركيب المكوّن بعد النجاح، جلسة الفتح تمنع القفل والمصادقة', () => {
+    const gate = newGate();
+    autoAttempt(gate);
+    gate.now = T0 + 800;
+    finishAuth(gate, true);
+    expect(gate.locked).toBe(false);
+
+    // إعادة تركيب: حالة useState جديدة = القفل يبدأ من الجلسة لا من false
+    expect(isSessionUnlocked()).toBe(true);
+    const remounted = newGate({ locked: !isSessionUnlocked() });
+    expect(remounted.locked).toBe(false);
+
+    // ومع ذلك، لو قُفل التطبيق لسبب خارجي: لا مصادقة تلقائية داخل نافذة ١٠ ثوانٍ
+    remounted.locked = true;
+    remounted.now = T0 + 3000;
+    expect(autoAttempt(remounted)).toBe(false);
+    expect(remounted.prompts).toBe(0);
   });
 
   it('محاولة متداخلة أثناء التحقق تُرفض (حارس التزامن)', () => {
     const gate = newGate();
     expect(startAttempt(gate)).toBe(true);
-    expect(startAttempt(gate)).toBe(false); // نقرة ثانية أو تأثير آخر
+    expect(startAttempt(gate)).toBe(false);
     expect(startAttempt(gate)).toBe(false);
     expect(gate.prompts).toBe(1);
-    // وبعد انتهاء النافذة (نجاح أو فشل) يُسمح بمحاولة جديدة
-    authFailed(gate);
-    expect(startAttempt(gate)).toBe(true);
+    finishAuth(gate, false);
+    expect(startAttempt(gate)).toBe(true); // زر الفتح اليدوي بعد الإلغاء
     expect(gate.prompts).toBe(2);
   });
 
@@ -141,79 +185,101 @@ describe('حارس بوابة القفل — منع حلقة إعادة القف
     const gate = newGate({ autoTriggered: true });
     startAttempt(gate);
     gate.now = T0 + 500;
-    deliverAppState(gate, 'inactive'); // داخل نافذة التحقق ⇒ مهمل
+    expect(deliverAppState(gate, 'inactive')).toBe(true); // داخل نافذة التحقق
     gate.now = T0 + 800;
-    authFailed(gate);
+    finishAuth(gate, false);
     expect(gate.locked).toBe(true);
     expect(gate.relocks).toBe(0);
     expect(gate.prompts).toBe(1);
-    // زر الفتح اليدوي يعمل بعد الإلغاء
-    expect(startAttempt(gate)).toBe(true);
+    expect(startAttempt(gate)).toBe(true); // يدوي فقط
+  });
+});
+
+describe('قاطع التيار ضد التكرار التلقائي', () => {
+  it('لا يسمح بمحاولة تلقائية ثانية قبل ١٠ ثوانٍ', () => {
+    const gate = newGate();
+    expect(autoAttempt(gate)).toBe(true);
+    finishAuth(gate, true);
+
+    // قفل غير متوقع بعد ثانيتين (أسوأ حالة: حدث AppState شاذ) — القاطع يمنعه
+    gate.now = T0 + 2000;
+    gate.locked = true;
+    gate.autoTriggered = false; // القفل الجديد يصفّر مؤشر المحاولة
+    expect(autoAttempt(gate)).toBe(false); // يظهر الزر اليدوي فقط
+    expect(gate.prompts).toBe(1);
+
+    // قفل جديد بعد انتهاء النافذة ⇒ محاولة تلقائية واحدة مسموحة
+    gate.now = T0 + AUTO_TRIGGER_COOLDOWN_MS + 1;
+    gate.autoTriggered = false;
+    expect(autoAttempt(gate)).toBe(true);
+    expect(gate.prompts).toBe(2);
   });
 
-  it('القفل الحقيقي بعد خمول فعلي يعمل ويعيد السماح بمحاولة تلقائية واحدة فقط', () => {
+  it('shouldAutoTrigger: مرة واحدة لكل قفل + فاصل زمني', () => {
+    expect(shouldAutoTrigger(false, 0, T0)).toBe(true);
+    expect(shouldAutoTrigger(true, 0, T0)).toBe(false); // صُرفت لهذا القفل
+    expect(shouldAutoTrigger(false, T0, T0 + 9999)).toBe(false);
+    expect(shouldAutoTrigger(false, T0, T0 + AUTO_TRIGGER_COOLDOWN_MS)).toBe(true);
+    expect(AUTO_TRIGGER_COOLDOWN_MS).toBe(10_000);
+  });
+
+  it('الخروج الحقيقي الطويل يُعيد القفل ويُصفّر القاطع', () => {
     const gate = newGate({ locked: false, autoTriggered: true });
 
     gate.now = T0 + 1000;
     expect(deliverAppState(gate, 'inactive')).toBe(false);
-    expect(gate.lastAwayAt).toBe(T0 + 1000);
+    expect(gate.backgroundedAt).toBe(T0 + 1000);
 
     // عودة بعد ١٦ دقيقة → قفل حقيقي
     gate.now = T0 + 1000 + 16 * 60 * 1000;
     expect(deliverAppState(gate, 'active')).toBe(false);
     expect(gate.relocks).toBe(1);
     expect(gate.locked).toBe(true);
-    expect(gate.autoTriggered).toBe(false); // سُمح بمحاولة تلقائية واحدة لهذا القفل
+    expect(gate.autoTriggered).toBe(false); // سُمح بمحاولة تلقائية لهذا القفل
 
-    // محاولة واحدة فقط لهذا القفل
-    expect(startAttempt(gate)).toBe(true);
-    gate.autoTriggered = true;
-    expect(startAttempt(gate)).toBe(false);
+    expect(autoAttempt(gate)).toBe(true);
     expect(gate.prompts).toBe(1);
   });
 
-  it('العودة قبل مدة الخمول لا تقفل (وتُصفّر وقت الغياب)', () => {
-    const gate = newGate({ locked: false });
+  it('قفل معطّل ⇒ كل الأحداث تُهمل ولا تُسجّل خمولاً', () => {
+    const gate = newGate({ enabled: false, locked: false });
     gate.now = T0;
-    deliverAppState(gate, 'background');
-    gate.now = T0 + 60 * 1000; // دقيقة واحدة
-    expect(deliverAppState(gate, 'active')).toBe(false);
+    expect(deliverAppState(gate, 'inactive')).toBe(true);
+    expect(gate.backgroundedAt).toBeNull();
+    gate.now = T0 + 16 * 60 * 1000;
+    expect(deliverAppState(gate, 'active')).toBe(true);
     expect(gate.relocks).toBe(0);
-    expect(gate.locked).toBe(false);
-    expect(gate.lastAwayAt).toBeNull();
+  });
+});
+
+describe('حارس الجلسة — ينجو من إعادة التركيب', () => {
+  it('markSessionUnlocked ثم markSessionLocked يعيد الحماية', () => {
+    expect(isSessionUnlocked()).toBe(false);
+    markSessionUnlocked();
+    expect(isSessionUnlocked()).toBe(true);
+    markSessionLocked();
+    expect(isSessionUnlocked()).toBe(false);
   });
 });
 
 describe('دوال الحارس النقية — الحدود الزمنية', () => {
-  it('isBiometricWindow: صحيح أثناء التحقق وفي أي لحظة من فترة السماح فقط', () => {
+  it('isBiometricWindow: صحيح أثناء التحقق وفي فترة السماح (٤ ثوانٍ) فقط', () => {
     expect(isBiometricWindow(true, 0, T0)).toBe(true);
     expect(isBiometricWindow(true, T0 - 10_000, T0)).toBe(true);
     expect(isBiometricWindow(false, T0, T0)).toBe(true);
     expect(isBiometricWindow(false, T0, T0 + AUTH_GRACE_MS - 1)).toBe(true);
     expect(isBiometricWindow(false, T0, T0 + AUTH_GRACE_MS)).toBe(false);
     expect(isBiometricWindow(false, T0, T0 + AUTH_GRACE_MS + 1)).toBe(false);
-    // بلا نجاح سابق: لا نافذة
     expect(isBiometricWindow(false, 0, T0)).toBe(false);
     // رجوع ساعة النظام للخلف يبقى داخل النافذة (احتياط من قفل خاطئ)
     expect(isBiometricWindow(false, T0 + 5000, T0)).toBe(true);
-    expect(AUTH_GRACE_MS).toBe(2000);
+    expect(AUTH_GRACE_MS).toBe(4000);
   });
 
-  it('shouldRelockAfterReturn: يتطلب وقت خمول مسجّلاً يتجاوز المدة', () => {
+  it('shouldRelockAfterReturn: يتطلب وقت خروج مسجّلاً يتجاوز المدة', () => {
     expect(shouldRelockAfterReturn(null, T0, AUTO_LOCK_MS)).toBe(false);
-    expect(shouldRelockAfterReturn(T0, T0 + AUTO_LOCK_MS, AUTO_LOCK_MS)).toBe(false); // بالتساوي لا يقفل
+    expect(shouldRelockAfterReturn(T0, T0 + AUTO_LOCK_MS, AUTO_LOCK_MS)).toBe(false);
     expect(shouldRelockAfterReturn(T0, T0 + AUTO_LOCK_MS + 1, AUTO_LOCK_MS)).toBe(true);
     expect(shouldRelockAfterReturn(T0, T0 + 1000, 0)).toBe(false);
-  });
-
-  it('قفل معطّل ⇒ كل أحداث AppState تُهمل ولا تُسجّل خمولاً', () => {
-    const gate = newGate({ enabled: false, locked: false });
-    gate.now = T0;
-    expect(deliverAppState(gate, 'inactive')).toBe(true);
-    expect(gate.lastAwayAt).toBeNull();
-    gate.now = T0 + 16 * 60 * 1000;
-    expect(deliverAppState(gate, 'active')).toBe(true);
-    expect(gate.relocks).toBe(0);
-    expect(gate.locked).toBe(false);
   });
 });
