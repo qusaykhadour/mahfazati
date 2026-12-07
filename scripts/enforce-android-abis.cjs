@@ -67,6 +67,7 @@ function ensureAbiFilters(file) {
 }
 
 function main() {
+  console.log(`[abi] cwd=${process.cwd()}`);
   if (!fs.existsSync(androidDir)) {
     console.error(`[abi] ${androidDir}/ not found — run this after expo prebuild`);
     process.exit(1);
@@ -77,6 +78,10 @@ function main() {
 
   console.log(`[abi] gradle.properties → ${ABI_PROPERTY_KEY}=${ABI_VALUE} (${property.action})`);
   console.log(`[abi] app/build.gradle → ndk { ${ABI_FILTERS_LINE} } (${filters.action})`);
+
+  // سجل مسارات مطلقة وأحجام: يجعل أي فشل لاحق في CI قابلاً للتشخيص فوراً
+  console.log(`[abi] props=${path.resolve(propsPath)} size=${fs.existsSync(propsPath) ? fs.statSync(propsPath).size : -1}`);
+  console.log(`[abi] gradle=${path.resolve(gradlePath)} size=${fs.existsSync(gradlePath) ? fs.statSync(gradlePath).size : -1}`);
 
   // تحقق نهائي بنفس شروط خطوة CI — نفشل هنا بدل أن نفشل هناك بلا سياق
   const propsText = fs.existsSync(propsPath) ? fs.readFileSync(propsPath, 'utf8') : '';

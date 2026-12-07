@@ -72,20 +72,28 @@ jobs:
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
 
+          # 0) تثبيت المعماريات على الملفات المولّدة **داخل نفس الخطوة** — لا اعتماد
+          #    على أي حالة بين الخطوات، والسكربت نفسه يتحقق ويفشل برسالة واضحة.
+          node scripts/enforce-android-abis.cjs android
+
           # 1) arm64-v8a ضمن المعماريات المبنية (gradle.properties أو abiFilters)
           abis=""
           if [ -f android/gradle.properties ]; then
-            abis="$(grep -h '^reactNativeArchitectures' android/gradle.properties || true)"
+            abis="$(grep -hE '^[[:space:]]*reactNativeArchitectures[[:space:]]*=' android/gradle.properties || true)"
           fi
           filters=""
           if [ -f android/app/build.gradle ]; then
             filters="$(grep -h 'abiFilters' android/app/build.gradle || true)"
           fi
           abi_source="${abis}${filters}"
+          echo "--- ABI source ---"
+          echo "gradle.properties: ${abis:-<none>}"
+          echo "abiFilters: ${filters:-<none>}"
           if [ -z "$abi_source" ] || [ "$abi_source" != *arm64-v8a* ]; then
-            echo "--- تشخيص: أسطر المعماريات في الملفات المولّدة ---"
-            echo "[gradle.properties]"; grep -n 'eactNativeArch' android/gradle.properties 2>/dev/null || echo "  (no reactNativeArchitectures line)"
-            echo "[app/build.gradle]"; grep -n 'abiFilters' android/app/build.gradle 2>/dev/null || echo "  (no abiFilters line)"
+            echo "--- gradle.properties (tail) ---"
+            tail -n 20 android/gradle.properties || true
+            echo "--- app/build.gradle (ndk/abi lines) ---"
+            grep -n 'ndk\|abiFilters' android/app/build.gradle || true
             fail "arm64-v8a is missing from reactNativeArchitectures/abiFilters"
           fi
 
@@ -114,7 +122,7 @@ jobs:
         working-directory: android
         env:
           MAHFAZATI_ALLOW_SCREENSHOTS: 'true'
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
       # الرفع يأتي قبل تطبيق التوقيع الرسمي — فيبقى هذا الـAPK بمفتاح debug كما هو مطلوب للقطات
       - uses: actions/upload-artifact@v4
         with:
@@ -143,7 +151,7 @@ jobs:
       # حزمة المتجر: بلا متغيّر البيئة → ALLOW_SCREENSHOTS=false → FLAG_SECURE مفعّل بالكامل.
       - name: Build Play Store AAB (FLAG_SECURE enforced)
         working-directory: android
-        run: ./gradlew bundleRelease --no-daemon
+        run: ./gradlew bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
       - name: Upload Play Store AAB
         uses: actions/upload-artifact@v4
         with:
@@ -207,7 +215,7 @@ jobs:
       # → ALLOW_SCREENSHOTS=false → FLAG_SECURE مفعّل بالكامل، والتوقيع توقيع إصدار حقيقي.
       - name: Build release APK + AAB
         working-directory: android
-        run: ./gradlew assembleRelease bundleRelease --no-daemon
+        run: ./gradlew assembleRelease bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: app-release-apk
