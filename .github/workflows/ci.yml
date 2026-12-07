@@ -89,7 +89,14 @@ jobs:
           echo "--- ABI source ---"
           echo "gradle.properties: ${abis:-<none>}"
           echo "abiFilters: ${filters:-<none>}"
+          # تشخيص عامّ يظهر في تبويب Annotations (لا يحتاج تنزيل سجلات)
+          echo "::notice::ABI cwd=$(pwd) props=${abis:-<none>} filters=${filters:-<none>}"
           if [ -z "$abi_source" ] || [ "$abi_source" != *arm64-v8a* ]; then
+            diag_props="$(tail -n 3 android/gradle.properties 2>/dev/null | tr '\n' '|')"
+            diag_gradle="$(grep -m2 -n 'abiFilters' android/app/build.gradle 2>/dev/null | tr '\n' '|')"
+            echo "::warning::ABI diag cwd=$(pwd) props_exists=$([ -f android/gradle.properties ] && echo yes || echo no) gradle_exists=$([ -f android/app/build.gradle ] && echo yes || echo no)"
+            echo "::warning::ABI props_tail=$diag_props"
+            echo "::warning::ABI gradle_hits=$diag_gradle"
             echo "--- gradle.properties (tail) ---"
             tail -n 20 android/gradle.properties || true
             echo "--- app/build.gradle (ndk/abi lines) ---"
