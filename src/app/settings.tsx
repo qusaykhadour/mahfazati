@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
@@ -21,6 +21,30 @@ import { checkBiometric, type BiometricStatus } from '../lib/security';
 import { fetchRates, type FetchedRates } from '../lib/rates';
 import { parseImportedDB } from '../lib/storage';
 import { preservePrivacySettings } from '../lib/privacy-settings';
+import {
+  buildMfzFileName,
+  changePin,
+  clearPin,
+  decryptBackupFromMfz,
+  encryptBackupToMfz,
+  hasPinSet,
+  isMfzText,
+  parseMfzHeader,
+  setPin,
+  validatePinFormat,
+  verifyPin,
+  type MfzHeader,
+} from '../lib/pin-crypto';
+import {
+  initFolder,
+  listBackups,
+  readText,
+  requestFolderPermission,
+  saveBackup,
+  type FolderEntry,
+  type FolderPermission,
+} from '../lib/mahfazati-folder';
+import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import { useStore } from '../lib/store';
 import type { Currency, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
@@ -202,6 +226,237 @@ export default function SettingsScreen() {
     });
     setBackupMsg(t('backup.undone'));
     setPreRestore(null);
+  };
+
+  /* ================= رمز القفل (PIN) — القفل المزدوج ================= */
+  const [pinSet, setPinSet] = useState<boolean | null>(null);
+  const [pinMode, setPinMode] = useState<'idle' | 'set' | 'change' | 'remove'>('idle');
+  const [pinCurrent, setPinCurrent] = useState('');
+  const [pinNext, setPinNext] = useState('');
+  const [pinConfirm, setPinConfirm] = useState('');
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinMsg, setPinMsg] = useState('');
+
+  useEffect(() => {
+    hasPinSet()
+      .then(setPinSet)
+      .catch(() => setPinSet(false));
+  }, []);
+
+  const resetPinForm = () => {
+    setPinMode('idle');
+    setPinCurrent('');
+    setPinNext('');
+    setPinConfirm('');
+  };
+
+  /** تعيين / تغيير / إزالة رمز القفل — كل الرسائل من مفاتيح الترجمة */
+  const submitPin = async () => {
+    if (pinBusy) return;
+    setPinMsg('');
+    if ((pinMode === 'set' || pinMode === 'change') && !validatePinFormat(pinNext)) {
+      setPinMsg(t('security.pin.invalid'));
+      return;
+    }
+    if ((pinMode === 'set' || pinMode === 'change') && pinNext !== pinConfirm) {
+      setPinMsg(t('security.pin.mismatch'));
+      return;
+    }
+    setPinBusy(true);
+    try {
+      if (pinMode === 'set') {
+        await setPin(pinNext);
+        setPinMsg(t('security.pin.saved'));
+      } else if (pinMode === 'change') {
+        const ok = await changePin(pinCurrent, pinNext);
+        if (!ok) {
+          setPinMsg(t('security.pin.wrong'));
+          return;
+        }
+        setPinMsg(t('security.pin.changed'));
+      } else if (pinMode === 'remove') {
+        const ok = await verifyPin(pinCurrent);
+        if (!ok) {
+          setPinMsg(t('security.pin.wrong'));
+          return;
+        }
+        await clearPin();
+        setPinMsg(t('security.pin.removed'));
+      }
+      resetPinForm();
+      setPinSet(await hasPinSet());
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      setPinMsg(message === 'pin-exists' ? t('security.pin.wrong') : t('security.pin.invalid'));
+    } finally {
+      setPinBusy(false);
+    }
+  };
+
+  /* ================= مجلد محفظتي والنسخ المشفرة .mfz ================= */
+  const [folderPerm, setFolderPerm] = useState<FolderPermission | null>(null);
+  const [folderFiles, setFolderFiles] = useState<FolderEntry[]>([]);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderMsg, setFolderMsg] = useState('');
+  const [mfzPin, setMfzPin] = useState('');
+
+  useEffect(() => {
+    initFolder()
+      .then(async (perm) => {
+        setFolderPerm(perm);
+        if (perm) setFolderFiles(await listBackups());
+      })
+      .catch(() => setFolderPerm(null));
+  }, []);
+
+  const chooseFolder = async () => {
+    setFolderBusy(true);
+    setFolderMsg('');
+    try {
+      const perm = await requestFolderPermission();
+      if (!perm) {
+        setFolderMsg(t('folder.missing'));
+        return;
+      }
+      setFolderPerm(perm);
+      setFolderFiles(await listBackups());
+    } catch {
+      setFolderMsg(t('folder.missing'));
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  /** تصدير بضغطة واحدة: نسخة .mfz مشفّرة برمز القفل داخل مجلد محفظتي */
+  const exportMfz = async () => {
+    setFolderMsg('');
+    if (pinSet !== true) {
+      setFolderMsg(t('folder.needPin'));
+      return;
+    }
+    if (!folderPerm) {
+      setFolderMsg(t('folder.needPermission'));
+      return;
+    }
+    if (!validatePinFormat(mfzPin)) {
+      setFolderMsg(t('security.pin.invalid'));
+      return;
+    }
+    setFolderBusy(true);
+    try {
+      const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
+      const active = profiles.find((profile) => profile.id === activeId);
+      const profileName = active?.name ?? 'Mahfazati';
+      const name = buildMfzFileName(profileName);
+      const payload = await encryptBackupToMfz(exportText(), mfzPin, {
+        profileId: activeId ?? 'default',
+        profileName,
+      });
+      const uri = await saveBackup(name, payload);
+      if (!uri) {
+        setFolderMsg(t('folder.exportFailed'));
+        return;
+      }
+      setMfzPin('');
+      setFolderMsg(t('folder.exported', { name }));
+      setFolderFiles(await listBackups());
+    } catch {
+      setFolderMsg(t('folder.exportFailed'));
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  /** فك نسخة .mfz واستبدال البيانات — مع نسخة أمان أولاً وحارس الخصوصية */
+  const restoreMfz = async (text: string, label: string) => {
+    setFolderMsg('');
+    if (!isMfzText(text)) {
+      setFolderMsg(t('folder.restoreFailed'));
+      return;
+    }
+    if (!validatePinFormat(mfzPin)) {
+      setFolderMsg(t('security.pin.invalid'));
+      return;
+    }
+    setFolderBusy(true);
+    try {
+      let decrypted: { dbJson: string; header: MfzHeader };
+      try {
+        decrypted = await decryptBackupFromMfz(text, mfzPin);
+      } catch (error) {
+        setFolderMsg(
+          error instanceof Error && error.message === 'mfz-wrong-pin'
+            ? t('folder.wrongPin')
+            : t('folder.restoreFailed')
+        );
+        return;
+      }
+      const parsed = parseImportedDB(decrypted.dbJson);
+      await saveRestoreSnapshot(db);
+      replaceDB({ ...parsed, settings: preservePrivacySettings(db.settings, parsed.settings) });
+      loadBackups().then(setBackups);
+      loadRestoreSnapshot().then((snap) => setPreRestore(snap));
+      setMfzPin('');
+      setFolderMsg(t('folder.restored', { name: label }));
+    } catch {
+      setFolderMsg(t('folder.restoreFailed'));
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  const requestRestore = (text: string, label: string, otherProfile?: string) => {
+    Alert.alert(
+      t('folder.title'),
+      otherProfile ? t('folder.otherProfile', { name: otherProfile }) : t('folder.restoreConfirm'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.confirm'), style: 'destructive', onPress: () => void restoreMfz(text, label) },
+      ]
+    );
+  };
+
+  const restoreFromFolder = async (entry: FolderEntry) => {
+    setFolderBusy(true);
+    setFolderMsg('');
+    try {
+      const text = await readText(entry.uri);
+      if (!text) {
+        setFolderMsg(t('folder.restoreFailed'));
+        return;
+      }
+      const header = parseMfzHeader(text);
+      const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
+      const scope = activeId ?? 'default';
+      const other = header && header.profileId !== scope ? header.profileName : undefined;
+      requestRestore(text, entry.name, other);
+    } catch {
+      setFolderMsg(t('folder.restoreFailed'));
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  const restoreFromExternal = async () => {
+    setFolderMsg('');
+    setFolderBusy(true);
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const picker = require('expo-document-picker') as typeof import('expo-document-picker');
+      const picked = await picker.getDocumentAsync({
+        type: ['application/json', 'text/plain', 'application/octet-stream'],
+        copyToCacheDirectory: true,
+      });
+      if (picked.canceled || !picked.assets?.[0]?.uri) return;
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const fileSystem = require('expo-file-system') as typeof import('expo-file-system');
+      const text = await new fileSystem.File(picked.assets[0].uri).text();
+      requestRestore(text, picked.assets[0].name ?? 'backup.mfz');
+    } catch {
+      setFolderMsg(t('folder.restoreFailed'));
+    } finally {
+      setFolderBusy(false);
+    }
   };
 
   const refreshRates = async () => {
@@ -483,28 +738,39 @@ export default function SettingsScreen() {
         <Card style={{ gap: 10 }}>
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('security.lock')}</Text>
           <Segmented
-            value={biometric.enrolled ? String(db.settings.lockEnabled === true) : 'off'}
+            value={biometric.enrolled || pinSet === true ? String(db.settings.lockEnabled === true) : 'off'}
             onChange={(value) => {
-              if (!biometric.available) {
-                setSecurityMsg(t('security.notAvailable'));
+              const wantsLock = value === 'true';
+              // القفل صار مزدوجاً: يكفي رمز القفل لتفعيله حتى لو لا توجد بصمة على الجهاز
+              const canLock = biometric.enrolled || pinSet === true;
+              if (wantsLock && !canLock) {
+                setSecurityMsg(
+                  biometric.available
+                    ? t('security.enrollFirst', { label: biometric.label })
+                    : t('security.notAvailable')
+                );
                 return;
               }
-              if (!biometric.enrolled) {
-                setSecurityMsg(t('security.enrollFirst', { label: biometric.label }));
-                return;
-              }
-              updateSettings({ lockEnabled: value === 'true' });
+              updateSettings({ lockEnabled: wantsLock });
               setSecurityMsg(
-                value === 'true'
-                  ? t('security.on', { label: biometric.label })
+                wantsLock
+                  ? biometric.enrolled
+                    ? t('security.on', { label: biometric.label })
+                    : t('security.pin.enabled')
                   : t('security.off')
               );
             }}
             options={
-              biometric.enrolled
+              biometric.enrolled || pinSet === true
                 ? [
                     { value: 'false', label: t('security.none'), emoji: '🔓' },
-                    { value: 'true', label: t('security.withLock', { label: biometric.label }), emoji: '🔒' },
+                    {
+                      value: 'true',
+                      label: biometric.enrolled
+                        ? t('security.withLock', { label: biometric.label })
+                        : t('security.pin.title'),
+                      emoji: '🔒',
+                    },
                   ]
                 : [{ value: 'off', label: t('security.unavailable'), emoji: '⚠️' }]
             }
@@ -519,6 +785,98 @@ export default function SettingsScreen() {
               { value: 'true', label: t('security.hidden'), emoji: '🙈' },
             ]}
           />
+          <Divider />
+          <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+            {t('security.pin.title')}
+          </Text>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            {t('security.pin.note')}
+          </Text>
+          <Text style={{ color: pinSet ? theme.primary : theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            {pinSet === null
+              ? '…'
+              : pinSet
+                ? t('security.pin.enabled')
+                : t('security.pin.disabled')}
+          </Text>
+          {pinMode === 'idle' ? (
+            <View style={{ flexDirection: dirRow, gap: 8 }}>
+              <Btn
+                label={pinSet ? t('security.pin.change') : t('security.pin.set')}
+                variant="soft"
+                style={{ flex: 1 }}
+                disabled={pinBusy}
+                onPress={() => {
+                  setPinMsg('');
+                  setPinMode(pinSet ? 'change' : 'set');
+                }}
+              />
+              {pinSet ? (
+                <Btn
+                  label={t('security.pin.remove')}
+                  variant="ghost"
+                  style={{ flex: 1 }}
+                  disabled={pinBusy}
+                  onPress={() => {
+                    setPinMsg('');
+                    setPinMode('remove');
+                  }}
+                />
+              ) : null}
+            </View>
+          ) : (
+            <View style={{ gap: 8 }}>
+              {pinMode !== 'set' ? (
+                <Field
+                  label={t('security.pin.current')}
+                  value={pinCurrent}
+                  onChangeText={setPinCurrent}
+                  keyboardType="number-pad"
+                  secureTextEntry
+                  maxLength={6}
+                />
+              ) : null}
+              {pinMode !== 'remove' ? (
+                <View style={{ gap: 8 }}>
+                  <Field
+                    label={t('security.pin.new')}
+                    value={pinNext}
+                    onChangeText={setPinNext}
+                    keyboardType="number-pad"
+                    secureTextEntry
+                    maxLength={6}
+                    placeholder={t('lock.pinHint')}
+                  />
+                  <Field
+                    label={t('security.pin.confirm')}
+                    value={pinConfirm}
+                    onChangeText={setPinConfirm}
+                    keyboardType="number-pad"
+                    secureTextEntry
+                    maxLength={6}
+                  />
+                </View>
+              ) : null}
+              <View style={{ flexDirection: dirRow, gap: 8 }}>
+                <Btn label={t('security.pin.save')} style={{ flex: 1 }} disabled={pinBusy} onPress={submitPin} />
+                <Btn
+                  label={t('common.cancel')}
+                  variant="soft"
+                  style={{ flex: 1 }}
+                  onPress={resetPinForm}
+                />
+              </View>
+            </View>
+          )}
+          {pinMsg ? (
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{pinMsg}</Text>
+          ) : null}
+          {db.settings.lockEnabled !== true ? (
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+              {t('security.pin.needLock')}
+            </Text>
+          ) : null}
+
           {securityMsg ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{securityMsg}</Text>
           ) : null}
@@ -599,6 +957,94 @@ export default function SettingsScreen() {
           <Btn label={t('cats.add')} variant="soft" onPress={submitCategory} />
           {catMsg ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{catMsg}</Text>
+          ) : null}
+        </Card>
+
+        <SectionTitle>{t('folder.title')}</SectionTitle>
+        <Card style={{ gap: 10 }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            {t('folder.note')}
+          </Text>
+          <Text
+            style={{
+              color: folderPerm ? theme.primary : theme.muted,
+              fontSize: 12,
+              fontWeight: '800',
+              textAlign: alignText,
+            }}
+          >
+            {folderPerm ? t('folder.granted') : t('folder.missing')}
+          </Text>
+          <View style={{ flexDirection: dirRow, gap: 8 }}>
+            <Btn
+              label={folderPerm ? t('folder.change') : t('folder.choose')}
+              variant="soft"
+              style={{ flex: 1 }}
+              disabled={folderBusy}
+              onPress={chooseFolder}
+            />
+            {folderPerm ? (
+              <Btn
+                label={t('folder.refresh')}
+                variant="ghost"
+                style={{ flex: 1 }}
+                disabled={folderBusy}
+                onPress={() => {
+                  void listBackups().then(setFolderFiles);
+                }}
+              />
+            ) : null}
+          </View>
+
+          <Field
+            label={t('folder.pinPrompt')}
+            value={mfzPin}
+            onChangeText={setMfzPin}
+            keyboardType="number-pad"
+            secureTextEntry
+            maxLength={6}
+            placeholder={t('lock.pinHint')}
+          />
+          <Btn
+            label={t('folder.export')}
+            icon="🔐"
+            disabled={folderBusy || pinSet !== true || !folderPerm}
+            onPress={() => void exportMfz()}
+          />
+          <Btn
+            label={t('folder.importExternal')}
+            variant="soft"
+            disabled={folderBusy || pinSet !== true}
+            onPress={() => void restoreFromExternal()}
+          />
+
+          <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+            {t('folder.importFolder')}
+          </Text>
+          {folderFiles.length === 0 ? (
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              {t('folder.empty')}
+            </Text>
+          ) : (
+            folderFiles.map((entry) => (
+              <Text
+                key={entry.uri}
+                onPress={() => {
+                  if (!folderBusy) void restoreFromFolder(entry);
+                }}
+                style={{ color: theme.primary, fontSize: 12.5, fontWeight: '800', textAlign: alignText }}
+              >
+                📄 {entry.name}
+              </Text>
+            ))
+          )}
+          {pinSet !== true ? (
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+              {t('folder.needPin')}
+            </Text>
+          ) : null}
+          {folderMsg ? (
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{folderMsg}</Text>
           ) : null}
         </Card>
 

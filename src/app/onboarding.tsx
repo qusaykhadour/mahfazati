@@ -2,10 +2,14 @@ import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
-import { Btn, Card, Field, Screen, useTheme } from '../components/ui';
+import { Btn, Card, Chip, Field, Screen, useTheme } from '../components/ui';
 import { Logo } from '../components/Logo';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import { renameProfile, getActiveProfileId } from '../lib/profiles';
+
+/** اقتراحات سريعة لاسم المساحة الأولى — تُملأ بالضغط على الشريحة */
+const QUICK_NAMES = ['onboarding.quickPersonal', 'onboarding.quickHome', 'onboarding.quickWork'] as const;
 
 /** شاشة الترحيب الأولى — تظهر مرة واحدة فقط (٣ خطوات سريعة) */
 export default function OnboardingScreen() {
@@ -17,8 +21,21 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const [name, setName] = useState(db.settings.userName ?? '');
 
-  const finish = () => {
-    updateSettings({ welcomed: true, userName: name.trim() || undefined });
+  /**
+   * إنهاء الترحيب: الاسم هنا صار اسم «المساحة» الأولى، فيُكتب على الشخصية
+   * النشِطة إن وُجدت (أفضل جهد — لا نُعلّق المستخدم إن فشل التسمية).
+   */
+  const finish = async () => {
+    const spaceName = name.trim();
+    updateSettings({ welcomed: true, userName: spaceName || undefined });
+    if (spaceName) {
+      try {
+        const activeId = await getActiveProfileId();
+        if (activeId) await renameProfile(activeId, spaceName);
+      } catch {
+        // تجاهل بهدوء: التسمية تُعاد من شاشة المساحات لاحقاً
+      }
+    }
     router.replace('/');
   };
 
@@ -54,6 +71,20 @@ export default function OnboardingScreen() {
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
             {t('onboarding.nameNote')}
           </Text>
+          {/* اقتراحات جاهزة تملأ الحقل بنقرة — أسرع من الكتابة على الهاتف */}
+          <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 8 }}>
+            {QUICK_NAMES.map((key) => {
+              const hint = t(key);
+              return (
+                <Chip
+                  key={key}
+                  label={hint}
+                  active={name.trim() === hint}
+                  onPress={() => setName(hint)}
+                />
+              );
+            })}
+          </View>
           <View style={{ flexDirection: dirRow, gap: 8 }}>
             <Btn label={t('common.back')} variant="soft" style={{ flex: 1 }} onPress={() => setStep(0)} />
             <Btn label={t('onboarding.next')} style={{ flex: 1 }} onPress={() => setStep(2)} />
@@ -69,7 +100,7 @@ export default function OnboardingScreen() {
           <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>
             {t('onboarding.firstTx')}
           </Text>
-          <Btn label={t('onboarding.start')} onPress={finish} />
+          <Btn label={t('onboarding.start')} onPress={() => void finish()} />
         </Card>
       ) : null}
 

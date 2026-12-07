@@ -24,6 +24,7 @@ import type { Tx } from '../lib/types';
 import { useStore } from '../lib/store';
 import { bootTarget } from '../lib/boot';
 import { useI18n } from '../lib/i18n';
+import { listProfiles, getActiveProfileId } from '../lib/profiles';
 
 function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
   const theme = useTheme();
@@ -158,6 +159,28 @@ export default function HomeScreen() {
     router.replace(redirectTarget);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, redirectTarget]);
+
+  /**
+   * اسم المساحة النشِطة — قراءة محلية فقط (بلا أي تعديل على المتجر).
+   * تُحدَّث عند الإقلاع وعند تغيّر عدد المساحات؛ العودة من منتقي المساحات
+   * تُعيد تركيب الشاشة (router.replace) فتُقرأ القيمة الجديدة تلقائياً.
+   */
+  const [spaceName, setSpaceName] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    Promise.all([listProfiles(), getActiveProfileId()])
+      .then(([profiles, activeId]) => {
+        if (!alive) return;
+        const active = profiles.find((p) => p.id === activeId) ?? profiles[0];
+        setSpaceName(active?.name ?? null);
+      })
+      .catch(() => {
+        if (alive) setSpaceName(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [ready, profileCount]);
   const totals = monthTotals(db, monthKey(new Date()));
   const groups = groupByDay([...db.txs].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 80), locale);
 
@@ -190,6 +213,41 @@ export default function HomeScreen() {
             }}
           >
             <Text style={{ fontSize: 17 }}>⚙️</Text>
+          </Pressable>
+        </View>
+
+        {/* شارة المساحة النشِطة — نقرة واحدة تفتح منتقي المساحات (القفل بالبصمة هناك) */}
+        <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
+          <Pressable
+            onPress={() => router.push('/profiles')}
+            accessibilityRole="button"
+            accessibilityLabel={t('home.activeSpace')}
+            hitSlop={8}
+            style={({ pressed }) => ({
+              flexDirection: dirRow,
+              alignItems: 'center',
+              gap: 7,
+              paddingVertical: 7,
+              paddingHorizontal: 12,
+              borderRadius: 999,
+              backgroundColor: theme.card,
+              borderWidth: 1,
+              borderColor: theme.border,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Text style={{ fontSize: 12 }}>🏠</Text>
+            <Text
+              numberOfLines={1}
+              style={{ color: theme.primary, fontWeight: '900', fontSize: 12.5, maxWidth: 168 }}
+            >
+              {spaceName ?? t('profiles.title')}
+            </Text>
+            <View style={{ width: 1, height: 11, backgroundColor: theme.border }} />
+            <Text style={{ color: theme.muted, fontWeight: '700', fontSize: 11 }}>
+              {t('home.switchSpace')}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 13, fontWeight: '800' }}>‹</Text>
           </Pressable>
         </View>
 

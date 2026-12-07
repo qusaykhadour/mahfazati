@@ -8,7 +8,6 @@ import {
   canAutoPromptNow,
   clearPersistedUnlock,
   decideAppStateEvent,
-  hasAutoAttempted,
   isSessionUnlocked,
   markSessionLocked,
   markSessionUnlocked,
@@ -17,13 +16,40 @@ import {
   registerBoot,
   shouldTripRenderStorm,
 } from '../lib/lock-guard';
-import { formatTraceTime, getTrace, subscribeTrace, trace, type LockTraceEvent } from '../lib/lock-trace';
+import { trace } from '../lib/lock-trace';
+import {
+  PIN_MAX_ATTEMPTS,
+  PIN_MAX_LENGTH,
+  PIN_MIN_LENGTH,
+  getPinAttemptState,
+  hasPinSet,
+  registerPinFailure,
+  resetPinFailures,
+  verifyPin,
+  type PinAttemptState,
+} from '../lib/pin-crypto';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+
+/** زر المسح في لوحة الأرقام — يُستبدل بنص الترجمة عند العرض */
+const BACKSPACE = '⌫';
+/** صفوف لوحة الأرقام: الفراغ حشوة، والأخير مسح */
+const PAD_ROWS: readonly (readonly string[])[] = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['', '0', BACKSPACE],
+];
 
 /**
  * بوابة القفل: تغمّد التطبيق كاملاً عند التفعيل، وعند العودة بعد غياب ربع ساعة.
  * تُستخدم فقط عندما يكون القفل مفعّلاً بالإعدادات. فشل القفل لا يلمس البيانات أبداً.
+ *
+ * طريقتان للفتح:
+ *  - **رمز الدخول (PIN)** إن كان مضبوطاً: لوحة أرقام ٤–٦، وهي دائماً الطريقة الأولى
+ *    (لا نافذة بصمة تلقائية فوقها — البصمة زر ثانوي اختياري).
+ *  - **البصمة** إن لم يكن هناك رمز: كما كانت البوابة تعمل قبل إضافة الرمز.
+ * في الحالتين مسار النجاح واحد: جلسة مفتوحة + فتح مستمر في التخزين + `setLocked(false)`.
  *
  * ⚠️ عطل ميداني (أندرويد / MIUI / HyperOS) أُصلح هنا على خمس طبقات:
  * الخلل الحقيقي: نافذة البصمة النظامية تُسبب **إعادة إنشاء `MainActivity`** على MIUI،
@@ -37,8 +63,6 @@ import { useI18n } from '../lib/i18n';
  *     (`persistUnlock`)، فلو أعيد تشغيل JS خلال ١٥ ثانية يُفتح بلا بصمة. وإن تكرر
  *     الإقلاع أكثر من مرتين خلال ٢٠ ثانية (حلقة إقلاع) يُوقف التشغيل التلقائي
  *     ويُعرض زر الفتح اليدوي فقط — فلا يُحبس المستخدم أبداً.
- *
- * ويُعرض في الأسفل صندوق تشخيص صغير قابل للطي بآخر ٦ أحداث لرؤية ما يحدث على الجهاز.
  */
 export function LockGate({ children }: { children: React.ReactNode }) {
   const { db } = useStore();
@@ -55,10 +79,23 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const [bootChecked, setBootChecked] = useState(false);
   /** حلقة إقلاع: بلا بصمة تلقائية إطلاقاً — الزر اليدوي فقط */
   const [manualOnly, setManualOnly] = useState(false);
-  /** عدد الإقلاعات المسجّلة في النافذة (للتشخيص) */
-  const [bootCount, setBootCount] = useState(0);
   /** عاصفة إعادة تصيير مرصودة (حلقة تصيير في JS) */
   const [stormTripped, setStormTripped] = useState(false);
+  /** هل البصمة متاحة ومسجّلة على الجهاز؟ (تحدد ظهور الزر الثانوي في لوحة الرمز) */
+  const [bioReady, setBioReady] = useState(false);
+
+  /** هل يوجد رمز مضبوط؟ null = لم تُقرأ الحالة بعد (لا تُطلق بصمة تلقائية) */
+  const [pinSet, setPinSet] = useState<boolean | null>(null);
+  /** حالة القفل المؤقت للرمز */
+  const [attempts, setAttempts] = useState<PinAttemptState | null>(null);
+  /** الأرقام المُدخلة (حتى ٦) */
+  const [pin, setPin] = useState('');
+  /** عملية تحقق جارية (خلالها تُعطَّل اللوحة) */
+  const [pinBusy, setPinBusy] = useState(false);
+  /** رسالة الخطأ: محاولات متبقية أو قفل مؤقت */
+  const [pinMsg, setPinMsg] = useState<{ kind: 'wrong' | 'locked'; n: number } | null>(null);
+  /** ساعة العد التنازلي (تُحدَّث كل ثانية أثناء القفل المؤقت) */
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   /** ١) حارس التزامن: مصادقة واحدة فقط في أي لحظة */
   const isAuthenticatingRef = useRef(false);
@@ -70,6 +107,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const autoTriggeredRef = useRef(false);
   const wasEnabledRef = useRef(false);
   const mountedRef = useRef(true);
+  /** حارس إدخال الرمز: نقرة مزدوجة لا تُطلق تحققين */
+  const pinBusyRef = useRef(false);
   /** اسم طريقة التحقق والترجمة عبر refs: حتى يبقى `attemptUnlock` ثابتاً بلا إعادة إنشاء */
   const labelRef = useRef(t('lock.fingerprint'));
   const tRef = useRef(t);
@@ -96,18 +135,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // سجل التشخيص
-  const [traceItems, setTraceItems] = useState<LockTraceEvent[]>(() => getTrace());
-  const [traceOpen, setTraceOpen] = useState(false);
-
   useEffect(() => {
     tRef.current = t;
   }, [t]);
-
-  useEffect(() => {
-    setTraceItems(getTrace());
-    return subscribeTrace(() => setTraceItems(getTrace()));
-  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -119,7 +149,6 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     registerBoot()
       .then((result) => {
         if (!alive || !mountedRef.current) return;
-        setBootCount(result.boots.length);
         if (result.unlockedRecently) {
           // بصمة ناجحة قبل لحظات: النظام أعاد إنشاء النشاط فقط — افتح بلا بصمة
           markSessionUnlocked();
@@ -144,16 +173,45 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // حالة البصمة (الاسم + توفّرها) — تحدد نص الزر الثانوي في لوحة الرمز
   useEffect(() => {
     checkBiometric()
       .then((status) => {
         if (!mountedRef.current) return;
         labelRef.current = status.label;
         setLabel(status.label);
+        setBioReady(status.available && status.enrolled);
       })
       .catch(() => {
         // الاحتفاظ بالاسم الافتراضي — الفشل لا يعطّل البوابة
       });
+  }, []);
+
+  // قراءة حالة الرمز مرة واحدة عند الإقلاع: هل مضبوط؟ وكم محاولة متبقية؟
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const [hasPin, attemptState] = await Promise.all([
+        hasPinSet().catch(() => false),
+        getPinAttemptState().catch(() => ({
+          attemptsLeft: PIN_MAX_ATTEMPTS,
+          lockedUntil: 0,
+        })),
+      ]);
+      if (!alive || !mountedRef.current) return;
+      setPinSet(hasPin);
+      setAttempts(attemptState);
+      setNowTick(Date.now());
+      if (attemptState.lockedUntil > Date.now()) {
+        setPinMsg({
+          kind: 'locked',
+          n: Math.ceil((attemptState.lockedUntil - Date.now()) / 1000),
+        });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
   }, []);
 
   // تفعيل القفل (أو إقلاع بارد) = قفل حقيقي جديد — إلا إن كانت الجلسة مفتوحة بالفعل
@@ -174,7 +232,23 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   }, [enabled, bootChecked]);
 
   /**
-   * محاولة الفتح — دالة ثابتة (useCallback بلا اعتماديات) تقرأ كل شيء من refs،
+   * مسار النجاح الموحّد (رمز أو بصمة): جلسة مفتوحة + فتح مستمر + إغلاق الطبقة.
+   * يُستدعى دائماً بعد التحقق فقط، فلا يوجد مسار «فتح بلا تحقق».
+   */
+  const handleUnlocked = useCallback(() => {
+    // ٣) تصفير الخمول فور النجاح: لا مدة قديمة تُحسب عند إغلاق نافذة البصمة
+    backgroundedAtRef.current = null;
+    // ٥) حفظ الفتح في التخزين: ينجو من إعادة تشغيل JS بعد إعادة إنشاء النشاط
+    markSessionUnlocked();
+    trace('AUTH_OK');
+    void persistUnlock();
+    setManualOnly(false);
+    setFailedOnce(false);
+    setLocked(false);
+  }, []);
+
+  /**
+   * محاولة الفتح بالبصمة — دالة ثابتة (useCallback بلا اعتماديات) تقرأ كل شيء من refs،
    * فلا تُعاد إنشاؤها عند إعادة التصيير ولا تُعيد إطلاق المصادقة تلقائياً.
    */
   const attemptUnlock = useCallback(async () => {
@@ -186,15 +260,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       const ok = await authenticate(tRef.current('lock.unlockWith', { label: labelRef.current }));
       if (!mountedRef.current) return;
       if (ok) {
-        // ٣) تصفير الخمول فور النجاح: لا مدة قديمة تُحسب عند إغلاق نافذة البصمة
-        backgroundedAtRef.current = null;
-        // ٥) حفظ الفتح في التخزين: ينجو من إعادة تشغيل JS بعد إعادة إنشاء النشاط
-        markSessionUnlocked();
-        trace('AUTH_OK');
-        void persistUnlock();
-        setManualOnly(false);
-        setFailedOnce(false);
-        setLocked(false);
+        handleUnlocked();
       } else {
         trace('AUTH_FAIL');
         setFailedOnce(true);
@@ -208,7 +274,76 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       authEndedAtRef.current = Date.now();
       if (mountedRef.current) setChecking(false);
     }
-  }, []);
+  }, [handleUnlocked]);
+
+  /** محاولة الفتح بالرمز: تحقق ثم عدّاد فشل/قفل ثم نفس مسار النجاح */
+  const submitPin = useCallback(async () => {
+    if (pinBusyRef.current || isAuthenticatingRef.current) return;
+    if (pin.length < PIN_MIN_LENGTH) return;
+    pinBusyRef.current = true;
+    isAuthenticatingRef.current = true;
+    if (mountedRef.current) setPinBusy(true);
+    trace('PIN_SUBMIT');
+    try {
+      const ok = await verifyPin(pin);
+      if (!mountedRef.current) return;
+      if (ok) {
+        await resetPinFailures();
+        if (!mountedRef.current) return;
+        setAttempts({ attemptsLeft: PIN_MAX_ATTEMPTS, lockedUntil: 0 });
+        setPinMsg(null);
+        setPin('');
+        handleUnlocked();
+        return;
+      }
+      // رمز خاطئ: نسجّل الفشل ثم نعرض المحاولات المتبقية أو القفل المؤقت
+      const state = await registerPinFailure();
+      if (!mountedRef.current) return;
+      setAttempts(state);
+      setPin('');
+      setNowTick(Date.now());
+      if (state.lockedUntil > Date.now()) {
+        trace('PIN_LOCK');
+        setPinMsg({ kind: 'locked', n: Math.ceil((state.lockedUntil - Date.now()) / 1000) });
+      } else {
+        trace('PIN_FAIL');
+        setPinMsg({ kind: 'wrong', n: state.attemptsLeft });
+      }
+    } catch {
+      trace('PIN_FAIL');
+      if (mountedRef.current) setPinMsg({ kind: 'wrong', n: Math.max(0, PIN_MAX_ATTEMPTS - 1) });
+    } finally {
+      pinBusyRef.current = false;
+      isAuthenticatingRef.current = false;
+      // فترة السماح تبدأ من انتهاء محاولة الرمز كذلك (نافذة البصمة قد تُفتح بعدها)
+      authEndedAtRef.current = Date.now();
+      if (mountedRef.current) setPinBusy(false);
+    }
+  }, [handleUnlocked, pin]);
+
+  // مؤقّت القفل المؤقت: يحدّث العد التنازلي ثم يُعيد قراءة الحالة عند الانتهاء
+  useEffect(() => {
+    const until = attempts?.lockedUntil ?? 0;
+    if (until <= 0 || until <= Date.now()) return;
+    const id = setInterval(() => {
+      const tick = Date.now();
+      if (!mountedRef.current) return;
+      setNowTick(tick);
+      if (tick >= until) {
+        clearInterval(id);
+        getPinAttemptState()
+          .then((state) => {
+            if (!mountedRef.current) return;
+            setAttempts(state);
+            setPinMsg(null);
+          })
+          .catch(() => {
+            // تعذّرت القراءة: يبقى العد التنازلي صفراً وتعود المحاولة عند أول إدخال
+          });
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [attempts]);
 
   // القفل التلقائي بعد الغياب — القرار كله من وحدة الحارس النقية (مُختبَرة)
   useEffect(() => {
@@ -232,6 +367,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         markSessionLocked();
         trace('RELOCK');
         void clearPersistedUnlock();
+        setPin('');
+        setPinMsg(null);
         setLocked(true);
       }
     });
@@ -242,6 +379,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!bootChecked) return;
     if (!locked) return;
+    // الرمز أولاً: متى كان هناك رمز (أو لم تُقرأ حالته بعد) لا نافذة بصمة تلقائية
+    if (pinSet !== false) return;
     if (manualOnly || stormTripped) {
       // حالة طوارئ: الزر اليدوي فقط، بلا أي نافذة بصمة تلقائية
       return;
@@ -251,12 +390,43 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     autoTriggeredRef.current = true;
     noteAutoTrigger(now);
     void attemptUnlock();
-  }, [locked, bootChecked, manualOnly, stormTripped, attemptUnlock]);
+  }, [locked, bootChecked, manualOnly, stormTripped, pinSet, attemptUnlock]);
 
   // البوابة لا تُفكّك شجرة التطبيق أبداً: تُركّب المحتوى مرة واحدة وتبقى شاشة القفل
   // طبقةً مطلقة فوقه. السبب: تفكيك المحتوى وإعادة تركيبه عند كل قفل/فتح كان يُعيد
   // تشغيل شاشة البداية والحركات وآثار الإقلاع فتتحول أي حلقة حالة إلى عاصفة تصيير.
   const showLock = enabled && locked;
+
+  /* ---------- حالة لوحة الرمز ---------- */
+
+  const lockedLeftMs = Math.max(0, (attempts?.lockedUntil ?? 0) - nowTick);
+  const lockSeconds = lockedLeftMs > 0 ? Math.ceil(lockedLeftMs / 1000) : 0;
+  const padDisabled = pinBusy || lockSeconds > 0;
+
+  const pinHintText =
+    lockSeconds > 0
+      ? t('lock.pinLocked', { n: lockSeconds })
+      : pinMsg?.kind === 'wrong'
+        ? t('lock.pinWrong', { n: pinMsg.n })
+        : pin.length > 0 && pin.length < PIN_MIN_LENGTH
+          ? t('lock.pinNeedMore', { n: PIN_MIN_LENGTH - pin.length })
+          : t('lock.pinHint');
+
+  const backspaceLabelRaw = t('lock.pinBackspace');
+  // احتياط: لو لم تُضف الترجمة بعد، نعرض رمز المسح نفسه بدل مفتاح خام
+  const backspaceLabel = backspaceLabelRaw === 'lock.pinBackspace' ? BACKSPACE : backspaceLabelRaw;
+
+  const pressDigit = (digit: string) => {
+    if (padDisabled || digit === '') return;
+    // تعديل وظيفي: نقرتان سريعتان لا تفقدان رقماً بسبب حالة قديمة
+    setPin((prev) => (prev.length >= PIN_MAX_LENGTH ? prev : prev + digit));
+    if (pinMsg?.kind === 'wrong') setPinMsg(null);
+  };
+
+  const pressBackspace = () => {
+    if (padDisabled) return;
+    setPin((prev) => prev.slice(0, -1));
+  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -272,76 +442,134 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             backgroundColor: theme.bg,
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 16,
-            padding: 28,
+            gap: 14,
+            padding: 24,
             zIndex: 40,
             elevation: 40,
           }}
         >
-          <Logo size={64} />
+          <Logo size={56} />
           <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: 'center' }}>
-            {t('lock.title')}
+            {pinSet === true ? t('lock.pinTitle') : t('lock.title')}
           </Text>
-          <Text style={{ color: theme.muted, fontSize: 13, textAlign: 'center' }}>
-            {checking
-              ? t('lock.waiting', { label })
-              : manualOnly
-                ? t('lock.hint', { label })
-                : failedOnce
-                  ? t('lock.failed', { label })
-                  : t('lock.hint', { label })}
-          </Text>
-          {/* زر الفتح اليدوي متاح دائماً — معطّل فقط أثناء نافذة قائمة (منع النوافذ المتداخلة) */}
-          <Btn
-            label={t('lock.unlockBtn', { label })}
-            icon="🔐"
-            onPress={() => void attemptUnlock()}
-            disabled={checking}
-          />
+
+          {pinSet === true ? (
+            <View style={{ alignItems: 'center', gap: 12, alignSelf: 'stretch' }}>
+              {/* نقاط الرمز: ستّ نقاط، الممتلئ منها = عدد الأرقام المُدخلة */}
+              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                {Array.from({ length: PIN_MAX_LENGTH }).map((_, index) => (
+                  <View
+                    key={`dot-${index}`}
+                    style={{
+                      width: 13,
+                      height: 13,
+                      borderRadius: 999,
+                      borderWidth: 1.5,
+                      borderColor: theme.primary,
+                      backgroundColor: index < pin.length ? theme.primary : 'transparent',
+                    }}
+                  />
+                ))}
+              </View>
+
+              <Text
+                style={{
+                  color: lockSeconds > 0 || pinMsg?.kind === 'wrong' ? theme.expense : theme.muted,
+                  fontSize: 13,
+                  textAlign: 'center',
+                }}
+              >
+                {pinHintText}
+              </Text>
+
+              {/* لوحة الأرقام: ١–٩ ثم ٠ ثم المسح */}
+              <View style={{ gap: 10, alignItems: 'center' }}>
+                {PAD_ROWS.map((row) => (
+                  <View key={`pad-${row.join('')}`} style={{ flexDirection: 'row', gap: 12 }}>
+                    {row.map((key) => {
+                      const blank = key === '';
+                      const isBackspace = key === BACKSPACE;
+                      return (
+                        <Pressable
+                          key={isBackspace ? 'key-backspace' : `key-${key}`}
+                          onPress={() => {
+                            if (isBackspace) pressBackspace();
+                            else pressDigit(key);
+                          }}
+                          disabled={blank || padDisabled}
+                          accessibilityRole={blank ? undefined : 'button'}
+                          style={{
+                            width: 64,
+                            height: 50,
+                            borderRadius: 16,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            backgroundColor: blank ? 'transparent' : theme.card,
+                            borderWidth: blank ? 0 : 1,
+                            borderColor: theme.border,
+                            opacity: blank ? 0 : padDisabled ? 0.45 : 1,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              color: theme.text,
+                              fontSize: isBackspace ? 19 : 22,
+                              fontWeight: '800',
+                            }}
+                          >
+                            {isBackspace ? backspaceLabel : key}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ))}
+              </View>
+
+              <Btn
+                label={t('lock.pinUnlock')}
+                icon="🔐"
+                onPress={() => void submitPin()}
+                disabled={padDisabled || pin.length < PIN_MIN_LENGTH}
+                small
+                style={{ alignSelf: 'stretch' }}
+              />
+              {/* البصمة زر ثانوي فقط: لا تُطلب تلقائياً متى كان هناك رمز */}
+              {bioReady ? (
+                <Btn
+                  label={t('lock.pinUseBiometric', { label })}
+                  variant="soft"
+                  onPress={() => void attemptUnlock()}
+                  disabled={checking || pinBusy}
+                  small
+                  style={{ alignSelf: 'stretch' }}
+                />
+              ) : null}
+            </View>
+          ) : (
+            <>
+              <Text style={{ color: theme.muted, fontSize: 13, textAlign: 'center' }}>
+                {checking
+                  ? t('lock.waiting', { label })
+                  : manualOnly
+                    ? t('lock.hint', { label })
+                    : failedOnce
+                      ? t('lock.failed', { label })
+                      : t('lock.hint', { label })}
+              </Text>
+              {/* زر الفتح اليدوي متاح دائماً — معطّل فقط أثناء نافذة قائمة (منع النوافذ المتداخلة) */}
+              <Btn
+                label={t('lock.unlockBtn', { label })}
+                icon="🔐"
+                onPress={() => void attemptUnlock()}
+                disabled={checking}
+              />
+            </>
+          )}
+
           <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
             {t('lock.note')}
           </Text>
-
-          {/* صندوق تشخيص صغير قابل للطي: آخر ٦ أحداث بالوقت — يُقرأ بالعين على الجهاز */}
-          <Pressable onPress={() => setTraceOpen((value) => !value)} hitSlop={8}>
-            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
-              {traceOpen ? '▾' : '▸'} 🩺 {t('diagnostics.title')}
-            </Text>
-          </Pressable>
-          {traceOpen ? (
-            <View
-              style={{
-                alignSelf: 'stretch',
-                borderRadius: 10,
-                borderWidth: 1,
-                borderColor: theme.border,
-                paddingHorizontal: 10,
-                paddingVertical: 8,
-                gap: 3,
-              }}
-            >
-              <Text style={{ color: theme.muted, fontSize: 9.5, textAlign: 'center' }}>
-                {`BOOTS: ${bootCount} · AUTO: ${
-                  manualOnly || stormTripped ? 'OFF (manual)' : hasAutoAttempted() ? 'SPENT' : 'ON'
-                }`}
-              </Text>
-              {traceItems.length === 0 ? (
-                <Text style={{ color: theme.muted, fontSize: 9.5, textAlign: 'center' }}>—</Text>
-              ) : (
-                traceItems
-                  .slice()
-                  .reverse()
-                  .map((event, index) => (
-                    <Text
-                      key={`${event.at}-${index}`}
-                      style={{ color: theme.muted, fontSize: 9.5, textAlign: 'left' }}
-                    >
-                      {`${formatTraceTime(event.at)} · ${event.label}`}
-                    </Text>
-                  ))
-              )}
-            </View>
-          ) : null}
         </View>
       ) : null}
     </View>

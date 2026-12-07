@@ -1,42 +1,79 @@
 import React from 'react';
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+/**
+ * شعار التطبيق داخل الواجهة — نفس هندسة أيقونة المشغّل بالضبط (assets/icon.png):
+ * نفس مسارات الدرع والمحفظة ونفس تدرّجات الزمرد والذهب، مرسومة هنا كـ SVG
+ * حتى لا يختلف شعار الشاشة عن أيقونة التطبيق.
+ *
+ * مركز الشعار العمودي في القماشة هو 561 (الدرع 250→872)، لذا نُحجّم حول
+ * (512, 512) ثم نُرجع نقطة الارتكاز إلى المركز البصري للقماشة.
+ */
+const SHIELD = 'M188 250 H836 V500 C836 672 664 800 512 872 C360 800 188 672 188 500 Z';
+const SHIELD_INNER = 'M240 302 H784 V496 C784 646 640 752 512 814 C384 752 240 646 240 496 Z';
+const MOTIF = 'translate(512 512) scale(1.05) translate(-512 -561)';
+
 export function Logo({ size = 72, withBackground = true }: { size?: number; withBackground?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 1024 1024">
       <Defs>
-        <LinearGradient id="logoBg" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#0B6B63" />
-          <Stop offset="0.55" stopColor="#0E8C80" />
-          <Stop offset="1" stopColor="#16B89C" />
+        <LinearGradient id="mhBg" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#0B1914" />
+          <Stop offset="0.55" stopColor="#0C2019" />
+          <Stop offset="1" stopColor="#0F2A22" />
         </LinearGradient>
-        <RadialGradient id="logoGlow" cx="20%" cy="12%" r="80%">
-          <Stop offset="0" stopColor="#ffffff" stopOpacity={0.26} />
-          <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
+        <RadialGradient id="mhGlow" cx="22%" cy="12%" r="72%">
+          <Stop offset="0" stopColor="#F5D061" stopOpacity={0.2} />
+          <Stop offset="0.55" stopColor="#D4AF37" stopOpacity={0.07} />
+          <Stop offset="1" stopColor="#D4AF37" stopOpacity={0} />
         </RadialGradient>
+        <LinearGradient id="mhGold" x1="0.15" y1="0" x2="0.85" y2="1">
+          <Stop offset="0" stopColor="#F5D061" />
+          <Stop offset="0.45" stopColor="#E5C24F" />
+          <Stop offset="1" stopColor="#D4AF37" />
+        </LinearGradient>
+        <LinearGradient id="mhPlate" x1="0.2" y1="0" x2="0.8" y2="1">
+          <Stop offset="0" stopColor="#0C231C" />
+          <Stop offset="1" stopColor="#07130F" />
+        </LinearGradient>
       </Defs>
 
+      {/* خلفية الزمرد العميقة + توهج ذهبي خفيف أعلى اليسار */}
       {withBackground ? (
         <>
-          <Rect width="1024" height="1024" rx="0" fill="url(#logoBg)" />
-          <Circle cx="960" cy="1010" r="300" fill="#ffffff" fillOpacity={0.06} />
-          <Rect width="1024" height="1024" fill="url(#logoGlow)" />
+          <Rect width="1024" height="1024" fill="url(#mhBg)" />
+          <Rect width="1024" height="1024" fill="url(#mhGlow)" />
         </>
       ) : null}
 
-      <G>
-        <Rect x="196" y="318" width="632" height="392" rx="96" fill="#ffffff" />
+      <G transform={MOTIF}>
+        {/* الدرع الذهبي */}
+        <Path d={SHIELD} fill="url(#mhGold)" stroke="#8C6D1F" strokeWidth={12} strokeLinejoin="round" />
+        {/* اللوح الداخلي الغائر */}
         <Path
-          d="M196 414 L196 406 A88 88 0 0 1 284 318 L740 318 A88 88 0 0 1 828 406 L828 414 Z"
-          fill="#0F766E"
-          fillOpacity={0.14}
+          d={SHIELD_INNER}
+          fill="url(#mhPlate)"
+          stroke="#8C6D1F"
+          strokeWidth={7}
+          strokeOpacity={0.75}
+          strokeLinejoin="round"
         />
-        <Rect x="300" y="498" width="46" height="84" rx="23" fill="#0F766E" fillOpacity={0.22} />
-        <Rect x="382" y="474" width="46" height="108" rx="23" fill="#0F766E" fillOpacity={0.34} />
-        <Rect x="464" y="450" width="46" height="132" rx="23" fill="#0F766E" fillOpacity={0.48} />
-        <Circle cx="836" cy="514" r="62" fill="#F6B53F" />
-        <Circle cx="836" cy="514" r="30" fill="#ffffff" fillOpacity={0.9} />
-        <Circle cx="836" cy="514" r="18" fill="#F6B53F" />
+        {/* المحفظة */}
+        <Rect
+          x={352}
+          y={444}
+          width={320}
+          height={212}
+          rx={48}
+          fill="url(#mhGold)"
+          stroke="#8C6D1F"
+          strokeWidth={9}
+        />
+        {/* شقّ البطاقة */}
+        <Rect x={396} y={518} width={160} height={13} rx={6.5} fill="#8C6D1F" fillOpacity={0.45} />
+        {/* الإبزيم */}
+        <Circle cx={630} cy={550} r={38} fill="url(#mhPlate)" stroke="#8C6D1F" strokeWidth={9} />
+        <Circle cx={630} cy={550} r={15} fill="url(#mhGold)" />
       </G>
     </Svg>
   );
