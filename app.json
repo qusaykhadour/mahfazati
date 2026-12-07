@@ -2,7 +2,7 @@
   "expo": {
     "name": "محفظتي",
     "slug": "mahfazati",
-    "version": "3.1.0",
+    "version": "3.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "mahfazati",
@@ -14,13 +14,13 @@
     "android": {
       "package": "com.mahfazati.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0B6B63",
+        "backgroundColor": "#0B1914",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "allowBackup": false,
-      "versionCode": 3,
+      "versionCode": 4,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",

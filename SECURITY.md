@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.1.0
+**Version · الإصدار:** 3.2.0 (`versionCode` 4)
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**Last updated · آخر تحديث:** 2026-12-06
+**Last updated · آخر تحديث:** 2026-12-07
 
 ---
 
@@ -18,18 +18,31 @@ Mahfazati is a **local-first** app. There is no backend, no user account, and no
 | **No plaintext fallback** | Fail-closed: if encryption is unavailable, the app refuses to write. A corrupted or unreadable store is never overwritten with an empty one. |
 | **No cloud leakage** | `android:allowBackup="false"` disables Android cloud backup and `adb backup` for all app data. |
 | **No shoulder-surfing** | `FLAG_SECURE` is injected at build time into `MainActivity` — screenshots, screen recordings and the recents thumbnail are blocked. |
-| **Least privilege** | Runtime permissions are limited to biometrics and notifications. Camera, microphone, external storage and overlay-window permissions are **removed at build time** via `blockedPermissions` (`tools:node="remove"`). |
-| **Zero network dependency** | Offline by design. The only outbound request is a plain read of a public exchange-rate page, triggered by the user. |
+| **Least privilege** | Runtime permissions are limited to biometrics and notifications. Camera, microphone, external storage and overlay-window permissions are **removed at build time** via `blockedPermissions` (`tools:node="remove"`). `MANAGE_EXTERNAL_STORAGE` is not requested at all. |
+| **Narrow storage access** | The only writable folder outside the sandbox is the user-chosen `Mahfazati` folder, granted once through **Android's StorageAccessFramework (SAF)** and accessed through `content://` URIs. No broad storage permission exists. |
+| **App-door lock** | Optional dual lock: a 4–6 digit PIN stored **only as a PBKDF2-HMAC-SHA256 hash** (4,000 rounds, random 16-byte salt) in Keystore-backed `SecureStore`, plus optional biometric unlock, with a **5-attempt / 30-second lockout**. |
+| **Portable encrypted backups** | `.mfz` files: AES-256-CTR + HMAC-SHA256 under a key derived from the user's PIN (PBKDF2, 12,000 rounds) with a self-describing header. |
+| **Zero network dependency** | Offline by design. The only outbound request is a plain read of a public exchange-rate page, triggered by the user (or, if enabled, at most one silent attempt per day). |
 
 ### Encryption details
 
 ```
-Payload format:  mahfazati.enc.v2:<iv-hex>:<mac-hex>:<cipher-hex>
-Cipher:          AES-256-CTR (aes-js)
-Authentication:  HMAC-SHA256 over iv:ciphertext (encrypt-then-MAC, constant-time compare)
-Key derivation:  Android Keystore (primary) · PBKDF2-HMAC-SHA256, 10,000 rounds (fallback seed)
-Recovery card:   a second encrypted copy of the database, always sealed with the app-local derived key
-Receipts:        image → downscale/compress (JPEG) → same AES/HMAC path → private app directory
+Database payload:  mahfazati.enc.v2:<iv-hex>:<mac-hex>:<cipher-hex>
+Database cipher:   AES-256-CTR (aes-js)
+Authentication:    HMAC-SHA256 over iv:ciphertext (encrypt-then-MAC, constant-time compare)
+Key derivation:    Android Keystore (primary) · PBKDF2-HMAC-SHA256, 10,000 rounds (fallback seed)
+Recovery card:     a second encrypted copy of the database, always sealed with the app-local derived key
+Receipts:          image → downscale/compress (JPEG) → same AES/HMAC path → private app directory
+
+PIN record:        mahfazati.pin.v1 in SecureStore (Keystore-backed, WHEN_UNLOCKED_THIS_DEVICE_ONLY)
+                   { salt: 16 B random, hash: PBKDF2-HMAC-SHA256(PIN, salt, 4,000, 32 B), rounds, createdAt }
+                   — the PIN itself is never stored, logged or transmitted
+Lockout:           5 consecutive failures → 30 s lockout; counter in AsyncStorage holds no secret
+.mfz backup:       plaintext-JSON container { format:"mfz1", version:1, kdf, rounds:12,000, salt, iv, mac,
+                   data, profileId, profileName, exportedAt }
+                   payload = AES-256-CTR(data) + HMAC-SHA256 over iv:ciphertext
+                   key = PBKDF2-HMAC-SHA256(PIN, salt, rounds, 32 B) — rounds read from the header, capped at 1,000,000
+                   wrong PIN and tampered file both report the same error (no oracle)
 ```
 
 The fallback path exists because some vendor ROMs (notably MIUI/HyperOS) lose Keystore access after a process restart. It degrades **to a locally-derived key**, never to plaintext. Any future change to the cipher, MAC, KDF or payload format will be documented in [`CHANGELOG.md`](CHANGELOG.md) and shipped with a migration path.
@@ -38,12 +51,59 @@ The fallback path exists because some vendor ROMs (notably MIUI/HyperOS) lose Ke
 
 - A **rooted or physically compromised device**: an attacker with root can read process memory and dump the app sandbox. Keystore-backed keys raise the bar but cannot defeat kernel-level access.
 - **Malicious OS updates, spyware or a compromised keyboard** running above the app.
-- **User-chosen weak secrets** (none exist today — there are no passwords in the app).
-- **Exported files** you intentionally share: PDF/CSV/JSON exports are plaintext by design once they leave the app. Treat them as sensitive documents.
+- **A weak user-chosen PIN** (4–6 digits) against an attacker who has stolen an `.mfz` file and can guess offline — see section 2.
+- **Exported files** you intentionally share: PDF/CSV/JSON exports and `.mfz` backups are outside the app's protection once they leave it. PDFs and CSV/JSON are plaintext by design; `.mfz` is encrypted but PIN-guessable. Treat all of them as sensitive documents.
 
 ---
 
-## 2. Local Recovery Card · بطاقة الاسترجاع المحلية
+## 2. App lock and `.mfz` backups · قفل التطبيق والنسخ المشفّرة
+
+### 2.1 Dual lock — PIN + biometrics · القفل المزدوج
+
+| Fact | Detail |
+|---|---|
+| PIN format | 4–6 digits, digits only, chosen and changeable by the user |
+| Storage | `SecureStore` (`mahfazati.pin.v1`), Keystore-backed, `WHEN_UNLOCKED_THIS_DEVICE_ONLY` — never in AsyncStorage, never in the database file |
+| What is stored | Salt (random 16 bytes) + PBKDF2-HMAC-SHA256 hash, **4,000 rounds**, 32-byte output + round count + creation time |
+| Verification | Constant-time comparison of the derived hash; the PIN itself is never held in memory beyond the check |
+| Lockout | **5 consecutive failures → 30-second lockout**; the counter lives in AsyncStorage and contains no secret. Write failures degrade to "no PIN set" (fail-safe), never to a crash |
+| Biometrics | Optional, delegated to the Android OS (`LocalAuthentication`); the app never receives biometric material |
+| Persistence | A successful unlock is held for the app session (module-level), so a UI-tree remount / activity restart does not re-prompt; a real idle lock re-arms the gate |
+| Leakage | The PIN is never transmitted, never written to logs, never included in exports or backups |
+
+**Honest limits:** the lock guards **entry to the app**, not the database key. It does not raise the cryptographic strength of the encrypted store, and it does not defeat a rooted device, a keylogger, or someone who has your unlocked phone at the moment you unlock it. A 4–6 digit PIN has at most 10⁶ values; the 30-second lockout is what makes on-device guessing impractical, and the lockout is enforced by the app process.
+
+### 2.2 The `.mfz` backup format · صيغة النسخة الاحتياطية
+
+An `.mfz` file is a **plaintext-JSON container**. Its header is intentionally readable — it is metadata, not a secret:
+
+| Field | Meaning |
+|---|---|
+| `format` / `version` | `"mfz1"` / `1` — rejected if anything else |
+| `kdf` / `rounds` | `"PBKDF2-HMAC-SHA256"` / `12,000` (read from the file, so future upgrades and older files both work; capped at 1,000,000) |
+| `salt` | 16 random bytes — unique per file, so identical PINs never produce identical keys |
+| `iv` | 16 random bytes for AES-256-CTR |
+| `mac` | HMAC-SHA256 over `iv:ciphertext`, verified **before** any decryption is returned |
+| `data` | ciphertext only |
+| `profileId` / `profileName` / `exportedAt` | which profile the file belongs to and when it was written |
+
+Why the header is not secret: it is exactly what makes the file restorable **after a PIN change** and **on another phone**, with no server, no key registry and no escrow. The file is self-contained by design.
+
+**The honest brute-force limit.** 4–6 digits gives an attacker 10,000–1,000,000 candidates, and `.mfz` carries everything needed to test them offline: salt, rounds and MAC. 12,000 PBKDF2 rounds make each guess costlier than a bare SHA-256, but **they do not turn a short PIN into a strong secret** — a single machine with a GPU can plausibly exhaust the whole space in hours, not years. Consequences, stated plainly:
+
+- **No server, no escrow, no recovery.** If the PIN is lost, the file is unreadable, and the developer cannot help. There is no "forgot PIN" path.
+- Keep a **strong device screen lock**; keep `.mfz` files private; do not send them over channels you do not trust.
+- The format protects against casual access and corrupted media, **not** against a determined attacker holding the file.
+
+### 2.3 Restore behaviour · سلوك الاستعادة
+
+- Import validates the header strictly **before** any decrypt attempt (format, version, KDF name, hex lengths, round bounds). Anything malformed ⇒ `mfz-corrupt`; a valid header with a wrong key ⇒ the same error as a bad MAC (`mfz-wrong-pin`), so an attacker learns nothing from the distinction.
+- A restore takes a **safety backup of the current database first**, then replaces it — a wrong or stale file can be rolled back.
+- Restored files never bypass the app's encryption: the plaintext database is re-sealed with the device Keystore key immediately.
+
+---
+
+## 3. Local Recovery Card · بطاقة الاسترجاع المحلية
 
 ### ما هي
 بطاقة الاسترجاع هي **نسخة ثانية مشفّرة من قاعدة البيانات** تُكتب تلقائياً مع كل عملية حفظ، في مفتاح منفصل عن المخزون الأساسي:
@@ -71,11 +131,39 @@ The fallback path exists because some vendor ROMs (notably MIUI/HyperOS) lose Ke
 
 ---
 
-## 3. Supported versions · الإصدارات المدعومة
+## 4. The `Mahfazati` folder — SAF only · مجلد «محفظتي» عبر SAF فقط
+
+| Question · السؤال | Answer · الجواب |
+|---|---|
+| How is the folder granted? | The user picks/creates it once through **Android's StorageAccessFramework** (`requestDirectoryPermissionsAsync`); the app stores only the returned **tree URI** and works with `content://` children. |
+| Is a storage permission required? | **No.** SAF access needs **no manifest permission**. |
+| Is `MANAGE_EXTERNAL_STORAGE` used? | **No — it is absent from the app entirely.** The app does not request all-files access and does not qualify for it (it is not a file manager). |
+| Legacy storage permissions? | `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE` remain inside `blockedPermissions`, so the build removes them even if a dependency requests them. |
+| What is written there? | Encrypted `.mfz` backups on request, and exported `PDF` copies after sharing — nothing else, and only while the grant holds. |
+| What is never written there? | The app's encrypted database, receipt originals and the Keystore. Those stay in the private app sandbox. |
+| File names | Sanitized: separators, `..`, hidden names and control characters rejected, extension forced to `.mfz`/`.pdf`; path traversal is not reachable through this API. |
+| Can it enumerate the device? | No. Discovery is limited to `listBackups()` reading the granted tree for `.mfz` entries. |
+| User-visible? | Yes — the folder belongs to the user. `.mfz` files are encrypted; PDFs are plaintext. Revoking/removing the folder stops all writes; the app degrades gracefully (no crash). |
+
+---
+
+## 5. Exports, PDF guard and temporary files · التصدير وحارس PDF والملفات المؤقتة
+
+- **PDFs are generated locally** with `expo-print` (HTML → PDF on device). Nothing is uploaded for rendering.
+- **`hideAmounts` guard**: when hidden-amounts mode is active, no PDF containing real figures is produced silently — the app asks for **explicit confirmation** first, and exports nothing if the user declines. This prevents an accidental plaintext leak of the very numbers the user chose to hide on screen.
+- **Destination**: the shared file goes through the system share sheet; a copy is written into the `Mahfazati` folder **only if the user granted it**, and failure to copy never fails the export.
+- **Temporary cleanup**: the cache PDF is deleted **immediately** in a `finally` block after sharing, so no plaintext financial PDF lingers in app storage. Text/CSV/JSON temp files are deleted after a short delay (enough for the receiving app to copy) and are also swept by the boot-time cache cleanup.
+- **Size cap**: multi-transaction exports are limited to **300 rows** per file, which keeps HTML/PDF generation bounded and avoids pathological memory use on low-end devices.
+- **Export contents are user-chosen** — the app does not add hidden identifiers, analytics or account data to exports.
+
+---
+
+## 6. Supported versions · الإصدارات المدعومة
 
 | Version | Supported |
 |---|---|
-| 3.1.x | ✅ Active — security fixes land here |
+| 3.2.x | ✅ Active — security fixes land here |
+| 3.1.x | ⚠️ Critical fixes only |
 | 3.0.x | ⚠️ Critical fixes only |
 | < 3.0 | ❌ Unsupported — please upgrade |
 
@@ -83,7 +171,7 @@ Only builds produced by this repository's CI (or a local `expo prebuild` from a 
 
 ---
 
-## 4. Reporting a vulnerability · الإبلاغ عن ثغرة
+## 7. Reporting a vulnerability · الإبلاغ عن ثغرة
 
 **Please do not open a public GitHub issue for security problems.**
 
@@ -106,7 +194,8 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 ### In scope
 
 - The application code in this repository (`src/`, `plugins/`, `scripts/`).
-- The encryption scheme in `src/lib/crypt.ts` and the receipt pipeline in `src/lib/receipts.ts`.
+- The encryption scheme in `src/lib/crypt.ts`, the PIN/`.mfz` implementation in `src/lib/pin-crypto.ts`, and the receipt pipeline in `src/lib/receipts.ts`.
+- The folder/SAF layer in `src/lib/mahfazati-folder.ts` and the export/PDF path in `src/lib/share.ts` and `src/lib/pdf-guard.ts`.
 - The Android build configuration in `app.json` (permissions, backup flags, R8 rules).
 - The CI workflows in `.github/workflows/`.
 - Data leakage through logs, crash reports, backups, exports, screenshots or the recents thumbnail.
@@ -114,6 +203,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 ### Out of scope
 
 - Denial of service against your own device, or issues requiring root/physical access.
+- Offline brute force of a deliberately short 4–6 digit PIN against a stolen `.mfz` file — this is a documented, accepted limit (section 2.2), not a vulnerability.
 - Findings produced solely by automated scanners without a demonstrated impact.
 - The public exchange-rate source's own HTML/API, or its availability.
 - Missing hardening that has no security impact (e.g. code-style, non-security lint warnings).
@@ -126,24 +216,34 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 5. Hardening already in place · تقوية مطبّقة
+## 8. Hardening already in place · تقوية مطبّقة
 
 - Encrypt-then-MAC on every payload; MAC verified before any decryption is returned, with a **constant-time** comparison so a wrong MAC cannot be probed byte by byte.
 - Fail-closed writes: no plaintext fallback path exists in the codebase.
+- The PIN is stored **only** as PBKDF2-HMAC-SHA256 with a random per-record salt; verification is constant-time; 5 failures trigger a 30-second lockout; a failed SecureStore write degrades to "no PIN set" instead of crashing or corrupting data.
+- `.mfz` import validates the whole header before touching the ciphertext, caps the declared round count (1,000,000) and reports the same error for a wrong PIN and a tampered file.
+- Restores take a safety backup of the live database **before** replacing it.
+- Storage stays narrow: `MANAGE_EXTERNAL_STORAGE` absent, legacy storage permissions blocked at build, and the only external writer is the user-granted SAF `Mahfazati` folder with sanitized names and extension enforcement.
+- Exported PDFs pass through the `hideAmounts` confirmation guard, are capped at 300 rows, and their cache copies are deleted immediately after sharing.
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
-- `purgeAll()` removes every `mahfazati.*` key (all profiles), the Android Keystore key, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material — best-effort, never throwing.
+- `purgeAll()` removes every `mahfazati.*` key (all profiles), the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material — best-effort, never throwing.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
-- 257 unit tests, including tamper-detection, constant-time MAC comparison and frozen-FX-rate regression tests, run on every push.
+- 257+ unit tests, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 
 ---
 
-## 6. Arabic summary · ملخّص عربي
+## 9. Arabic summary · ملخّص عربي
 
 - التطبيق محلي بالكامل: لا خادم، لا حساب، لا تتبّع، ولا جمع بيانات.
 - كل ما يُكتب على القرص مشفّر AES-256 مع مصادقة HMAC-SHA256، والمفتاح داخل Android Keystore ولا يغادر الجهاز.
-- **بطاقة الاسترجاع**: نسخة ثانية مشفّرة من قاعدة البيانات، مفتاحها مشتق داخل التطبيق من بذرة محلية (لا من الـ Keystore) لإنقاذ البيانات إذا ضاع مفتاح الـ Keystore على أجهزة شاومي. تفاصيلها وحدود حمايتها في القسم ٢ — هي تحمي من ضياع المفتاح لا من اختراق الجهاز.
+- **القفل المزدوج**: رمز ٤–٦ أرقام يُخزَّن **تجزئة PBKDF2-HMAC-SHA256 فقط** (٤٠٠٠ دورة وملح عشوائي ١٦ بايت داخل SecureStore المدعوم بالـ Keystore)، مع بصمة اختيارية، وقفل مؤقت ٣٠ ثانية بعد ٥ محاولات خاطئة. الرمز لا يُخزَّن ولا يُسجَّل ولا يخرج من الجهاز. القفل يحمي **باب التطبيق**، لا مفتاح قاعدة البيانات.
+- **نسخ `.mfz`**: حاوية JSON **نصية الترويسة**، باطنها مشفّر AES-256-CTR + HMAC-SHA256 بمفتاح مشتق من رمز المستخدم (PBKDF2، ١٢٠٠٠ دورة)، والملح والـ IV وعدد الدورات داخل الملف حتى يُفكّ على أي هاتف وبعد تغيير الرمز. **الحدّ الصادق**: رمز ٤–٦ أرقام قابل للتخمين بلا إنترنت لمن يسرق الملف — لا خادم ولا استعادة مفاتيح ولا استرجاع من المطوّر، والحماية الحقيقية قفل شاشة قوي وملف محفوظ في مكان خاص.
+- **مجلد «محفظتي»**: يُمنح مرة واحدة عبر **SAF**، ويُحفظ معرّف الشجرة وحده. **لا وجود لـ`MANAGE_EXTERNAL_STORAGE`**، وصلاحيتا التخزين القديمتان محجوبتان وقت البناء، والـ SAF لا يحتاج أي صلاحية في المانيفست. قاعدة البيانات تبقى مشفّرة في تخزين التطبيق الخاص ولا تُكتب في المجلد.
+- **بطاقة الاسترجاع**: نسخة ثانية مشفّرة من قاعدة البيانات، مفتاحها مشتق داخل التطبيق من بذرة محلية (لا من الـ Keystore) لإنقاذ البيانات إذا ضاع مفتاح الـ Keystore على أجهزة شاومي. تفاصيلها وحدود حمايتها في القسم ٣ — هي تحمي من ضياع المفتاح لا من اختراق الجهاز.
+- **تصدير PDF**: يُولَّد محلياً بـ`expo-print`؛ ولو كان وضع إخفاء المبالغ مفعّلاً فلا يُصدر التطبيق أرقاماً حقيقية بلا **تأكيد صريح** منك. النسخة المؤقتة تُحذف فوراً بعد المشاركة، والتصدير محدود بـ٣٠٠ حركة. ملف الـ PDF **غير مشفّر**: من يملكه يقرأ كل الأرقام.
+- **الشبكة**: قراءة صفحة أسعار عامة عبر HTTPS عند طلبك (أو محاولة صامتة واحدة يومياً إن فعّلت الخيار)، بلا حساب ولا معرّف ولا بيانات مالية؛ وعند الفشل تبقى الأسعار المحفوظة ويعمل التطبيق بلا إنترنت.
 - عند تعذّر التشفير يمتنع التطبيق عن الكتابة (Fail-Closed) — لا بديل نصّي صريح.
 - الصلاحيات الحساسة (الكاميرا، الميكروفون، التخزين، النافذة العائمة) محجوبة وقت البناء، ونسخ أندرويد السحابية معطّلة.
 - **للإبلاغ عن ثغرة:** راسل `qusay.khadoor@gmail.com` بعنوان يبدأ بـ `[SECURITY]`، دون فتح قضية عامة. الرد خلال ٧٢ ساعة، ونافذة إفصاح منسّق ٩٠ يوماً.

@@ -1,4 +1,5 @@
-import type { Currency, RateQuote } from './types';
+import type { Currency, RateMarket, RateQuote, Settings } from './types';
+import { CURRENCY_ORDER, minorFactor, rateQuote } from './money';
 
 const PAGE_URL = 'https://sp-today.com/';
 
@@ -86,4 +87,88 @@ export async function fetchUsdRate(): Promise<RateQuote> {
   const quote = result.quotes.USD;
   if (!quote) throw new Error('لم أجد سعر الدولار في صفحة المصدر');
   return quote;
+}
+
+/* ================== مساعدات العرض والتحويل السريع ================== */
+
+/**
+ * عمر السعر بعد الذي يُعتبر فيه قديماً: ٢٤ ساعة.
+ * التطبيق يعمل بلا إنترنت، فالسعر المحفوظ يبقى صالحاً للعرض حتى هذه المدة فقط
+ * ثم نُظهر للمستخدم شارة «قديم» بدل الإيحاء بأنه سعر اللحظة.
+ */
+export const RATE_STALE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * هل السعر قديم؟ الغياب وعدم المعرفة يُحسبان قِدَماً: سعر مفقود أو بلا
+ * `updatedAt` أو بوقت غير مقروء → true. المقارنة بسيطة (أقدم من النافذة).
+ * `now` و`maxAgeMs` اختياريان للاختبار ولنوافذ زمنية أخرى (مثل نافذة ١٢ ساعة).
+ */
+export function isStale(
+  quote: RateQuote | undefined | null,
+  now: Date = new Date(),
+  maxAgeMs: number = RATE_STALE_MS
+): boolean {
+  if (!quote) return true;
+  if (!quote.updatedAt) return true;
+  const at = Date.parse(quote.updatedAt);
+  if (!Number.isFinite(at)) return true;
+  return now.getTime() - at > maxAgeMs;
+}
+
+/** أحدث وقت تحديث بين أسعار كل العملات النشطة (الليرة مستثناة: سعرها ثابت ١) — ISO أو null */
+export function lastRateUpdate(settings: Settings): string | null {
+  let newest = 0;
+  for (const code of CURRENCY_ORDER) {
+    if (code === 'SYP') continue;
+    const entry = settings.rates[code];
+    if (!entry) continue;
+    for (const quote of [entry.parallel, entry.official]) {
+      if (!quote?.updatedAt) continue;
+      const at = Date.parse(quote.updatedAt);
+      if (!Number.isFinite(at) || at <= 0) continue;
+      if (at > newest) newest = at;
+    }
+  }
+  return newest > 0 ? new Date(newest).toISOString() : null;
+}
+
+/**
+ * سعر التحويل المباشر من عملة إلى أخرى = سعر(from) ÷ سعر(to) مقابل الليرة،
+ * بسعر الشراء (كم ليرة تُدفع لشراء وحدة واحدة)، والليرة سعرها ١ دائماً.
+ * لا يعبر بـ toSypMinor/fromSypMinor إطلاقاً. صفر = أحد الطرفين بلا سعر.
+ */
+export function directRate(
+  from: Currency,
+  to: Currency,
+  settings: Settings,
+  market?: RateMarket
+): number {
+  if (from === to) return 1;
+  const fromBuy = rateQuote(settings, from, market).buy;
+  const toBuy = rateQuote(settings, to, market).buy;
+  if (!(fromBuy > 0) || !(toBuy > 0)) return 0;
+  return fromBuy / toBuy;
+}
+
+/**
+ * تحويل مبلغ بأصغر وحدة من عملة إلى أخرى بتقريب واحد فقط:
+ *   (١) نفكّ الكسور: وحدات كبرى بعملة المصدر،
+ *   (٢) نضرب بالنسبة المباشرة مرة واحدة،
+ *   (٣) نقرّب مرة واحدة على أصغر وحدة في العملة الهدف.
+ * المرور بـ toSypMinor ثم fromSypMinor يقرّب مرتين فيتراكم انحراف وحدة أو أكثر،
+ * وهذا المسار يتفاداه. صفر = سعر ناقص أو مبلغ غير صالح.
+ */
+export function convertDirect(
+  amountMinor: number,
+  from: Currency,
+  to: Currency,
+  settings: Settings,
+  market?: RateMarket
+): number {
+  if (!Number.isFinite(amountMinor)) return 0;
+  if (from === to) return Math.round(amountMinor);
+  const ratio = directRate(from, to, settings, market);
+  if (!(ratio > 0)) return 0;
+  const major = amountMinor / minorFactor(from);
+  return Math.round(major * ratio * minorFactor(to));
 }

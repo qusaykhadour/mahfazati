@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
@@ -16,6 +16,10 @@ import {
 } from '../components/ui';
 import { formatMoney, fromSypMinor, percent, toSypMinor } from '../lib/money';
 import { debtRemaining } from '../lib/selectors';
+import { debtPersonHtml } from '../lib/export';
+import { sharePdf } from '../lib/share';
+import { confirmPdfReveal } from '../lib/pdf-guard';
+import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import type { DebtDirection } from '../lib/types';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
@@ -23,10 +27,27 @@ import { useI18n } from '../lib/i18n';
 export default function DebtsScreen() {
   const { align: alignText, row: dirRow } = useDir();
   const { db, theme, setDebtArchived } = useStore();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const router = useRouter();
   const [direction, setDirection] = useState<DebtDirection>('owed');
   const hide = db.settings.hideAmounts === true;
+
+  /** كشف ديون شخص واحد PDF — بسعر اليوم مع تاريخ ومصدر السعر في تذييل الكشف */
+  const exportPersonPdf = (person: string) => {
+    confirmPdfReveal(hide, t, () => {
+      void (async () => {
+        try {
+          const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
+          const profileName = profiles.find((profile) => profile.id === activeId)?.name;
+          const html = debtPersonHtml(db, person, { locale, profileName, reveal: true });
+          const slug = person.slice(0, 24).replace(/[\\/:*?"<>|]+/g, '_') || 'person';
+          await sharePdf(html, `mahfazati-debts-${slug}.pdf`);
+        } catch {
+          Alert.alert(t('pdf.failed'));
+        }
+      })();
+    });
+  };
 
   const list = db.debts.filter((debt) => debt.direction === direction && !debt.archived);
   const archivedList = db.debts.filter((debt) => debt.direction === direction && debt.archived === true);
@@ -134,6 +155,18 @@ export default function DebtsScreen() {
                     {t('debts.paidOf', { paid: formatMoney(debt.paid, debt.currency, { hidden: hide }), total: formatMoney(debt.amount, debt.currency, { hidden: hide }) })}
                     {settled ? t('debts.settled') : ''}
                   </Text>
+                  <Pressable onPress={() => exportPersonPdf(debt.person)} hitSlop={6}>
+                    <Text
+                      style={{
+                        color: theme.primary,
+                        fontSize: 11.5,
+                        fontWeight: '800',
+                        textAlign: alignText,
+                      }}
+                    >
+                      🧾 {t('pdf.debts')}
+                    </Text>
+                  </Pressable>
                   {settled ? (
                     <Pressable onPress={() => setDebtArchived(debt.id, true)} hitSlop={6}>
                       <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: '800', textAlign: alignText, marginTop: 4 }}>

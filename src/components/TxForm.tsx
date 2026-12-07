@@ -1,15 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Alert, Image, Text, View } from 'react-native';
 import { useDir } from './rtl';
 import { useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Chip, Empty, Field, Screen, Segmented, useTheme } from './ui';
 import { amountToInput, CURRENCIES, convertMinor, formatMoney, parseAmount } from '../lib/money';
 import { newId, useStore } from '../lib/store';
 import { loadReceiptDataUri, removeReceiptFile, saveReceipt } from '../lib/receipts';
+import { singleTxHtml } from '../lib/export';
+import { sharePdf } from '../lib/share';
+import { confirmPdfReveal } from '../lib/pdf-guard';
+import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import { useI18n } from '../lib/i18n';
 import type { ReceiptRef, Tx, TxKind } from '../lib/types';
 
-export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; defaultKind?: TxKind }) {
+export function TxForm({
+  initial,
+  defaultKind = 'expense',
+  prefill,
+}: {
+  initial?: Tx;
+  defaultKind?: TxKind;
+  prefill?: Partial<Tx>;
+}) {
   const { db, addTx, updateTx, removeTx } = useStore();
   const { t, categoryName, currencyLabel, locale } = useI18n();
   const theme = useTheme();
@@ -22,10 +34,21 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
     { value: 'transfer', label: t('tx.kindTransfer'), emoji: '🔁' },
   ];
 
-  const [kind, setKind] = useState<TxKind>(initial?.kind ?? defaultKind);
-  const [amount, setAmount] = useState(initial ? amountToInput(initial.amount, initial.currency) : '');
+  const [kind, setKind] = useState<TxKind>(initial?.kind ?? prefill?.kind ?? defaultKind);
+  const [amount, setAmount] = useState(
+    initial
+      ? amountToInput(initial.amount, initial.currency)
+      : prefill?.amount != null
+        ? amountToInput(prefill.amount, prefill.currency ?? 'SYP')
+        : ''
+  );
   const [accountId, setAccountId] = useState(
-    initial?.accountId ?? activeAccounts[0]?.id ?? ''
+    initial?.accountId ??
+      (prefill?.currency
+        ? activeAccounts.find((account) => account.currency === prefill.currency)?.id
+        : undefined) ??
+      activeAccounts[0]?.id ??
+      ''
   );
   const [toAccountId, setToAccountId] = useState(initial?.toAccountId ?? '');
   const [toAmount, setToAmount] = useState(() => {
@@ -33,8 +56,8 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
     const target = db.accounts.find((a) => a.id === initial.toAccountId);
     return amountToInput(initial.toAmount, target?.currency ?? initial.currency);
   });
-  const [categoryId, setCategoryId] = useState(initial?.categoryId ?? '');
-  const [note, setNote] = useState(initial?.note ?? '');
+  const [categoryId, setCategoryId] = useState(initial?.categoryId ?? prefill?.categoryId ?? '');
+  const [note, setNote] = useState(initial?.note ?? prefill?.note ?? '');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   // إيصال مشفّر: uri صورة مختارة لم تُحفظ بعد، أو معاينة مفكوكة لحركة موجودة
@@ -347,6 +370,36 @@ export function TxForm({ initial, defaultKind = 'expense' }: { initial?: Tx; def
       ) : null}
 
       <Btn label={initial ? t('tx.saveEdit') : t('tx.save')} onPress={onSave} />
+
+      {initial ? (
+        <Btn
+          label={t('pdf.share')}
+          icon="🧾"
+          variant="soft"
+          onPress={() => {
+            // حارس الخصوصية: لا أرقام في PDF بلا تأكيد صريح عند تفعيل وضع الإخفاء
+            confirmPdfReveal(db.settings.hideAmounts === true, t, () => {
+              void (async () => {
+                try {
+                  const [profiles, activeId] = await Promise.all([
+                    listProfiles(),
+                    getActiveProfileId(),
+                  ]);
+                  const profileName = profiles.find((profile) => profile.id === activeId)?.name;
+                  const html = singleTxHtml(db, initial.id, { locale, profileName, reveal: true });
+                  if (!html) {
+                    Alert.alert(t('pdf.failed'));
+                    return;
+                  }
+                  await sharePdf(html, `mahfazati-receipt-${initial.date.slice(0, 10)}.pdf`);
+                } catch {
+                  Alert.alert(t('pdf.failed'));
+                }
+              })();
+            });
+          }}
+        />
+      ) : null}
 
       {initial ? (
         confirmDelete ? (

@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { TabBar } from '../components/TabBar';
 import { Logo } from '../components/Logo';
 import { Card, Empty, Screen, SectionTitle, Divider, useTheme, cardShadow } from '../components/ui';
+import { RateCard } from '../components/RateCard';
 import { budgetRows } from '../lib/selectors';
 import { recurringDue } from '../lib/recurring';
 import { debtsDueSoon, nettingPairs } from '../lib/netting';
@@ -369,6 +370,9 @@ export default function HomeScreen() {
             onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'transfer' } })}
           />
         </View>
+
+        {/* بطاقة أسعار الصرف والحاسبة السريعة — أعلى الشاشة وبعد الأرصدة المباشرة */}
+        <RateCard />
 
         <Card style={{ paddingVertical: 14 }}>
           <View style={{ flexDirection: dirRow, alignItems: 'center' }}>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
@@ -297,6 +297,7 @@ export default function SettingsScreen() {
   const [folderPerm, setFolderPerm] = useState<FolderPermission | null>(null);
   const [folderFiles, setFolderFiles] = useState<FolderEntry[]>([]);
   const [folderBusy, setFolderBusy] = useState(false);
+  const [folderWorking, setFolderWorking] = useState<'encrypt' | 'decrypt' | null>(null);
   const [folderMsg, setFolderMsg] = useState('');
   const [mfzPin, setMfzPin] = useState('');
 
@@ -343,6 +344,7 @@ export default function SettingsScreen() {
       return;
     }
     setFolderBusy(true);
+    setFolderWorking('encrypt');
     try {
       const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
       const active = profiles.find((profile) => profile.id === activeId);
@@ -364,6 +366,7 @@ export default function SettingsScreen() {
       setFolderMsg(t('folder.exportFailed'));
     } finally {
       setFolderBusy(false);
+      setFolderWorking(null);
     }
   };
 
@@ -379,6 +382,7 @@ export default function SettingsScreen() {
       return;
     }
     setFolderBusy(true);
+    setFolderWorking('decrypt');
     try {
       let decrypted: { dbJson: string; header: MfzHeader };
       try {
@@ -402,6 +406,7 @@ export default function SettingsScreen() {
       setFolderMsg(t('folder.restoreFailed'));
     } finally {
       setFolderBusy(false);
+      setFolderWorking(null);
     }
   };
 

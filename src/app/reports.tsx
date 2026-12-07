@@ -1,13 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
 import { PieChart } from '../components/PieChart';
-import { Card, Chip, Empty, Header, Screen, SectionTitle, useTheme } from '../components/ui';
+import { Btn, Card, Chip, Empty, Header, Screen, SectionTitle, useTheme } from '../components/ui';
 import { CURRENCIES, formatMoney, percent } from '../lib/money';
 import { LineChart } from '../components/LineChart';
 import { RateChart } from '../components/RateChart';
 import { monthlyCompare } from '../lib/monthly-compare';
+import { monthlyStatementHtml } from '../lib/export';
+import { sharePdf } from '../lib/share';
+import { confirmPdfReveal } from '../lib/pdf-guard';
+import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import type { Currency } from '../lib/types';
 import {
   categoryBreakdown,
@@ -42,6 +46,22 @@ export default function ReportsScreen() {
 
   const chartSlices = slices.slice(0, 8).map((slice) => ({ value: slice.total, color: slice.color }));
   const hasData = slices.length > 0;
+
+  /** كشف حساب الشهر الحالي PDF — عبر sharePdf (نسخة في مجلد محفظتي + تنظيف الكاش) */
+  const exportMonthlyPdf = () => {
+    confirmPdfReveal(db.settings.hideAmounts === true, t, () => {
+      void (async () => {
+        try {
+          const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
+          const profileName = profiles.find((profile) => profile.id === activeId)?.name;
+          const html = monthlyStatementHtml(db, month, { locale, profileName, reveal: true });
+          await sharePdf(html, `mahfazati-statement-${month}.pdf`);
+        } catch {
+          Alert.alert(t('pdf.failed'));
+        }
+      })();
+    });
+  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -84,6 +104,8 @@ export default function ReportsScreen() {
             <Text style={{ color: theme.text, fontSize: 18, fontWeight: '800' }}>‹</Text>
           </Pressable>
         </View>
+
+        <Btn label={t('pdf.monthly')} icon="🧾" variant="soft" onPress={exportMonthlyPdf} />
 
         <Text
           style={{ color: theme.muted, fontSize: 12, textAlign: alignText, paddingHorizontal: 4 }}
