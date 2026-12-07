@@ -4,15 +4,18 @@ import { Btn, useTheme } from './ui';
 import { Logo } from './Logo';
 import { AUTO_LOCK_MS, authenticate, checkBiometric } from '../lib/security';
 import {
+  armAutoAttempt,
   canAutoPromptNow,
   clearPersistedUnlock,
   decideAppStateEvent,
+  hasAutoAttempted,
   isSessionUnlocked,
   markSessionLocked,
   markSessionUnlocked,
   noteAutoTrigger,
   persistUnlock,
   registerBoot,
+  shouldTripRenderStorm,
 } from '../lib/lock-guard';
 import { formatTraceTime, getTrace, subscribeTrace, trace, type LockTraceEvent } from '../lib/lock-trace';
 import { useStore } from '../lib/store';
@@ -54,6 +57,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const [manualOnly, setManualOnly] = useState(false);
   /** عدد الإقلاعات المسجّلة في النافذة (للتشخيص) */
   const [bootCount, setBootCount] = useState(0);
+  /** عاصفة إعادة تصيير مرصودة (حلقة تصيير في JS) */
+  const [stormTripped, setStormTripped] = useState(false);
 
   /** ١) حارس التزامن: مصادقة واحدة فقط في أي لحظة */
   const isAuthenticatingRef = useRef(false);
@@ -68,6 +73,28 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   /** اسم طريقة التحقق والترجمة عبر refs: حتى يبقى `attemptUnlock` ثابتاً بلا إعادة إنشاء */
   const labelRef = useRef(t('lock.fingerprint'));
   const tRef = useRef(t);
+
+  /** مراقب عاصفة التصيير: أي حلقة تصيير توقف المحاولات التلقائية نهائياً */
+  const renderTimesRef = useRef<number[]>([]);
+  const stormRef = useRef(false);
+
+  // يعمل في كل تصيير (لا في تأثير): إذا تجاوزت التصييرات الحدّ داخل ثانيتين فهناك
+  // حلقة JS — نُوقف التلقائي ونعرض الزر اليدوي فقط. لا setState أثناء التصيير.
+  {
+    const now = Date.now();
+    const times = renderTimesRef.current;
+    times.push(now);
+    if (times.length > 80) times.splice(0, times.length - 80);
+    if (!stormRef.current && shouldTripRenderStorm(times, now)) {
+      stormRef.current = true;
+      setTimeout(() => {
+        if (!mountedRef.current) return;
+        setStormTripped(true);
+        setManualOnly(true);
+        trace('RENDER_STORM');
+      }, 0);
+    }
+  }
 
   // سجل التشخيص
   const [traceItems, setTraceItems] = useState<LockTraceEvent[]>(() => getTrace());
@@ -134,6 +161,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     if (!bootChecked) return;
     if (enabled && !wasEnabledRef.current && !isSessionUnlocked()) {
       backgroundedAtRef.current = null;
+      armAutoAttempt(); // تفعيل القفل (أو إقلاع بارد) = محاولة تلقائية واحدة مسموحة
       setLocked(true);
     }
     if (!enabled) {
@@ -198,8 +226,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       if (decision.ignored) return;
       backgroundedAtRef.current = decision.backgroundedAt;
       if (decision.relock) {
-        // قفل حقيقي بعد خمول فعلي: يُصفَّر قاطع التيار ويُقفل التطبيق فعلاً
+        // قفل حقيقي بعد خمول فعلي: يُصفَّر قاطع التيار ويُعاد تسليح محاولة واحدة
         autoTriggeredRef.current = false;
+        armAutoAttempt();
         markSessionLocked();
         trace('RELOCK');
         void clearPersistedUnlock();
@@ -209,94 +238,110 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [enabled]);
 
-  // المصادقة التلقائية: مرة واحدة لكل قفل، وبفاصل ١٠ ثوانٍ على الأقل — لا حلقة ممكنة
+  // المصادقة التلقائية: مرة واحدة فقط في هذه العملية (حتى لو أُعيد تركيب المكوّن)
   useEffect(() => {
     if (!bootChecked) return;
     if (!locked) return;
-    if (manualOnly) {
-      // حلقة إقلاع: الزر اليدوي فقط، بلا أي نافذة بصمة تلقائية
+    if (manualOnly || stormTripped) {
+      // حالة طوارئ: الزر اليدوي فقط، بلا أي نافذة بصمة تلقائية
       return;
     }
     const now = Date.now();
-    if (!canAutoPromptNow(autoTriggeredRef.current, now)) return; // قاطع التيار
+    if (!canAutoPromptNow(autoTriggeredRef.current, now)) return; // قاطع التيار + حارس العملية
     autoTriggeredRef.current = true;
     noteAutoTrigger(now);
     void attemptUnlock();
-  }, [locked, bootChecked, manualOnly, attemptUnlock]);
+  }, [locked, bootChecked, manualOnly, stormTripped, attemptUnlock]);
 
-  if (!enabled || !locked) return <>{children}</>;
+  // البوابة لا تُفكّك شجرة التطبيق أبداً: تُركّب المحتوى مرة واحدة وتبقى شاشة القفل
+  // طبقةً مطلقة فوقه. السبب: تفكيك المحتوى وإعادة تركيبه عند كل قفل/فتح كان يُعيد
+  // تشغيل شاشة البداية والحركات وآثار الإقلاع فتتحول أي حلقة حالة إلى عاصفة تصيير.
+  const showLock = enabled && locked;
 
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: theme.bg,
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 16,
-        padding: 28,
-      }}
-    >
-      <Logo size={64} />
-      <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: 'center' }}>
-        {t('lock.title')}
-      </Text>
-      <Text style={{ color: theme.muted, fontSize: 13, textAlign: 'center' }}>
-        {checking
-          ? t('lock.waiting', { label })
-          : manualOnly
-            ? t('lock.hint', { label })
-            : failedOnce
-              ? t('lock.failed', { label })
-              : t('lock.hint', { label })}
-      </Text>
-      {/* زر الفتح اليدوي متاح دائماً — معطّل فقط أثناء نافذة قائمة (منع النوافذ المتداخلة) */}
-      <Btn
-        label={t('lock.unlockBtn', { label })}
-        icon="🔐"
-        onPress={() => void attemptUnlock()}
-        disabled={checking}
-      />
-      <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
-        {t('lock.note')}
-      </Text>
-
-      {/* صندوق تشخيص صغير قابل للطي: آخر ٦ أحداث بالوقت — يُقرأ بالعين على الجهاز */}
-      <Pressable onPress={() => setTraceOpen((value) => !value)} hitSlop={8}>
-        <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
-          {traceOpen ? '▾' : '▸'} 🩺 {t('diagnostics.title')}
-        </Text>
-      </Pressable>
-      {traceOpen ? (
+    <View style={{ flex: 1 }}>
+      {children}
+      {showLock ? (
         <View
           style={{
-            alignSelf: 'stretch',
-            borderRadius: 10,
-            borderWidth: 1,
-            borderColor: theme.border,
-            paddingHorizontal: 10,
-            paddingVertical: 8,
-            gap: 3,
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: theme.bg,
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 16,
+            padding: 28,
+            zIndex: 40,
+            elevation: 40,
           }}
         >
-          <Text style={{ color: theme.muted, fontSize: 9.5, textAlign: 'center' }}>
-            {`BOOTS: ${bootCount} · AUTO: ${manualOnly ? 'OFF (manual)' : 'ON'}`}
+          <Logo size={64} />
+          <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: 'center' }}>
+            {t('lock.title')}
           </Text>
-          {traceItems.length === 0 ? (
-            <Text style={{ color: theme.muted, fontSize: 9.5, textAlign: 'center' }}>—</Text>
-          ) : (
-            traceItems
-              .slice()
-              .reverse()
-              .map((event, index) => (
-                <Text
-                  key={`${event.at}-${index}`}
-                  style={{ color: theme.muted, fontSize: 9.5, textAlign: 'left' }}
-                >
-                  {`${formatTraceTime(event.at)} · ${event.label}`}
-                </Text>
-              ))
-          )}
+          <Text style={{ color: theme.muted, fontSize: 13, textAlign: 'center' }}>
+            {checking
+              ? t('lock.waiting', { label })
+              : manualOnly
+                ? t('lock.hint', { label })
+                : failedOnce
+                  ? t('lock.failed', { label })
+                  : t('lock.hint', { label })}
+          </Text>
+          {/* زر الفتح اليدوي متاح دائماً — معطّل فقط أثناء نافذة قائمة (منع النوافذ المتداخلة) */}
+          <Btn
+            label={t('lock.unlockBtn', { label })}
+            icon="🔐"
+            onPress={() => void attemptUnlock()}
+            disabled={checking}
+          />
+          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
+            {t('lock.note')}
+          </Text>
+
+          {/* صندوق تشخيص صغير قابل للطي: آخر ٦ أحداث بالوقت — يُقرأ بالعين على الجهاز */}
+          <Pressable onPress={() => setTraceOpen((value) => !value)} hitSlop={8}>
+            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
+              {traceOpen ? '▾' : '▸'} 🩺 {t('diagnostics.title')}
+            </Text>
+          </Pressable>
+          {traceOpen ? (
+            <View
+              style={{
+                alignSelf: 'stretch',
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: theme.border,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                gap: 3,
+              }}
+            >
+              <Text style={{ color: theme.muted, fontSize: 9.5, textAlign: 'center' }}>
+                {`BOOTS: ${bootCount} · AUTO: ${
+                  manualOnly || stormTripped ? 'OFF (manual)' : hasAutoAttempted() ? 'SPENT' : 'ON'
+                }`}
+              </Text>
+              {traceItems.length === 0 ? (
+                <Text style={{ color: theme.muted, fontSize: 9.5, textAlign: 'center' }}>—</Text>
+              ) : (
+                traceItems
+                  .slice()
+                  .reverse()
+                  .map((event, index) => (
+                    <Text
+                      key={`${event.at}-${index}`}
+                      style={{ color: theme.muted, fontSize: 9.5, textAlign: 'left' }}
+                    >
+                      {`${formatTraceTime(event.at)} · ${event.label}`}
+                    </Text>
+                  ))
+              )}
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>

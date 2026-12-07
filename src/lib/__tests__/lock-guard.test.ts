@@ -5,9 +5,11 @@ import {
   BOOT_LOOP_WINDOW_MS,
   PERSISTENT_UNLOCK_MS,
   __resetLockGuardSessionForTests,
+  armAutoAttempt,
   canAutoPromptNow,
   clearPersistedUnlock,
   decideAppStateEvent,
+  hasAutoAttempted,
   isBiometricWindow,
   isBootLoop,
   isSessionUnlocked,
@@ -21,6 +23,7 @@ import {
   registerBoot,
   shouldAutoTrigger,
   shouldRelockAfterReturn,
+  shouldTripRenderStorm,
 } from '../lock-guard';
 import { __reset as resetAsyncStorage } from '../../__mocks__/async-storage';
 
@@ -89,6 +92,7 @@ function deliverAppState(gate: GateContext, state: string): boolean {
   gate.backgroundedAt = decision.backgroundedAt;
   if (decision.relock) {
     gate.autoTriggered = false;
+    armAutoAttempt(); // قفل حقيقي بعد خمول = تسليح محاولة تلقائية واحدة
     markSessionLocked();
     gate.locked = true;
     gate.relocks += 1;
@@ -208,23 +212,48 @@ describe('حلقة MIUI: النجاح يصفّر الخمول فلا إعادة 
 });
 
 describe('قاطع التيار ضد التكرار التلقائي', () => {
-  it('لا يسمح بمحاولة تلقائية ثانية قبل ١٠ ثوانٍ', () => {
+  it('لا يسمح بمحاولة تلقائية ثانية قبل ١٠ ثوانٍ ولا بعدها إلا بقفل حقيقي', () => {
     const gate = newGate();
     expect(autoAttempt(gate)).toBe(true);
     finishAuth(gate, true);
 
-    // قفل غير متوقع بعد ثانيتين (أسوأ حالة: حدث AppState شاذ) — القاطع يمنعه
+    // قفل غير متوقع بعد ثانيتين (قفل جديد يصفّر مؤشر القفل) — يُمنع بقاطع التيار
     gate.now = T0 + 2000;
     gate.locked = true;
-    gate.autoTriggered = false; // القفل الجديد يصفّر مؤشر المحاولة
+    gate.autoTriggered = false;
     expect(autoAttempt(gate)).toBe(false); // يظهر الزر اليدوي فقط
     expect(gate.prompts).toBe(1);
 
-    // قفل جديد بعد انتهاء النافذة ⇒ محاولة تلقائية واحدة مسموحة
+    // وحتى بعد انتهاء نافذة العشر ثوانٍ: المحاولة التلقائية مصروفة لهذه العملية
     gate.now = T0 + AUTO_TRIGGER_COOLDOWN_MS + 1;
     gate.autoTriggered = false;
-    expect(autoAttempt(gate)).toBe(true);
-    expect(gate.prompts).toBe(2);
+    expect(autoAttempt(gate)).toBe(false);
+    expect(gate.prompts).toBe(1);
+  });
+
+  it('armAutoAttempt: المحاولة الواحدة محجوزة على مستوى العملية', () => {
+    expect(hasAutoAttempted()).toBe(false);
+    expect(canAutoPromptNow(false, T0)).toBe(true);
+
+    noteAutoTrigger(T0);
+    expect(hasAutoAttempted()).toBe(true);
+    // حتى بعد وقت طويل: لا محاولة تلقائية ثانية في نفس العملية
+    expect(canAutoPromptNow(false, T0 + AUTO_TRIGGER_COOLDOWN_MS * 10)).toBe(false);
+
+    // قفل حقيقي بعد خمول (أو إعادة تفعيل القفل) يعيد التسليح
+    armAutoAttempt();
+    expect(hasAutoAttempted()).toBe(false);
+    expect(canAutoPromptNow(false, T0 + AUTO_TRIGGER_COOLDOWN_MS * 10)).toBe(true);
+  });
+
+  it('shouldTripRenderStorm: يكشف حلقة تصيير ويوقف التلقائي', () => {
+    const rapid = Array.from({ length: 41 }, (_, i) => T0 + i * 10);
+    expect(shouldTripRenderStorm(rapid, T0 + 500)).toBe(true);
+    expect(shouldTripRenderStorm(rapid.slice(0, 40), T0 + 500)).toBe(false);
+    expect(shouldTripRenderStorm([], T0)).toBe(false);
+    // تصييرات قديمة خارج النافذة لا تُحسب
+    const old = Array.from({ length: 45 }, (_, i) => T0 - 10_000 + i);
+    expect(shouldTripRenderStorm(old, T0)).toBe(false);
   });
 
   it('shouldAutoTrigger: مرة واحدة لكل قفل + فاصل زمني', () => {

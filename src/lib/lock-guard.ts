@@ -137,9 +137,15 @@ interface SessionGuard {
   unlocked: boolean;
   /** وقت آخر محاولة تلقائية — لقاطع التيار */
   lastAutoTriggerAt: number;
+  /**
+   * هل صُرفت المحاولة التلقائية في هذه العملية؟ يُصفَّر فقط بقفل حقيقي بعد خمول فعلي
+   * أو عند إعادة تفعيل القفل. هذا هو الحارس القاطع: حتى لو أُعيد تركيب المكوّن مرات
+   * لا تُفتح نافذة بصمة تلقائية ثانية.
+   */
+  autoAttempted: boolean;
 }
 
-const session: SessionGuard = { unlocked: false, lastAutoTriggerAt: 0 };
+const session: SessionGuard = { unlocked: false, lastAutoTriggerAt: 0, autoAttempted: false };
 
 /** هل القفل مفتوح في هذه الجلسة؟ (تُقرأ عند أول تركيب للمكوّن) */
 export function isSessionUnlocked(): boolean {
@@ -156,24 +162,60 @@ export function markSessionLocked(): void {
   session.unlocked = false;
 }
 
-/** يُستدعى قبل إطلاق أي مصادقة تلقائية — يشغّل قاطع التيار */
+/** يُستدعى قبل إطلاق أي مصادقة تلقائية — يشغّل قاطع التيار ويصرف المحاولة الوحيدة */
 export function noteAutoTrigger(now: number): void {
   session.lastAutoTriggerAt = now;
+  session.autoAttempted = true;
 }
 
 export function getLastAutoTriggerAt(): number {
   return session.lastAutoTriggerAt;
 }
 
-/** هل يُسمح الآن بمحاولة تلقائية؟ (يقرأ وقت آخر محاولة من الجلسة) */
+/**
+ * يُستدعى عند قفل حقيقي بعد خمول فعلي أو عند إعادة تفعيل القفل: يعيد تسليح
+ * المحاولة التلقائية الواحدة. بدون هذا لا تُفتح نافذة بصمة تلقائية أبداً.
+ */
+export function armAutoAttempt(): void {
+  session.autoAttempted = false;
+}
+
+/** هل صُرفت المحاولة التلقائية الوحيدة لهذه العملية؟ */
+export function hasAutoAttempted(): boolean {
+  return session.autoAttempted;
+}
+
+/**
+ * هل يُسمح الآن بمحاولة تلقائية؟ يشترط ثلاثة شروط معاً:
+ *  ١) لم تُصرف المحاولة التلقائية في هذه العملية (حتى لو أُعيد تركيب المكوّن).
+ *  ٢) لم تُصرف لهذا القفل (autoTriggeredRef).
+ *  ٣) مرّت `AUTO_TRIGGER_COOLDOWN_MS` على آخر محاولة تلقائية.
+ */
 export function canAutoPromptNow(autoTriggered: boolean, now: number): boolean {
+  if (session.autoAttempted) return false;
   return shouldAutoTrigger(autoTriggered, session.lastAutoTriggerAt, now);
+}
+
+/**
+ * كاشف عاصفة إعادة التصيير: إذا تجاوز عدد التصييرات الحدّ داخل النافذة الزمنية
+ * فهناك حلقة تصيير — نُوقف كل شيء تلقائي ونعرض الزر اليدوي.
+ */
+export function shouldTripRenderStorm(
+  renderTimes: number[],
+  now: number,
+  windowMs = 2000,
+  limit = 40
+): boolean {
+  if (!Array.isArray(renderTimes)) return false;
+  const recent = renderTimes.filter((at) => Number.isFinite(at) && now - at <= windowMs && now >= at);
+  return recent.length > limit;
 }
 
 /** للاختبارات فقط: تصفير الجلسة بين الحالات */
 export function __resetLockGuardSessionForTests(): void {
   session.unlocked = false;
   session.lastAutoTriggerAt = 0;
+  session.autoAttempted = false;
 }
 
 /* ---------- تحمّل إعادة إنشاء النشاط (Activity recreation) وإعادة تشغيل JS ---------- */
