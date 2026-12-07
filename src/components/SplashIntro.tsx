@@ -5,6 +5,7 @@ import { Logo } from './Logo';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { useDir } from './rtl';
+import { trace } from '../lib/lock-trace';
 
 const USE_NATIVE = Platform.OS !== 'web';
 
@@ -48,7 +49,11 @@ export function SplashIntro() {
         duration: 340,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: USE_NATIVE,
-      }).start(() => setVisible(false));
+      }).start(() => {
+        setVisible(false);
+        // تشخيص: نهاية شاشة البداية — يُرى في سجل بوابة القفل
+        trace('SPLASH_END');
+      });
     }, 1250);
 
     return () => clearTimeout(timer);

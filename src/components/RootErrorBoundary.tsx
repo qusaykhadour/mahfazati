@@ -2,6 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { useTheme, Btn } from './ui';
 import { useI18n } from '../lib/i18n';
+import { trace } from '../lib/lock-trace';
 
 interface State {
   error: Error | null;
@@ -23,6 +24,8 @@ export class RootErrorBoundary extends React.Component<
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('RootErrorBoundary:', error, info.componentStack);
+    // تشخيص: أي انهيار في الشجرة يُسجّل في سجل بوابة القفل — لتمييزه عن إعادة تشغيل النظام
+    trace('ERROR_BOUNDARY');
   }
 
   render() {

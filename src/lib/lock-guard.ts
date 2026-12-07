@@ -1,5 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 /**
- * حارس بوابة القفل — منطق نقي بلا React وبلا وحدات أصلية (قابل للاختبار في Node).
+ * حارس بوابة القفل — منطق نقي بلا React (قابل للاختبار في Node).
  *
  * العطل الميداني المتكرر (أندرويد / MIUI / HyperOS):
  * نافذة البصمة النظامية `LocalAuthentication.authenticateAsync()` تُطلق أحداث `AppState`
@@ -172,4 +174,137 @@ export function canAutoPromptNow(autoTriggered: boolean, now: number): boolean {
 export function __resetLockGuardSessionForTests(): void {
   session.unlocked = false;
   session.lastAutoTriggerAt = 0;
+}
+
+/* ---------- تحمّل إعادة إنشاء النشاط (Activity recreation) وإعادة تشغيل JS ---------- */
+
+/**
+ * ما يحدث على MIUI: نافذة البصمة قد تُسبب إعادة إنشاء `MainActivity`، فيُعاد تشغيل
+ * JS بالكامل وتُمسح كل ذاكرة الوحدات (بما فيها حارس الجلسة أعلاه). النتيجة: إقلاع
+ * بارد جديد يرى قفلاً مفعّلاً فيطلب البصمة من جديد → حلقة إقلاع.
+ *
+ * الحل: نُخزّن وقت آخر نجاح بصمة في AsyncStorage (مفتاح صغير مستقل عن قاعدة البيانات):
+ *  - إن كان النجاح خلال `PERSISTENT_UNLOCK_MS` (١٥ ثانية) نفتح التطبيق بلا بصمة.
+ *  - ونُسجّل كل إقلاع في نافذة `BOOT_LOOP_WINDOW_MS` (٢٠ ثانية): أكثر من إقلاعين
+ *    خلالها = حلقة إقلاع ⇒ يُوقف التشغيل التلقائي للبصمة ويبقى الزر اليدوي فقط.
+ * كله أفضل جهد: أي فشل في القراءة/الكتابة يعني "لا فتح مستمر" (السلوك الافتراضي الآمن).
+ */
+
+/** نافذة الفتح المستمر عبر إعادة تشغيل JS */
+export const PERSISTENT_UNLOCK_MS = 15_000;
+/** نافذة كشف حلقة الإقلاع */
+export const BOOT_LOOP_WINDOW_MS = 20_000;
+/** أكثر من هذا العدد من الإقلاعات داخل النافذة = حلقة */
+export const BOOT_LOOP_THRESHOLD = 2;
+/** مفتاح التخزين المحلي (صغير، بلا أي بيانات مالية) */
+export const LOCK_STATE_KEY = 'mahfazati.lock.state.v1';
+
+export interface PersistedLockState {
+  /** وقت آخر نجاح مصادقة (0 = لا يوجد) */
+  unlockedAt: number;
+  /** أوقات الإقلاعات الأخيرة (مللي ثانية) */
+  boots: number[];
+}
+
+export interface BootCheckResult {
+  /** حلقة إقلاع: أوقف التشغيل التلقائي واعرض الزر اليدوي فقط */
+  bootLoop: boolean;
+  /** نجاح بصمة حديث: افتح بلا بصمة */
+  unlockedRecently: boolean;
+  unlockedAt: number;
+  boots: number[];
+}
+
+function emptyLockState(): PersistedLockState {
+  return { unlockedAt: 0, boots: [] };
+}
+
+/** هل نجاح البصمة حديث بما يكفي للفتح بلا مصادقة جديدة؟ (ساعة راجعة = غير حديث) */
+export function isUnlockStillFresh(
+  lastUnlockAt: number,
+  now: number,
+  windowMs: number = PERSISTENT_UNLOCK_MS
+): boolean {
+  if (!Number.isFinite(lastUnlockAt) || lastUnlockAt <= 0) return false;
+  if (!Number.isFinite(windowMs) || windowMs <= 0) return false;
+  const delta = now - lastUnlockAt;
+  return delta >= 0 && delta < windowMs;
+}
+
+/** يبقي أوقات الإقلاع الواقعة داخل النافذة فقط (ويتجاهل القيم الفاسدة) */
+export function pruneBootTimes(
+  bootTimes: number[],
+  now: number,
+  windowMs: number = BOOT_LOOP_WINDOW_MS
+): number[] {
+  if (!Array.isArray(bootTimes)) return [];
+  return bootTimes
+    .filter((at) => Number.isFinite(at) && at <= now && now - at <= windowMs)
+    .slice(-20);
+}
+
+/** هل عدد الإقلاعات داخل النافذة يتجاوز الحد؟ (أكثر من إقلاعين خلال ٢٠ ثانية) */
+export function isBootLoop(
+  bootTimes: number[],
+  now: number,
+  windowMs: number = BOOT_LOOP_WINDOW_MS,
+  threshold: number = BOOT_LOOP_THRESHOLD
+): boolean {
+  return pruneBootTimes(bootTimes, now, windowMs).length > threshold;
+}
+
+function sanitizeLockState(raw: unknown): PersistedLockState {
+  if (!raw || typeof raw !== 'object') return emptyLockState();
+  const value = raw as Partial<PersistedLockState>;
+  const unlockedAt = Number(value.unlockedAt);
+  return {
+    unlockedAt: Number.isFinite(unlockedAt) && unlockedAt > 0 ? unlockedAt : 0,
+    boots: Array.isArray(value.boots) ? value.boots.map(Number).filter((n) => Number.isFinite(n)) : [],
+  };
+}
+
+async function readLockState(): Promise<PersistedLockState> {
+  try {
+    const raw = await AsyncStorage.getItem(LOCK_STATE_KEY);
+    if (!raw) return emptyLockState();
+    return sanitizeLockState(JSON.parse(raw));
+  } catch {
+    return emptyLockState();
+  }
+}
+
+async function writeLockState(state: PersistedLockState): Promise<void> {
+  try {
+    await AsyncStorage.setItem(LOCK_STATE_KEY, JSON.stringify(state));
+  } catch {
+    // فشل الكتابة لا يجوز أن يعطل الإقلاع — نرجع للسلوك الافتراضي الآمن
+  }
+}
+
+/**
+ * يُستدعى مرة واحدة عند إقلاع البوابة: يسجّل الإقلاع ويقرأ حالة الفتح المستمر.
+ * هو الأساس الذي يجعل حلقة إعادة التشغيل مستحيلة بعد بصمة ناجحة.
+ */
+export async function registerBoot(now: number = Date.now()): Promise<BootCheckResult> {
+  const state = await readLockState();
+  const boots = [...pruneBootTimes(state.boots, now), now].slice(-20);
+  const bootLoop = isBootLoop(boots, now);
+  const unlockedRecently = isUnlockStillFresh(state.unlockedAt, now);
+  await writeLockState({ unlockedAt: state.unlockedAt, boots });
+  return { bootLoop, unlockedRecently, unlockedAt: state.unlockedAt, boots };
+}
+
+/** يُستدعى فور نجاح المصادقة: يفتح نافذة الفتح المستمر ويُصفّر عدّاد الإقلاعات */
+export async function persistUnlock(now: number = Date.now()): Promise<void> {
+  await writeLockState({ unlockedAt: now, boots: [] });
+}
+
+/** يُستدعى عند قفل حقيقي (خمول فعلي) أو تعطيل القفل: يُنهي الفتح المستمر */
+export async function clearPersistedUnlock(): Promise<void> {
+  await writeLockState({ unlockedAt: 0, boots: [] });
+}
+
+/** للاختبارات فقط: قراءة الحالة الخام */
+export async function peekPersistedLockState(): Promise<PersistedLockState> {
+  return readLockState();
 }

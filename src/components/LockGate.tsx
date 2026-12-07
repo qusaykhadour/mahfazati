@@ -1,16 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Text, View } from 'react-native';
+import { AppState, Pressable, Text, View } from 'react-native';
 import { Btn, useTheme } from './ui';
 import { Logo } from './Logo';
 import { AUTO_LOCK_MS, authenticate, checkBiometric } from '../lib/security';
 import {
   canAutoPromptNow,
+  clearPersistedUnlock,
   decideAppStateEvent,
   isSessionUnlocked,
   markSessionLocked,
   markSessionUnlocked,
   noteAutoTrigger,
+  persistUnlock,
+  registerBoot,
 } from '../lib/lock-guard';
+import { formatTraceTime, getTrace, subscribeTrace, trace, type LockTraceEvent } from '../lib/lock-trace';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
@@ -18,19 +22,20 @@ import { useI18n } from '../lib/i18n';
  * بوابة القفل: تغمّد التطبيق كاملاً عند التفعيل، وعند العودة بعد غياب ربع ساعة.
  * تُستخدم فقط عندما يكون القفل مفعّلاً بالإعدادات. فشل القفل لا يلمس البيانات أبداً.
  *
- * ⚠️ عطل ميداني متكرر (أندرويد / MIUI / HyperOS) أُصلح هنا نهائياً:
- * نافذة البصمة النظامية تُطلق `AppState` انتقالية (`active → inactive → active`)، وبعض
- * أجهزة MIUI تُوصلها **متأخرة** بعد نجاح التحقق. المستمع كان يحسبها خمولاً فيعيد
- * `locked = true` ويطلب البصمة من جديد → حلقة لا نهائية.
+ * ⚠️ عطل ميداني (أندرويد / MIUI / HyperOS) أُصلح هنا على خمس طبقات:
+ * الخلل الحقيقي: نافذة البصمة النظامية تُسبب **إعادة إنشاء `MainActivity`** على MIUI،
+ * فيُعاد تشغيل JS بالكامل وتُمسح ذاكرة الوحدات → إقلاع بارد جديد يرى القفل مفعّلاً
+ * فيطلب البصمة من جديد. لذلك لا يكفي حارس داخل المكوّن ولا حارس داخل الجلسة.
+ *  ١) `isAuthenticatingRef`: تُهمل أحداث `AppState` ما دامت المصادقة جارية.
+ *  ٢) `authEndedAtRef`: فترة سماح `AUTH_GRACE_MS` (٤ ثوانٍ) تبدأ من **انتهاء** المصادقة.
+ *  ٣) تصفير `backgroundedAtRef` فور النجاح: لا مدة خمول قديمة تُحسب.
+ *  ٤) قاطع التيار: مصادقة تلقائية واحدة كل `AUTO_TRIGGER_COOLDOWN_MS` (١٠ ثوانٍ).
+ *  ٥) **فتح مستمر عبر إعادة التشغيل**: وقت آخر بصمة ناجحة يُحفظ في `AsyncStorage`
+ *     (`persistUnlock`)، فلو أعيد تشغيل JS خلال ١٥ ثانية يُفتح بلا بصمة. وإن تكرر
+ *     الإقلاع أكثر من مرتين خلال ٢٠ ثانية (حلقة إقلاع) يُوقف التشغيل التلقائي
+ *     ويُعرض زر الفتح اليدوي فقط — فلا يُحبس المستخدم أبداً.
  *
- * الإصلاح بأربع طبقات مستقلة (كل واحدة وحدها تكفي لكسر الحلقة):
- *  ١) `isAuthenticatingRef`: تُهمل كل أحداث `AppState` ما دامت المصادقة جارية.
- *  ٢) `authEndedAtRef`: فترة سماح `AUTH_GRACE_MS` (٤ ثوانٍ) تبدأ من **انتهاء**
- *     `authenticateAsync` (في `finally`) لا من بدايته — فالتأخير المتأخر لـMIUI يقع داخلها.
- *  ٣) تصفير `backgroundedAtRef` إلى `null` فور النجاح: لا مدة خمول قديمة تُحسب لاحقاً.
- *  ٤) قاطع التيار في `lock-guard`: مصادقة تلقائية واحدة كل ١٠ ثوانٍ على الأكثر، وجلسة
- *     على مستوى الوحدة تنجو من إعادة تركيب المكوّن. أي قفل غير متوقع داخل النافذة يعرض
- *     زر «فتح القفل» اليدوي بهدوء فقط. النتيجة: الحلقة مستحيلة بنيوياً.
+ * ويُعرض في الأسفل صندوق تشخيص صغير قابل للطي بآخر ٦ أحداث لرؤية ما يحدث على الجهاز.
  */
 export function LockGate({ children }: { children: React.ReactNode }) {
   const { db } = useStore();
@@ -38,12 +43,17 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const theme = useTheme();
   const enabled = db.settings.lockEnabled === true;
 
-  // القفل يبدأ من الجلسة لا من دورة حياة المكوّن: إعادة التركيب بعد نجاح الفتح
-  // لا تُعيد القفل (وإلا صار MIUI قادراً على إنتاج حلقة عبر إعادة التركيب).
+  // القفل يبدأ من الجلسة لا من دورة حياة المكوّن (إعادة التركيب لا تُقفل بعد الفتح)
   const [locked, setLocked] = useState<boolean>(() => enabled && !isSessionUnlocked());
   const [label, setLabel] = useState(t('lock.fingerprint'));
   const [checking, setChecking] = useState(false);
   const [failedOnce, setFailedOnce] = useState(false);
+  /** هل انتهت قراءة حالة الإقلاع (فتح مستمر / حلقة إقلاع)؟ */
+  const [bootChecked, setBootChecked] = useState(false);
+  /** حلقة إقلاع: بلا بصمة تلقائية إطلاقاً — الزر اليدوي فقط */
+  const [manualOnly, setManualOnly] = useState(false);
+  /** عدد الإقلاعات المسجّلة في النافذة (للتشخيص) */
+  const [bootCount, setBootCount] = useState(0);
 
   /** ١) حارس التزامن: مصادقة واحدة فقط في أي لحظة */
   const isAuthenticatingRef = useRef(false);
@@ -59,17 +69,50 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const labelRef = useRef(t('lock.fingerprint'));
   const tRef = useRef(t);
 
+  // سجل التشخيص
+  const [traceItems, setTraceItems] = useState<LockTraceEvent[]>(() => getTrace());
+  const [traceOpen, setTraceOpen] = useState(false);
+
   useEffect(() => {
     tRef.current = t;
   }, [t]);
 
   useEffect(() => {
+    setTraceItems(getTrace());
+    return subscribeTrace(() => setTraceItems(getTrace()));
+  }, []);
+
+  useEffect(() => {
     mountedRef.current = true;
-    // تشخيص فقط: لو أعاد النظام تركيب البوابة بعد فتح القفل، نسجّل ذلك في وحدة التحكم
-    if (isSessionUnlocked()) {
-      console.warn('LockGate: أُعيد تركيبه بعد فتح القفل — حارس الجلسة منع إعادة القفل');
-    }
+    // تشخيص فقط: إعادة تركيب بعد فتح القفل تعني أن النظام أعاد بناء الشجرة
+    if (isSessionUnlocked()) trace('REMOUNT');
+
+    // ٥) قراءة حالة الإقلاع: فتح مستمر بعد إعادة تشغيل JS، أو حلقة إقلاع
+    let alive = true;
+    registerBoot()
+      .then((result) => {
+        if (!alive || !mountedRef.current) return;
+        setBootCount(result.boots.length);
+        if (result.unlockedRecently) {
+          // بصمة ناجحة قبل لحظات: النظام أعاد إنشاء النشاط فقط — افتح بلا بصمة
+          markSessionUnlocked();
+          trace('UNLOCK_RESTORED');
+          setLocked(false);
+          setManualOnly(false);
+        } else if (result.bootLoop) {
+          // ثلاث إقلاعات خلال ٢٠ ثانية: أوقف التلقائي تماماً واترك الزر اليدوي
+          trace('BOOT_LOOP');
+          setManualOnly(true);
+          setLocked(true);
+        }
+        setBootChecked(true);
+      })
+      .catch(() => {
+        if (alive && mountedRef.current) setBootChecked(true);
+      });
+
     return () => {
+      alive = false;
       mountedRef.current = false;
     };
   }, []);
@@ -88,16 +131,19 @@ export function LockGate({ children }: { children: React.ReactNode }) {
 
   // تفعيل القفل (أو إقلاع بارد) = قفل حقيقي جديد — إلا إن كانت الجلسة مفتوحة بالفعل
   useEffect(() => {
+    if (!bootChecked) return;
     if (enabled && !wasEnabledRef.current && !isSessionUnlocked()) {
       backgroundedAtRef.current = null;
       setLocked(true);
     }
     if (!enabled) {
       markSessionLocked();
+      trace('LOCK_DISABLED');
+      void clearPersistedUnlock();
       setLocked(false);
     }
     wasEnabledRef.current = enabled;
-  }, [enabled]);
+  }, [enabled, bootChecked]);
 
   /**
    * محاولة الفتح — دالة ثابتة (useCallback بلا اعتماديات) تقرأ كل شيء من refs،
@@ -106,6 +152,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const attemptUnlock = useCallback(async () => {
     if (isAuthenticatingRef.current) return; // لا استدعاء متداخل أبداً
     isAuthenticatingRef.current = true;
+    trace('AUTH_START');
     if (mountedRef.current) setChecking(true);
     try {
       const ok = await authenticate(tRef.current('lock.unlockWith', { label: labelRef.current }));
@@ -113,15 +160,19 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       if (ok) {
         // ٣) تصفير الخمول فور النجاح: لا مدة قديمة تُحسب عند إغلاق نافذة البصمة
         backgroundedAtRef.current = null;
-        // ٤) تسجيل الفتح على مستوى الجلسة: إعادة التركيب لا تُعيد القفل
+        // ٥) حفظ الفتح في التخزين: ينجو من إعادة تشغيل JS بعد إعادة إنشاء النشاط
         markSessionUnlocked();
+        trace('AUTH_OK');
+        void persistUnlock();
+        setManualOnly(false);
         setFailedOnce(false);
         setLocked(false);
       } else {
-        // إلغاء أو فشل: يبقى القفل وزر الفتح اليدوي متاحاً للمحاولة مجدداً
+        trace('AUTH_FAIL');
         setFailedOnce(true);
       }
     } catch {
+      trace('AUTH_FAIL');
       if (mountedRef.current) setFailedOnce(true);
     } finally {
       isAuthenticatingRef.current = false;
@@ -147,9 +198,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       if (decision.ignored) return;
       backgroundedAtRef.current = decision.backgroundedAt;
       if (decision.relock) {
-        // قفل حقيقي بعد خمول فعلي: يُصفَّر قاطع التيار ويُقفل التطبيق
+        // قفل حقيقي بعد خمول فعلي: يُصفَّر قاطع التيار ويُقفل التطبيق فعلاً
         autoTriggeredRef.current = false;
         markSessionLocked();
+        trace('RELOCK');
+        void clearPersistedUnlock();
         setLocked(true);
       }
     });
@@ -158,13 +211,18 @@ export function LockGate({ children }: { children: React.ReactNode }) {
 
   // المصادقة التلقائية: مرة واحدة لكل قفل، وبفاصل ١٠ ثوانٍ على الأقل — لا حلقة ممكنة
   useEffect(() => {
+    if (!bootChecked) return;
     if (!locked) return;
+    if (manualOnly) {
+      // حلقة إقلاع: الزر اليدوي فقط، بلا أي نافذة بصمة تلقائية
+      return;
+    }
     const now = Date.now();
     if (!canAutoPromptNow(autoTriggeredRef.current, now)) return; // قاطع التيار
     autoTriggeredRef.current = true;
     noteAutoTrigger(now);
     void attemptUnlock();
-  }, [locked, attemptUnlock]);
+  }, [locked, bootChecked, manualOnly, attemptUnlock]);
 
   if (!enabled || !locked) return <>{children}</>;
 
@@ -186,9 +244,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       <Text style={{ color: theme.muted, fontSize: 13, textAlign: 'center' }}>
         {checking
           ? t('lock.waiting', { label })
-          : failedOnce
-            ? t('lock.failed', { label })
-            : t('lock.hint', { label })}
+          : manualOnly
+            ? t('lock.hint', { label })
+            : failedOnce
+              ? t('lock.failed', { label })
+              : t('lock.hint', { label })}
       </Text>
       {/* زر الفتح اليدوي متاح دائماً — معطّل فقط أثناء نافذة قائمة (منع النوافذ المتداخلة) */}
       <Btn
@@ -200,6 +260,45 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
         {t('lock.note')}
       </Text>
+
+      {/* صندوق تشخيص صغير قابل للطي: آخر ٦ أحداث بالوقت — يُقرأ بالعين على الجهاز */}
+      <Pressable onPress={() => setTraceOpen((value) => !value)} hitSlop={8}>
+        <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
+          {traceOpen ? '▾' : '▸'} 🩺 {t('diagnostics.title')}
+        </Text>
+      </Pressable>
+      {traceOpen ? (
+        <View
+          style={{
+            alignSelf: 'stretch',
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: theme.border,
+            paddingHorizontal: 10,
+            paddingVertical: 8,
+            gap: 3,
+          }}
+        >
+          <Text style={{ color: theme.muted, fontSize: 9.5, textAlign: 'center' }}>
+            {`BOOTS: ${bootCount} · AUTO: ${manualOnly ? 'OFF (manual)' : 'ON'}`}
+          </Text>
+          {traceItems.length === 0 ? (
+            <Text style={{ color: theme.muted, fontSize: 9.5, textAlign: 'center' }}>—</Text>
+          ) : (
+            traceItems
+              .slice()
+              .reverse()
+              .map((event, index) => (
+                <Text
+                  key={`${event.at}-${index}`}
+                  style={{ color: theme.muted, fontSize: 9.5, textAlign: 'left' }}
+                >
+                  {`${formatTraceTime(event.at)} · ${event.label}`}
+                </Text>
+              ))
+          )}
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -1,17 +1,28 @@
 import {
   AUTH_GRACE_MS,
   AUTO_TRIGGER_COOLDOWN_MS,
+  BOOT_LOOP_THRESHOLD,
+  BOOT_LOOP_WINDOW_MS,
+  PERSISTENT_UNLOCK_MS,
   __resetLockGuardSessionForTests,
   canAutoPromptNow,
+  clearPersistedUnlock,
   decideAppStateEvent,
   isBiometricWindow,
+  isBootLoop,
   isSessionUnlocked,
+  isUnlockStillFresh,
   markSessionLocked,
   markSessionUnlocked,
   noteAutoTrigger,
+  peekPersistedLockState,
+  persistUnlock,
+  pruneBootTimes,
+  registerBoot,
   shouldAutoTrigger,
   shouldRelockAfterReturn,
 } from '../lock-guard';
+import { __reset as resetAsyncStorage } from '../../__mocks__/async-storage';
 
 /**
  * اختبارات عطل ميداني: حلقة البصمة اللانهائية على أندرويد (MIUI/HyperOS).
@@ -32,6 +43,7 @@ const T0 = 1_000_000;
 
 beforeEach(() => {
   __resetLockGuardSessionForTests();
+  resetAsyncStorage();
 });
 
 /** سياق مصغّر يحاكي حراس LockGate (refs + useState) بلا React */
@@ -281,5 +293,84 @@ describe('دوال الحارس النقية — الحدود الزمنية', (
     expect(shouldRelockAfterReturn(T0, T0 + AUTO_LOCK_MS, AUTO_LOCK_MS)).toBe(false);
     expect(shouldRelockAfterReturn(T0, T0 + AUTO_LOCK_MS + 1, AUTO_LOCK_MS)).toBe(true);
     expect(shouldRelockAfterReturn(T0, T0 + 1000, 0)).toBe(false);
+  });
+});
+
+describe('الفتح المستمر عبر إعادة تشغيل JS (MIUI Activity recreation)', () => {
+  it('isUnlockStillFresh: نافذة ١٥ ثانية فقط، وساعة راجعة = غير حديث', () => {
+    expect(isUnlockStillFresh(0, T0)).toBe(false);
+    expect(isUnlockStillFresh(T0, T0)).toBe(true);
+    expect(isUnlockStillFresh(T0, T0 + PERSISTENT_UNLOCK_MS - 1)).toBe(true);
+    expect(isUnlockStillFresh(T0, T0 + PERSISTENT_UNLOCK_MS)).toBe(false);
+    expect(isUnlockStillFresh(T0, T0 - 1)).toBe(false); // ساعة النظام رجعت للخلف
+    expect(PERSISTENT_UNLOCK_MS).toBe(15_000);
+  });
+
+  it('نجاح البصمة يُحفظ في التخزين: إعادة تشغيل JS بعد ٣ ثوانٍ تفتح بلا بصمة', async () => {
+    await persistUnlock(T0);
+
+    // محاكاة إعادة تشغيل JS الكامل: ذاكرة الوحدة تُمسح بالكامل
+    __resetLockGuardSessionForTests();
+    expect(isSessionUnlocked()).toBe(false);
+
+    const boot = await registerBoot(T0 + 3000);
+    expect(boot.unlockedRecently).toBe(true);
+    expect(boot.bootLoop).toBe(false);
+
+    // وبعد انتهاء النافذة (١٦ ثانية) يُطلب القفل من جديد
+    const later = await registerBoot(T0 + 16_000);
+    expect(later.unlockedRecently).toBe(false);
+  });
+
+  it('registerBoot: الإقلاع الأول لا يفتح تلقائياً ولا يُعدّ حلقة', async () => {
+    const first = await registerBoot(T0);
+    expect(first.unlockedRecently).toBe(false);
+    expect(first.bootLoop).toBe(false);
+    expect(first.boots).toEqual([T0]);
+    expect((await peekPersistedLockState()).boots).toEqual([T0]);
+  });
+
+  it('ثلاثة إقلاعات خلال ٢٠ ثانية = حلقة إقلاع (أكثر من مرتين)', async () => {
+    await clearPersistedUnlock();
+    await registerBoot(T0);
+    await registerBoot(T0 + 1000);
+    const third = await registerBoot(T0 + 2000);
+    expect(third.bootLoop).toBe(true);
+    expect(third.boots).toHaveLength(3);
+    expect(BOOT_LOOP_THRESHOLD).toBe(2);
+    expect(BOOT_LOOP_WINDOW_MS).toBe(20_000);
+  });
+
+  it('إقلاعات متباعدة لا تُعدّ حلقة، والقديم يُقصّ من النافذة', async () => {
+    await clearPersistedUnlock();
+    await registerBoot(T0);
+    await registerBoot(T0 + 5000);
+    const third = await registerBoot(T0 + 25_000); // الإقلاع الأول خارج النافذة
+    expect(third.bootLoop).toBe(false);
+    expect(third.boots).toEqual([T0 + 5000, T0 + 25_000]);
+  });
+
+  it('isBootLoop وpruneBootTimes: الحدود والحالات الفاسدة', () => {
+    expect(isBootLoop([], T0)).toBe(false);
+    expect(isBootLoop([T0, T0 + 1000], T0 + 2000)).toBe(false);
+    expect(isBootLoop([T0, T0 + 1000, T0 + 2000], T0 + 2000)).toBe(true);
+    expect(isBootLoop([T0, NaN, T0 + 1000, T0 + 2000], T0 + 2000)).toBe(true);
+    expect(pruneBootTimes([T0, T0 + 25_000], T0 + 26_000)).toEqual([T0 + 25_000]);
+    expect(pruneBootTimes([], T0)).toEqual([]);
+  });
+
+  it('clearPersistedUnlock يُنهي نافذة الفتح (قفل حقيقي)', async () => {
+    await persistUnlock(T0);
+    await clearPersistedUnlock();
+    const boot = await registerBoot(T0 + 1000);
+    expect(boot.unlockedRecently).toBe(false);
+    expect((await peekPersistedLockState()).unlockedAt).toBe(0);
+  });
+
+  it('تخزين تالف أو غائب لا يرمي: يعود الحالة الافتراضية الآمنة', async () => {
+    resetAsyncStorage();
+    const boot = await registerBoot(T0);
+    expect(boot.unlockedRecently).toBe(false);
+    expect(boot.bootLoop).toBe(false);
   });
 });

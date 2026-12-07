@@ -534,5 +534,6 @@
   "backup.importFile": "Import a backup from file",
   "backup.exported": "File ready — choose where to save it or which app to share it with ✅",
   "backup.exportFailed": "Could not create the backup file — please try again.",
-  "backup.fileNote": "The backup is a JSON file meant for Mahfazati. Keep it safe: anyone holding it can read your data."
+  "backup.fileNote": "The backup is a JSON file meant for Mahfazati. Keep it safe: anyone holding it can read your data.",
+  "diagnostics.title": "Diagnostics log"
 }
