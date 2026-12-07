@@ -666,5 +666,7 @@
   "onboarding.userPlaceholder": "e.g. Qusay",
   "onboarding.spaceLabel": "First space name",
   "onboarding.spacePlaceholder": "e.g. Personal spending",
-  "home.manageUsers": "Manage users"
+  "home.manageUsers": "Manage users",
+  "export.savedFolder": "Report saved into the Mahfazati folder: {name} ✅",
+  "export.saveFailed": "Could not save the report into the folder"
 }

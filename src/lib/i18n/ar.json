@@ -666,5 +666,7 @@
   "onboarding.userPlaceholder": "مثال: قصي",
   "onboarding.spaceLabel": "اسم المساحة الأولى",
   "onboarding.spacePlaceholder": "مثال: مصروف شخصي",
-  "home.manageUsers": "إدارة المستخدمين"
+  "home.manageUsers": "إدارة المستخدمين",
+  "export.savedFolder": "حُفظ التقرير في مجلد محفظتي: {name} ✅",
+  "export.saveFailed": "تعذّر حفظ التقرير في المجلد"
 }

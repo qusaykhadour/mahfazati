@@ -54,7 +54,7 @@ import type { Currency, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
 import { getMigrationStatus, migrateCryptoV1ToV2, type MigrationStatus } from '../lib/migration';
 import { monthlyReportHtml, txsToCsv } from '../lib/export';
-import { sharePdf, shareCsv, shareTextFile } from '../lib/share';
+import { savePdfQuietly, shareCsv, shareTextFile } from '../lib/share';
 import { refreshNotifications } from '../lib/notifications';
 import { todayMonthKey } from '../lib/selectors';
 
@@ -125,6 +125,18 @@ export default function SettingsScreen() {
   const [catMsg, setCatMsg] = useState('');
 
   const [backupMsg, setBackupMsg] = useState('');
+  const [exportMsg, setExportMsg] = useState('');
+
+  /** تصدير التقرير الشهري بصمت إلى مجلد محفظتي — بلا نافذة مشاركة، وحذف المؤقت داخل الدالة */
+  const exportMonthlyPdfQuietly = async () => {
+    setExportMsg('');
+    try {
+      const ok = await savePdfQuietly(monthlyReportHtml(db, todayMonthKey()), t('export.pdfName'));
+      setExportMsg(ok ? t('export.savedFolder', { name: t('export.pdfName') }) : t('export.saveFailed'));
+    } catch {
+      setExportMsg(t('export.saveFailed'));
+    }
+  };
   const [confirmReset, setConfirmReset] = useState(false);
 
   // النسخ الداخلية اليومية
@@ -1286,8 +1298,13 @@ export default function SettingsScreen() {
           <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8, textAlign: alignText }}>
             {t('export.note')}
           </Text>
-          <Btn label={t('export.pdfMonth')} onPress={() => sharePdf(monthlyReportHtml(db, todayMonthKey()), t('export.pdfName'))} />
+          <Btn label={t('export.pdfMonth')} onPress={() => void exportMonthlyPdfQuietly()} />
           <Btn label={t('export.csvAll')} variant="soft" onPress={() => shareCsv(txsToCsv(db, db.txs), t('export.csvName'))} />
+          {exportMsg ? (
+            <Text style={{ color: theme.muted, fontSize: 11.5, marginTop: 8, textAlign: alignText }}>
+              {exportMsg}
+            </Text>
+          ) : null}
         </Card>
 
         <SectionTitle>{t('csv.title')}</SectionTitle>
