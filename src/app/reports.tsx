@@ -241,7 +241,7 @@ export default function ReportsScreen() {
                         fontSize: 11,
                         fontWeight: '800',
                         minWidth: 46,
-                        textAlign: 'left',
+                        textAlign: alignText,
                       }}
                     >
                       {label ?? t('reports.newCategory')}

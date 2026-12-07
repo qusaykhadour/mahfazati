@@ -4,38 +4,49 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { Btn, Card, Field, Segmented, useTheme } from './ui';
 import { useDir } from './rtl';
+import { isolateBidi } from '../lib/rtl';
 import { CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount } from '../lib/money';
 import {
   RATE_STALE_MS,
   convertDirect,
   directRate,
   fetchRates,
-  isStale,
   lastRateUpdate,
 } from '../lib/rates';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
-import type { Currency } from '../lib/types';
+import type { Currency, RateQuote } from '../lib/types';
 
 /** مفتاح اليوم الأخير الذي نجح فيه التحديث الصامت (YYYY-MM-DD) */
 const AUTOFETCH_KEY = 'mahfazati.rates.autofetch.v1';
 /** لا نحدّث صامتاً إن كانت الأسعار أحدث من ١٢ ساعة */
 const AUTO_FETCH_MIN_AGE_MS = 12 * 60 * 60 * 1000;
 
+/** صف عملة لها سعر بيع وشراء صالحان — العملات بلا سعر تُخفى تماماً */
+interface PricedRow {
+  code: Currency;
+  quote: RateQuote;
+}
+
 /**
- * بطاقة أسعار الصرف والحاسبة السريعة — تُعرض في أعلى الشاشة الرئيسية.
+ * بطاقة أسعار الصرف — نسخة مضغوطة تُعرض في أعلى الشاشة الرئيسية.
  *
  * المبادئ:
+ *  - سطر واحد أنيق للعملات المسعّرة فقط (`USD 15,000 · EUR 16,300 · TRY 430`)؛
+ *    العملات بلا سعر لا تُعرض إطلاقاً (لا صفوف «غير متوفر»).
+ *  - الحاسبة مطويّة افتراضياً خلف زر `rates.compactCalc` / `rates.hideCalc` حتى تبقى
+ *    بطاقة الثروة وإجراءاتها السريعة داخل أول شاشة على الهواتف الصغيرة.
  *  - Offline-First: الأسعار تأتي من `db.settings.rates` المحفوظة أولاً؛ الشبكة محاولة
  *    إضافية تفشل بهدوء ولا تكسر الشاشة ولا تُفقد آخر سعر معروف.
- *  - تحديث صامت مرة واحدة يومياً فقط (مفتاح في AsyncStorage يحمل تاريخ اليوم)، وزر تحديث
- *    يدوي دائماً متاح.
+ *  - تحديث صامت مرة واحدة يومياً فقط (مفتاح في AsyncStorage يحمل تاريخ اليوم)، وأيقونة
+ *    تحديث يدوي صغيرة دائماً متاحة.
  *  - حاسبة بتحويل مباشر وتقريب واحد (`convertDirect`) — لا تمرّ عبر الليرة مرتين.
  *  - تحترم `hideAmounts`: تُخفى نتيجة التحويل ويظهر تنبيه بدل الرقم.
+ *  - كل جزء رقمي/لاتيني معزول بـ `isolateBidi` (LRI/PDI) كي لا يعيد bidi ترتيبه.
  */
 export function RateCard() {
   const { db, updateSettings } = useStore();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const theme = useTheme();
   const { align: alignText, row: dirRow } = useDir();
   const router = useRouter();
@@ -44,12 +55,14 @@ export function RateCard() {
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [msg, setMsg] = useState('');
+  /** الحاسبة مطويّة افتراضياً — تُفتح بنقرة واحدة */
+  const [calcOpen, setCalcOpen] = useState(false);
   const [from, setFrom] = useState<Currency>('USD');
   const [to, setTo] = useState<Currency>('SYP');
   const [amountInput, setAmountInput] = useState('');
 
   /** دمج الأسعار الجديدة كما تفعل شاشة الإعدادات: السوق الموازي يُستبدل، الرسمي يبقى */
-  const applyFetchedRates = (quotes: Partial<Record<Currency, import('../lib/types').RateQuote>>, found: Currency[]) => {
+  const applyFetchedRates = (quotes: Partial<Record<Currency, RateQuote>>, found: Currency[]) => {
     const nextRates = { ...db.settings.rates };
     for (const code of found) {
       const quote = quotes[code];
@@ -110,7 +123,13 @@ export function RateCard() {
   const amountMinor = parseAmount(amountInput, from);
   const converted = amountMinor > 0 ? convertDirect(amountMinor, from, to, db.settings) : 0;
   const ratio = directRate(from, to, db.settings);
-  const rateRows = CURRENCY_ORDER.filter((code) => code !== 'SYP');
+
+  /** العملات المسعّرة فقط — الشرط: سعر بيع وشراء أكبر من صفر */
+  const priced: PricedRow[] = CURRENCY_ORDER.filter((code) => code !== 'SYP').flatMap((code) => {
+    const quote = db.settings.rates[code]?.parallel;
+    return quote && quote.buy > 0 && quote.sell > 0 ? [{ code, quote }] : [];
+  });
+
   const last = lastRateUpdate(db.settings);
   const stale = !last || Date.now() - Date.parse(last) > RATE_STALE_MS;
   const currencyOptions = CURRENCY_ORDER.map((code) => ({
@@ -135,84 +154,69 @@ export function RateCard() {
   };
 
   return (
-    <Card style={{ gap: 10 }}>
+    <Card style={{ gap: 8 }}>
+      {/* الترويسة: العنوان + شارة الحداثة + أيقونة تحديث صغيرة (بلا صفوف إضافية) */}
       <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-        <Text style={{ color: theme.text, fontWeight: '900', fontSize: 14.5, flex: 1, textAlign: alignText }}>
+        <Text style={{ color: theme.text, fontWeight: '900', fontSize: 13.5, flex: 1, textAlign: alignText }}>
           💱 {t('rates.title')}
         </Text>
         <View
           style={{
-            paddingHorizontal: 8,
-            paddingVertical: 3,
+            paddingHorizontal: 7,
+            paddingVertical: 2,
             borderRadius: 999,
             backgroundColor: stale ? theme.expenseSoft : theme.incomeSoft,
           }}
         >
-          <Text
-            style={{
-              color: stale ? theme.expense : theme.income,
-              fontSize: 9.5,
-              fontWeight: '800',
-            }}
-          >
+          <Text style={{ color: stale ? theme.expense : theme.income, fontSize: 9, fontWeight: '800' }}>
             {stale ? t('rates.stale') : t('rates.fresh')}
           </Text>
         </View>
+        <Pressable
+          onPress={() => void refreshNow()}
+          disabled={busy}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={t('rates.refresh')}
+          style={{ opacity: busy ? 0.45 : 1 }}
+        >
+          <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '900' }}>
+            {busy ? '⏳' : '🔄'}
+          </Text>
+        </Pressable>
       </View>
 
-      <View style={{ gap: 6 }}>
-        {rateRows.map((code) => {
-          const entry = db.settings.rates[code];
-          const quote = entry?.parallel;
-          const official = entry?.official;
-          const hasRate = !!quote && quote.buy > 0 && quote.sell > 0;
-          return (
-            <View key={code} style={{ flexDirection: dirRow, alignItems: 'center', gap: 6 }}>
-              <Text style={{ color: theme.text, fontSize: 12.5, fontWeight: '800' }}>
-                {CURRENCIES[code].flag} {CURRENCIES[code].short}
-              </Text>
-              <View style={{ flex: 1 }} />
-              <Text style={{ color: hasRate ? theme.text : theme.muted, fontSize: 12 }}>
-                {hasRate
-                  ? t('rates.ratePer', {
-                      from: CURRENCIES[code].short,
-                      rate: quote!.buy.toLocaleString('en-US'),
-                    })
-                  : t('rates.unavailable')}
-              </Text>
-              {hasRate && quote?.manual ? (
-                <Text style={{ color: theme.gold, fontSize: 9.5, fontWeight: '800' }}>
-                  {t('rates.manual')}
-                </Text>
-              ) : null}
-              {official && official.buy > 0 ? (
-                <Text style={{ color: theme.muted, fontSize: 9.5 }}>
-                  {t('settings.rates.official')} {official.buy.toLocaleString('en-US')}
-                </Text>
-              ) : null}
-            </View>
-          );
-        })}
-      </View>
-
-      {isStale(rateRows.length ? db.settings.rates[rateRows[0]]?.parallel : null) && last ? (
-        <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
-          {new Date(last).toLocaleString(locale)}
-        </Text>
-      ) : null}
-
-      <Pressable onPress={() => void refreshNow()} disabled={busy} hitSlop={6}>
+      {/* سطر العملات المسعّرة فقط — كل رمز معزول كي يبقى «USD 15,000» كتلة واحدة */}
+      {priced.length > 0 ? (
         <Text
           style={{
-            color: busy ? theme.muted : theme.primary,
-            fontSize: 12,
+            color: theme.text,
+            fontSize: 13,
             fontWeight: '800',
+            lineHeight: 21,
             textAlign: alignText,
           }}
         >
-          {busy ? `⏳ ${t('rates.refreshing')}` : `🔄 ${t('rates.refresh')}`}
+          {priced.map(({ code, quote }, index) => (
+            <React.Fragment key={code}>
+              {index > 0 ? <Text style={{ color: theme.muted, fontWeight: '700' }}>{'  ·  '}</Text> : null}
+              {isolateBidi(
+                `${code} ${quote.buy.toLocaleString('en-US', { maximumFractionDigits: 2 })}`,
+              )}
+              {quote.manual ? (
+                <Text style={{ color: theme.gold, fontSize: 9, fontWeight: '800' }}>
+                  {`  ${t('rates.manual')}`}
+                </Text>
+              ) : null}
+            </React.Fragment>
+          ))}
         </Text>
-      </Pressable>
+      ) : (
+        // لا عملة مسعّرة — سطر خفيف واحد بدل صفوف «غير متوفر»
+        <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
+          {t('rates.unavailable')}
+        </Text>
+      )}
 
       {offline ? (
         <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
@@ -223,49 +227,100 @@ export function RateCard() {
         <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>{msg}</Text>
       ) : null}
 
-      {/* الحاسبة السريعة */}
-      <View
-        style={{
-          borderTopWidth: 1,
-          borderTopColor: theme.border,
-          paddingTop: 10,
-          gap: 8,
-        }}
-      >
-        <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
-          🧮 {t('rates.calc')}
-        </Text>
-        <Segmented value={from} onChange={(value) => setFrom(value as Currency)} options={currencyOptions} />
-        <Segmented value={to} onChange={(value) => setTo(value as Currency)} options={currencyOptions} />
-        <Field
-          value={amountInput}
-          onChangeText={setAmountInput}
-          placeholder={`0.00 ${CURRENCIES[from].short}`}
-          keyboardType="decimal-pad"
-        />
-        <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-          <Text style={{ color: theme.muted, fontSize: 11 }}>
-            {ratio > 0
-              ? `${CURRENCIES[from].short} → ${CURRENCIES[to].short} × ${ratio.toFixed(4)}`
-              : t('rates.unavailable')}
+      {/* زر طيّ الحاسبة — مطويّة افتراضياً */}
+      <View style={{ flexDirection: dirRow }}>
+        <Pressable
+          onPress={() => setCalcOpen((open) => !open)}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: calcOpen }}
+          style={({ pressed }) => ({
+            flexDirection: dirRow,
+            alignItems: 'center',
+            gap: 6,
+            paddingHorizontal: 10,
+            paddingVertical: 6,
+            borderRadius: 999,
+            backgroundColor: theme.cardAlt,
+            borderWidth: 1,
+            borderColor: theme.border,
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
+          <Text style={{ color: theme.gold, fontSize: 11.5, fontWeight: '800' }}>
+            {calcOpen ? t('rates.hideCalc') : t('rates.compactCalc')}
           </Text>
-          <View style={{ flex: 1 }} />
-          <Text style={{ color: theme.gold, fontSize: 14, fontWeight: '900' }}>
-            {hide ? '••••' : converted > 0 ? formatMoney(converted, to) : '—'}
-          </Text>
-        </View>
-        {hide ? (
-          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
-            {t('rates.hideHint')}
-          </Text>
-        ) : null}
-        <Btn
-          label={t('rates.record')}
-          variant="soft"
-          disabled={amountMinor <= 0}
-          onPress={record}
-        />
+        </Pressable>
       </View>
+
+      {/* الحاسبة السريعة — نفس سلوك التحويل والتسجيل، تظهر فقط عند الطيّ المفتوح */}
+      {calcOpen ? (
+        <View
+          style={{
+            borderTopWidth: 1,
+            borderTopColor: theme.border,
+            paddingTop: 10,
+            gap: 8,
+          }}
+        >
+          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: '800' }}>
+              {t('rates.from')}
+            </Text>
+            <View style={{ flex: 1 }}>
+              <Segmented
+                value={from}
+                onChange={(value) => setFrom(value as Currency)}
+                options={currencyOptions}
+              />
+            </View>
+          </View>
+
+          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: '800' }}>
+              {t('rates.to')}
+            </Text>
+            <View style={{ flex: 1 }}>
+              <Segmented
+                value={to}
+                onChange={(value) => setTo(value as Currency)}
+                options={currencyOptions}
+              />
+            </View>
+          </View>
+
+          <Field
+            label={t('tx.amount', { sym: CURRENCIES[from].short })}
+            value={amountInput}
+            onChangeText={setAmountInput}
+            placeholder={`0.00 ${CURRENCIES[from].short}`}
+            keyboardType="decimal-pad"
+          />
+
+          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+            <Text style={{ color: theme.muted, fontSize: 11 }}>
+              {ratio > 0
+                ? isolateBidi(`${from} → ${to} × ${ratio.toFixed(4)}`)
+                : t('rates.unavailable')}
+            </Text>
+            <View style={{ flex: 1 }} />
+            <Text style={{ color: theme.gold, fontSize: 14, fontWeight: '900' }}>
+              {hide ? '••••' : converted > 0 ? isolateBidi(formatMoney(converted, to)) : '—'}
+            </Text>
+          </View>
+          {hide ? (
+            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
+              {t('rates.hideHint')}
+            </Text>
+          ) : null}
+          <Btn
+            label={t('rates.record')}
+            variant="soft"
+            disabled={amountMinor <= 0}
+            onPress={record}
+          />
+        </View>
+      ) : null}
     </Card>
   );
 }

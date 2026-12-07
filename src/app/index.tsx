@@ -11,8 +11,8 @@ import { budgetRows } from '../lib/selectors';
 import { recurringDue } from '../lib/recurring';
 import { debtsDueSoon, nettingPairs } from '../lib/netting';
 import { currencyExposure, fxSensitivity } from '../lib/exposure';
-import { formatMoney, fromSypMinor } from '../lib/money';
-import { rateQuote } from '../lib/money';
+import { formatMoney, formatNumber, fromSypMinor, rateQuote } from '../lib/money';
+import { isolateBidi } from '../lib/rtl';
 import {
   accountName,
   categoryById,
@@ -391,7 +391,8 @@ export default function HomeScreen() {
           />
         </View>
 
-        {/* بطاقة أسعار الصرف والحاسبة السريعة — أعلى الشاشة وبعد الأرصدة المباشرة */}
+        {/* بطاقة أسعار الصرف المضغوطة — بعد الأرصدة والإجراءات السريعة مباشرة،
+            فتبقى البطاقة المتدرّجة وإجراءاتها داخل أول شاشة. الحاسبة مطويّة افتراضياً. */}
         <RateCard />
 
         <Card style={{ paddingVertical: 14 }}>
@@ -465,15 +466,23 @@ export default function HomeScreen() {
               .map((r) => {
                 const pct = Math.round(r.share * 100);
                 const sens = fxSensitivity(db, r.currency);
+                // عزل ثنائي الاتجاه (LRI/PDI): كل جزء رقمي/لاتيني يُغلَّف كي لا يعيد
+                // محرّك bidi ترتيبه داخل الجملة العربية. كانت العبارة تظهر مشوّهة
+                // بهذا الشكل: «ل.س / 0 ل.س ل.س 0 :±10% USD» بسبب خلط الاتجاهات
+                // وتكرار رمز العملة (formatMoney يحمل «ل.س» والقالب يضيفها ثانية).
+                const shareText = t('exposure.share', {
+                  cur: isolateBidi(r.currency),
+                  pct: isolateBidi(String(pct)),
+                });
+                const impactText = t('exposure.impact', {
+                  cur: isolateBidi(r.currency),
+                  up: isolateBidi(hide ? '••••' : formatNumber(sens.up, 'SYP')),
+                  down: isolateBidi(hide ? '••••' : formatNumber(sens.down, 'SYP')),
+                });
                 return (
                   <View key={r.currency} style={{ marginTop: 8 }}>
                     <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
-                      {t('exposure.share', { cur: r.currency, pct })} ·{' '}
-                      {t('exposure.impact', {
-                        cur: r.currency,
-                        up: formatMoney(sens.up, 'SYP', { hidden: hide }),
-                        down: formatMoney(sens.down, 'SYP', { hidden: hide }),
-                      })}
+                      {shareText} · {impactText}
                     </Text>
                     <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.cardAlt, marginTop: 4, overflow: 'hidden' }}>
                       <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.gold, width: `${Math.max(2, pct)}%` }} />
@@ -482,7 +491,13 @@ export default function HomeScreen() {
                 );
               })}
             <Text style={{ color: theme.muted, fontSize: 11, marginTop: 8, textAlign: alignText }}>
-              {t('exposure.total', { amt: formatMoney(currencyExposure(db).totalSypMinor, 'SYP', { hidden: db.settings.hideAmounts === true }) })}
+              {t('exposure.total', {
+                amt: isolateBidi(
+                  formatMoney(currencyExposure(db).totalSypMinor, 'SYP', {
+                    hidden: db.settings.hideAmounts === true,
+                  }),
+                ),
+              })}
             </Text>
           </Card>
         ) : null}

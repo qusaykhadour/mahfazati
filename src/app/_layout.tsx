@@ -11,15 +11,17 @@ import { LockGate } from '../components/LockGate';
 import { migrateCryptoV1ToV2 } from '../lib/migration';
 import { bootTarget } from '../lib/boot';
 import { notificationSignature, refreshNotifications } from '../lib/notifications';
-import { useI18n } from '../lib/i18n';
+import { useRtlLayout } from '../lib/rtl';
 import { useEffect, useMemo } from 'react';
 
 function RootStack() {
   const theme = useStore().theme;
   const { db, ready, profileCount } = useStore();
   const router = useRouter();
-  // اتجاه حركة الانتقال يتبع لغة التطبيق المختارة، لا لغة نظام الهاتف
-  const { isRTL } = useI18n();
+  // اتجاه حركة الانتقال واتجاه التخطيط يتبعان لغة التطبيق المختارة، لا لغة نظام الهاتف.
+  // `direction` يُوضع صريحاً على حاوية الجذر أدناه: Yoga يعكس الصفوف مرة واحدة
+  // حسبه، فلا حاجة إلى forceRTL ولا إلى تعويض يدوي بـ row-reverse (سبب الانقلاب المزدوج).
+  const { isRTL, direction } = useRtlLayout();
   const [navigated, setNavigated] = React.useState(false);
   useEffect(() => {
     if (!ready) return;
@@ -68,7 +70,7 @@ function RootStack() {
   // وهذا شرط لازب حتى لا يُعاد القفل ويُطلب الحيوي من جديد بعد كل تنقّل.
   // أي إعادة هيكلة هنا يجب أن تحافظ على هذا الموقع الثابت.
   return (
-    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+    <View style={{ flex: 1, backgroundColor: theme.bg, direction }}>
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />
       <LockGate>
         <Stack

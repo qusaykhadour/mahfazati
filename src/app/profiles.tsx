@@ -1,89 +1,68 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useStore } from '../lib/store';
-import { Btn, Card, Field, Screen, Header, useTheme } from '../components/ui';
+import { Btn, Card, Field, Screen, useTheme } from '../components/ui';
 import { useI18n } from '../lib/i18n';
 import { useDir } from '../components/rtl';
 import {
   createSpace,
-  createUser,
   deleteSpace,
-  deleteUser,
-  ensureUserLayer,
   getActiveProfileId,
   getActiveUser,
+  logoutToUserGate,
   renameSpace,
-  renameUser,
   spacesOfUser,
   type ProfileMeta,
   type UserMeta,
 } from '../lib/profiles';
-import {
-  authenticate,
-  checkBiometric,
-  getProfileLockEnabled,
-  type BiometricStatus,
-} from '../lib/security';
-
-/** نموذج التسمية المفتوح حالياً — مساحة أو مستخدم */
-type EditTarget = { kind: 'space' | 'user'; id: string } | null;
 
 /**
- * مدير المستخدمين والمساحات:
- *  - أعلى الشاشة: المستخدم النشِط ومساحاته، مع تبديل فوري للمساحة.
- *  - أسفلها: قائمة المستخدمين لتبديل الحساب أو إدارته.
- * كل تبديل ينتهي بـ `router.replace('/')` مباشرة — لا رجوع إلى هذه الشاشة،
- * وهو ما يقطع حلقة التنقل بين الرئيسية والمنتقي.
+ * مدير مساحات المستخدم الحالي فقط:
+ *  - لا تُعرض هنا مساحات أي مستخدم آخر ولا أسماء المستخدمين الآخرين إطلاقاً
+ *    (تبديل المستخدم يجري من بوابة الإقلاع بعد تسجيل الخروج).
+ *  - فتح مساحة = `switchProfile` ثم `router.replace('/')` فوراً، فلا رجوع لهذه
+ *    الشاشة ولا حلقة تنقّل. القفل — إن كان لتلك المساحة — تتولاه بوابة القفل.
+ *  - حذف المساحة ممنوع عند بقاء مساحة واحدة فقط (نص `spaces.oneLeft` بدل الزر)،
+ *    فلا يبقى مستخدم بلا أي مساحة ولا تُحذف بياناته الأخيرة.
+ *  - زر تسجيل الخروج يرفع علم البوابة (بلا حذف أي بيانات) ويعود للرئيسية،
+ *    فتظهر بوابة اختيار المستخدم فوراً.
  */
-export default function UsersAndSpacesScreen() {
-  const { align: alignText, row: dirRow } = useDir();
+export default function SpacesScreen() {
+  const { align: alignText, row: dirRow, isRTL } = useDir();
   const { t } = useI18n();
   const theme = useTheme();
-  const { switchProfile, reloadActiveProfile, updateSettings } = useStore();
+  const { switchProfile, updateSettings } = useStore();
 
-  const [users, setUsers] = useState<UserMeta[]>([]);
+  const [user, setUser] = useState<UserMeta | null>(null);
   const [spaces, setSpaces] = useState<ProfileMeta[]>([]);
-  const [activeUserId, setActiveUserId] = useState<string | null>(null);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [bio, setBio] = useState<BiometricStatus>({
-    available: false,
-    enrolled: false,
-    label: t('bio.finger'),
-  });
-  const [bioReady, setBioReady] = useState(false);
 
-  // نماذج الكتابة: إضافة مساحة/مستخدم وإعادة التسمية
-  const [addingSpace, setAddingSpace] = useState(false);
-  const [addingUser, setAddingUser] = useState(false);
+  // نماذج الكتابة: إضافة مساحة وإعادة التسمية
+  const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
-  const [editing, setEditing] = useState<EditTarget>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
-  // يمنع نافذة بصمة ثانية فوق الأولى عند النقر المتكرر
-  const gateRef = useRef(false);
+  // يمنع تبديلين متتاليين (نقر مزدوج) أثناء قراءة/كتابة المخزون
+  const busyRef = useRef(false);
 
   const refresh = useCallback(async () => {
-    const all = await ensureUserLayer();
-    const [activeProfile, activeUser] = await Promise.all([getActiveProfileId(), getActiveUser()]);
-    const uid = activeUser?.id ?? all[0]?.id ?? null;
-    const list = uid ? await spacesOfUser(uid) : [];
-    return { all, uid, activeProfile, list };
+    const [activeUser, activeId] = await Promise.all([getActiveUser(), getActiveProfileId()]);
+    const list = activeUser ? await spacesOfUser(activeUser.id) : [];
+    return { activeUser, activeId, list };
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      (async () => {
+      void (async () => {
         try {
-          const [data, status] = await Promise.all([refresh(), checkBiometric()]);
+          const data = await refresh();
           if (!alive) return;
-          setUsers(data.all);
-          setActiveUserId(data.uid);
-          setActiveProfileId(data.activeProfile);
+          setUser(data.activeUser);
+          setActiveProfileId(data.activeId);
           setSpaces(data.list);
-          setBio(status);
-          setBioReady(true);
         } catch {
           // فشل القراءة لا يعلّق الشاشة: تبقى القائمة كما هي
         } finally {
@@ -96,96 +75,51 @@ export default function UsersAndSpacesScreen() {
     }, [refresh])
   );
 
-  /** إعادة قراءة الحالة بعد أي إضافة/حذف/تسمية */
+  /** إعادة قراءة الحالة بعد أي إضافة/تسمية/حذف */
   const reload = async () => {
     try {
       const data = await refresh();
-      setUsers(data.all);
-      setActiveUserId(data.uid);
-      setActiveProfileId(data.activeProfile);
+      setUser(data.activeUser);
+      setActiveProfileId(data.activeId);
       setSpaces(data.list);
     } catch {
       // تجاهل: الشاشة تُحدَّث عند العودة
     }
   };
 
-  /**
-   * بوابة البصمة: لا نسأل إلا عند الحاجة فعلاً.
-   * بلا بصمة مسجّلة على الجهاز نسمح بالمرور — لا نحبس المالك خارج تطبيقه.
-   */
-  const runGate = async (locked: boolean): Promise<boolean> => {
-    if (!locked) return true;
-    const status = bioReady ? bio : await checkBiometric();
-    if (!status.available || !status.enrolled) return true;
-    const ok = await authenticate(t('lock.unlockWith', { label: status.label }));
-    if (!ok) Alert.alert(t('lock.title'), t('lock.failed', { label: status.label }));
-    return ok;
-  };
-
-  /** قفل المساحة النشِطة — يُقاس من مخزون المساحة نفسها، لا من حالة قديمة */
-  const activeLocked = async (): Promise<boolean> => {
-    const activeId = await getActiveProfileId();
-    if (!activeId) return false;
-    return getProfileLockEnabled(activeId);
-  };
-
-  /** تبديل مساحة: قفل فقط إن كانت المساحة النشِطة محمية، ثم الرئيسية فوراً */
-  const activateSpace = async (space: ProfileMeta) => {
-    if (gateRef.current) return;
+  /** فتح مساحة: تبديل فوري ثم الرئيسية — بلا أي شاشة وسيطة */
+  const openSpace = async (space: ProfileMeta) => {
+    if (busyRef.current) return;
     if (space.id === activeProfileId) {
       router.replace('/');
       return;
     }
-    gateRef.current = true;
+    busyRef.current = true;
     try {
-      if (!(await runGate(await activeLocked()))) return;
       await switchProfile(space.id);
       router.replace('/');
     } catch (error) {
       Alert.alert(t('spaces.title'), t('profiles.switchFailed'));
       console.warn('space switch failed:', error);
     } finally {
-      gateRef.current = false;
+      busyRef.current = false;
     }
   };
 
-  /** تبديل مستخدم: القفل يُقرأ من أول مساحة للمستخدم الهدف */
-  const activateUser = async (user: UserMeta) => {
-    if (gateRef.current) return;
-    if (user.id === activeUserId) return;
-    gateRef.current = true;
-    try {
-      const first = (await spacesOfUser(user.id))[0];
-      if (!first) {
-        Alert.alert(t('users.title'), t('spaces.empty'));
-        return;
-      }
-      if (!(await runGate(await getProfileLockEnabled(first.id)))) return;
-      await switchProfile(first.id);
-      router.replace('/');
-    } catch (error) {
-      Alert.alert(t('users.title'), t('profiles.switchFailed'));
-      console.warn('user switch failed:', error);
-    } finally {
-      gateRef.current = false;
-    }
-  };
-
-  /** إنشاء مساحة للمستخدم النشِط والانتقال إليها مباشرة */
+  /** إضافة مساحة للمستخدم الحالي والانتقال إليها مباشرة */
   const addSpace = async () => {
     const name = newName.trim();
+    if (!user) return;
     try {
-      const owner = activeUserId;
-      if (!owner) return;
-      const space = await createSpace(name || t('spaces.title'), owner);
-      // مساحة جديدة بلا ترحيب: نعلّمها كمُرحَّب بها كي لا تعود شاشة الترحيب
+      const space = await createSpace(name || t('spaces.title'), user.id);
       try {
         await switchProfile(space.id);
+        // مساحة جديدة بلا ترحيب: نعلّمها كمُرحَّب بها كي لا تعود شاشة الترحيب
         updateSettings({ welcomed: true });
       } catch {
         // فشل التبديل لا يُفشل الإنشاء — تبقى المساحة في القائمة
       }
-      setAddingSpace(false);
+      setAdding(false);
       setNewName('');
       router.replace('/');
     } catch (error) {
@@ -194,41 +128,18 @@ export default function UsersAndSpacesScreen() {
     }
   };
 
-  /** إنشاء مستخدم جديد + مساحته الأولى، والانتقال إليها */
-  const addUser = async () => {
-    const name = newName.trim();
-    try {
-      const user = await createUser(name || t('users.title'));
-      // مستخدم بلا مساحة لا يمكن فتحه — ننشئ مساحته الأولى بنفس الاسم
-      const space = await createSpace(name || user.name, user.id);
-      try {
-        await switchProfile(space.id);
-        updateSettings({ welcomed: true });
-      } catch {
-        // يبقى المستخدم جديداً في القائمة حتى لو تعذّر التبديل
-      }
-      setAddingUser(false);
-      setNewName('');
-      router.replace('/');
-    } catch (error) {
-      Alert.alert(t('users.title'), t('profiles.switchFailed'));
-      console.warn('user creation failed:', error);
-    }
-  };
-
-  /** حفظ إعادة التسمية للمساحة أو المستخدم */
+  /** حفظ إعادة تسمية المساحة */
   const commitRename = async () => {
-    if (!editing) return;
+    if (!editingId) return;
     const name = editName.trim();
     if (!name) {
-      setEditing(null);
+      setEditingId(null);
       setEditName('');
       return;
     }
     try {
-      if (editing.kind === 'space') await renameSpace(editing.id, name);
-      else await renameUser(editing.id, name);
-      setEditing(null);
+      await renameSpace(editingId, name);
+      setEditingId(null);
       setEditName('');
       await reload();
     } catch (error) {
@@ -238,23 +149,21 @@ export default function UsersAndSpacesScreen() {
   };
 
   /**
-   * حذف مساحة. إن كانت هي النشِطة نبدّل أولاً إلى مساحة أخرى (منعاً لإعادة
-   * كتابة بياناتها من الذاكرة أثناء تبديل النطاق)، ثم نمحو مفاتيحها السبعة.
+   * حذف مساحة (لا يُسمح إلا عند وجود مساحتين فأكثر):
+   * إن كانت هي النشِطة نبدّل أولاً إلى مساحة أخرى، ثم يمحو `deleteSpace`
+   * فهرسها وكل مفاتيح بياناتها.
    */
-  const performDeleteSpace = async (space: ProfileMeta) => {
+  const performDelete = async (space: ProfileMeta) => {
     try {
       const activeId = await getActiveProfileId();
       const isActive = activeId === space.id;
       const other = spaces.find((item) => item.id !== space.id);
-      if (isActive && other) await switchProfile(other.id);
-      await deleteSpace(space.id);
-      if (isActive && !other) {
-        const remaining = await getActiveProfileId();
-        if (!remaining) {
-          router.replace('/onboarding');
-          return;
-        }
+      if (!other) return; // حماية أخيرة: المساحة الوحيدة لا تُحذف
+      if (isActive) {
+        // تبديل المساحة النشِطة أولاً ثم محو مفاتيح المساحة المحذوفة
+        await switchProfile(other.id);
       }
+      await deleteSpace(space.id);
       await reload();
     } catch (error) {
       Alert.alert(t('spaces.title'), t('profiles.switchFailed'));
@@ -262,80 +171,34 @@ export default function UsersAndSpacesScreen() {
     }
   };
 
-  const confirmDeleteSpace = (space: ProfileMeta) => {
+  const confirmDelete = (space: ProfileMeta) => {
+    if (spaces.length <= 1) return; // لا حذف للمساحة الأخيرة
     Alert.alert(t('spaces.title'), t('spaces.deleteConfirm', { name: space.name }), [
       { text: t('common.cancel'), style: 'cancel' },
       {
         text: t('common.delete'),
         style: 'destructive',
-        onPress: () => void performDeleteSpace(space),
+        onPress: () => void performDelete(space),
       },
     ]);
   };
 
-  /** حذف مستخدم بكل مساحاته؛ إن كان نشِطاً ننتقل لأول مساحة متبقية */
-  const performDeleteUser = async (user: UserMeta) => {
+  /**
+   * تسجيل الخروج: يرفع علم البوابة فقط (لا حذف بيانات) ثم الرئيسية.
+   * بوابة القفل تشترك داخلياً في هذا الحدث فتظهر بوابة المستخدمين فوراً.
+   */
+  const signOut = async () => {
     try {
-      const wasActive = user.id === activeUserId;
-      await deleteUser(user.id);
-      if (wasActive) {
-        if (await getActiveProfileId()) await reloadActiveProfile();
-        else {
-          router.replace('/onboarding');
-          return;
-        }
-      }
-      await reload();
-    } catch (error) {
-      Alert.alert(t('users.title'), t('profiles.switchFailed'));
-      console.warn('user deletion failed:', error);
+      await logoutToUserGate();
+    } catch {
+      // حتى لو فشل الحفظ: القفل/البوابة يتصرّفان حسب الحالة المتاحة
     }
+    router.replace('/');
   };
-
-  const confirmDeleteUser = (user: UserMeta) => {
-    Alert.alert(t('users.title'), t('users.deleteConfirm', { name: user.name }), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: () => void performDeleteUser(user),
-      },
-    ]);
-  };
-
-  const activeUser = users.find((user) => user.id === activeUserId) ?? null;
-
-  /** نموذج تسمية مشترك (إضافة/إعادة تسمية) */
-  const nameForm = (
-    submitLabel: string,
-    onSubmit: () => void,
-    onCancel: () => void
-  ) => (
-    <Card style={{ gap: 10, marginTop: 8 }}>
-      <TextInput
-        value={newName}
-        onChangeText={setNewName}
-        autoFocus
-        placeholder={t('profiles.namePlaceholder')}
-        placeholderTextColor={theme.muted}
-        style={{
-          color: theme.text,
-          borderWidth: 1,
-          borderColor: theme.border,
-          borderRadius: 12,
-          padding: 12,
-          textAlign: alignText,
-        }}
-      />
-      <Btn label={submitLabel} onPress={onSubmit} variant="primary" />
-      <Btn label={t('common.cancel')} onPress={onCancel} variant="ghost" />
-    </Card>
-  );
 
   if (loading) {
     return (
       <Screen>
-        <Header title={t('users.title')} subtitle={t('profiles.subtitle')} showSettings={false} />
         <View style={{ paddingVertical: 40, alignItems: 'center' }}>
           <ActivityIndicator color={theme.primary} />
         </View>
@@ -343,29 +206,60 @@ export default function UsersAndSpacesScreen() {
     );
   }
 
+  const onlyOne = spaces.length <= 1;
+
   return (
     <Screen>
-      <Header
-        title={t('users.title')}
-        subtitle={t('profiles.subtitle')}
-        showSettings={false}
+      {/* الترويسة: رجوع للرئيسية + عنوان الشاشة + المستخدم الحالي */}
+      <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 10 }}>
+        <Pressable
+          onPress={() => router.replace('/')}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.back')}
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 999,
+            backgroundColor: theme.card,
+            borderWidth: 1,
+            borderColor: theme.border,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text
+            style={{
+              color: theme.text,
+              fontSize: 18,
+              fontWeight: '800',
+              transform: [{ scaleX: isRTL ? 1 : -1 }],
+            }}
+          >
+            ›
+          </Text>
+        </Pressable>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: theme.text, fontSize: 22, fontWeight: '900', textAlign: alignText }}>
+            {t('spaces.title')}
+          </Text>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+            {user ? t('spaces.ofUser', { name: user.name }) : t('spaces.empty')}
+          </Text>
+        </View>
+      </View>
+
+      {/* زر تسجيل الخروج: في منطقة الترويسة، بعيد عن أزرار المساحات */}
+      <Btn
+        label={t('users.logout')}
+        icon="⇄"
+        variant="soft"
+        small
+        onPress={() => void signOut()}
       />
 
-      {/* المستخدم النشِط */}
-      <Card tone="primary" style={{ marginTop: 12 }}>
-        <Text style={{ color: theme.onPrimary, fontSize: 11.5, fontWeight: '700', textAlign: alignText }}>
-          {t('users.current')}
-        </Text>
-        <Text style={{ color: theme.onPrimary, fontSize: 22, fontWeight: '900', textAlign: alignText }}>
-          {activeUser?.name ?? t('users.title')}
-        </Text>
-        <Text style={{ color: theme.onPrimary, fontSize: 12, textAlign: alignText }}>
-          {t('spaces.ofUser', { name: activeUser?.name ?? t('users.title') })}
-        </Text>
-      </Card>
-
-      {/* مساحات المستخدم النشِط */}
-      <View style={{ gap: 8, marginTop: 12 }}>
+      {/* مساحات المستخدم الحالي فقط — لا مستخدمين آخرين هنا */}
+      <View style={{ gap: 8 }}>
         {spaces.length === 0 ? (
           <Card>
             <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>
@@ -375,11 +269,11 @@ export default function UsersAndSpacesScreen() {
         ) : (
           spaces.map((space) => {
             const isActive = space.id === activeProfileId;
-            const renaming = editing?.kind === 'space' && editing.id === space.id;
+            const renaming = editingId === space.id;
             return (
               <Card key={space.id} style={{ gap: 8 }}>
                 <Pressable
-                  onPress={() => void activateSpace(space)}
+                  onPress={() => void openSpace(space)}
                   style={({ pressed }) => ({
                     flexDirection: dirRow,
                     alignItems: 'center',
@@ -401,7 +295,13 @@ export default function UsersAndSpacesScreen() {
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text
-                      style={{ color: theme.text, fontWeight: '800', fontSize: 15, textAlign: alignText }}
+                      style={{
+                        color: theme.text,
+                        fontWeight: '800',
+                        fontSize: 15,
+                        textAlign: alignText,
+                      }}
+                      numberOfLines={1}
                     >
                       {space.name}
                     </Text>
@@ -439,7 +339,7 @@ export default function UsersAndSpacesScreen() {
                         variant="ghost"
                         style={{ flex: 1 }}
                         onPress={() => {
-                          setEditing(null);
+                          setEditingId(null);
                           setEditName('');
                         }}
                       />
@@ -453,20 +353,34 @@ export default function UsersAndSpacesScreen() {
                       variant="soft"
                       style={{ flex: 1 }}
                       onPress={() => {
-                        setEditing({ kind: 'space', id: space.id });
+                        setEditingId(space.id);
                         setEditName(space.name);
+                        setAdding(false);
                         setNewName('');
-                        setAddingSpace(false);
-                        setAddingUser(false);
                       }}
                     />
-                    <Btn
-                      label={t('common.delete')}
-                      small
-                      variant="danger"
-                      style={{ flex: 1 }}
-                      onPress={() => confirmDeleteSpace(space)}
-                    />
+                    {/* المساحة الأخيرة: يُستبدل زر الحذف بنص توضيحي (لا حذف) */}
+                    {onlyOne ? (
+                      <Text
+                        style={{
+                          flex: 1,
+                          color: theme.muted,
+                          fontSize: 11.5,
+                          textAlign: 'center',
+                          textAlignVertical: 'center',
+                        }}
+                      >
+                        {t('spaces.oneLeft')}
+                      </Text>
+                    ) : (
+                      <Btn
+                        label={t('common.delete')}
+                        small
+                        variant="danger"
+                        style={{ flex: 1 }}
+                        onPress={() => confirmDelete(space)}
+                      />
+                    )}
                   </View>
                 )}
               </Card>
@@ -474,150 +388,43 @@ export default function UsersAndSpacesScreen() {
           })
         )}
 
-        {addingSpace
-          ? nameForm(t('spaces.add'), () => void addSpace(), () => {
-              setAddingSpace(false);
-              setNewName('');
-            })
-          : null}
-        {!addingSpace ? (
+        {adding ? (
+          <Card style={{ gap: 10, marginTop: 8 }}>
+            <Field
+              label={t('spaces.add')}
+              value={newName}
+              onChangeText={setNewName}
+              autoFocus
+              placeholder={t('spaces.newName')}
+              onSubmitEditing={() => void addSpace()}
+            />
+            <Btn label={t('spaces.add')} variant="primary" onPress={() => void addSpace()} />
+            <Btn
+              label={t('common.cancel')}
+              variant="ghost"
+              onPress={() => {
+                setAdding(false);
+                setNewName('');
+              }}
+            />
+          </Card>
+        ) : (
           <Btn
             label={t('spaces.add')}
             variant="soft"
             onPress={() => {
-              setAddingSpace(true);
-              setAddingUser(false);
-              setEditing(null);
+              setAdding(true);
+              setEditingId(null);
+              setEditName('');
               setNewName('');
             }}
           />
-        ) : null}
+        )}
       </View>
 
-      {/* قائمة المستخدمين */}
-      <View style={{ marginTop: 18, gap: 8 }}>
-        <Text style={{ color: theme.text, fontSize: 16, fontWeight: '900', textAlign: alignText }}>
-          {t('users.title')}
-        </Text>
-        {users.map((user) => {
-          const isActive = user.id === activeUserId;
-          const renaming = editing?.kind === 'user' && editing.id === user.id;
-          return (
-            <Card key={user.id} style={{ gap: 8 }}>
-              <Pressable
-                onPress={() => void activateUser(user)}
-                style={({ pressed }) => ({
-                  flexDirection: dirRow,
-                  alignItems: 'center',
-                  gap: 10,
-                  opacity: pressed ? 0.7 : 1,
-                })}
-              >
-                <View
-                  style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: 999,
-                    backgroundColor: isActive ? theme.primarySoft : theme.cardAlt,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text style={{ fontSize: 16 }}>👤</Text>
-                </View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text
-                    style={{ color: theme.text, fontWeight: '800', fontSize: 15, textAlign: alignText }}
-                  >
-                    {user.name}
-                  </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-                    {isActive ? t('users.current') : t('profiles.switch')}
-                  </Text>
-                </View>
-                {isActive ? (
-                  <Text style={{ color: theme.primary, fontWeight: '900', fontSize: 15 }}>✓</Text>
-                ) : (
-                  <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 15 }}>‹</Text>
-                )}
-              </Pressable>
-
-              {renaming ? (
-                <View style={{ gap: 8 }}>
-                  <Field
-                    label={t('users.rename')}
-                    value={editName}
-                    onChangeText={setEditName}
-                    autoFocus
-                    placeholder={t('profiles.namePlaceholder')}
-                    onSubmitEditing={() => void commitRename()}
-                  />
-                  <View style={{ flexDirection: dirRow, gap: 8 }}>
-                    <Btn
-                      label={t('common.save')}
-                      small
-                      style={{ flex: 1 }}
-                      onPress={() => void commitRename()}
-                    />
-                    <Btn
-                      label={t('common.cancel')}
-                      small
-                      variant="ghost"
-                      style={{ flex: 1 }}
-                      onPress={() => {
-                        setEditing(null);
-                        setEditName('');
-                      }}
-                    />
-                  </View>
-                </View>
-              ) : (
-                <View style={{ flexDirection: dirRow, gap: 8 }}>
-                  <Btn
-                    label={t('users.rename')}
-                    small
-                    variant="soft"
-                    style={{ flex: 1 }}
-                    onPress={() => {
-                      setEditing({ kind: 'user', id: user.id });
-                      setEditName(user.name);
-                      setNewName('');
-                      setAddingSpace(false);
-                      setAddingUser(false);
-                    }}
-                  />
-                  <Btn
-                    label={t('common.delete')}
-                    small
-                    variant="danger"
-                    style={{ flex: 1 }}
-                    onPress={() => confirmDeleteUser(user)}
-                  />
-                </View>
-              )}
-            </Card>
-          );
-        })}
-
-        {addingUser
-          ? nameForm(t('users.add'), () => void addUser(), () => {
-              setAddingUser(false);
-              setNewName('');
-            })
-          : null}
-        {!addingUser ? (
-          <Btn
-            label={t('users.add')}
-            variant="soft"
-            onPress={() => {
-              setAddingUser(true);
-              setAddingSpace(false);
-              setEditing(null);
-              setNewName('');
-            }}
-          />
-        ) : null}
-      </View>
+      <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
+        {t('onboarding.footer')}
+      </Text>
     </Screen>
   );
 }

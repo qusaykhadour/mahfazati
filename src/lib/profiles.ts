@@ -20,6 +20,11 @@ export interface UserMeta {
   id: string;
   name: string;
   createdAt: string;
+  /**
+   * مدير الجهاز: أول مستخدم أُنشئ على هذا الجهاز فقط.
+   * اختياري كي تبقى السجلات القديمة مقروءة — الترحيل الكسول يضع العلم على الأقدم.
+   */
+  isAdmin?: boolean;
 }
 
 export interface ProfileMeta {
@@ -45,6 +50,11 @@ export const PROFILES_KEY = 'mahfazati.profiles.v1';
 export const ACTIVE_PROFILE_KEY = 'mahfazati.profile.active.v1';
 /** فهرس المستخدمين — قائمة أسماء فقط، لا بيانات */
 export const USERS_KEY = 'mahfazati.users.v1';
+/**
+ * علم «بوابة المستخدمين مطلوبة» — يُرفع بتسجيل الخروج ويُمسح بعد اختيار مستخدم.
+ * مفتاح صغير مستقل تماماً عن بيانات المساحات: تسجيل الخروج لا يمحو شيئاً.
+ */
+export const USER_GATE_KEY = 'mahfazati.users.gate.v1';
 /** معرّف المستخدم الافتراضي المولَّد بالترحيل الكسول */
 export const DEFAULT_USER_ID = 'u-default';
 /** المفتاح القديم للمستخدم الواحد — يُقرأ فقط لاستخراج الاسم عند الترحيل */
@@ -120,12 +130,14 @@ async function readUsers(): Promise<UserMeta[]> {
       const id = boundedId((item as { id?: unknown }).id);
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      const record = item as { name?: unknown; createdAt?: unknown };
+      const record = item as { name?: unknown; createdAt?: unknown; isAdmin?: unknown };
       out.push({
         id,
         name: boundedName(record.name, 'User'),
         createdAt:
           typeof record.createdAt === 'string' && record.createdAt ? record.createdAt : nowISO(),
+        // العلم لا يُقرأ إلا صريحاً true — أي شكل آخر يعني «ليس مديراً»
+        ...(record.isAdmin === true ? { isAdmin: true } : {}),
       });
     }
     return out;
@@ -212,6 +224,29 @@ async function legacyUserName(): Promise<string | null> {
 }
 
 /**
+ * يضمن وجود مدير واحد للجهاز (ترحيل كسول، idempotent):
+ * إن لم يحمل أي مستخدم علم `isAdmin` يُمنح لأقدم مستخدم (بـ createdAt ثم الترتيب).
+ * لا يرمي أبداً — فشل الكتابة يُعيد القائمة كما قرأناها.
+ */
+async function ensureAdminFlag(users: UserMeta[]): Promise<UserMeta[]> {
+  if (users.length === 0) return users;
+  if (users.some((user) => user.isAdmin === true)) return users;
+  let earliest = 0;
+  for (let index = 1; index < users.length; index += 1) {
+    const current = Date.parse(users[index].createdAt);
+    const best = Date.parse(users[earliest].createdAt);
+    if (Number.isFinite(current) && (!Number.isFinite(best) || current < best)) earliest = index;
+  }
+  const migrated = users.map((user, index) => (index === earliest ? { ...user, isAdmin: true } : user));
+  try {
+    await writeUsers(migrated);
+  } catch {
+    return users;
+  }
+  return migrated;
+}
+
+/**
  * يضمن وجود فهرس مستخدمين متسق مع المساحات القائمة (ترحيل كسول، idempotent).
  * لا يرمي أبداً: أي فشل يعيد [] ويُترك التطبيق يعمل كالمعتاد.
  */
@@ -223,7 +258,8 @@ export async function ensureUserLayer(): Promise<UserMeta[]> {
     if (users.length === 0) {
       if (spaces.length === 0) return [];
       const name = (await legacyUserName()) ?? 'User';
-      const user: UserMeta = { id: DEFAULT_USER_ID, name, createdAt: nowISO() };
+      // أول مستخدم على هذا الجهاز = مدير الجهاز
+      const user: UserMeta = { id: DEFAULT_USER_ID, name, createdAt: nowISO(), isAdmin: true };
       await writeUsers([user]);
       // كل مساحة قديمة بلا مالك صريح تصبح مساحة المستخدم الافتراضي
       if (spaces.some((space) => space.userId !== DEFAULT_USER_ID)) {
@@ -232,9 +268,13 @@ export async function ensureUserLayer(): Promise<UserMeta[]> {
       return [user];
     }
 
-    // فهرس موجود: نضمن أن كل مساحة تُشير لمستخدم معروف (لا مساحات يتيمة)
-    const fallback = users.find((user) => user.id === DEFAULT_USER_ID)?.id ?? users[0].id;
-    const known = new Set(users.map((user) => user.id));
+    // فهرس موجود: ضمان وجود مدير واحد (يُكتب مرة واحدة فقط ثم يصبح no-op)
+    const knownUsers = await ensureAdminFlag(users);
+
+    // ونضمن أن كل مساحة تُشير لمستخدم معروف (لا مساحات يتيمة)
+    const fallback =
+      knownUsers.find((user) => user.id === DEFAULT_USER_ID)?.id ?? knownUsers[0].id;
+    const known = new Set(knownUsers.map((user) => user.id));
     let changed = false;
     const fixed = spaces.map((space) => {
       if (known.has(space.userId)) return space;
@@ -242,7 +282,7 @@ export async function ensureUserLayer(): Promise<UserMeta[]> {
       return { ...space, userId: fallback };
     });
     if (changed) await writeProfiles(fixed);
-    return users;
+    return knownUsers;
   } catch {
     return [];
   }
@@ -253,12 +293,14 @@ export async function listUsers(): Promise<UserMeta[]> {
 }
 
 export async function createUser(name: string): Promise<UserMeta> {
+  const users = await readUsers();
   const user: UserMeta = {
     id: newUserId(),
     name: boundedName(name, 'User'),
     createdAt: nowISO(),
+    // أول مستخدم على الجهاز = مدير؛ كل من يُنشأ بعده ليس مديراً
+    ...(users.length === 0 ? { isAdmin: true } : {}),
   };
-  const users = await readUsers();
   await writeUsers([...users, user]);
   return user;
 }
@@ -311,6 +353,114 @@ export async function setActiveUser(id: string): Promise<UserMeta | null> {
 export async function spacesOfUser(userId: string): Promise<ProfileMeta[]> {
   const profiles = await listProfiles();
   return profiles.filter((space) => space.userId === userId);
+}
+
+/* ==================== الهوية النشِطة وبوابة المستخدمين ==================== */
+
+/**
+ * جلسة المستخدم في هذه العملية فقط (لا تُحفظ): null = لم يُختر مستخدم بعد هذا الإقلاع.
+ * في الذاكرة عمداً — فإعادة تشغيل JS (إقلاع بارد) مع وجود مستخدمين اثنين فأكثر
+ * تُعيد عرض بوابة الاختيار، بينما التنقّل داخل نفس العملية لا يعيدها.
+ */
+let sessionUserId: string | null = null;
+
+/** مستمعو بوابة المستخدمين (داخل الوحدة) — يُطلقهم `logoutToUserGate` */
+const gateListeners = new Set<() => void>();
+
+/**
+ * يشترك في حدث «البوابة مطلوبة» (تسجيل خروج). يُعيد دالة إلغاء الاشتراك.
+ * لا يرمي أبداً: مستمع غير صالح يُتجاهل.
+ */
+export function subscribeUserGate(listener: () => void): () => void {
+  if (typeof listener !== 'function') return () => undefined;
+  gateListeners.add(listener);
+  return () => {
+    gateListeners.delete(listener);
+  };
+}
+
+/** إشعار المستمعين — فشل أحدهم لا يمنع الباقين ولا يرمي للمستدعي */
+function emitUserGate(): void {
+  for (const listener of Array.from(gateListeners)) {
+    try {
+      listener();
+    } catch {
+      // مستمع تالف لا يُسقط بقية المستمعين
+    }
+  }
+}
+
+/** هل المستخدم النشِط الحالي مدير الجهاز؟ (فشل القراءة = ليس مديراً) */
+export async function isCurrentUserAdmin(): Promise<boolean> {
+  try {
+    const user = await getActiveUser();
+    return user?.isAdmin === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * دخول مستخدم: يفعّله ويجعل أول مساحة له هي النشِطة، ويُعيد معرّف المساحة.
+ * null = مستخدم غير معروف أو بلا مساحات (المستدعي يتعامل معها كحالة فارغة).
+ */
+export async function signInUser(userId: string): Promise<string | null> {
+  try {
+    const user = await setActiveUser(userId);
+    if (!user) return null;
+    const spaces = await spacesOfUser(user.id);
+    if (spaces.length === 0) return null;
+    const firstSpaceId = spaces[0].id;
+    await setActiveProfileId(firstSpaceId);
+    sessionUserId = user.id;
+    return firstSpaceId;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * تسجيل خروج إلى بوابة المستخدمين: يرفع علم «البوابة مطلوبة» في التخزين ويُطلق
+ * المستمعين، **بلا أي حذف** — البيانات والمساحات تبقى كما هي.
+ */
+export async function logoutToUserGate(): Promise<void> {
+  sessionUserId = null;
+  try {
+    await AsyncStorage.setItem(USER_GATE_KEY, '1');
+  } catch {
+    // فشل الحفظ لا يمنع إظهار البوابة في هذه العملية
+  }
+  emitUserGate();
+}
+
+/**
+ * هل يجب عرض بوابة اختيار المستخدم الآن؟
+ * نعم فقط عند وجود مستخدمين اثنين فأكثر، و(العلم مرفوع أو لا جلسة مستخدم في هذه العملية).
+ * مستخدم واحد = بلا بوابة إطلاقاً (السلوك القديم كما هو).
+ */
+export async function isUserGateRequired(): Promise<boolean> {
+  try {
+    const users = await ensureUserLayer();
+    if (users.length < 2) return false;
+    if (sessionUserId === null) return true;
+    try {
+      const flag = await AsyncStorage.getItem(USER_GATE_KEY);
+      return flag === '1';
+    } catch {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+}
+
+/** مسح علم البوابة بعد اختيار مستخدم ناجح (لا يمسّ الجلسة في الذاكرة) */
+export async function clearUserGate(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(USER_GATE_KEY);
+  } catch {
+    // مسح فاشل = ستظهر البوابة مرة أخرى في الإقلاع القادم فقط
+  }
 }
 
 /** المستخدم المالك للمساحة الجديدة افتراضياً: النشِط، وإلا الافتراضي */

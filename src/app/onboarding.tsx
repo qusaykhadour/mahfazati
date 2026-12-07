@@ -18,7 +18,12 @@ import {
 } from '../lib/profiles';
 
 /** اقتراحات سريعة لاسم المساحة الأولى — تُملأ بالضغط على الشريحة */
-const QUICK_NAMES = ['onboarding.quickPersonal', 'onboarding.quickHome', 'onboarding.quickWork'] as const;
+const QUICK_NAMES = [
+  'onboarding.quickPersonal',
+  'onboarding.quickHome',
+  'onboarding.quickWork',
+  'onboarding.quickStore',
+] as const;
 
 /**
  * شاشة الترحيب الأولى — تظهر مرة واحدة فقط.
@@ -99,6 +104,10 @@ export default function OnboardingScreen() {
             onChangeText={setUserName}
             placeholder={t('onboarding.userPlaceholder')}
           />
+          {/* تلميح فوق حقل المساحة: الاسم حر، والمقترحات اختيارية */}
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            {t('onboarding.spaceHint')}
+          </Text>
           <Field
             label={t('onboarding.spaceLabel')}
             value={spaceName}

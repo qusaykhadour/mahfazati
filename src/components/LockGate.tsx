@@ -2,7 +2,19 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import { Btn, useTheme } from './ui';
 import { Logo } from './Logo';
-import { AUTO_LOCK_MS, authenticate, checkBiometric } from '../lib/security';
+import { UserGate } from './UserGate';
+import {
+  AUTO_LOCK_MS,
+  authenticate,
+  checkBiometric,
+  getProfileLockEnabled,
+} from '../lib/security';
+import {
+  clearUserGate,
+  isUserGateRequired,
+  signInUser,
+  subscribeUserGate,
+} from '../lib/profiles';
 import {
   armAutoAttempt,
   canAutoPromptNow,
@@ -41,6 +53,28 @@ const PAD_ROWS: readonly (readonly string[])[] = [
   ['', '0', BACKSPACE],
 ];
 
+/** أقصى انتظار لقراءة بوابة المستخدمين قبل الفتح الاحتياطي (فشل مفتوح) */
+const USER_GATE_TIMEOUT_MS = 2500;
+
+/**
+ * تنفيذ وعد بمهلة: إن تجاوزت المهلة (تخزين معلّق) نُعيد القيمة الاحتياطية.
+ * تُستعمل لقراءة بوابة المستخدمين كي لا تتحول شاشة البداية إلى تعليق دائم.
+ */
+function withTimeout<T>(task: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (value: T) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) clearTimeout(timer);
+      resolve(value);
+    };
+    timer = setTimeout(() => finish(fallback), ms);
+    task.then((value) => finish(value)).catch(() => finish(fallback));
+  });
+}
+
 /**
  * بوابة القفل: تغمّد التطبيق كاملاً عند التفعيل، وعند العودة بعد غياب ربع ساعة.
  * تُستخدم فقط عندما يكون القفل مفعّلاً بالإعدادات. فشل القفل لا يلمس البيانات أبداً.
@@ -63,9 +97,17 @@ const PAD_ROWS: readonly (readonly string[])[] = [
  *     (`persistUnlock`)، فلو أعيد تشغيل JS خلال ١٥ ثانية يُفتح بلا بصمة. وإن تكرر
  *     الإقلاع أكثر من مرتين خلال ٢٠ ثانية (حلقة إقلاع) يُوقف التشغيل التلقائي
  *     ويُعرض زر الفتح اليدوي فقط — فلا يُحبس المستخدم أبداً.
+ *
+ * 👥 بوابة المستخدمين (طبقة خصوصية فوق القفل): إن كان على الجهاز مستخدمون اثنان
+ * فأكثر تُعرض بوابة اختيار المستخدم **بدل** واجهة القفل، والمحتوى يبقى مركّباً تحتها
+ * كطبقة مطلقة معتمة (لا تفكيك — نفس سبب عدم تفكيك الشجرة أعلاه). بعد الاختيار:
+ * `signInUser` ثم `clearUserGate` ثم مسار الفتح العادي (الرمز/البصمة) على مساحة
+ * المستخدم المختار؛ وإن كان القفل مطفأً في تلك المساحة يدخل مباشرة. مع مستخدم واحد
+ * لا تظهر البوابة إطلاقاً (السلوك القديم). تسجيل الخروج من أي شاشة يرفع علم البوابة
+ * ويُطلق مستمع الوحدة، فتعود البوابة فوراً بلا أي حذف للبيانات.
  */
 export function LockGate({ children }: { children: React.ReactNode }) {
-  const { db } = useStore();
+  const { db, reloadActiveProfile } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
   const enabled = db.settings.lockEnabled === true;
@@ -96,6 +138,14 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const [pinMsg, setPinMsg] = useState<{ kind: 'wrong' | 'locked'; n: number } | null>(null);
   /** ساعة العد التنازلي (تُحدَّث كل ثانية أثناء القفل المؤقت) */
   const [nowTick, setNowTick] = useState(() => Date.now());
+
+  /** هل انتهت قراءة شرط بوابة المستخدمين؟ (قبلها لا محتوى ولا قفل ولا بصمة) */
+  const [gateChecked, setGateChecked] = useState(false);
+  /** هل البوابة مطلوبة الآن؟ (مستخدمان فأكثر + علم/لا جلسة) */
+  const [gateNeeded, setGateNeeded] = useState(false);
+  /** عملية اختيار مستخدم جارية — نقرة واحدة فقط */
+  const [gateBusy, setGateBusy] = useState(false);
+  const gateBusyRef = useRef(false);
 
   /** ١) حارس التزامن: مصادقة واحدة فقط في أي لحظة */
   const isAuthenticatingRef = useRef(false);
@@ -144,32 +194,81 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     // تشخيص فقط: إعادة تركيب بعد فتح القفل تعني أن النظام أعاد بناء الشجرة
     if (isSessionUnlocked()) trace('REMOUNT');
 
-    // ٥) قراءة حالة الإقلاع: فتح مستمر بعد إعادة تشغيل JS، أو حلقة إقلاع
     let alive = true;
-    registerBoot()
-      .then((result) => {
-        if (!alive || !mountedRef.current) return;
-        if (result.unlockedRecently) {
-          // بصمة ناجحة قبل لحظات: النظام أعاد إنشاء النشاط فقط — افتح بلا بصمة
-          markSessionUnlocked();
-          trace('UNLOCK_RESTORED');
-          setLocked(false);
-          setManualOnly(false);
-        } else if (result.bootLoop) {
-          // ثلاث إقلاعات خلال ٢٠ ثانية: أوقف التلقائي تماماً واترك الزر اليدوي
-          trace('BOOT_LOOP');
-          setManualOnly(true);
-          setLocked(true);
-        }
+    void (async () => {
+      // ٥) قراءة حالة الإقلاع: فتح مستمر بعد إعادة تشغيل JS، أو حلقة إقلاع
+      const boot = await registerBoot().catch(() => null);
+      if (!alive || !mountedRef.current) return;
+      // حلقة إقلاع مرصودة: يبقى التشغيل التلقائي موقوفاً حتى لو ظهرت بوابة المستخدمين
+      if (boot?.bootLoop) setManualOnly(true);
+
+      // 👥 بوابة المستخدمين أولاً: مع مستخدمين اثنين فأكثر لا يُستأنف أي فتح سابق.
+      // المهلة ضمانة فشل مفتوح: تخزين معلّق لا يحوّل شاشة البداية إلى تعليق.
+      const needGate = await withTimeout(
+        isUserGateRequired().catch(() => false),
+        USER_GATE_TIMEOUT_MS,
+        false
+      );
+      if (!alive || !mountedRef.current) return;
+      setGateChecked(true);
+      if (needGate) {
+        // لا استئناف فتح ولا بصمة تلقائية قبل اختيار المستخدم
+        trace('USER_GATE');
+        markSessionLocked();
+        void clearPersistedUnlock();
+        setGateNeeded(true);
+        setLocked(true);
         setBootChecked(true);
-      })
-      .catch(() => {
-        if (alive && mountedRef.current) setBootChecked(true);
-      });
+        return;
+      }
+
+      if (boot?.unlockedRecently) {
+        // بصمة ناجحة قبل لحظات: النظام أعاد إنشاء النشاط فقط — افتح بلا بصمة
+        markSessionUnlocked();
+        trace('UNLOCK_RESTORED');
+        setLocked(false);
+        setManualOnly(false);
+      } else if (boot?.bootLoop) {
+        // ثلاث إقلاعات خلال ٢٠ ثانية: أوقف التلقائي تماماً واترك الزر اليدوي
+        trace('BOOT_LOOP');
+        setManualOnly(true);
+        setLocked(true);
+      }
+      setBootChecked(true);
+    })();
 
     return () => {
       alive = false;
       mountedRef.current = false;
+    };
+  }, []);
+
+  /**
+   * مستمع تسجيل الخروج: يرفع العلم في `logoutToUserGate` فتظهر البوابة فوراً،
+   * والجلسة تُقفل حتى لا يبقى فتح سابق صالحاً لمستخدم آخر.
+   */
+  useEffect(() => {
+    const unsubscribe = subscribeUserGate(() => {
+      if (!mountedRef.current) return;
+      trace('USER_GATE');
+      markSessionLocked();
+      void clearPersistedUnlock();
+      setPin('');
+      setPinMsg(null);
+      setFailedOnce(false);
+      setLocked(true);
+      setGateChecked(true);
+      // مع مستخدم واحد لا بوابة: يبقى القفل العادي فقط
+      void isUserGateRequired()
+        .then((needed) => {
+          if (mountedRef.current) setGateNeeded(needed);
+        })
+        .catch(() => {
+          if (mountedRef.current) setGateNeeded(false);
+        });
+    });
+    return () => {
+      unsubscribe();
     };
   }, []);
 
@@ -321,6 +420,82 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     }
   }, [handleUnlocked, pin]);
 
+  /**
+   * اختيار مستخدم من البوابة:
+   *  ١) `signInUser` يفعّل أول مساحة له ويُعيد معرّفها.
+   *  ٢) `clearUserGate` يمسح علم البوابة (لا حذف بيانات).
+   *  ٣) مزامنة المتجر مع المساحة الجديدة بقراءة فقط (لا نكتب فوق بيانات أحد).
+   *  ٤) مسار الفتح العادي: القفل يُقرأ من مخزون المساحة الهدف (فشل القراءة = مقفلة)،
+   *     فإن كان مطفأً دخل مباشرة، وإلا فالرمز/البصمة كما هما.
+   */
+  const pickUser = useCallback(
+    async (userId: string) => {
+      if (gateBusyRef.current) return;
+      gateBusyRef.current = true;
+      if (mountedRef.current) setGateBusy(true);
+      try {
+        const profileId = await signInUser(userId);
+        await clearUserGate();
+        if (!profileId) {
+          // مستخدم بلا مساحات: لا شيء يُقفل — الشاشات توجّهه للترحيب بنفسها
+          if (mountedRef.current) {
+            setGateNeeded(false);
+            setLocked(false);
+          }
+          return;
+        }
+        // مزامنة نطاق المتجر مع المساحة الجديدة (قراءة فقط — لا حفظ فوق بيانات أحد)
+        await reloadActiveProfile().catch(() => undefined);
+        if (!mountedRef.current) return;
+        const profileLocked = await getProfileLockEnabled(profileId);
+        if (!mountedRef.current) return;
+        setGateNeeded(false);
+        if (!profileLocked) {
+          // المساحة غير محمية: دخول مباشر بلا نافذة تحقق
+          setLocked(false);
+          return;
+        }
+        // مسار الفتح العادي (رمز/بصمة) — كل الحراس تُعاد إلى حالتها الأولى
+        backgroundedAtRef.current = null;
+        autoTriggeredRef.current = false;
+        armAutoAttempt();
+        markSessionLocked();
+        void clearPersistedUnlock();
+        setPin('');
+        setPinMsg(null);
+        setFailedOnce(false);
+        setLocked(true);
+        setBootChecked(true);
+        const [hasPin, attemptState] = await Promise.all([
+          hasPinSet().catch(() => false),
+          getPinAttemptState().catch(() => ({
+            attemptsLeft: PIN_MAX_ATTEMPTS,
+            lockedUntil: 0,
+          })),
+        ]);
+        if (!mountedRef.current) return;
+        setPinSet(hasPin);
+        setAttempts(attemptState);
+        setNowTick(Date.now());
+        // بصمة واحدة بعد الاختيار إن لم يكن هناك رمز — لا نوافذ متداخلة أبداً
+        if (!hasPin && bioReady && !manualOnly && !stormTripped) void attemptUnlock();
+      } catch {
+        // فشل الاختيار لا يحبس التطبيق: نُبقي المحتوى الحالي مع القفل
+        if (mountedRef.current) setGateNeeded(false);
+      } finally {
+        gateBusyRef.current = false;
+        if (mountedRef.current) setGateBusy(false);
+      }
+    },
+    [attemptUnlock, bioReady, manualOnly, reloadActiveProfile, stormTripped]
+  );
+
+  /** فشل مفتوح: متابعة بالمستخدم النشِط الحالي بدل البوابة (لا يمسح العلم المحفوظ) */
+  const cancelGate = useCallback(() => {
+    setGateNeeded(false);
+    setLocked(enabled);
+  }, [enabled]);
+
   // مؤقّت القفل المؤقت: يحدّث العد التنازلي ثم يُعيد قراءة الحالة عند الانتهاء
   useEffect(() => {
     const until = attempts?.lockedUntil ?? 0;
@@ -377,7 +552,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
 
   // المصادقة التلقائية: مرة واحدة فقط في هذه العملية (حتى لو أُعيد تركيب المكوّن)
   useEffect(() => {
-    if (!bootChecked) return;
+    if (!bootChecked || !gateChecked) return;
+    // البوابة ظاهرة: لا نافذة بصمة تحتها إطلاقاً (نوافذ متداخلة = حلقة MIUI)
+    if (gateNeeded) return;
     if (!locked) return;
     // الرمز أولاً: متى كان هناك رمز (أو لم تُقرأ حالته بعد) لا نافذة بصمة تلقائية
     if (pinSet !== false) return;
@@ -390,12 +567,15 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     autoTriggeredRef.current = true;
     noteAutoTrigger(now);
     void attemptUnlock();
-  }, [locked, bootChecked, manualOnly, stormTripped, pinSet, attemptUnlock]);
+  }, [locked, bootChecked, gateChecked, gateNeeded, manualOnly, stormTripped, pinSet, attemptUnlock]);
 
   // البوابة لا تُفكّك شجرة التطبيق أبداً: تُركّب المحتوى مرة واحدة وتبقى شاشة القفل
   // طبقةً مطلقة فوقه. السبب: تفكيك المحتوى وإعادة تركيبه عند كل قفل/فتح كان يُعيد
   // تشغيل شاشة البداية والحركات وآثار الإقلاع فتتحول أي حلقة حالة إلى عاصفة تصيير.
-  const showLock = enabled && locked;
+  const showGate = gateChecked && gateNeeded;
+  const showLock = enabled && locked && !showGate;
+  /** قبل معرفة شرط البوابة: طبقة معتمة قصيرة (تحت شاشة البداية) فلا يظهر محتوى أحد */
+  const showBootCover = !gateChecked;
 
   /* ---------- حالة لوحة الرمز ---------- */
 
@@ -431,6 +611,51 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   return (
     <View style={{ flex: 1 }}>
       {children}
+
+      {/* 👥 بوابة المستخدمين: طبقة مطلقة معتمة فوق المحتوى المركّب — لا تفكيك */}
+      {showGate ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: theme.bg,
+            zIndex: 60,
+            elevation: 60,
+          }}
+        >
+          <UserGate
+            onPicked={(userId) => {
+              if (gateBusy) return;
+              void pickUser(userId);
+            }}
+            onCancel={cancelGate}
+          />
+        </View>
+      ) : null}
+
+      {/* طبقة الإقلاع القصيرة: لا محتوى قبل معرفة هل البوابة مطلوبة */}
+      {showBootCover ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: theme.bg,
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 70,
+            elevation: 70,
+          }}
+        >
+          <Logo size={56} />
+        </View>
+      ) : null}
+
       {showLock ? (
         <View
           style={{

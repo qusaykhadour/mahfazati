@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
 import {
@@ -12,7 +13,7 @@ import {
   Screen,
   SectionTitle,
   Segmented,
-  useTheme,
+  Tag,
 } from '../components/ui';
 import { CURRENCIES, rateQuote, MAX_RATE } from '../lib/money';
 import Constants from 'expo-constants';
@@ -42,19 +43,26 @@ import {
   type FolderPermission,
 } from '../lib/mahfazati-folder';
 import {
+  createSpace,
+  createUser,
   exportUserBundle,
   getActiveUser,
   importUserBundle,
+  isCurrentUserAdmin,
+  listUsers,
+  logoutToUserGate,
   parseUserBundle,
+  signInUser,
   spacesOfUser,
   type UserBundle,
+  type UserMeta,
 } from '../lib/profiles';
 import { useStore } from '../lib/store';
 import type { Currency, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
 import { getMigrationStatus, migrateCryptoV1ToV2, type MigrationStatus } from '../lib/migration';
 import { monthlyReportHtml, txsToCsv } from '../lib/export';
-import { savePdfQuietly, shareCsv, shareTextFile } from '../lib/share';
+import { forceExtension, saveCsvQuietly, savePdfQuietly, shareTextFile } from '../lib/share';
 import { refreshNotifications } from '../lib/notifications';
 import { todayMonthKey } from '../lib/selectors';
 
@@ -124,20 +132,125 @@ export default function SettingsScreen() {
   const [catKind, setCatKind] = useState<'expense' | 'income'>('expense');
   const [catMsg, setCatMsg] = useState('');
 
+  // أسعار الصرف — أكورديون مطوي افتراضياً (سطر ملخّص واحد فقط)
+  const [ratesOpen, setRatesOpen] = useState(false);
+
   const [backupMsg, setBackupMsg] = useState('');
   const [exportMsg, setExportMsg] = useState('');
+
+  /** اسم تقرير PDF الشهري: ‏Mahfazati-Report-YYYY-MM.pdf — الامتداد مضمون دائماً */
+  const monthlyPdfName = () => forceExtension(`Mahfazati-Report-${todayMonthKey()}`, '.pdf');
 
   /** تصدير التقرير الشهري بصمت إلى مجلد محفظتي — بلا نافذة مشاركة، وحذف المؤقت داخل الدالة */
   const exportMonthlyPdfQuietly = async () => {
     setExportMsg('');
+    const name = monthlyPdfName();
     try {
-      const ok = await savePdfQuietly(monthlyReportHtml(db, todayMonthKey()), t('export.pdfName'));
-      setExportMsg(ok ? t('export.savedFolder', { name: t('export.pdfName') }) : t('export.saveFailed'));
+      const ok = await savePdfQuietly(monthlyReportHtml(db, todayMonthKey()), name);
+      setExportMsg(ok ? t('export.savedFolder', { name }) : t('export.saveFailed'));
     } catch {
       setExportMsg(t('export.saveFailed'));
     }
   };
+
+  /**
+   * تصدير كل الحركات CSV بصمت: كتابة مباشرة في مجلد محفظتي (داخلي + خارجي عند
+   * التصريح) بلا نافذة مشاركة — نفس مسار PDF الهادئ، برسائل ترجمة خاصة به.
+   */
+  const exportCsvQuietly = async () => {
+    setExportMsg('');
+    const name = t('export.csvName');
+    try {
+      const ok = await saveCsvQuietly(txsToCsv(db, db.txs), name);
+      setExportMsg(ok ? t('export.csvSavedFolder', { name }) : t('export.csvFailed'));
+    } catch {
+      setExportMsg(t('export.csvFailed'));
+    }
+  };
+
   const [confirmReset, setConfirmReset] = useState(false);
+
+  /* ================= مستخدمو الجهاز (بطاقة المدير) ================= */
+  const [usersAdmin, setUsersAdmin] = useState(false);
+  const [deviceUsers, setDeviceUsers] = useState<UserMeta[]>([]);
+  const [activeUserId, setActiveUserId] = useState<string | null>(null);
+  const [newUserName, setNewUserName] = useState('');
+  const [usersBusy, setUsersBusy] = useState(false);
+  const [usersMsg, setUsersMsg] = useState('');
+
+  /** يقرأ صلاحية المدير + قائمة المستخدمين — غير المدير لا يرى القائمة إطلاقاً */
+  const refreshDeviceUsers = async () => {
+    try {
+      const admin = await isCurrentUserAdmin();
+      const me = await getActiveUser();
+      setUsersAdmin(admin === true);
+      setActiveUserId(me?.id ?? null);
+      setDeviceUsers(admin ? await listUsers() : []);
+    } catch {
+      setUsersAdmin(false);
+      setDeviceUsers([]);
+    }
+  };
+
+  useEffect(() => {
+    void refreshDeviceUsers();
+  }, []);
+
+  /** إضافة مستخدم جديد + مساحته الافتراضية (المستخدم بلا مساحة لا يستطيع الدخول) */
+  const addDeviceUser = async () => {
+    const name = newUserName.trim();
+    if (!name || usersBusy) return;
+    setUsersBusy(true);
+    setUsersMsg('');
+    try {
+      const created = await createUser(name);
+      await createSpace(t('users.defaultSpaceName'), created.id);
+      setNewUserName('');
+      setUsersMsg(t('cats.added'));
+      await refreshDeviceUsers();
+    } catch {
+      setUsersMsg(t('settings.rates.errUnknown'));
+    } finally {
+      setUsersBusy(false);
+    }
+  };
+
+  /** تبديل المستخدم: تفعيل أول مساحة له، وإلا العودة لبوابة المستخدمين */
+  const switchDeviceUser = async (user: UserMeta) => {
+    if (usersBusy || user.id === activeUserId) return;
+    setUsersBusy(true);
+    setUsersMsg('');
+    try {
+      const firstSpaceId = await signInUser(user.id);
+      if (firstSpaceId) {
+        await switchProfile(firstSpaceId);
+        router.replace('/');
+        return;
+      }
+      // مستخدم بلا مساحة (أو تعذّر التفعيل): نرجع لبوابة المستخدمين ليختار بنفسه
+      await logoutToUserGate();
+      router.replace('/');
+    } catch {
+      setUsersMsg(t('profiles.switchFailed'));
+    } finally {
+      setUsersBusy(false);
+    }
+  };
+
+  /** خروج من الحساب الحالي — متاح لكل مستخدم (مديراً كان أم لا) */
+  const logoutDeviceUser = async () => {
+    if (usersBusy) return;
+    setUsersBusy(true);
+    setUsersMsg('');
+    try {
+      await logoutToUserGate();
+      router.replace('/');
+    } catch {
+      setUsersMsg(t('profiles.switchFailed'));
+    } finally {
+      setUsersBusy(false);
+    }
+  };
 
   // النسخ الداخلية اليومية
   const [backups, setBackups] = useState<StoredBackup[]>([]);
@@ -304,15 +417,25 @@ export default function SettingsScreen() {
     startBackup('share');
   };
 
-  // الاسترجاع: النسخة المختارة + رمزها
+  // الاسترجاع: النسخة المختارة + رمزها — كل النموذج يعيش داخل نافذة منبثقة
   const [pendingRestore, setPendingRestore] = useState<FolderEntry | null>(null);
   const [restorePin, setRestorePin] = useState('');
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreMsg, setRestoreMsg] = useState('');
+  const [restoreModalOpen, setRestoreModalOpen] = useState(false);
+
+  /** يفتح نافذة الاسترجاع — واختيار نسخة من القائمة يفتحها مباشرة على تلك النسخة */
+  const openRestoreModal = (entry?: FolderEntry) => {
+    if (entry) setPendingRestore(entry);
+    setRestoreMsg('');
+    setRestorePin('');
+    setRestoreModalOpen(true);
+  };
 
   const startRestore = (entry: FolderEntry) => {
     setPendingRestore(entry);
     setRestoreMsg('');
+    setRestoreModalOpen(true);
   };
 
   const applyRestore = async (bundle: UserBundle, name: string) => {
@@ -322,6 +445,7 @@ export default function SettingsScreen() {
       await switchProfile(result.firstSpaceId);
       setRestorePin('');
       setPendingRestore(null);
+      setRestoreModalOpen(false);
       setBackupMsg(t('folder.restored', { name }));
       await refreshFolderList();
       await refreshUserScope();
@@ -628,6 +752,16 @@ export default function SettingsScreen() {
     Date.now() - new Date(usdParallel.updatedAt).getTime() > 24 * 60 * 60 * 1000;
   const canLock = biometric.enrolled || pinSet === true;
 
+  /**
+   * سطر الملخّص الوحيد لقسم الأسعار وهو مطوي: سعر السوق للدولار (أوضح مؤشر)،
+   * ويظهر «غير متوفر» بدل صفر كاذب.
+   */
+  const ratesSummary = `${CURRENCIES.USD.short} · ${
+    usdParallel.buy
+      ? t('settings.rates.buySell', { buy: usdParallel.buy, sell: usdParallel.sell })
+      : t('settings.rates.na')
+  }`;
+
   /** شرائح التصنيفات القابلة للحذف — نفس الشكل للمصروف والدخل */
   const renderCategoryChips = (categories: typeof db.categories) => (
     <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 6 }}>
@@ -716,113 +850,133 @@ export default function SettingsScreen() {
 
         <SectionTitle>{t('settings.rates.title')}</SectionTitle>
         <Card style={{ gap: 12 }}>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('settings.rates.note')}
-          </Text>
-
-          <Btn
-            label={busy ? t('settings.rates.refreshing') : t('settings.rates.refreshBtn')}
-            icon="🔄"
-            variant="soft"
-            disabled={busy}
-            onPress={refreshRates}
-          />
-          {stale ? (
-            <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
-              {t('settings.rates.stale')}
+          {/* أكورديون: سطر ملخّص واحد، وكل عناصر التحكم موجودة داخل الطيّ */}
+          <Pressable
+            onPress={() => setRatesOpen((open) => !open)}
+            style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
+          >
+            <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+              {ratesSummary}
             </Text>
-          ) : null}
+            {stale ? (
+              <Text style={{ color: theme.expense, fontSize: 12, fontWeight: '900' }}>⚠️</Text>
+            ) : null}
+            <Text style={{ color: theme.muted, fontSize: 15, fontWeight: '900' }}>
+              {ratesOpen ? '▴' : '▾'}
+            </Text>
+          </Pressable>
 
-          {EDITABLE.map((code) => {
-            const parallel = rateQuote(db.settings, code, 'parallel');
-            const official = rateQuote(db.settings, code, 'official');
-            const isEditing = editing === code;
-            return (
-              <View
-                key={code}
-                style={{
-                  gap: 8,
-                  padding: 10,
-                  borderRadius: 14,
-                  backgroundColor: theme.cardAlt,
-                  borderWidth: 1,
-                  borderColor: isEditing ? theme.primary : theme.border,
-                }}
-              >
-                <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14, flex: 1, textAlign: alignText }}>
-                    {CURRENCIES[code].flag ?? ''} {CURRENCIES[code].label}
-                  </Text>
-                  {isEditing ? (
-                    <Text onPress={() => setEditing(null)} style={{ color: theme.primary, fontWeight: '800' }}>
-                      {t('settings.rates.cancel')}
-                    </Text>
-                  ) : (
-                    <Text onPress={() => startEdit(code)} style={{ color: theme.primary, fontWeight: '800', fontSize: 12 }}>
-                      {t('settings.rates.editManual')}
-                    </Text>
-                  )}
-                </View>
+          {ratesOpen ? (
+            <>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                {t('settings.rates.note')}
+              </Text>
 
-                <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
-                  <Text style={{ color: theme.muted, fontSize: 11.5 }}>
-                    {t('settings.rates.market')}: {parallel.buy ? t('settings.rates.buySell', { buy: parallel.buy, sell: parallel.sell }) : t('settings.rates.na')}
-                  </Text>
-                  <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(parallel.updatedAt, t)}</Text>
-                </View>
-                <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
-                  <Text style={{ color: theme.muted, fontSize: 11.5 }}>
-                    {t('settings.rates.official')}: {official.buy ? t('settings.rates.buySell', { buy: official.buy, sell: official.sell }) : t('settings.rates.naEntered')}
-                  </Text>
-                  <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(official.updatedAt, t)}</Text>
-                </View>
+              <Btn
+                label={busy ? t('settings.rates.refreshing') : t('settings.rates.refreshBtn')}
+                icon="🔄"
+                variant="soft"
+                disabled={busy}
+                onPress={refreshRates}
+              />
+              {stale ? (
+                <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
+                  {t('settings.rates.stale')}
+                </Text>
+              ) : null}
 
-                {isEditing ? (
-                  <View style={{ gap: 8, marginTop: 4 }}>
-                    <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
-                      {t('settings.rates.keepAuto')}
-                    </Text>
-                    <View style={{ flexDirection: dirRow, gap: 8 }}>
-                      <Field
-                        label={t('settings.rates.marketBuy')}
-                        value={editParallelBuy}
-                        onChangeText={setEditParallelBuy}
-                        keyboardType="decimal-pad"
-                        style={{ flex: 1 }}
-                      />
-                      <Field
-                        label={t('settings.rates.marketSell')}
-                        value={editParallelSell}
-                        onChangeText={setEditParallelSell}
-                        keyboardType="decimal-pad"
-                        style={{ flex: 1 }}
-                      />
+              {EDITABLE.map((code) => {
+                const parallel = rateQuote(db.settings, code, 'parallel');
+                const official = rateQuote(db.settings, code, 'official');
+                const isEditing = editing === code;
+                return (
+                  <View
+                    key={code}
+                    style={{
+                      gap: 8,
+                      padding: 10,
+                      borderRadius: 14,
+                      backgroundColor: theme.cardAlt,
+                      borderWidth: 1,
+                      borderColor: isEditing ? theme.primary : theme.border,
+                    }}
+                  >
+                    <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
+                      <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14, flex: 1, textAlign: alignText }}>
+                        {CURRENCIES[code].flag ?? ''} {CURRENCIES[code].label}
+                      </Text>
+                      {isEditing ? (
+                        <Text onPress={() => setEditing(null)} style={{ color: theme.primary, fontWeight: '800' }}>
+                          {t('settings.rates.cancel')}
+                        </Text>
+                      ) : (
+                        <Text onPress={() => startEdit(code)} style={{ color: theme.primary, fontWeight: '800', fontSize: 12 }}>
+                          {t('settings.rates.editManual')}
+                        </Text>
+                      )}
                     </View>
-                    <View style={{ flexDirection: dirRow, gap: 8 }}>
-                      <Field
-                        label={t('settings.rates.officialBuy')}
-                        value={editOfficialBuy}
-                        onChangeText={setEditOfficialBuy}
-                        keyboardType="decimal-pad"
-                        style={{ flex: 1 }}
-                      />
-                      <Field
-                        label={t('settings.rates.officialSell')}
-                        value={editOfficialSell}
-                        onChangeText={setEditOfficialSell}
-                        keyboardType="decimal-pad"
-                        style={{ flex: 1 }}
-                      />
+
+                    <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
+                      <Text style={{ color: theme.muted, fontSize: 11.5 }}>
+                        {t('settings.rates.market')}: {parallel.buy ? t('settings.rates.buySell', { buy: parallel.buy, sell: parallel.sell }) : t('settings.rates.na')}
+                      </Text>
+                      <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(parallel.updatedAt, t)}</Text>
                     </View>
-                    <Btn label={t('settings.rates.save')} onPress={saveManual} />
+                    <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
+                      <Text style={{ color: theme.muted, fontSize: 11.5 }}>
+                        {t('settings.rates.official')}: {official.buy ? t('settings.rates.buySell', { buy: official.buy, sell: official.sell }) : t('settings.rates.naEntered')}
+                      </Text>
+                      <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(official.updatedAt, t)}</Text>
+                    </View>
+
+                    {isEditing ? (
+                      <View style={{ gap: 8, marginTop: 4 }}>
+                        <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+                          {t('settings.rates.keepAuto')}
+                        </Text>
+                        <View style={{ flexDirection: dirRow, gap: 8 }}>
+                          <Field
+                            label={t('settings.rates.marketBuy')}
+                            value={editParallelBuy}
+                            onChangeText={setEditParallelBuy}
+                            keyboardType="decimal-pad"
+                            style={{ flex: 1 }}
+                          />
+                          <Field
+                            label={t('settings.rates.marketSell')}
+                            value={editParallelSell}
+                            onChangeText={setEditParallelSell}
+                            keyboardType="decimal-pad"
+                            style={{ flex: 1 }}
+                          />
+                        </View>
+                        <View style={{ flexDirection: dirRow, gap: 8 }}>
+                          <Field
+                            label={t('settings.rates.officialBuy')}
+                            value={editOfficialBuy}
+                            onChangeText={setEditOfficialBuy}
+                            keyboardType="decimal-pad"
+                            style={{ flex: 1 }}
+                          />
+                          <Field
+                            label={t('settings.rates.officialSell')}
+                            value={editOfficialSell}
+                            onChangeText={setEditOfficialSell}
+                            keyboardType="decimal-pad"
+                            style={{ flex: 1 }}
+                          />
+                        </View>
+                        <Btn label={t('settings.rates.save')} onPress={saveManual} />
+                      </View>
+                    ) : null}
                   </View>
-                ) : null}
-              </View>
-            );
-          })}
+                );
+              })}
 
-          {rateMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{rateMsg}</Text>
+              {rateMsg ? (
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{rateMsg}</Text>
+              ) : null}
+            </>
           ) : null}
         </Card>
 
@@ -1177,7 +1331,11 @@ export default function SettingsScreen() {
 
           <Divider />
 
-          {/* استرجاع نسخة مشفّرة */}
+          {/*
+            استرجاع نسخة مشفّرة — نموذج الاسترجاع كله (حقل الرمز + الاسترجاع من
+            ملف خارجي + استيراد النسخة القديمة) انتقل إلى نافذة منبثقة تُفتح من هنا،
+            فلم يبقَ حقل PIN ظاهر دائماً يأخذ مساحة في القائمة.
+          */}
           <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
             {t('backup2.restoreTitle')}
           </Text>
@@ -1189,49 +1347,16 @@ export default function SettingsScreen() {
               📄 {pendingRestore.name}
             </Text>
           ) : null}
-          <Field
-            label={t('backup2.pinField')}
-            value={restorePin}
-            onChangeText={setRestorePin}
-            keyboardType="number-pad"
-            secureTextEntry
-            maxLength={6}
-            placeholder={t('lock.pinHint')}
+          <Btn
+            label={t('backup2.restoreTitle')}
+            icon="📥"
+            variant="soft"
+            disabled={restoreBusy || folderBusy}
+            onPress={() => openRestoreModal()}
           />
-          <View style={{ flexDirection: dirRow, gap: 8 }}>
-            <Btn
-              label={restoreBusy ? t('settings.workingDecrypt') : t('backups.restore')}
-              style={{ flex: 1 }}
-              disabled={restoreBusy || !pendingRestore}
-              onPress={() => void runRestore()}
-            />
-            <Btn
-              label={t('folder.importExternal')}
-              variant="soft"
-              style={{ flex: 1 }}
-              disabled={restoreBusy || folderBusy}
-              onPress={() => void pickExternalBackup()}
-            />
-          </View>
-          {restoreBusy ? (
-            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-              <ActivityIndicator color={theme.primary} />
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-                {t('settings.workingDecrypt')}
-              </Text>
-            </View>
-          ) : null}
           {restoreMsg ? (
             <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{restoreMsg}</Text>
           ) : null}
-
-          <Divider />
-
-          {/* توافق خلفي: نسخة .json القديمة */}
-          <Btn label={t('backup2.legacyImport')} variant="ghost" small onPress={legacyImport} />
-          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
-            {t('backup2.legacyNote')}
-          </Text>
 
           <Divider />
 
@@ -1299,7 +1424,12 @@ export default function SettingsScreen() {
             {t('export.note')}
           </Text>
           <Btn label={t('export.pdfMonth')} onPress={() => void exportMonthlyPdfQuietly()} />
-          <Btn label={t('export.csvAll')} variant="soft" onPress={() => shareCsv(txsToCsv(db, db.txs), t('export.csvName'))} />
+          <Btn
+            label={t('export.csvAll')}
+            variant="soft"
+            onPress={() => void exportCsvQuietly()}
+            style={{ marginTop: 8 }}
+          />
           {exportMsg ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, marginTop: 8, textAlign: alignText }}>
               {exportMsg}
@@ -1339,8 +1469,100 @@ export default function SettingsScreen() {
           <Btn label={t('profiles.switchHint')} variant="soft" onPress={() => router.push('/profiles')} />
         </Card>
 
+        {/* مستخدمو الجهاز: بطاقة إدارة للمدير، وزر خروج فقط لبقية المستخدمين */}
+        <SectionTitle>{t('users.title')}</SectionTitle>
+        <Card style={{ gap: 10 }}>
+          {usersAdmin ? (
+            <>
+              <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+                {t('users.adminCardTitle')}
+              </Text>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                {t('users.adminCardNote')}
+              </Text>
+              <Field
+                label={t('users.newName')}
+                value={newUserName}
+                onChangeText={setNewUserName}
+                placeholder={t('profiles.namePlaceholder')}
+                maxLength={40}
+              />
+              <Btn
+                label={t('users.add')}
+                icon="➕"
+                variant="soft"
+                disabled={usersBusy || !newUserName.trim()}
+                onPress={() => void addDeviceUser()}
+              />
+              <Divider />
+              {deviceUsers.length === 0 ? (
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  {t('users.adminOnly')}
+                </Text>
+              ) : (
+                deviceUsers.map((user) => {
+                  const isActive = user.id === activeUserId;
+                  // شارة «مدير» للعلم الصريح؛ وإن غاب العلم فالمستخدم النشِط مدير بالضرورة هنا
+                  const isAdminUser = user.isAdmin === true || isActive;
+                  return (
+                    <Pressable
+                      key={user.id}
+                      onPress={() => void switchDeviceUser(user)}
+                      disabled={usersBusy || isActive}
+                      style={{
+                        flexDirection: dirRow,
+                        alignItems: 'center',
+                        gap: 8,
+                        paddingVertical: 6,
+                        paddingHorizontal: 8,
+                        borderRadius: 10,
+                        backgroundColor: isActive ? theme.cardAlt : 'transparent',
+                        borderWidth: isActive ? 1 : 0,
+                        borderColor: theme.primary,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          flex: 1,
+                          color: isActive ? theme.primary : theme.text,
+                          fontSize: 12.5,
+                          fontWeight: isActive ? '900' : '700',
+                          textAlign: alignText,
+                        }}
+                      >
+                        👤 {user.name}
+                      </Text>
+                      {isActive ? (
+                        <Tag label={t('users.current')} color={theme.primary} bg={theme.cardAlt} />
+                      ) : null}
+                      {isAdminUser ? (
+                        <Tag label={t('users.adminBadge')} color={theme.muted} bg={theme.cardAlt} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })
+              )}
+            </>
+          ) : null}
+
+          <Btn
+            label={t('users.logout')}
+            icon="🚪"
+            variant={usersAdmin ? 'ghost' : 'soft'}
+            disabled={usersBusy}
+            onPress={() => void logoutDeviceUser()}
+          />
+          {usersMsg ? (
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{usersMsg}</Text>
+          ) : null}
+        </Card>
+
         <SectionTitle>{t('danger.title')}</SectionTitle>
         <Card style={{ gap: 10 }}>
+          {/* نطاق المسح صريح: المساحة الحالية فقط، لا بقية مساحات المستخدم */}
+          <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
+            {t('danger.scopeNote')}
+          </Text>
           {confirmReset ? (
             <View style={{ flexDirection: dirRow, gap: 8 }}>
               <Btn
@@ -1356,12 +1578,101 @@ export default function SettingsScreen() {
               <Btn label={t('danger.cancel')} variant="soft" style={{ flex: 1 }} onPress={() => setConfirmReset(false)} />
             </View>
           ) : (
-            <Btn label={t('danger.wipeAll')} variant="ghost" onPress={() => setConfirmReset(true)} />
+            <Btn
+              label={t('danger.wipeAll')}
+              icon="🗑️"
+              variant="danger"
+              onPress={() => setConfirmReset(true)}
+            />
           )}
           <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
             {t('settings.footer', { ver: Constants.expoConfig?.version ?? '' })}
           </Text>
         </Card>
+
+        {/*
+          نافذة الاسترجاع: حقل رمز النسخة + الاسترجاع + الاسترجاع من ملف خارجي
+          + استيراد النسخة القديمة .json — كلها هنا حتى لا يأخذ النموذج مساحة ثابتة.
+        */}
+        <KeyboardAwareModal
+          visible={restoreModalOpen}
+          onClose={() => {
+            if (restoreBusy) return;
+            setRestoreModalOpen(false);
+          }}
+          title={t('backup2.restoreTitle')}
+          footer={
+            <View style={{ flexDirection: dirRow, gap: 8 }}>
+              <Btn
+                label={restoreBusy ? t('settings.workingDecrypt') : t('backups.restore')}
+                style={{ flex: 1 }}
+                disabled={restoreBusy || !pendingRestore}
+                onPress={() => void runRestore()}
+              />
+              <Btn
+                label={t('common.close')}
+                variant="soft"
+                style={{ flex: 1 }}
+                disabled={restoreBusy}
+                onPress={() => setRestoreModalOpen(false)}
+              />
+            </View>
+          }
+        >
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            {t('backup2.restoreNote')}
+          </Text>
+          {pendingRestore ? (
+            <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800', textAlign: alignText }}>
+              📄 {pendingRestore.name}
+            </Text>
+          ) : (
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              {t('backup2.noBackups')}
+            </Text>
+          )}
+          <Field
+            label={t('backup2.pinField')}
+            value={restorePin}
+            onChangeText={setRestorePin}
+            keyboardType="number-pad"
+            secureTextEntry
+            maxLength={6}
+            placeholder={t('lock.pinHint')}
+          />
+          <Btn
+            label={t('folder.importExternal')}
+            variant="soft"
+            disabled={restoreBusy || folderBusy}
+            onPress={() => void pickExternalBackup()}
+          />
+          {restoreBusy ? (
+            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <ActivityIndicator color={theme.primary} />
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                {t('settings.workingDecrypt')}
+              </Text>
+            </View>
+          ) : null}
+          {restoreMsg ? (
+            <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{restoreMsg}</Text>
+          ) : null}
+
+          <Divider />
+          {/* توافق خلفي: نسخة .json القديمة */}
+          <Btn
+            label={t('backup2.legacyImport')}
+            variant="ghost"
+            small
+            onPress={() => {
+              setRestoreModalOpen(false);
+              void legacyImport();
+            }}
+          />
+          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
+            {t('backup2.legacyNote')}
+          </Text>
+        </KeyboardAwareModal>
       </Screen>
       <TabBar />
     </View>

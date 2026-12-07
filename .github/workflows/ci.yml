@@ -56,6 +56,47 @@ jobs:
           java-version: 17
       - name: Expo prebuild (android)
         run: npx expo prebuild -p android --no-install
+      # حراسة توافق المتجر والإعدادات المولّدة (سريعة، قبل أي بناء):
+      # 1) arm64-v8a إجباري — Google Play يرفض حزمة بلا معمارية 64-bit.
+      # 2) MANAGE_EXTERNAL_STORAGE ممنوعة نهائياً (الوصول الشامل للملفات).
+      # 3) البصمة إن أُعلنت في المانيفست فلا بد أن تكون اختيارية required="false"
+      #    وإلا استُبعدت الأجهزة اللوحية من قائمة الأجهزة المتوافقة.
+      - name: Verify generated Android config (ABI, permissions, optional hardware)
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+
+          # 1) arm64-v8a ضمن المعماريات المبنية (gradle.properties أو abiFilters)
+          abis=""
+          if [ -f android/gradle.properties ]; then
+            abis="$(grep -h '^reactNativeArchitectures' android/gradle.properties || true)"
+          fi
+          filters=""
+          if [ -f android/app/build.gradle ]; then
+            filters="$(grep -h 'abiFilters' android/app/build.gradle || true)"
+          fi
+          abi_source="${abis}${filters}"
+          if [ -z "$abi_source" ] || [ "$abi_source" != *arm64-v8a* ]; then
+            fail "arm64-v8a is missing from reactNativeArchitectures/abiFilters"
+          fi
+
+          # 2) لا وجود لصلاحية الوصول الشامل للملفات
+          manifest="android/app/src/main/AndroidManifest.xml"
+          [ -f "$manifest" ] || fail "generated $manifest not found"
+          if grep -q 'MANAGE_EXTERNAL_STORAGE' "$manifest"; then
+            fail "MANAGE_EXTERNAL_STORAGE must never appear in the app manifest"
+          fi
+
+          # 3) البصمة إن وُجدت: لا بد أن تكون اختيارية
+          fingerprint_lines="$(grep 'android.hardware.fingerprint' "$manifest" || true)"
+          if [ -n "$fingerprint_lines" ]; then
+            if [[ "$fingerprint_lines" != *'android:required="false"'* ]]; then
+              fail 'android.hardware.fingerprint must be declared with android:required="false"'
+            fi
+          fi
+
+          echo "Android config verified: arm64-v8a present · no broad storage access · optional hardware declared"
       # ترتيب الخطوات هنا مقصود لأسباب أمنية: نبني APK الاختباري قبل خطوة توقيع
       # الإصدار، فيبقى موقّعاً بمفتاح debug الافتراضي ولا يلمس مفتاح الإصدار الرسمي.
       # قيمة ALLOW_SCREENSHOTS في BuildConfig تُقرأ من متغيّر البيئة أدناه وقت Gradle

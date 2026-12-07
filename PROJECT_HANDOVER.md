@@ -1,6 +1,6 @@
 # 📦 PROJECT_HANDOVER · مرجع تسليم المشروع الدائم
 
-> آخر تحديث: 2026-11-18 · الإصدار v2.0.0 (versionCode 2) · مستودع: https://github.com/qusaykhadour/mahfazati
+> آخر تحديث: 2026-12-08 · الإصدار v3.2.1 (versionCode 5) · مستودع: https://github.com/qusaykhadour/mahfazati
 > هذا الملف هو المرجع الدائم لأي مطوّر أو وكيل ذكاء صناعي يعمل على المشروع مستقبلاً.
 
 ---
@@ -28,7 +28,7 @@ src/
 │   ├── import-csv.tsx                 # ⭐ معالج استيراد CSV: ربط أعمدة + معاينة + منع تكرار
 │   ├── tx-new.tsx / tx-edit.tsx       # حركة جديدة/تعديل (TxForm)
 │   └── settings.tsx                   # الأسعار، الأمان، التصنيفات، النسخ، التنبيهات، استيراد CSV، الخطر
-├── components/     # LockGate · TabBar · TxForm (بإيصال مشفّر) · PieChart · LineChart · RateChart · ui.tsx
+├── components/     # LockGate · TabBar · TxForm (بإيصال مشفّر) · RateCard · PieChart · LineChart · RateChart · Logo · ui.tsx
 └── lib/            # المنطق الصرفي
     ├── types.ts     # الأنواع: Account/Tx(appliedRate, receipt)/Debt/Goal/Settings/RatePoint/DB
     ├── money.ts     # مبالغ بأصغر وحدة، 5 عملات، تحويل عبر SYP، وsnapshotRate لحفظ السعر تاريخياً
@@ -36,8 +36,15 @@ src/
     ├── receipts.ts  # ⭐ إيصالات مشفّرة: ضغط ← تشفير ← documentDirectory/receipts/<profile>/
     ├── rate-history.ts  # ⭐ سجل أسعار تاريخي: append/rateSeries/seriesChangePct + قصّ على السقف
     ├── crypt.ts     # ⭐ التشفير المزدوج (القسم 3)
+    ├── pin-crypto.ts    # ⭐ رمز الدخول (PBKDF2 4000) + صيغة ملف `.mfz` (PBKDF2 12000)
+    ├── mahfazati-folder.ts # ⭐ مجلد «محفظتي» عبر SAF: listBackups/saveBackup/readText/savePdfCopy
+    ├── profiles.ts      # ⭐ مستخدم ← مساحات: فهرس المستخدمين، ترحيل كسول، CRUD، حزمة `.mfz` للمستخدم
+    ├── export.ts        # ⭐ سندات/كشوف PDF (singleTx · monthlyStatement · debtPerson · multiTx)
+    ├── pdf-guard.ts     # ⭐ حارس إخفاء المبالغ قبل إصدار PDF
+    ├── privacy-settings.ts # ⭐ لا تخفيض لإعدادات القفل/إخفاء المبالغ عند الاستيراد
+    ├── cleanup.ts       # ⭐ تنظيف الكاش والملفات المؤقتة عند الإقلاع وبعد المسح
     ├── backups.ts   # نسخ داخلية يومية (7 أيام) + نسخة أمان قبل الاسترجاع
-    ├── rates.ts     # جلب أسعار sp-today (سوق دمشق الموازي) + تحليل HTML
+    ├── rates.ts     # جلب أسعار sp-today (سوق دمشق الموازي) + isStale/convertDirect بتقريب واحد
     ├── security.ts  # Biometric (bصمة/وجه) + قفل تلقائي بعد 15 دقيقة
     ├── tx-filter.ts     # ⭐ بحث/فلترة بتطبيع عربي + نص/حساب/تصنيف/عملة/نوع/تاريخ
     ├── monthly-compare.ts  # ⭐ مقارنة الشهر بالسابق لكل تصنيف مع نسبة التغير
@@ -74,7 +81,13 @@ src/
 
 - **`android:allowBackup="false"`** — لا نسخ سحابي ولا adb backup (بيانات مالية).
 - **`FLAG_SECURE`** يُحقن تلقائياً في `MainActivity.onCreate` عبر config plugin `plugins/withFlagSecure.js` (مسجّل في `app.json`) — منع لقطات الشاشة وتسجيلات الشاشة وصور التطبيقات الأخيرة. الحقن آمن للتكرار ويعمل على Kotlin وJava، ويحدث في كل `expo prebuild`، فلا يضيع مع إعادة توليد `android/`.
-- **الصلاحيات النهائية:** INTERNET + VIBRATE + البصمة (+ `POST_NOTIFICATIONS` و`RECEIVE_BOOT_COMPLETED` من وحدة الإشعارات تلقائياً). المحجوبة عبر `app.json` → `android.blockedPermissions` فتُولَّد بـ `tools:node="remove"`: `READ_EXTERNAL_STORAGE` · `WRITE_EXTERNAL_STORAGE` · `RECORD_AUDIO` · `SYSTEM_ALERT_WINDOW` — لا تُزل هذه الحجبات (كل واحدة منها تفتح مراجعة إضافية في Google Play).
+- **الصلاحيات النهائية:** INTERNET + VIBRATE + البصمة (+ `POST_NOTIFICATIONS` و`RECEIVE_BOOT_COMPLETED` من وحدة الإشعارات تلقائياً). المحجوبة عبر `app.json` → `android.blockedPermissions` فتُولَّد بـ `tools:node="remove"`: `READ_EXTERNAL_STORAGE` · `WRITE_EXTERNAL_STORAGE` · `RECORD_AUDIO` · `SYSTEM_ALERT_WINDOW` · `CAMERA` — لا تُزل هذه الحجبات (كل واحدة منها تفتح مراجعة إضافية في Google Play).
+- **🔴 لا `MANAGE_EXTERNAL_STORAGE` إطلاقاً** — الوصول الشامل للملفات مرفوض: مجلد «محفظتي» يعمل عبر SAF وحده، والـ SAF لا يحتاج أي صلاحية في المانيفست. وإضافة `plugins/withTabletFeatures.js` **تُفشل `expo prebuild`** برسالة صريحة إن ظهرت هذه الصلاحية من أي مصدر (مع تجاهل إدخالات `tools:node="remove"`)، ولا تضيف أي صلاحية تخزين.
+- **العتاد اختياري (`plugins/withTabletFeatures.js`، مسجّل في `app.json`):** يُحقن `android:required="false"` لـ `android.hardware.fingerprint` · `biometrics` · `camera` · `telephony` · `camera.autofocus` داخل `AndroidManifest.xml` — بدون تكرار (آمن للتكرار، ويُصحّح أي `required="true"` موجود)، فلا يستبعد Google Play الأجهزة اللوحية أو الأجهزة بلا بصمة. ملاحظة صدق: أدوات Expo تقرأ المانيفست بـ xml2js وتُسقط تعليقات XML عند إعادة الكتابة، لذلك الضمانة هي فحص اسم كل عنصر لا تعليق العلامة.
+- **الاتجاه ولوحة المفاتيح:** `expo.orientation = "default"` (كان `portrait`) لدعم اللوحي والوضع الأفقي، و`android.softwareKeyboardLayoutMode = "resize"` مع نوافذ تراعي لوحة المفاتيح. **حارس CI:** خطوة `Verify generated Android config` في وظيفة `apk` تُفشل البناء إن غابت `arm64-v8a`، أو ظهرت `MANAGE_EXTERNAL_STORAGE`، أو أُعلنت البصمة بلا `required="false"`.
+- **القفل المزدوج (`src/lib/pin-crypto.ts` + `src/components/LockGate.tsx`):** رمز ٤–٦ أرقام تُحفظ **تجزئته فقط** (PBKDF2-HMAC-SHA256، ٤٠٠٠ دورة، ملح ١٦ بايت) في SecureStore تحت `mahfazati.pin.v1`، مع قفل ٣٠ ثانية بعد ٥ محاولات خاطئة، وبصمة/وجه اختيارية. حدوده صريحة: يحمي **باب التطبيق** لا مفتاح قاعدة البيانات.
+- **نسخ `.mfz` (`pin-crypto.ts` + `profiles.ts`):** حاوية JSON بصيغة `mfz1`، ترويستها مقروءة وحمولتها AES-256-CTR + HMAC-SHA256 بمفتاح `PBKDF2(pin, salt, 12000, 32)`، وتشمل **كل مساحات المستخدم** (`kind: "mahfazati-user"`). تُسترجع على هاتف آخر أو بعد تغيير الرمز. الحدّ الصادق: رمز قصير يُخمَّن offline لمن يسرق الملف.
+- **مجلد «محفظتي» (`mahfazati-folder.ts`):** تصريح SAF مرة واحدة، يُحفظ **معرّف الشجرة** وحده (`mahfazati.folder.uri.v1`)، وأسماء الملفات مقشّرة والامتداد مفروض `.mfz`/`.pdf`. قاعدة البيانات المشفّرة **لا تُكتب هناك أبداً**؛ النسخ تُحفظ **بصمت** (داخلياً دائماً + خارجياً إن وُجد التصريح) ونافذة المشاركة تُفتح فقط بالضغط على «مشاركة».
 - `usesCleartextTraffic` موجود فقط في manifest نسخة debug — عادي.
 - التحقق العميق من الاستيراد: `storage.ts` يفحص كل حقل في كل كيان (سقف 10^15، حدود نصوص وأعداد، اسم ملف الإيصال مسطّح بلا أي مسار) ويُسقِط غير الصالح.
 - `npm audit`: كل الثغرات في أدوات البناء (metro/expo-cli) — لا تصل للـ APK. لا تُحدّث المكتبات دون داعٍ (استقرار التوافق).
@@ -107,6 +120,8 @@ cd android && ./gradlew bundleRelease
 ```
 
 - البناء السحابي جاهز: `.github/workflows/ci.yml` يبني `assembleRelease bundleRelease` ويرفع `mahfazati-playstore-aab` (يُوقَّع تلقائياً عند توفّر الأسرار، وإلا يبقى بمفتاح debug للتجربة).
+- **حارس الإعدادات المولّدة في CI:** بعد `Expo prebuild` مباشرة تُشغّل وظيفة `apk` خطوة `Verify generated Android config` التي تُفشل التشغيل إن غابت `arm64-v8a` من `reactNativeArchitectures`/`abiFilters`، أو ظهرت `MANAGE_EXTERNAL_STORAGE` في `android/app/src/main/AndroidManifest.xml`، أو أُعلنت `android.hardware.fingerprint` بلا `android:required="false"`. لا تحذفها: هي حائط الصدّ أمام تعديل خاطئ في `app.json` أو إضافة.
+- أي تغيير في `app.json` أو في `plugins/withFlagSecure.js` أو `plugins/withTabletFeatures.js` يحتاج `npx expo prebuild -p android --clean` جديداً — التعديل اليدوي على `android/` يضيع.
 - إصدار جديد: ارفع `expo.android.versionCode` +1 وحدّث `version` في **app.json** (المصدر الوحيد للحقيقة) — `build.gradle` يُولَّد منه.
 - مجلد بناء CMake staging خارجي: `D:/a` (مضبوط في build.gradle لتجنب حد 260 حرفاً) — يمكن مسحه بين البناءات بأمان.
 - بيئة ويندوز: `JAVA_TOOL_OPTIONS="-Dfile.encoding=UTF-8"` قبل gradlew.
@@ -126,10 +141,11 @@ cd android && ./gradlew bundleRelease
 | ✅ منجز | **تنبيهات دورية للديون والمتكررات** | `src/lib/notifications.ts` + `expo-notifications` — offline بالكامل، مجدول عند كل تغيّر |
 | ✅ منجز | **دعم Google Play (AAB)** | `bundleRelease` + توقيع CI + رفع `mahfazati-playstore-aab` — بقي إنشاء الحساب و12 مختبراً × 14 يوماً |
 | 🟡 متوسطة | **ويدجت الشاشة الرئيسية** | WidgetKit غير مجزٍ على أندرويد — الأنسب: react-native-android-widget أو الترحيل لـ KMP لاحقاً؛ ابدأ بويدجت رصيد واحد للتحديث |
-| 🟡 متوسطة | **قفل PIN احتياطي** | LockGate حالياً بصمة/وجه + device fallback؛ أضف PIN مخزن مشفراً كخيار ثانٍ |
+| ✅ منجز | **قفل PIN احتياطي** | `src/lib/pin-crypto.ts` + `LockGate.tsx` — رمز ٤–٦ أرقام (PBKDF2 4000) بجانب البصمة، منجز في v3.2.0 |
+| ✅ منجز | **دعم الأجهزة اللوحية والوضع الأفقي** | `expo.orientation="default"` + `plugins/withTabletFeatures.js` (`required="false"`) + `softwareKeyboardLayoutMode="resize"` — v3.2.1 |
+| ✅ منجز | **نسخة مشفّرة محدَّثة بكلمة مرور/رمز** | `.mfz` بصيغة `mfz1` بمفتاح PBKDF2 من الرمز — v3.2.0 |
 | 🟡 متوسطة | **إيصالات متعددة لكل حركة** | البنية الحالية `Tx.receipt` واحد؛ التوسعة: مصفوفة `receipts[]` مع ترحيل بسيط في `sanitizeTx` |
-| 🟢 منخفضة | **تصدير النسخة بكلمة مرور** | تشفير ملف التصدير AES بمفتاح مشتق من كلمة مرور (PBKDF2 موجود جاهز في crypt.ts) |
-| 🟢 منخفضة | **تكرار تلقائي للأسعار بالخلفية** | expo-background-task + fetch أسعار يومياً لتغذية `rateHistory` بلا فتح التطبيق |
+| 🟢 منخفضة | **تكرار تلقائي للأسعار بالخلفية** | expo-background-task + fetch أسعار يومياً لتغذية `rateHistory` بلا فتح التطبيق (اليوم: محاولة صامتة واحدة عند فتح التطبيق) |
 | 🟢 منخفضة | **iOS** | معظم الكود جاهز؛ راجع secure-store keychainAccessible وpermissions الصور في app.json وأعد بناء الشاشة |
 
 ## 9. ما لا يجوز مساؤه في التنظيف
@@ -208,8 +224,44 @@ cd android && ./gradlew bundleRelease
 2. تشغيل CI والتأكد من نجاح `assembleRelease bundleRelease` وظهور `mahfazati-playstore-aab` و`mahfazati-r8-mapping`.
 3. إنشاء التطبيق في Play Console، رفع `PRIVACY_POLICY.md` كسياسة خصوصية، وملء «أمان البيانات» بالجواب «لا نجمع ولا نشارك أي بيانات».
 4. رفع الـAAB على Internal testing أولاً، وتجربة المسار الحرج على جهاز حقيقي (إيصال، استيراد CSV، تنبيه دين، مقارنة شهرية).
-5. أي رفع لاحق: ارفع `versionCode` إلى 4 و`version` إلى 3.1.1 أو 3.2.0.
+5. أي رفع لاحق: `versionCode` الحالي **5** و`version` **3.2.1** — ارفعهما في `app.json` قبل كل حزمة جديدة (والمصدر الوحيد للحقيقة هو `app.json`).
 
 ### ملاحظة مهمة عن R8
 
 تفعيل `minifyEnabled` يجعل `mapping.txt` إجبارياً لفك رموز الأعطال — احتفظ به لكل إصدار تُنشره، ولا تُعِد استخدام خريطة إصدار آخر. إن ظهر عطل `ClassNotFoundException` بعد التفعيل على جهاز حقيقي، فالحل إضافة قاعدة `-keep` في `android/app/proguard-rules.pro` عبر `extraProguardRules` في `expo-build-properties` (لا تُعطّل R8 كاملاً).
+
+## 13. الإصدار v3.2.0 — أيقونة وهوية، مستخدم ← مساحات، قفل مزدوج، ونسخ `.mfz` (2026-12-07)
+
+**النسخة:** `3.2.0` · **versionCode:** `4` · **الحزمة:** `com.mahfazati.app`
+
+| المجال | الملفات | الحالة |
+|---|---|---|
+| الهوية والأيقونة | `assets/*`, `src/components/Logo.tsx`, `src/lib/export.ts` | ✅ درع ذهبي على خلفية زمردية `#0B1914`، والشعار في الواجهة وPDF من الأصل نفسه؛ `adaptiveIcon.backgroundColor = #0B1914` |
+| مستخدم ← مساحات | `src/lib/profiles.ts`, `src/app/profiles.tsx`, `onboarding.tsx`, `index.tsx` | ✅ فهرس مستخدمين فوق التخزين القديم + ترحيل كسول `ensureUserLayer` + CRUD وحذف المساحة يمسح مفاتيحها السبعة + شارة «المستخدم · المساحة» |
+| القفل المزدوج | `src/lib/pin-crypto.ts`, `src/components/LockGate.tsx` | ✅ رمز ٤–٦ أرقام (PBKDF2 4000 + SecureStore) بجانب البصمة، قفل ٣٠ ثانية بعد ٥ محاولات، وحفظ كل حراسات الحلقة |
+| نسخ `.mfz` | `src/lib/pin-crypto.ts`, `src/lib/profiles.ts` | ✅ صيغة `mfz1` بمفتاح PBKDF2 12000، حمولة `kind: "mahfazati-user"` تشمل كل مساحات المستخدم |
+| مجلد «محفظتي» | `src/lib/mahfazati-folder.ts`, `src/lib/share.ts` | ✅ تصريح SAF مرة واحدة + حفظ صامت داخلي/خارجي + حذف PDF المؤقت في `finally` |
+| بطاقة الأسعار والحاسبة | `src/lib/rates.ts`, `src/components/RateCard.tsx` | ✅ قِدَم ٢٤ ساعة، تحويل بتقريب واحد، تحديث صامت مرة يومياً، «تسجيل كحركة» |
+| سندات وكشوف PDF | `src/lib/export.ts`, `src/lib/pdf-guard.ts` | ✅ `singleTx` · `monthlyStatement` · `debtPerson` · `multiTx` (سقف ٣٠٠) + حارس إخفاء المبالغ |
+| تحديد متعدد | `src/app/transactions.tsx` | ✅ ضغط مطوّل + تحديد الكل + عدّاد + تصدير مجمّع |
+| جاهزية المتجر | `app.json`, `PRIVACY_POLICY.md`, `SECURITY.md`, `docs/03-decisions.md` | ✅ `versionCode 4`، **لا `MANAGE_EXTERNAL_STORAGE`**، وحجبات التخزين/الكاميرا/الصوت/النافذة قائمة |
+
+**فحوص الإصدار:** `npx tsc --noEmit` ناجح · `npm run check:i18n` 668/668 · `npm test` 31 مجموعة / 369 اختباراً · الوسم `v3.2.0` أنتج الحزمة الموقّعة (versionCode 4) على CI. **لا بناء محلي.**
+
+**ملاحظات صادقة:** (١) رمز ٤–٦ أرقام ضعيف أمام هجوم offline على ملف `.mfz` مسروق — موثّق في `SECURITY.md`. (٢) اشتقاق ١٢٠٠٠ دورة يستغرق ثوانيَ على الهاتف، والواجهة تُظهر حالة عمل. (٣) القفل يحمي باب التطبيق لا مفتاح قاعدة البيانات.
+
+## 14. الإصدار v3.2.1 — لوحي، لوحة مفاتيح، حراسات CI، وتنظيم المستخدم/المساحة (2026-12-08)
+
+**النسخة:** `3.2.1` · **versionCode:** `5`
+
+| المجال | الملفات | الحالة |
+|---|---|---|
+| الاتجاه واللوحي | `app.json` | ✅ `expo.orientation: "default"` (كان `portrait`) — اللوحي والوضع الأفقي مسموحان |
+| العتاد الاختياري | `plugins/withTabletFeatures.js` (جديد), `app.json` | ✅ `required="false"` لـ fingerprint · biometrics · camera · telephony · camera.autofocus، بلا تكرار، + حارس `MANAGE_EXTERNAL_STORAGE` يُفشل prebuild |
+| لوحة المفاتيح | `app.json` + نوافذ تراعي لوحة المفاتيح | ✅ `android.softwareKeyboardLayoutMode: "resize"` |
+| حراسات CI | `.github/workflows/ci.yml` | ✅ خطوة `Verify generated Android config`: `arm64-v8a` إجباري · `MANAGE_EXTERNAL_STORAGE` ممنوعة · بصمة بلا `required="false"` تُفشل |
+| رقم الإصدار | `app.json` | ✅ `3.2.1` / `versionCode 5` (بلا تغيير في التوقيع أو R8) |
+| بوابة المستخدم والإدارة | `src/lib/profiles.ts`, `src/components/LockGate.tsx`, `src/app/profiles.tsx`, `onboarding.tsx` | ✅ مستخدم واحد ⇒ دخول مباشر، أكثر من واحد ⇒ شاشة اختيار مستخدم مع PIN/بصمة (fail-closed)؛ أول مستخدم مدير؛ شاشة المساحات للمستخدم الحالي فقط |
+| الواجهة والتنظيم | `settings.tsx`, `index.tsx`, `RateCard.tsx`, `_layout.tsx` | ✅ اتجاه RTL جذري واحد + عزل Bidi للأرقام، حاسبة أسعار مضغوطة قابلة للطي، CSV يُحفظ بصمت في المجلد، الاسترجاع داخل نافذة تراعي لوحة المفاتيح، زر المسح الشامل أحمر صريح |
+
+**ما يبقى قبل الرفع:** تشغيل CI والتأكد من نجاح خطوة التحقق الجديدة، وتجربة التطبيق على جهاز لوحي/وضع أفقي بلوحة مفاتيح عربية. أرقام الاختبارات والفحوص لهذا الإصدار تُسجَّل في `docs/02-progress-log.md` — لا ندّعي رقماً لم يُقَس.
