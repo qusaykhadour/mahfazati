@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# حزمة اختبار محلية للسكربت scripts/verify-built-package.sh — تُحاكي بيئة الـrunner
+# بلا أي بناء أندرويد: AAB وهمي + aapt2 وreadelf وهميان، ونتحقق من كل مسار.
+#
+# الاستعمال (على لينكس/WSL فقط، أو Git Bash):
+#   bash scripts/test-verify-built-package.sh
+#
+# هذه الأداة هي التي أثبتت سبب فشل الخطوة في 2026-12-08: النمط القديم
+# (`val="$(attr_value ...)"` مع غياب `android:debuggable`) يخرج برمز ١ وبلا أي
+# إخراج تحت `set -e -o pipefail` الذي يفرضه `shell: bash` في GitHub.
+set -uo pipefail
+set -e
+
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SCRIPT="$REPO_ROOT/scripts/verify-built-package.sh"
+WORK="$(mktemp -d)"
+PASS=0
+FAILED=0
+
+cleanup() { rm -rf "$WORK"; }
+trap cleanup EXIT
+
+mkdir -p "$WORK/sdk/build-tools/35.0.0" "$WORK/bin" "$WORK/app/build/outputs/bundle/release" "$WORK/app/build/outputs/apk/release"
+
+# ---------- aapt2 وهمي: يطبع مانيفست حسب $MZ_SCENARIO ----------
+cat >"$WORK/sdk/build-tools/35.0.0/aapt2" <<'STUB'
+#!/bin/sh
+case "${MZ_SCENARIO:-clean}" in
+  clean)
+    cat <<'XML'
+E: application (line=25)
+  A: http://schemas.android.com/apk/res/android:allowBackup(0x01010080)=false
+  A: http://schemas.android.com/apk/res/android:label(0x01010001)="Mahfazati"
+XML
+    ;;
+  debuggable_true)
+    cat <<'XML'
+E: application (line=25)
+  A: http://schemas.android.com/apk/res/android:debuggable(0x0101000f)=true
+  A: http://schemas.android.com/apk/res/android:allowBackup(0x01010080)=false
+XML
+    ;;
+  no_allowbackup)
+    cat <<'XML'
+E: application (line=25)
+  A: http://schemas.android.com/apk/res/android:label(0x01010001)="Mahfazati"
+XML
+    ;;
+  manage_in_dump)
+    cat <<'XML'
+E: uses-permission (line=10)
+  A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.permission.MANAGE_EXTERNAL_STORAGE"
+E: application (line=25)
+  A: http://schemas.android.com/apk/res/android:allowBackup(0x01010080)=false
+XML
+    ;;
+esac
+STUB
+chmod +x "$WORK/sdk/build-tools/35.0.0/aapt2"
+
+# ---------- readelf وهمي: محاذاة المقاطع حسب $MZ_ALIGN ----------
+cat >"$WORK/bin/readelf" <<'STUB'
+#!/bin/sh
+case "${MZ_ALIGN:-0x4000}" in
+  mixed)
+    # مقطعان: الأول سليم والثاني مخالف — يجب أن يفشل الفحص
+    printf '  LOAD           0x000000 0x00000000 0x00000000 0x001000 0x001000 R   0x4000\n'
+    printf '  LOAD           0x001000 0x00001000 0x00001000 0x000100 0x000100 RW  0x1000\n'
+    ;;
+  *)
+    printf '  Type           Offset             VirtAddr           PhysAddr\n'
+    printf '  LOAD           0x000000 0x00000000 0x00000000 0x001000 0x001000 R E  %s\n' "${MZ_ALIGN:-0x4000}"
+    ;;
+esac
+STUB
+chmod +x "$WORK/bin/readelf"
+
+# ---------- AAB وهمي: مانيفست خام + مكتبة أصلية ----------
+mk_aab() {
+  local raw_manage="$1"
+  local stage
+  stage="$(mktemp -d)"
+  mkdir -p "$stage/base/manifest" "$stage/base/lib/arm64-v8a"
+  if [ "$raw_manage" = "yes" ]; then
+    printf '<manifest><uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/></manifest>' >"$stage/base/manifest/AndroidManifest.xml"
+  else
+    printf '<manifest><application android:allowBackup="false"/></manifest>' >"$stage/base/manifest/AndroidManifest.xml"
+  fi
+  printf 'not-a-real-elf' >"$stage/base/lib/arm64-v8a/libfoo.so"
+  python3 - "$WORK/app/build/outputs/bundle/release/app-release.aab" "$stage" <<'PY'
+import os, sys, zipfile
+out, stage = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, 'w') as z:
+    for root, _dirs, files in os.walk(stage):
+        for name in files:
+            full = os.path.join(root, name)
+            z.write(full, os.path.relpath(full, stage))
+PY
+  rm -rf "$stage"
+}
+
+run_case() {
+  local name="$1" expect="$2" scenario="$3" align="$4" raw_manage="$5"
+  local aab="$WORK/app/build/outputs/bundle/release/app-release.aab"
+  local apk="$WORK/app/build/outputs/apk/release/app-release.apk"
+
+  rm -f "$aab"
+  if [ "$expect" != "missing" ]; then
+    mk_aab "$raw_manage"
+  fi
+  touch "$apk"
+
+  local out status
+  out="$(MZ_SCENARIO="$scenario" MZ_ALIGN="$align" ANDROID_HOME="$WORK/sdk" PATH="$WORK/bin:$PATH" \
+    bash "$SCRIPT" "$aab" "$apk" 2>&1)" && status=0 || status=$?
+
+  local verdict="FAIL"
+  if [ "$expect" = "pass" ] && [ "$status" -eq 0 ]; then verdict="PASS"; fi
+  if [ "$expect" != "pass" ] && [ "$status" -ne 0 ]; then verdict="PASS"; fi
+
+  if [ "$verdict" = "PASS" ]; then
+    PASS=$((PASS + 1))
+    echo "✓ [$name] exit=$status (expected $expect)"
+  else
+    FAILED=$((FAILED + 1))
+    echo "✗ [$name] exit=$status (expected $expect)"
+    printf '%s\n' "$out" | sed 's/^/    /'
+  fi
+}
+
+echo "=== verify-built-package.sh كان يخرج هنا بصمت برمز ١: الغياب الطبيعي لـdebuggable ==="
+run_case "debuggable absent + allowBackup=false (الحالة الواقعية)" pass clean 0x4000 no
+run_case "debuggable=true يجب أن يُفشل" fail debuggable_true 0x4000 no
+run_case "allowBackup غائبة يجب أن تُفشل" fail no_allowbackup 0x4000 no
+run_case "MANAGE_EXTERNAL_STORAGE في المانيفست المطبوع" fail manage_in_dump 0x4000 no
+run_case "MANAGE_EXTERNAL_STORAGE في مدخل الحزمة الخام فقط" fail clean 0x4000 yes
+run_case "مكتبة بمحاذاة 0x1000 يجب أن تُفشل" fail clean 0x1000 no
+run_case "مكتبة بمحاذاة مختلطة (0x4000 + 0x1000) يجب أن تُفشل" fail clean mixed no
+run_case "مكتبة بمحاذاة 0x4000 تمر" pass clean 0x4000 no
+run_case "حزمة مفقودة يجب أن تُفشل بتشخيص" missing clean 0x4000 no
+
+echo
+echo "=== إثبات السبب الجذري: النمط القديم يموت بصمت تحت -e -o pipefail (بلا أي طباعة) ==="
+old_out="$(
+  MZ_SCENARIO=clean bash -c '
+set -e -o pipefail
+attr_value() { printf "%s\n" "$1" | grep -m1 -i ":$2" | sed "s/.*=//" | tr -d "[:space:]"; }
+val="$(attr_value "A: label=x" debuggable)"
+echo "REACHED_AFTER_ASSIGNMENT"
+' 2>&1
+)" && old_status=0 || old_status=$?
+echo "old pattern: exit=$old_status output=\"${old_out}\""
+if [ "$old_status" -ne 0 ] && [ -z "$old_out" ]; then
+  PASS=$((PASS + 1))
+  echo "✓ السبب الجذري مؤكَّد: إسناد من دالة تفشل ⇒ خروج ١ صامت تماماً"
+else
+  FAILED=$((FAILED + 1))
+  echo "✗ تعذّر إثبات السبب الجذري"
+fi
+
+echo
+echo "النتيجة: نجح $PASS / فشل $FAILED"
+[ "$FAILED" -eq 0 ]

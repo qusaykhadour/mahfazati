@@ -205,131 +205,22 @@ jobs:
             done
           }
           run_gradle ./gradlew bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
-      # التحقق من الحزمة **المبنية فعلياً** لا من مصدر المانيفست فقط:
+      # التحقق من الحزمة **المبنية فعلياً** (لا من مصدر المانيفست فقط):
       # debuggable=false · allowBackup=false · غياب MANAGE_EXTERNAL_STORAGE ·
-      # توافق صفحات 16 KB لمكتبات arm64-v8a الأصلية داخل الحزمة.
+      # توافق صفحات 16 KB لمكتبات arm64-v8a الأصلية داخل الحزمة · محاذاة zip للـAPK.
+      #
+      # المنطق كله في `scripts/verify-built-package.sh` (مصدر واحد للفحص تستدعيه
+      # وظيفتان). سبب الاستخراج: النسخة المضمّنة سابقاً كانت تخرج برمز ١ في ٠ ثانية
+      # بلا رسالة، لأن `attr_value` تفشل عند غياب `android:debuggable` من مانيفست
+      # الإصدار (وهو غياب طبيعي)، و`shell: bash` في GitHub يعمل بـ`-e` ضمنياً
+      # فكان الإسناد يُسقط السكربت قبل طباعة أي تشخيص.
       # الأدوات تُقرأ من Android SDK على الـrunner؛ وأي أداة غائبة ⇒ تحذير لا فشل،
-      # ولا نفشل إلا عند مخالفة مُثبَتة بالدليل.
+      # ولا نفشل إلا عند مخالفة مُثبَته بالدليل (مع طباعة تشخيص كامل قبل الفشل).
       - name: Verify built Play Store package (manifest + 16 KB pages)
         if: env.ANDROID_KEYSTORE_BASE64 != ''
         shell: bash
-        run: |
-          set -uo pipefail
-          aab="android/app/build/outputs/bundle/release/app-release.aab"
-          apk="android/app/build/outputs/apk/release/app-release.apk"
-          if [ ! -f "$aab" ]; then
-            echo "::error::built bundle not found at $aab"
-            exit 1
-          fi
+        run: bash scripts/verify-built-package.sh
 
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          pick() { ls -1 $1 2>/dev/null | sort -V | tail -n 1 || true; }
-          aapt2=""
-          apkanalyzer=""
-          zipalign=""
-          if [ -n "$sdk" ]; then
-            aapt2="$(pick "$sdk/build-tools/*/aapt2")"
-            zipalign="$(pick "$sdk/build-tools/*/zipalign")"
-            apkanalyzer="$(pick "$sdk/cmdline-tools/*/bin/apkanalyzer")"
-            [ -n "$apkanalyzer" ] || apkanalyzer="$(command -v apkanalyzer || true)"
-          fi
-
-          # 1) المانيفست: نقرأ الحزمة نفسها. aapt2 يقرأ أي مدخل داخل zip،
-          #    وإن لم يستطع نجرّب APK الإصدار المولّد من نفس البناء ثم apkanalyzer.
-          dump=""
-          if [ -n "$aapt2" ] && [ -x "$aapt2" ]; then
-            dump="$("$aapt2" dump xmltree --file base/manifest/AndroidManifest.xml "$aab" 2>/dev/null || true)"
-            if [ -z "$dump" ] && [ -f "$apk" ]; then
-              dump="$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk" 2>/dev/null || true)"
-            fi
-          fi
-          if [ -z "$dump" ] && [ -n "$apkanalyzer" ]; then
-            dump="$("$apkanalyzer" manifest print "$aab" 2>/dev/null || true)"
-          fi
-
-          attr_value() { printf '%s\n' "$1" | grep -m1 -i ":$2" | sed 's/.*=//' | tr -d '[:space:]'; }
-          is_false() { case "$1" in '"false"'|false|0x0|'(type0x12)0x0') return 0;; esac; return 1; }
-          is_true()  { case "$1" in '"true"'|true|0x1|0xffffffff|'(type0x12)0x1'|'(type0x12)0xffffffff') return 0;; esac; return 1; }
-
-          if [ -z "$dump" ]; then
-            echo "::warning::aapt2/apkanalyzer unavailable — assertions on the built manifest were skipped (the generated-manifest check above still runs)"
-          else
-            val="$(attr_value "$dump" debuggable)"
-            if is_true "$val"; then
-              echo "::error::the built bundle is debuggable=true"
-              exit 1
-            elif [ -z "$val" ] || is_false "$val"; then
-              echo "built manifest: debuggable=false"
-            else
-              echo "::warning::could not interpret debuggable=\"$val\""
-            fi
-
-            val="$(attr_value "$dump" allowBackup)"
-            if is_false "$val"; then
-              echo "built manifest: allowBackup=false"
-            elif [ -z "$val" ]; then
-              echo "::error::the built manifest does not declare allowBackup=false (the Android default is true)"
-              exit 1
-            else
-              echo "::error::the built bundle has allowBackup not proven false (\"$val\")"
-              exit 1
-            fi
-
-            if printf '%s' "$dump" | grep -qi 'MANAGE_EXTERNAL_STORAGE'; then
-              echo "::error::MANAGE_EXTERNAL_STORAGE is present in the built bundle"
-              exit 1
-            fi
-            echo "built manifest: MANAGE_EXTERNAL_STORAGE absent"
-          fi
-
-          # مسح احتياطي مباشر لمدخل المانيفست داخل الـAAB (سلسلة UTF-8 في AXML)
-          if unzip -p "$aab" base/manifest/AndroidManifest.xml 2>/dev/null | grep -aq 'MANAGE_EXTERNAL_STORAGE'; then
-            echo "::error::MANAGE_EXTERNAL_STORAGE found in the packaged AndroidManifest of the AAB"
-            exit 1
-          fi
-
-          # 2) توافق صفحات 16 KB: كل مقطع LOAD في كل مكتبة أصلية يجب أن يكون محاذياً 0x4000
-          so_root="$(mktemp -d)"
-          unzip -q -o "$aab" 'base/lib/arm64-v8a/*.so' -d "$so_root" >/dev/null 2>&1 || true
-          mapfile -t libs < <(find "$so_root" -name '*.so' 2>/dev/null)
-          if [ "${#libs[@]}" -eq 0 ]; then
-            echo "::warning::no arm64-v8a native library found in the AAB — the 16 KB page check was skipped"
-          elif ! command -v readelf >/dev/null 2>&1; then
-            echo "::warning::readelf is unavailable — the 16 KB page check was skipped"
-          else
-            bad=""
-            for lib in "${libs[@]}"; do
-              while read -r align; do
-                [ -n "$align" ] || continue
-                if [ $((align)) -lt 16384 ]; then
-                  bad="$lib (LOAD align $align)"
-                  break
-                fi
-              done < <(readelf -lW "$lib" | awk '$1 == "LOAD" {print $NF}')
-            done
-            if [ -n "$bad" ]; then
-              echo "::error::16 KB page incompatibility in the built bundle: $bad"
-              exit 1
-            fi
-            echo "built bundle: ${#libs[@]} arm64-v8a librar(y/ies) with 16 KB-aligned LOAD segments"
-          fi
-          rm -rf "$so_root"
-
-          # 3) تحقق zip alignment على APK المولّد إن كانت الأداة تدعم -P 16 (build-tools 34+)
-          if [ -n "$zipalign" ] && [ -x "$zipalign" ] && [ -f "$apk" ]; then
-            if "$zipalign" -h 2>&1 | grep -q -- '-P'; then
-              if "$zipalign" -c -P 16 4 "$apk" >/dev/null 2>&1; then
-                echo "test APK: 16 KB zip alignment verified"
-              else
-                echo "::error::zipalign reports a 16 KB page-alignment violation in $apk"
-                exit 1
-              fi
-            else
-              echo "::warning::installed zipalign has no -P flag — the APK-level 16 KB alignment check was skipped"
-            fi
-          else
-            echo "::warning::zipalign or the test APK is unavailable — the APK-level 16 KB alignment check was skipped"
-          fi
       - name: Upload Play Store AAB
         if: env.ANDROID_KEYSTORE_BASE64 != ''
         uses: actions/upload-artifact@v4
@@ -421,6 +312,13 @@ jobs:
       # اسم مختلف عن مهمة apk لأن المهمتين تعملان معاً على الوسم (tag) وأسماء
       # القطع المتطابقة في التشغيل الواحد غير مدعومة في actions/upload-artifact@v4
       # حزمة الوسم تُرفع فقط إذا وُجد سرّ التوقيع — لا تُنشر حزمة متجر بمفتاح debug إطلاقاً.
+      # نفس فحص الحزمة المبنية في وظيفة apk — مصدر واحد (`scripts/verify-built-package.sh`)
+      # كي لا تختلف نتيجة الوظيفتين على نفس الحزمة.
+      - name: Verify built Play Store package (manifest + 16 KB pages)
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        shell: bash
+        run: bash scripts/verify-built-package.sh
+
       - name: Signed AAB skipped — no signing secret
         if: env.ANDROID_KEYSTORE_BASE64 == ''
         shell: bash
