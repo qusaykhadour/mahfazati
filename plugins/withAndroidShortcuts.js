@@ -188,13 +188,15 @@ function buildShortcutsXml(config) {
   const pkg = resolvePackage(config);
 
   const items = SHORTCUTS.map(
+    // ⚠️ لا `android:rank` ولا `android:shortcutRank`: الأول غير موجود في
+    // `declare-styleable name="Shortcut"` والثاني لا وجود له في أندرويد إطلاقاً.
+    // aapt2 يفشل عند أي سمة غير معروفة، والترتيب يأتي من ترتيب العناصر في الملف.
     (shortcut) => `  <shortcut
     android:shortcutId="${escapeXmlAttribute(shortcut.id)}"
     android:enabled="true"
     android:icon="${escapeXmlAttribute(shortcut.icon)}"
     android:shortcutShortLabel="@string/${escapeXmlAttribute(shortcut.shortLabelKey)}"
-    android:shortcutLongLabel="@string/${escapeXmlAttribute(shortcut.longLabelKey)}"
-    android:shortcutRank="${escapeXmlAttribute(shortcut.rank)}">
+    android:shortcutLongLabel="@string/${escapeXmlAttribute(shortcut.longLabelKey)}">
     <intent
       android:action="android.intent.action.VIEW"
       android:targetPackage="${escapeXmlAttribute(pkg)}"

@@ -21,7 +21,8 @@ Design release: the app now wears the **Royal Emerald Banking** identity, the ho
 - `scripts/verify-docs-sync.cjs` expects `versionCode 9` and adds a 12th check: the launcher-shortcut policy is documented (4 deep links, no `amount`/`save`, LockGate, memory-only pending route).
 
 ### Notes
-- Tests: **43 suites / 627 assertions**, including the new design-token AA/font-scale suite (23 cases) and the shortcut suite (31 cases) that proves the policy guard and the lock/boot ordering.
+- Tests: **43 suites / 629 assertions**, including the new design-token AA/font-scale suite (23 cases) and the shortcut suite (33 cases) that proves the policy guard, the lock/boot ordering and that no invalid `rank` attribute can be emitted.
+- **CI fix on the first v3.6.0 run**: the generated `res/xml/shortcuts.xml` carried `android:shortcutRank`, which **is not an Android attribute** (the `Shortcut` styleable only knows `shortcutId`, `enabled`, `icon`, `shortcutShortLabel`, `shortcutLongLabel`, `shortcutDisabledMessage`), so `aapt2` failed the release build on all three retries. The attribute is gone — shortcut order is the document order — and a regression test now asserts that no `android:rank`/`android:shortcutRank` can ever be emitted again.
 - Rate pills (سودا/رسمي) stay visible while amounts are hidden — they are public market prices, not holdings.
 - The bottom bar grew ~8dp on phones because every tab now guarantees a 48dp target; the phone master-detail path renders zero extra views.
 - `UndoSnackbar` still hard-codes its gold label colour; on the new light-mode gold that measures 3.41:1 for 13px bold text — it should switch to a theme-derived `onGold` token in a follow-up.

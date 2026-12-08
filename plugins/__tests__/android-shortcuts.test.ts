@@ -441,3 +441,28 @@ describe('pending-route resume', () => {
     await expect(pendingRoute.resumePendingShortcutRoute()).resolves.toBe(false);
   });
 });
+
+/**
+ * حماية من الانحدار الذي أسقط بناء v3.6.0 الأول:
+ * aapt2 يرفض أي سمة غير معروفة، و`android:shortcutRank` ليست سمة أندرويد إطلاقاً
+ * (`declare-styleable name="Shortcut"` لا يعرفها). ترتيب الاختصارات يأتي من ترتيب
+ * عناصر `<shortcut>` داخل الملف فقط — لذلك نمنع ظهور أي سمة rank في المولَّد.
+ */
+describe('shortcuts.xml attribute safety', () => {
+  it('never emits android:rank or android:shortcutRank', () => {
+    const xml = plugin.buildShortcutsXml(CONFIG);
+    expect(xml).not.toMatch(/android:rank/);
+    expect(xml).not.toMatch(/shortcutRank/);
+  });
+
+  it('keeps the four documented ids in document order (rank = file order)', () => {
+    const xml = plugin.buildShortcutsXml(CONFIG);
+    const ids = [...xml.matchAll(/android:shortcutId="([^"]+)"/g)].map((m) => m[1]);
+    expect(ids).toEqual([
+      'shortcut_expense',
+      'shortcut_income',
+      'shortcut_transfer',
+      'shortcut_search',
+    ]);
+  });
+});
