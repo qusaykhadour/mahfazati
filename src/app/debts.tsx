@@ -14,6 +14,13 @@ import {
   Segmented,
   useTheme,
 } from '../components/ui';
+import {
+  MasterDetailPlaceholder,
+  MasterDetailView,
+  PaneScroll,
+  ResponsiveNavigation,
+  useResponsiveLayout,
+} from '../components/ResponsiveNavigation';
 import { formatMoney, fromSypMinor, percent, toSypMinor } from '../lib/money';
 import { dayLabel, debtRemaining, todayISO } from '../lib/selectors';
 import {
@@ -34,12 +41,23 @@ import type { Debt, DebtDirection } from '../lib/types';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
+/**
+ * شاشة الديون.
+ *
+ * `v3.6.0`: على اللوحي (>= 768dp) تصبح Master-Detail — قائمة الأشخاص 42% في جهة
+ * البداية، وتفاصيل الدين المختار 58% بعدها (المبلغ/المسدَّد/الاستحقاق/الملاحظة
+ * مع إجراءات التذكير والأرشفة والكشف). تحت 768dp تبقى الشاشة كما هي حرفياً:
+ * نفس البطاقات ونفس الإجراءات ونفس الانتقال إلى `debt-form`.
+ */
 export default function DebtsScreen() {
   const { align: alignText, row: dirRow, isRTL } = useDir();
   const { db, theme, setDebtArchived, updateDebt } = useStore();
   const { t, locale } = useI18n();
   const router = useRouter();
+  const { isMasterDetail } = useResponsiveLayout();
   const [direction, setDirection] = useState<DebtDirection>('owed');
+  /** الدين المعروض في عمود التفاصيل (وضع اللوحي فقط) */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const hide = db.settings.hideAmounts === true;
   /** معرّف الدين الذي يجري جدولة/إلغاء تذكيره الآن — يمنع النقر المزدوج */
   const [reminderBusyId, setReminderBusyId] = useState<string | null>(null);
@@ -188,285 +206,505 @@ export default function DebtsScreen() {
   const isOwed = direction === 'owed';
   const accent = isOwed ? theme.income : theme.expense;
 
-  return (
-    <View style={{ flex: 1 }}>
-      <Screen>
-        <Header
-          title={t("debts.title")}
-          subtitle={t("debts.subtitle")}
-          right={
-            <Pressable
-              onPress={() =>
-                router.push({ pathname: '/debt-form', params: { direction } })
-              }
+  /** الدين المختار في عمود التفاصيل — مشتقّ من القائمة المحمّلة (O(n) مرة واحدة) */
+  const selectedDebt = selectedId ? list.find((debt) => debt.id === selectedId) ?? null : null;
+
+  /** اختيار شخص: لوحي ← عمود التفاصيل، هاتف ← شاشة النموذج كما كان */
+  const pressDebt = (debt: Debt) => {
+    if (isMasterDetail) {
+      setSelectedId(debt.id);
+      return;
+    }
+    router.push({ pathname: '/debt-form', params: { id: debt.id } });
+  };
+
+  /** بطاقة شخص — نفس بنية الهاتف بالضبط، مع منتقي العرض فقط */
+  const debtCard = (debt: Debt) => {
+    const remaining = debtRemaining(debt.paid, debt.amount);
+    const settled = remaining === 0;
+    const status = debtDueStatus(debt);
+    const hasReminder = reminderIdOf(debt) !== null;
+    const highlighted = isMasterDetail && selectedId === debt.id;
+    return (
+      <Pressable key={debt.id} onPress={() => pressDebt(debt)}>
+        <Card style={{ gap: 8, borderColor: highlighted ? theme.primary : theme.border }}>
+          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+            <Text style={{ fontSize: 18 }}>{isOwed ? '📥' : '📤'}</Text>
+            <Text
               style={{
-                width: 38,
-                height: 38,
-                borderRadius: 999,
-                backgroundColor: theme.primary,
-                alignItems: 'center',
-                justifyContent: 'center',
+                color: theme.text,
+                fontWeight: '800',
+                fontSize: 15.5,
+                flex: 1,
+                textAlign: alignText,
+                writingDirection: writingDir,
               }}
             >
-              <Text style={{ color: theme.onPrimary, fontSize: 20, fontWeight: '800' }}>+</Text>
-            </Pressable>
-          }
-        />
-
-        <Segmented
-          value={direction}
-          onChange={setDirection}
-          options={[
-            { value: 'owed', label: t('debts.owed') },
-            { value: 'owing', label: t('debts.owing') },
-          ]}
-        />
-
-        <Card style={{ gap: 6 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
-            {t('debts.totalRemaining', { who: isOwed ? t('debts.owed') : t('debts.owing') })}
-          </Text>
-          <Text
-            style={{
-              color: accent,
-              fontSize: 24,
-              fontWeight: '900',
-              textAlign: alignText,
-              writingDirection: writingDir,
-            }}
-          >
-            {formatMoney(totalSyp, 'SYP', { hidden: hide })}
-          </Text>
-          <Text
-            style={{
-              color: accent,
-              fontSize: 16,
-              fontWeight: '800',
-              textAlign: alignText,
-              writingDirection: writingDir,
-            }}
-          >
-            {formatMoney(totalUsd, 'USD', { hidden: hide })}
-          </Text>
-        </Card>
-
-        <SectionTitle>{t('debts.people', { n: list.length })}</SectionTitle>
-
-        {list.length > 0 ? (
+              {debt.person}
+            </Text>
+            <Text
+              style={{
+                color: settled ? theme.muted : accent,
+                fontWeight: '800',
+                fontSize: 15,
+                textDecorationLine: settled ? 'line-through' : 'none',
+                writingDirection: writingDir,
+              }}
+            >
+              {formatMoney(remaining, debt.currency, { hidden: hide })}
+            </Text>
+          </View>
+          {debt.dueDate && status !== 'none' ? (
+            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <Text
+                style={{
+                  color: theme.muted,
+                  fontSize: 11.5,
+                  textAlign: alignText,
+                  writingDirection: writingDir,
+                }}
+              >
+                🗓️ {t('debts.dueTime')}: {dayLabel(debt.dueDate, locale)}
+              </Text>
+              <View
+                style={{
+                  paddingVertical: 2,
+                  paddingHorizontal: 8,
+                  borderRadius: 999,
+                  backgroundColor: `${statusColor(status)}1F`,
+                }}
+              >
+                <Text
+                  style={{
+                    color: statusColor(status),
+                    fontSize: 10.5,
+                    fontWeight: '900',
+                    writingDirection: writingDir,
+                  }}
+                >
+                  {t(`debts.status.${status}`)}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          {debt.note ? (
+            <Text
+              style={{
+                color: theme.muted,
+                fontSize: 12,
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              {debt.note}
+            </Text>
+          ) : null}
+          <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={accent} />
           <Text
             style={{
               color: theme.muted,
-              fontSize: 11,
-              marginBottom: 4,
+              fontSize: 11.5,
               textAlign: alignText,
               writingDirection: writingDir,
             }}
           >
-            ⏰ {t('debts.reminderNote')}
+            {t('debts.paidOf', { paid: formatMoney(debt.paid, debt.currency, { hidden: hide }), total: formatMoney(debt.amount, debt.currency, { hidden: hide }) })}
+            {settled ? t('debts.settled') : ''}
+          </Text>
+          <Pressable onPress={() => exportPersonPdf(debt.person)} hitSlop={6}>
+            <Text
+              style={{
+                color: theme.primary,
+                fontSize: 11.5,
+                fontWeight: '800',
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              🧾 {t('pdf.debts')}
+            </Text>
+          </Pressable>
+          {!settled ? (
+            <Pressable
+              onPress={() => setDebtReminder(debt)}
+              disabled={reminderBusyId === debt.id}
+              hitSlop={6}
+            >
+              <Text
+                style={{
+                  color: theme.primary,
+                  fontSize: 11.5,
+                  fontWeight: '800',
+                  textAlign: alignText,
+                  writingDirection: writingDir,
+                  opacity: reminderBusyId === debt.id ? 0.5 : 1,
+                }}
+              >
+                {hasReminder ? `🔕 ${t('debts.reminderCancel')}` : `🔔 ${t('debts.setReminder')}`}
+              </Text>
+            </Pressable>
+          ) : null}
+          {settled ? (
+            <Pressable onPress={() => archiveDebt(debt)} hitSlop={6}>
+              <Text
+                style={{
+                  color: theme.primary,
+                  fontSize: 11.5,
+                  fontWeight: '800',
+                  textAlign: alignText,
+                  writingDirection: writingDir,
+                  marginTop: 4,
+                }}
+              >
+                {t('debts.archiveBtn')} 🗄️
+              </Text>
+            </Pressable>
+          ) : null}
+        </Card>
+      </Pressable>
+    );
+  };
+
+  /**
+   * عمود التفاصيل على اللوحي: ملخّص كامل للدين + إجراءات التعديل/التذكير/الأرشفة
+   * والكشف. كل القيم مشتقّة من السجل المحمّل، والمبالغ تحترم وضع الإخفاء.
+   */
+  const debtDetail = (debt: Debt) => {
+    const remaining = debtRemaining(debt.paid, debt.amount);
+    const settled = remaining === 0;
+    const status = debtDueStatus(debt);
+    const hasReminder = reminderIdOf(debt) !== null;
+    const busy = reminderBusyId === debt.id;
+    return (
+      <Card style={{ gap: 10 }}>
+        <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+          <Text style={{ fontSize: 20 }}>{isOwed ? '📥' : '📤'}</Text>
+          <Text
+            style={{
+              color: theme.text,
+              fontWeight: '900',
+              fontSize: 17,
+              flex: 1,
+              textAlign: alignText,
+              writingDirection: writingDir,
+            }}
+          >
+            {debt.person}
+          </Text>
+          <Text style={{ color: theme.muted, fontSize: 11.5, writingDirection: writingDir }}>
+            {isOwed ? t('debts.owed') : t('debts.owing')}
+          </Text>
+        </View>
+
+        <Text
+          style={{
+            color: settled ? theme.muted : accent,
+            fontSize: 26,
+            fontWeight: '900',
+            textAlign: alignText,
+            writingDirection: writingDir,
+            textDecorationLine: settled ? 'line-through' : 'none',
+          }}
+        >
+          {formatMoney(remaining, debt.currency, { hidden: hide })}
+        </Text>
+
+        <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={accent} />
+        <Text
+          style={{
+            color: theme.muted,
+            fontSize: 12,
+            textAlign: alignText,
+            writingDirection: writingDir,
+          }}
+        >
+          {t('debts.paidOf', { paid: formatMoney(debt.paid, debt.currency, { hidden: hide }), total: formatMoney(debt.amount, debt.currency, { hidden: hide }) })}
+          {settled ? t('debts.settled') : ''}
+        </Text>
+
+        {debt.dueDate && status !== 'none' ? (
+          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Text
+              style={{
+                color: theme.muted,
+                fontSize: 11.5,
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              🗓️ {t('debts.dueTime')}: {dayLabel(debt.dueDate, locale)}
+            </Text>
+            <View
+              style={{
+                paddingVertical: 2,
+                paddingHorizontal: 8,
+                borderRadius: 999,
+                backgroundColor: `${statusColor(status)}1F`,
+              }}
+            >
+              <Text style={{ color: statusColor(status), fontSize: 10.5, fontWeight: '900', writingDirection: writingDir }}>
+                {t(`debts.status.${status}`)}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
+        {debt.note ? (
+          <Text
+            style={{
+              color: theme.muted,
+              fontSize: 12.5,
+              lineHeight: 19,
+              textAlign: alignText,
+              writingDirection: writingDir,
+            }}
+          >
+            {debt.note}
           </Text>
         ) : null}
 
-        {list.length === 0 ? (
-          <Card>
-            <Empty
-              emoji="🤝"
-              text={isOwed ? t('debts.emptyOwed') : t('debts.emptyOwing')}
-              hint={t('debts.emptyHint')}
-            />
-          </Card>
-        ) : (
-          list.map((debt) => {
-            const remaining = debtRemaining(debt.paid, debt.amount);
-            const settled = remaining === 0;
-            const status = debtDueStatus(debt);
-            const hasReminder = reminderIdOf(debt) !== null;
-            return (
-              <Pressable
-                key={debt.id}
-                onPress={() => router.push({ pathname: '/debt-form', params: { id: debt.id } })}
-              >
-                <Card style={{ gap: 8 }}>
-                  <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-                    <Text style={{ fontSize: 18 }}>{isOwed ? '📥' : '📤'}</Text>
-                    <Text
-                      style={{
-                        color: theme.text,
-                        fontWeight: '800',
-                        fontSize: 15.5,
-                        flex: 1,
-                        textAlign: alignText,
-                        writingDirection: writingDir,
-                      }}
-                    >
-                      {debt.person}
-                    </Text>
-                    <Text
-                      style={{
-                        color: settled ? theme.muted : accent,
-                        fontWeight: '800',
-                        fontSize: 15,
-                        textDecorationLine: settled ? 'line-through' : 'none',
-                        writingDirection: writingDir,
-                      }}
-                    >
-                      {formatMoney(remaining, debt.currency, { hidden: hide })}
-                    </Text>
-                  </View>
-                  {debt.dueDate && status !== 'none' ? (
-                    <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <Text
-                        style={{
-                          color: theme.muted,
-                          fontSize: 11.5,
-                          textAlign: alignText,
-                          writingDirection: writingDir,
-                        }}
-                      >
-                        🗓️ {t('debts.dueTime')}: {dayLabel(debt.dueDate, locale)}
-                      </Text>
-                      <View
-                        style={{
-                          paddingVertical: 2,
-                          paddingHorizontal: 8,
-                          borderRadius: 999,
-                          backgroundColor: `${statusColor(status)}1F`,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            color: statusColor(status),
-                            fontSize: 10.5,
-                            fontWeight: '900',
-                            writingDirection: writingDir,
-                          }}
-                        >
-                          {t(`debts.status.${status}`)}
-                        </Text>
-                      </View>
-                    </View>
-                  ) : null}
-                  {debt.note ? (
-                    <Text
-                      style={{
-                        color: theme.muted,
-                        fontSize: 12,
-                        textAlign: alignText,
-                        writingDirection: writingDir,
-                      }}
-                    >
-                      {debt.note}
-                    </Text>
-                  ) : null}
-                  <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={accent} />
-                  <Text
-                    style={{
-                      color: theme.muted,
-                      fontSize: 11.5,
-                      textAlign: alignText,
-                      writingDirection: writingDir,
-                    }}
-                  >
-                    {t('debts.paidOf', { paid: formatMoney(debt.paid, debt.currency, { hidden: hide }), total: formatMoney(debt.amount, debt.currency, { hidden: hide }) })}
-                    {settled ? t('debts.settled') : ''}
-                  </Text>
-                  <Pressable onPress={() => exportPersonPdf(debt.person)} hitSlop={6}>
-                    <Text
-                      style={{
-                        color: theme.primary,
-                        fontSize: 11.5,
-                        fontWeight: '800',
-                        textAlign: alignText,
-                        writingDirection: writingDir,
-                      }}
-                    >
-                      🧾 {t('pdf.debts')}
-                    </Text>
-                  </Pressable>
-                  {!settled ? (
-                    <Pressable
-                      onPress={() => setDebtReminder(debt)}
-                      disabled={reminderBusyId === debt.id}
-                      hitSlop={6}
-                    >
-                      <Text
-                        style={{
-                          color: theme.primary,
-                          fontSize: 11.5,
-                          fontWeight: '800',
-                          textAlign: alignText,
-                          writingDirection: writingDir,
-                          opacity: reminderBusyId === debt.id ? 0.5 : 1,
-                        }}
-                      >
-                        {hasReminder ? `🔕 ${t('debts.reminderCancel')}` : `🔔 ${t('debts.setReminder')}`}
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                  {settled ? (
-                    <Pressable onPress={() => archiveDebt(debt)} hitSlop={6}>
-                      <Text
-                        style={{
-                          color: theme.primary,
-                          fontSize: 11.5,
-                          fontWeight: '800',
-                          textAlign: alignText,
-                          writingDirection: writingDir,
-                          marginTop: 4,
-                        }}
-                      >
-                        {t('debts.archiveBtn')} 🗄️
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </Card>
-              </Pressable>
-            );
-          })
-        )}
-
         <Btn
-          label={isOwed ? t('debts.addOwed') : t('debts.addOwing')}
-          icon="＋"
-          variant="soft"
-          onPress={() => router.push({ pathname: '/debt-form', params: { direction } })}
+          label={t('common.edit')}
+          icon="✏️"
+          onPress={() => router.push({ pathname: '/debt-form', params: { id: debt.id } })}
         />
 
-        {archivedList.length > 0 ? (
-          <>
-            <SectionTitle>{t('debts.archivedTitle')}</SectionTitle>
-            {archivedList.map((debt) => (
-              <Card key={debt.id}>
-                <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-                  <Text
-                    style={{
-                      color: theme.muted,
-                      fontSize: 12.5,
-                      flex: 1,
-                      textAlign: alignText,
-                      writingDirection: writingDir,
-                    }}
-                  >
-                    {debt.person} · {formatMoney(debtRemaining(debt.paid, debt.amount), debt.currency, { hidden: hide })}
-                  </Text>
-                  <Pressable onPress={() => setDebtArchived(debt.id, false)} hitSlop={6}>
-                    <Text
-                      style={{
-                        color: theme.primary,
-                        fontSize: 11.5,
-                        fontWeight: '800',
-                        writingDirection: writingDir,
-                      }}
-                    >
-                      {t('debts.restore')}
-                    </Text>
-                  </Pressable>
-                </View>
-              </Card>
-            ))}
-          </>
-        ) : null}
-      </Screen>
-      <TabBar />
-    </View>
+        <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          {!settled ? (
+            <Pressable onPress={() => setDebtReminder(debt)} disabled={busy} hitSlop={8}>
+              <Text
+                style={{
+                  color: theme.primary,
+                  fontSize: 12,
+                  fontWeight: '800',
+                  textAlign: alignText,
+                  writingDirection: writingDir,
+                  opacity: busy ? 0.5 : 1,
+                }}
+              >
+                {hasReminder ? `🔕 ${t('debts.reminderCancel')}` : `🔔 ${t('debts.setReminder')}`}
+              </Text>
+            </Pressable>
+          ) : (
+            <Pressable onPress={() => archiveDebt(debt)} hitSlop={8}>
+              <Text
+                style={{
+                  color: theme.primary,
+                  fontSize: 12,
+                  fontWeight: '800',
+                  textAlign: alignText,
+                  writingDirection: writingDir,
+                }}
+              >
+                🗄️ {t('debts.archiveBtn')}
+              </Text>
+            </Pressable>
+          )}
+          <Pressable onPress={() => exportPersonPdf(debt.person)} hitSlop={8}>
+            <Text
+              style={{
+                color: theme.primary,
+                fontSize: 12,
+                fontWeight: '800',
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              🧾 {t('pdf.debts')}
+            </Text>
+          </Pressable>
+        </View>
+      </Card>
+    );
+  };
+
+  const header = (
+    <Header
+      title={t('debts.title')}
+      subtitle={t('debts.subtitle')}
+      right={
+        <Pressable
+          onPress={() => router.push({ pathname: '/debt-form', params: { direction } })}
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 999,
+            backgroundColor: theme.primary,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text style={{ color: theme.onPrimary, fontSize: 20, fontWeight: '800' }}>+</Text>
+        </Pressable>
+      }
+    />
+  );
+
+  const segmented = (
+    <Segmented
+      value={direction}
+      onChange={setDirection}
+      options={[
+        { value: 'owed', label: t('debts.owed') },
+        { value: 'owing', label: t('debts.owing') },
+      ]}
+    />
+  );
+
+  const totalCard = (
+    <Card style={{ gap: 6 }}>
+      <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
+        {t('debts.totalRemaining', { who: isOwed ? t('debts.owed') : t('debts.owing') })}
+      </Text>
+      <Text
+        style={{
+          color: accent,
+          fontSize: 24,
+          fontWeight: '900',
+          textAlign: alignText,
+          writingDirection: writingDir,
+        }}
+      >
+        {formatMoney(totalSyp, 'SYP', { hidden: hide })}
+      </Text>
+      <Text
+        style={{
+          color: accent,
+          fontSize: 16,
+          fontWeight: '800',
+          textAlign: alignText,
+          writingDirection: writingDir,
+        }}
+      >
+        {formatMoney(totalUsd, 'USD', { hidden: hide })}
+      </Text>
+    </Card>
+  );
+
+  const reminderHint =
+    list.length > 0 ? (
+      <Text
+        style={{
+          color: theme.muted,
+          fontSize: 11,
+          marginBottom: 4,
+          textAlign: alignText,
+          writingDirection: writingDir,
+        }}
+      >
+        ⏰ {t('debts.reminderNote')}
+      </Text>
+    ) : null;
+
+  const listBlock =
+    list.length === 0 ? (
+      <Card>
+        <Empty
+          emoji="🤝"
+          text={isOwed ? t('debts.emptyOwed') : t('debts.emptyOwing')}
+          hint={t('debts.emptyHint')}
+        />
+      </Card>
+    ) : (
+      <>{list.map((debt) => debtCard(debt))}</>
+    );
+
+  const addBtn = (
+    <Btn
+      label={isOwed ? t('debts.addOwed') : t('debts.addOwing')}
+      icon="＋"
+      variant="soft"
+      onPress={() => router.push({ pathname: '/debt-form', params: { direction } })}
+    />
+  );
+
+  const archivedBlock =
+    archivedList.length > 0 ? (
+      <>
+        <SectionTitle>{t('debts.archivedTitle')}</SectionTitle>
+        {archivedList.map((debt) => (
+          <Card key={debt.id}>
+            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <Text
+                style={{
+                  color: theme.muted,
+                  fontSize: 12.5,
+                  flex: 1,
+                  textAlign: alignText,
+                  writingDirection: writingDir,
+                }}
+              >
+                {debt.person} · {formatMoney(debtRemaining(debt.paid, debt.amount), debt.currency, { hidden: hide })}
+              </Text>
+              <Pressable onPress={() => setDebtArchived(debt.id, false)} hitSlop={6}>
+                <Text
+                  style={{
+                    color: theme.primary,
+                    fontSize: 11.5,
+                    fontWeight: '800',
+                    writingDirection: writingDir,
+                  }}
+                >
+                  {t('debts.restore')}
+                </Text>
+              </Pressable>
+            </View>
+          </Card>
+        ))}
+      </>
+    ) : null;
+
+  // لوحي موسّع: عمودان — الأشخاص في جهة البداية (42%) والتفاصيل بعدها (58%)
+  if (isMasterDetail) {
+    return (
+      <ResponsiveNavigation>
+        <MasterDetailView
+          master={
+            <PaneScroll>
+              {header}
+              {segmented}
+              {totalCard}
+              <SectionTitle>{t('debts.people', { n: list.length })}</SectionTitle>
+              {reminderHint}
+              {listBlock}
+              {addBtn}
+              {archivedBlock}
+            </PaneScroll>
+          }
+          detail={
+            <PaneScroll>
+              {selectedDebt ? (
+                debtDetail(selectedDebt)
+              ) : (
+                <MasterDetailPlaceholder
+                  emoji="🤝"
+                  text={t('masterDetail.debtEmpty')}
+                  hint={t('masterDetail.emptyHint')}
+                />
+              )}
+            </PaneScroll>
+          }
+        />
+      </ResponsiveNavigation>
+    );
+  }
+
+  // هاتف / أي عرض < 768dp: الشاشة كما هي حرفياً (الشريط السفلي أو Rail مطوي فقط)
+  return (
+    <ResponsiveNavigation>
+      <View style={{ flex: 1 }}>
+        <Screen>
+          {header}
+          {segmented}
+          {totalCard}
+          <SectionTitle>{t('debts.people', { n: list.length })}</SectionTitle>
+          {reminderHint}
+          {listBlock}
+          {addBtn}
+          {archivedBlock}
+        </Screen>
+        <TabBar />
+      </View>
+    </ResponsiveNavigation>
   );
 }

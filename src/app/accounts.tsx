@@ -14,7 +14,14 @@ import {
   Tag,
   useTheme,
 } from '../components/ui';
-import { formatMoney, CURRENCIES } from '../lib/money';
+import {
+  MasterDetailPlaceholder,
+  MasterDetailView,
+  PaneScroll,
+  ResponsiveNavigation,
+  useResponsiveLayout,
+} from '../components/ResponsiveNavigation';
+import { formatMoney, currencySymbolOf, CURRENCIES } from '../lib/money';
 import { accountBalance, sumAccountsIn } from '../lib/selectors';
 import {
   appendAudit,
@@ -24,6 +31,7 @@ import {
 } from '../lib/account-operations';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import type { Account } from '../lib/types';
 
 const KIND_LABEL: Record<string, string> = {
   cash: 'accounts.kind.cash',
@@ -31,11 +39,23 @@ const KIND_LABEL: Record<string, string> = {
   wallet: 'accounts.kind.wallet',
 };
 
+const KIND_EMOJI = (kind: string): string =>
+  kind === 'bank' ? '🏦' : kind === 'wallet' ? '📱' : '💵';
+
+/**
+ * شاشة الحسابات.
+ *
+ * `v3.6.0`: على اللوحي (>= 768dp) تصبح Master-Detail — قائمة الحسابات 42% في جهة
+ * البداية، وتفاصيل الحساب المختار 58% بعدها (الرصيد/النوع/العملة/الافتتاحي/عدد
+ * الحركات + إجراءات التعديل والأرشفة والدمج). لوحة الدمج تنتقل إلى عمود التفاصيل
+ * كي لا تُضغط داخل عمود القائمة الضيّق. تحت 768dp الشاشة كما هي حرفياً.
+ */
 export default function AccountsScreen() {
   const { align: alignText, row: dirRow, isRTL } = useDir();
   const { db, theme, replaceDB } = useStore();
   const { t, currencyLabel } = useI18n();
   const router = useRouter();
+  const { isMasterDetail } = useResponsiveLayout();
   const hide = db.settings.hideAmounts === true;
   const totalSyp = sumAccountsIn(db, 'SYP');
   const totalUsd = sumAccountsIn(db, 'USD');
@@ -49,6 +69,8 @@ export default function AccountsScreen() {
   const [mergeTargetId, setMergeTargetId] = useState<string | null>(null);
   const [mergeError, setMergeError] = useState<string | null>(null);
   const [mergeNotice, setMergeNotice] = useState<string | null>(null);
+  /** الحساب المعروض في عمود التفاصيل (وضع اللوحي فقط) */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const mergeSource = db.accounts.find((account) => account.id === mergeSourceId) ?? null;
   const mergeTarget = db.accounts.find((account) => account.id === mergeTargetId) ?? null;
@@ -69,17 +91,33 @@ export default function AccountsScreen() {
    */
   const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
 
+  /** الحساب المختار — مشتقّ من القائمة المحمّلة (O(n) مرة واحدة، بلا قراءة جديدة) */
+  const selectedAccount = selectedId
+    ? activeAccounts.find((account) => account.id === selectedId) ?? null
+    : null;
+
   const openMerge = (accountId: string) => {
     setMergeNotice(null);
     setMergeError(null);
     setMergeTargetId(null);
     setMergeSourceId(accountId);
+    // على اللوحي: لوحة الدمج تظهر في عمود التفاصيل، فيجب أن يكون هذا الحساب مختاراً
+    setSelectedId(accountId);
   };
 
   const closeMerge = () => {
     setMergeSourceId(null);
     setMergeTargetId(null);
     setMergeError(null);
+  };
+
+  /** اختيار حساب: لوحي ← عمود التفاصيل، هاتف ← شاشة النموذج كما كان */
+  const pressAccount = (account: Account) => {
+    if (isMasterDetail) {
+      setSelectedId(account.id);
+      return;
+    }
+    router.push({ pathname: '/account-form', params: { id: account.id } });
   };
 
   /**
@@ -101,381 +139,572 @@ export default function AccountsScreen() {
     replaceDB(result.db);
     void appendAudit(result.audit);
     setMergeNotice(t('accounts.mergeDone', { n: result.movedTxs }));
+    // المصدر اختفى بعد الدمج — لا نُبقي عمود التفاصيل معلّقاً على حساب غير موجود
+    if (selectedId === mergeSource.id) setSelectedId(mergeTarget.id);
     closeMerge();
   };
 
-  return (
-    <View style={{ flex: 1 }}>
-      <Screen>
-        <Header
-          title={t('accounts.title')}
-          subtitle={t('accounts.subtitle')}
-          right={
+  /** بطاقة حساب — نفس ترتيب الهاتف ونفس الإجراءات، مع تمييز الحساب المختار */
+  const accountCard = (account: Account) => {
+    const balance = accountBalance(db, account.id);
+    const txs = db.txs.filter(
+      (tx) => tx.accountId === account.id || tx.toAccountId === account.id
+    ).length;
+    const highlighted = isMasterDetail && selectedId === account.id;
+    return (
+      <Pressable key={account.id} onPress={() => pressAccount(account)}>
+        <Card style={{ gap: 8, borderColor: highlighted ? theme.primary : theme.border }}>
+          {/* الأيقونة أولاً ثم الاسم ثم الرصيد: الترتيب المنطقي كافٍ — Yoga يعكسه مع الجذر */}
+          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+            <Text style={{ fontSize: 18 }}>{KIND_EMOJI(account.kind)}</Text>
+            <Text
+              style={{
+                color: theme.text,
+                fontWeight: '800',
+                fontSize: 15.5,
+                flex: 1,
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              {account.name}
+            </Text>
+            <Text
+              style={{
+                color: balance < 0 ? theme.expense : theme.text,
+                fontWeight: '800',
+                fontSize: 15,
+                writingDirection: writingDir,
+              }}
+            >
+              {formatMoney(balance, account.currency, { hidden: hide })}
+            </Text>
+          </View>
+          <Text
+            style={{
+              color: theme.muted,
+              fontSize: 11.5,
+              textAlign: alignText,
+              writingDirection: writingDir,
+            }}
+          >
+            {t(KIND_LABEL[account.kind])} · {currencyLabel(account.currency)} ·{' '}
+            {t('accounts.txs', { n: txs })}
+          </Text>
+          {/* إجراءات لكل حساب: أرشفة (إخفاء بلا حذف) أو دمج داخل حساب آخر */}
+          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 16 }}>
             <Pressable
-              onPress={() => router.push('/account-form')}
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: 999,
-                backgroundColor: theme.primary,
-                alignItems: 'center',
-                justifyContent: 'center',
+              onPress={() => {
+                closeMerge();
+                replaceDB(archiveAccount(db, account.id));
+                if (isMasterDetail && selectedId === account.id) setSelectedId(null);
               }}
+              hitSlop={8}
             >
-              <Text style={{ color: theme.onPrimary, fontSize: 20, fontWeight: '800' }}>+</Text>
-            </Pressable>
-          }
-        />
-
-        {/* صف البطاقتين يتبع اتجاه الواجهة عبر useDir — لا 'row-reverse' مكتوب يدوياً */}
-        <View style={{ flexDirection: dirRow, gap: 10 }}>
-          <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
-              {t('accounts.totalSyp')}
-            </Text>
-            <Text
-              style={{
-                color: theme.text,
-                fontSize: 17,
-                fontWeight: '800',
-                textAlign: alignText,
-                writingDirection: writingDir,
-              }}
-            >
-              {formatMoney(totalSyp, 'SYP', { hidden: hide })}
-            </Text>
-          </Card>
-          <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
-              {t('accounts.totalUsd')}
-            </Text>
-            <Text
-              style={{
-                color: theme.text,
-                fontSize: 17,
-                fontWeight: '800',
-                textAlign: alignText,
-                writingDirection: writingDir,
-              }}
-            >
-              {formatMoney(totalUsd, 'USD', { hidden: hide })}
-            </Text>
-          </Card>
-        </View>
-
-        {/* نتيجة آخر دمج: العدد المنقول + تأكيد الحفظ في سجل التدقيق */}
-        {mergeNotice ? (
-          <Card style={{ gap: 4 }}>
-            <Text
-              style={{
-                color: theme.income,
-                fontSize: 13.5,
-                fontWeight: '800',
-                textAlign: alignText,
-                writingDirection: writingDir,
-              }}
-            >
-              ✅ {mergeNotice}
-            </Text>
-            <Text
-              style={{
-                color: theme.muted,
-                fontSize: 11.5,
-                textAlign: alignText,
-                writingDirection: writingDir,
-              }}
-            >
-              {t('accounts.mergeHistory')}
-            </Text>
-          </Card>
-        ) : null}
-
-        <SectionTitle
-          right={
-            <Text style={{ color: theme.muted, fontSize: 12, writingDirection: writingDir }}>
-              {t('accounts.count', { n: activeAccounts.length })}
-            </Text>
-          }
-        >
-          {t('accounts.section')}
-        </SectionTitle>
-
-        {activeAccounts.length === 0 ? (
-          <Card>
-            <Empty emoji="💳" text={t('accounts.empty')} hint={t('accounts.emptyHint')} />
-          </Card>
-        ) : (
-          activeAccounts.map((account) => {
-            const balance = accountBalance(db, account.id);
-            const txs = db.txs.filter(
-              (tx) => tx.accountId === account.id || tx.toAccountId === account.id
-            ).length;
-            const mergingThis = mergeSourceId === account.id;
-            return (
-              <React.Fragment key={account.id}>
-                <Pressable
-                  onPress={() => router.push({ pathname: '/account-form', params: { id: account.id } })}
-                >
-                  <Card style={{ gap: 8 }}>
-                    {/* الأيقونة أولاً ثم الاسم ثم الرصيد: الترتيب المنطقي كافٍ — Yoga يعكسه مع الجذر */}
-                    <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-                      <Text style={{ fontSize: 18 }}>
-                        {account.kind === 'bank' ? '🏦' : account.kind === 'wallet' ? '📱' : '💵'}
-                      </Text>
-                      <Text
-                        style={{
-                          color: theme.text,
-                          fontWeight: '800',
-                          fontSize: 15.5,
-                          flex: 1,
-                          textAlign: alignText,
-                          writingDirection: writingDir,
-                        }}
-                      >
-                        {account.name}
-                      </Text>
-                      <Text
-                        style={{
-                          color: balance < 0 ? theme.expense : theme.text,
-                          fontWeight: '800',
-                          fontSize: 15,
-                          writingDirection: writingDir,
-                        }}
-                      >
-                        {formatMoney(balance, account.currency, { hidden: hide })}
-                      </Text>
-                    </View>
-                    <Text
-                      style={{
-                        color: theme.muted,
-                        fontSize: 11.5,
-                        textAlign: alignText,
-                        writingDirection: writingDir,
-                      }}
-                    >
-                      {t(KIND_LABEL[account.kind])} · {currencyLabel(account.currency)} ·{' '}
-                      {t('accounts.txs', { n: txs })}
-                    </Text>
-                    {/* إجراءات لكل حساب: أرشفة (إخفاء بلا حذف) أو دمج داخل حساب آخر */}
-                    <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 16 }}>
-                      <Pressable
-                        onPress={() => {
-                          closeMerge();
-                          replaceDB(archiveAccount(db, account.id));
-                        }}
-                        hitSlop={8}
-                      >
-                        <Text
-                          style={{
-                            color: theme.primary,
-                            fontSize: 11.5,
-                            fontWeight: '800',
-                            textAlign: alignText,
-                            writingDirection: writingDir,
-                          }}
-                        >
-                          🗄️ {t('accounts.archive')}
-                        </Text>
-                      </Pressable>
-                      <Pressable onPress={() => openMerge(account.id)} hitSlop={8}>
-                        <Text
-                          style={{
-                            color: theme.primary,
-                            fontSize: 11.5,
-                            fontWeight: '800',
-                            textAlign: alignText,
-                            writingDirection: writingDir,
-                          }}
-                        >
-                          ⇄ {t('accounts.merge')}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </Card>
-                </Pressable>
-
-                {/* لوحة الدمج السفلية: هدف من نفس العملة، ثم تأكيد صريح */}
-                {mergingThis ? (
-                  <Card style={{ gap: 10 }}>
-                    <Text
-                      style={{
-                        color: theme.text,
-                        fontWeight: '800',
-                        fontSize: 13.5,
-                        textAlign: alignText,
-                        writingDirection: writingDir,
-                      }}
-                    >
-                      {t('accounts.mergeTitle')}
-                    </Text>
-
-                    {mergeTargets.length === 0 ? (
-                      <Text
-                        style={{
-                          color: theme.expense,
-                          fontSize: 12.5,
-                          textAlign: alignText,
-                          writingDirection: writingDir,
-                        }}
-                      >
-                        {t('accounts.mergeNoTarget')}
-                      </Text>
-                    ) : (
-                      <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 8 }}>
-                        {mergeTargets.map((candidate) => (
-                          <Chip
-                            key={candidate.id}
-                            label={`${candidate.name} · ${currencyLabel(candidate.currency)}`}
-                            active={mergeTargetId === candidate.id}
-                            onPress={() => {
-                              setMergeTargetId(candidate.id);
-                              setMergeError(null);
-                            }}
-                          />
-                        ))}
-                      </View>
-                    )}
-
-                    {mergeTarget && mergeSource ? (
-                      <Text
-                        style={{
-                          color: theme.muted,
-                          fontSize: 12.5,
-                          lineHeight: 19,
-                          textAlign: alignText,
-                          writingDirection: writingDir,
-                        }}
-                      >
-                        {t('accounts.mergeBody', {
-                          source: mergeSource.name,
-                          target: mergeTarget.name,
-                        })}
-                      </Text>
-                    ) : null}
-
-                    {mergeError ? (
-                      <Text
-                        style={{
-                          color: theme.expense,
-                          fontSize: 12.5,
-                          fontWeight: '700',
-                          textAlign: alignText,
-                          writingDirection: writingDir,
-                        }}
-                      >
-                        {mergeError}
-                      </Text>
-                    ) : null}
-
-                    <View style={{ flexDirection: dirRow, gap: 8 }}>
-                      <Btn
-                        small
-                        label={t('accounts.merge')}
-                        icon="⇄"
-                        disabled={!mergeTarget}
-                        onPress={confirmMerge}
-                        style={{ flex: 1 }}
-                      />
-                      <Btn
-                        small
-                        variant="ghost"
-                        label={t('accounts.form.cancel')}
-                        onPress={closeMerge}
-                        style={{ flex: 1 }}
-                      />
-                    </View>
-                  </Card>
-                ) : null}
-              </React.Fragment>
-            );
-          })
-        )}
-
-        <Btn
-          label={t('accounts.add')}
-          icon="＋"
-          variant="soft"
-          onPress={() => router.push('/account-form')}
-        />
-
-        {/* الأرشيف: مطوي افتراضياً، وفيه استرجاع بضغطة (لا حذف) */}
-        {archivedAccounts.length > 0 ? (
-          <>
-            <Pressable onPress={() => setArchivedOpen((open) => !open)} hitSlop={6}>
-              <SectionTitle
-                right={
-                  <Text style={{ color: theme.muted, fontSize: 12, writingDirection: writingDir }}>
-                    {archivedOpen ? '▴' : '▾'}
-                  </Text>
-                }
+              <Text
+                style={{
+                  color: theme.primary,
+                  fontSize: 11.5,
+                  fontWeight: '800',
+                  textAlign: alignText,
+                  writingDirection: writingDir,
+                }}
               >
-                {t('accounts.archivedTitle', { n: archivedAccounts.length })}
-              </SectionTitle>
+                🗄️ {t('accounts.archive')}
+              </Text>
             </Pressable>
+            <Pressable onPress={() => openMerge(account.id)} hitSlop={8}>
+              <Text
+                style={{
+                  color: theme.primary,
+                  fontSize: 11.5,
+                  fontWeight: '800',
+                  textAlign: alignText,
+                  writingDirection: writingDir,
+                }}
+              >
+                ⇄ {t('accounts.merge')}
+              </Text>
+            </Pressable>
+          </View>
+        </Card>
+      </Pressable>
+    );
+  };
 
-            {archivedOpen
-              ? archivedAccounts.map((account) => (
-                  <Card key={account.id} style={{ gap: 8 }}>
-                    <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-                      <Text style={{ fontSize: 16 }}>
-                        {account.kind === 'bank' ? '🏦' : account.kind === 'wallet' ? '📱' : '💵'}
-                      </Text>
-                      <Text
-                        style={{
-                          color: theme.muted,
-                          fontWeight: '800',
-                          fontSize: 14,
-                          flex: 1,
-                          textAlign: alignText,
-                          writingDirection: writingDir,
-                        }}
-                      >
-                        {account.name}
-                      </Text>
-                      <Text
-                        style={{
-                          color: theme.muted,
-                          fontWeight: '800',
-                          fontSize: 13.5,
-                          writingDirection: writingDir,
-                        }}
-                      >
-                        {formatMoney(accountBalance(db, account.id), account.currency, {
-                          hidden: hide,
-                        })}
-                      </Text>
-                    </View>
-                    <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 14 }}>
-                      <Tag
-                        label={t('accounts.archived')}
-                        color={theme.muted}
-                        bg={theme.cardAlt}
-                      />
-                      <Pressable
-                        onPress={() => replaceDB(unarchiveAccount(db, account.id))}
-                        hitSlop={8}
-                        style={{ flex: 1 }}
-                      >
-                        <Text
-                          style={{
-                            color: theme.primary,
-                            fontSize: 11.5,
-                            fontWeight: '800',
-                            textAlign: alignText,
-                            writingDirection: writingDir,
-                          }}
-                        >
-                          ↩︎ {t('accounts.unarchive')}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </Card>
-                ))
-              : null}
-          </>
-        ) : null}
-      </Screen>
-      <TabBar />
+  /** لوحة الدمج السفلية: هدف من نفس العملة، ثم تأكيد صريح */
+  const mergePanel = (source: Account) => (
+    <Card key={`merge-${source.id}`} style={{ gap: 10 }}>
+      <Text
+        style={{
+          color: theme.text,
+          fontWeight: '800',
+          fontSize: 13.5,
+          textAlign: alignText,
+          writingDirection: writingDir,
+        }}
+      >
+        {t('accounts.mergeTitle')}
+      </Text>
+
+      {mergeTargets.length === 0 ? (
+        <Text
+          style={{
+            color: theme.expense,
+            fontSize: 12.5,
+            textAlign: alignText,
+            writingDirection: writingDir,
+          }}
+        >
+          {t('accounts.mergeNoTarget')}
+        </Text>
+      ) : (
+        <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 8 }}>
+          {mergeTargets.map((candidate) => (
+            <Chip
+              key={candidate.id}
+              label={`${candidate.name} · ${currencyLabel(candidate.currency)}`}
+              active={mergeTargetId === candidate.id}
+              onPress={() => {
+                setMergeTargetId(candidate.id);
+                setMergeError(null);
+              }}
+            />
+          ))}
+        </View>
+      )}
+
+      {mergeTarget && mergeSource ? (
+        <Text
+          style={{
+            color: theme.muted,
+            fontSize: 12.5,
+            lineHeight: 19,
+            textAlign: alignText,
+            writingDirection: writingDir,
+          }}
+        >
+          {t('accounts.mergeBody', {
+            source: mergeSource.name,
+            target: mergeTarget.name,
+          })}
+        </Text>
+      ) : null}
+
+      {mergeError ? (
+        <Text
+          style={{
+            color: theme.expense,
+            fontSize: 12.5,
+            fontWeight: '700',
+            textAlign: alignText,
+            writingDirection: writingDir,
+          }}
+        >
+          {mergeError}
+        </Text>
+      ) : null}
+
+      <View style={{ flexDirection: dirRow, gap: 8 }}>
+        <Btn
+          small
+          label={t('accounts.merge')}
+          icon="⇄"
+          disabled={!mergeTarget}
+          onPress={confirmMerge}
+          style={{ flex: 1 }}
+        />
+        <Btn
+          small
+          variant="ghost"
+          label={t('accounts.form.cancel')}
+          onPress={closeMerge}
+          style={{ flex: 1 }}
+        />
+      </View>
+    </Card>
+  );
+
+  /**
+   * عمود التفاصيل على اللوحي: ملخّص الحساب ومعه لوحة الدمج عند فتحها لهذا الحساب.
+   * كل الأرقام عبر `formatMoney` باحترام `hideAmounts` — لا تسريب لأي مبلغ.
+   */
+  const accountDetail = (account: Account) => {
+    const balance = accountBalance(db, account.id);
+    const txs = db.txs.filter(
+      (tx) => tx.accountId === account.id || tx.toAccountId === account.id
+    ).length;
+    return (
+      <>
+        <Card style={{ gap: 10 }}>
+          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+            <Text style={{ fontSize: 22 }}>{KIND_EMOJI(account.kind)}</Text>
+            <Text
+              style={{
+                color: theme.text,
+                fontWeight: '900',
+                fontSize: 17,
+                flex: 1,
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              {account.name}
+            </Text>
+          </View>
+
+          <Text
+            style={{
+              color: balance < 0 ? theme.expense : theme.text,
+              fontSize: 26,
+              fontWeight: '900',
+              textAlign: alignText,
+              writingDirection: writingDir,
+            }}
+          >
+            {formatMoney(balance, account.currency, { hidden: hide })}
+          </Text>
+
+          <Text
+            style={{
+              color: theme.muted,
+              fontSize: 12.5,
+              textAlign: alignText,
+              writingDirection: writingDir,
+            }}
+          >
+            {t(KIND_LABEL[account.kind])} · {currencyLabel(account.currency)} ·{' '}
+            {t('accounts.txs', { n: txs })}
+          </Text>
+
+          <Text
+            style={{
+              color: theme.muted,
+              fontSize: 12,
+              textAlign: alignText,
+              writingDirection: writingDir,
+            }}
+          >
+            {t('accounts.form.opening', { sym: currencySymbolOf(account.currency) })}:{' '}
+            {formatMoney(account.opening, account.currency, { hidden: hide })}
+          </Text>
+
+          <Btn
+            label={t('common.edit')}
+            icon="✏️"
+            onPress={() => router.push({ pathname: '/account-form', params: { id: account.id } })}
+          />
+
+          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            {account.archived === true ? (
+              <Pressable onPress={() => replaceDB(unarchiveAccount(db, account.id))} hitSlop={8}>
+                <Text
+                  style={{
+                    color: theme.primary,
+                    fontSize: 12,
+                    fontWeight: '800',
+                    textAlign: alignText,
+                    writingDirection: writingDir,
+                  }}
+                >
+                  ↩︎ {t('accounts.unarchive')}
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                <Pressable
+                  onPress={() => {
+                    closeMerge();
+                    replaceDB(archiveAccount(db, account.id));
+                    setSelectedId(null);
+                  }}
+                  hitSlop={8}
+                >
+                  <Text
+                    style={{
+                      color: theme.primary,
+                      fontSize: 12,
+                      fontWeight: '800',
+                      textAlign: alignText,
+                      writingDirection: writingDir,
+                    }}
+                  >
+                    🗄️ {t('accounts.archive')}
+                  </Text>
+                </Pressable>
+                <Pressable onPress={() => openMerge(account.id)} hitSlop={8}>
+                  <Text
+                    style={{
+                      color: theme.primary,
+                      fontSize: 12,
+                      fontWeight: '800',
+                      textAlign: alignText,
+                      writingDirection: writingDir,
+                    }}
+                  >
+                    ⇄ {t('accounts.merge')}
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        </Card>
+
+        {mergeSourceId === account.id ? mergePanel(account) : null}
+      </>
+    );
+  };
+
+  const header = (
+    <Header
+      title={t('accounts.title')}
+      subtitle={t('accounts.subtitle')}
+      right={
+        <Pressable
+          onPress={() => router.push('/account-form')}
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 999,
+            backgroundColor: theme.primary,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text style={{ color: theme.onPrimary, fontSize: 20, fontWeight: '800' }}>+</Text>
+        </Pressable>
+      }
+    />
+  );
+
+  /** صف البطاقتين يتبع اتجاه الواجهة عبر useDir — لا 'row-reverse' مكتوب يدوياً */
+  const totalsRow = (
+    <View style={{ flexDirection: dirRow, gap: 10 }}>
+      <Card style={{ flex: 1, gap: 3 }}>
+        <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
+          {t('accounts.totalSyp')}
+        </Text>
+        <Text
+          style={{
+            color: theme.text,
+            fontSize: 17,
+            fontWeight: '800',
+            textAlign: alignText,
+            writingDirection: writingDir,
+          }}
+        >
+          {formatMoney(totalSyp, 'SYP', { hidden: hide })}
+        </Text>
+      </Card>
+      <Card style={{ flex: 1, gap: 3 }}>
+        <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
+          {t('accounts.totalUsd')}
+        </Text>
+        <Text
+          style={{
+            color: theme.text,
+            fontSize: 17,
+            fontWeight: '800',
+            textAlign: alignText,
+            writingDirection: writingDir,
+          }}
+        >
+          {formatMoney(totalUsd, 'USD', { hidden: hide })}
+        </Text>
+      </Card>
     </View>
+  );
+
+  /** نتيجة آخر دمج: العدد المنقول + تأكيد الحفظ في سجل التدقيق */
+  const mergeNoticeCard = mergeNotice ? (
+    <Card style={{ gap: 4 }}>
+      <Text
+        style={{
+          color: theme.income,
+          fontSize: 13.5,
+          fontWeight: '800',
+          textAlign: alignText,
+          writingDirection: writingDir,
+        }}
+      >
+        ✅ {mergeNotice}
+      </Text>
+      <Text
+        style={{
+          color: theme.muted,
+          fontSize: 11.5,
+          textAlign: alignText,
+          writingDirection: writingDir,
+        }}
+      >
+        {t('accounts.mergeHistory')}
+      </Text>
+    </Card>
+  ) : null;
+
+  const sectionTitle = (
+    <SectionTitle
+      right={
+        <Text style={{ color: theme.muted, fontSize: 12, writingDirection: writingDir }}>
+          {t('accounts.count', { n: activeAccounts.length })}
+        </Text>
+      }
+    >
+      {t('accounts.section')}
+    </SectionTitle>
+  );
+
+  const listBlock =
+    activeAccounts.length === 0 ? (
+      <Card>
+        <Empty emoji="💳" text={t('accounts.empty')} hint={t('accounts.emptyHint')} />
+      </Card>
+    ) : (
+      <>
+        {activeAccounts.map((account) => (
+          <React.Fragment key={account.id}>
+            {accountCard(account)}
+            {/* لوحة الدمج أسفل بطاقة المصدر — كما كانت على الهاتف */}
+            {!isMasterDetail && mergeSourceId === account.id ? mergePanel(account) : null}
+          </React.Fragment>
+        ))}
+      </>
+    );
+
+  const addBtn = (
+    <Btn
+      label={t('accounts.add')}
+      icon="＋"
+      variant="soft"
+      onPress={() => router.push('/account-form')}
+    />
+  );
+
+  /** الأرشيف: مطوي افتراضياً، وفيه استرجاع بضغطة (لا حذف) */
+  const archivedBlock =
+    archivedAccounts.length > 0 ? (
+      <>
+        <Pressable onPress={() => setArchivedOpen((open) => !open)} hitSlop={6}>
+          <SectionTitle
+            right={
+              <Text style={{ color: theme.muted, fontSize: 12, writingDirection: writingDir }}>
+                {archivedOpen ? '▴' : '▾'}
+              </Text>
+            }
+          >
+            {t('accounts.archivedTitle', { n: archivedAccounts.length })}
+          </SectionTitle>
+        </Pressable>
+
+        {archivedOpen
+          ? archivedAccounts.map((account) => (
+              <Card key={account.id} style={{ gap: 8 }}>
+                <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+                  <Text style={{ fontSize: 16 }}>{KIND_EMOJI(account.kind)}</Text>
+                  <Text
+                    style={{
+                      color: theme.muted,
+                      fontWeight: '800',
+                      fontSize: 14,
+                      flex: 1,
+                      textAlign: alignText,
+                      writingDirection: writingDir,
+                    }}
+                  >
+                    {account.name}
+                  </Text>
+                  <Text
+                    style={{
+                      color: theme.muted,
+                      fontWeight: '800',
+                      fontSize: 13.5,
+                      writingDirection: writingDir,
+                    }}
+                  >
+                    {formatMoney(accountBalance(db, account.id), account.currency, {
+                      hidden: hide,
+                    })}
+                  </Text>
+                </View>
+                <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 14 }}>
+                  <Tag
+                    label={t('accounts.archived')}
+                    color={theme.muted}
+                    bg={theme.cardAlt}
+                  />
+                  <Pressable
+                    onPress={() => replaceDB(unarchiveAccount(db, account.id))}
+                    hitSlop={8}
+                    style={{ flex: 1 }}
+                  >
+                    <Text
+                      style={{
+                        color: theme.primary,
+                        fontSize: 11.5,
+                        fontWeight: '800',
+                        textAlign: alignText,
+                        writingDirection: writingDir,
+                      }}
+                    >
+                      ↩︎ {t('accounts.unarchive')}
+                    </Text>
+                  </Pressable>
+                </View>
+              </Card>
+            ))
+          : null}
+      </>
+    ) : null;
+
+  // لوحي موسّع: عمودان — الحسابات في جهة البداية (42%) والتفاصيل بعدها (58%)
+  if (isMasterDetail) {
+    return (
+      <ResponsiveNavigation>
+        <MasterDetailView
+          master={
+            <PaneScroll>
+              {header}
+              {totalsRow}
+              {mergeNoticeCard}
+              {sectionTitle}
+              {listBlock}
+              {addBtn}
+              {archivedBlock}
+            </PaneScroll>
+          }
+          detail={
+            <PaneScroll>
+              {selectedAccount ? (
+                accountDetail(selectedAccount)
+              ) : (
+                <MasterDetailPlaceholder
+                  emoji="💳"
+                  text={t('masterDetail.accountEmpty')}
+                  hint={t('masterDetail.emptyHint')}
+                />
+              )}
+            </PaneScroll>
+          }
+        />
+      </ResponsiveNavigation>
+    );
+  }
+
+  // هاتف / أي عرض < 768dp: الشاشة كما هي حرفياً (الشريط السفلي أو Rail مطوي فقط)
+  return (
+    <ResponsiveNavigation>
+      <View style={{ flex: 1 }}>
+        <Screen>
+          {header}
+          {totalsRow}
+          {mergeNoticeCard}
+          {sectionTitle}
+          {listBlock}
+          {addBtn}
+          {archivedBlock}
+        </Screen>
+        <TabBar />
+      </View>
+    </ResponsiveNavigation>
   );
 }

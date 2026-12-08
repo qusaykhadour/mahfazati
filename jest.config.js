@@ -2,7 +2,8 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
-  roots: ['<rootDir>/src'],
+  // الاختبارات تعيش بجانب الوحدات في src، وتحت plugins/ لاختبار إضافات Expo
+  roots: ['<rootDir>/src', '<rootDir>/plugins'],
   testMatch: ['**/__tests__/**/*.test.ts?(x)'],
   moduleNameMapper: {
     '^react-native$': 'react-native-web',

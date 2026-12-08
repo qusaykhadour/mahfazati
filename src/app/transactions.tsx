@@ -1,8 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useDir } from '../components/rtl';
 import { BackBar, Btn, Card, Chip, Divider, Empty, Field, Screen, useTheme } from '../components/ui';
+import {
+  MasterDetailPlaceholder,
+  MasterDetailView,
+  PaneScroll,
+  ResponsiveNavigation,
+  useResponsiveLayout,
+} from '../components/ResponsiveNavigation';
 import { CURRENCIES, CURRENCY_ORDER, formatMoney } from '../lib/money';
 import { accountName, categoryById, groupByDay } from '../lib/selectors';
 import { MAX_MULTI_TX, multiTxHtml } from '../lib/export';
@@ -23,6 +30,10 @@ const PAGE_SIZE = 50;
  * شاشة المعاملات الكاملة: بحث نصي فوري + مرشِّحات (الحساب، التصنيف، العملة، النوع، نطاق التاريخ).
  * كل التصفية في الذاكرة على بيانات محلية مشفّرة — بلا أي شبكة.
  * العرض تدريجي: 50 حركة أولاً وزر «تحميل المزيد» يكشف ما بعدها.
+ *
+ * `v3.6.0`: على اللوحي (>= 768dp) تعمل الشاشة بـMaster-Detail — القائمة 42% في
+ * جهة البداية والتفاصيل 58% بعدها، واختيار صفّ يعرض تفاصيله في المكان بدل دفع
+ * مسار جديد. تحت 768dp المسار كما كان حرفياً (نفس المكوّنات ونفس التنقّل).
  */
 function TxRow({
   tx,
@@ -30,12 +41,15 @@ function TxRow({
   onLongPress,
   selectMode = false,
   selected = false,
+  highlighted = false,
 }: {
   tx: Tx;
   onPress: () => void;
   onLongPress?: () => void;
   selectMode?: boolean;
   selected?: boolean;
+  /** الصفّ المعروض الآن في عمود التفاصيل (وضع اللوحي فقط) */
+  highlighted?: boolean;
 }) {
   const theme = useTheme();
   const { align, row: dirRow, isRTL } = useDir();
@@ -73,7 +87,7 @@ function TxRow({
         gap: 11,
         paddingVertical: 9,
         opacity: pressed ? 0.65 : 1,
-        backgroundColor: selectMode && selected ? theme.primarySoft : 'transparent',
+        backgroundColor: selectMode && selected ? theme.primarySoft : highlighted ? theme.cardAlt : 'transparent',
         borderRadius: 10,
       })}
     >
@@ -119,15 +133,129 @@ function TxRow({
   );
 }
 
+/** صفّ «عنوان/قيمة» في عمود التفاصيل — محاذاة واتجاه كتابة صريحان من اللغة */
+function DetailRow({ label, value }: { label: string; value: string }) {
+  const theme = useTheme();
+  const { align, row, writingDirection } = useDir();
+  return (
+    <View style={{ flexDirection: row, alignItems: 'flex-start', gap: 10 }}>
+      <Text
+        style={{ color: theme.muted, fontSize: 12, minWidth: 76, textAlign: align, writingDirection }}
+      >
+        {label}
+      </Text>
+      <Text
+        style={{
+          color: theme.text,
+          fontSize: 13.5,
+          fontWeight: '700',
+          flex: 1,
+          textAlign: align,
+          writingDirection,
+        }}
+      >
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * تفاصيل حركة واحدة في عمود التفاصيل — تُشتق من السجل المحمّل أصلاً
+ * (لا قراءة جديدة من التخزين ولا تصفية إضافية). المبالغ تحترم وضع إخفاء
+ * الأرقام عبر `formatMoney(..., { hidden })` فلا يتسرّب رقم إلى قارئ الشاشة.
+ */
+function TxDetail({ tx, onEdit }: { tx: Tx; onEdit: () => void }) {
+  const theme = useTheme();
+  const { align, row, isRTL } = useDir();
+  const { t, categoryName } = useI18n();
+  const db = useStore().db;
+  const hidden = db.settings.hideAmounts === true;
+  const category = tx.kind === 'transfer' ? undefined : categoryById(db, tx.categoryId);
+  const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
+  const title =
+    tx.kind === 'transfer'
+      ? t('home.kind.transfer')
+      : category?.name ?? (tx.kind === 'income' ? t('home.kind.income') : t('home.kind.expense'));
+  const emoji = tx.kind === 'transfer' ? '🔁' : category?.emoji ?? '📦';
+  const accent = tx.kind === 'income' ? theme.income : tx.kind === 'expense' ? theme.expense : theme.transfer;
+  const soft =
+    tx.kind === 'income' ? theme.incomeSoft : tx.kind === 'expense' ? theme.expenseSoft : theme.primarySoft;
+  const sign = tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : '';
+  const flowArrow = isRTL ? '←' : '→';
+  const accountValue =
+    tx.kind === 'transfer'
+      ? `${accountName(db, tx.accountId)} ${flowArrow} ${accountName(db, tx.toAccountId)}`
+      : accountName(db, tx.accountId);
+  const kindLabel = t(
+    tx.kind === 'income' ? 'home.kind.income' : tx.kind === 'expense' ? 'home.kind.expense' : 'home.kind.transfer'
+  );
+
+  return (
+    <Card style={{ gap: 12 }}>
+      <View style={{ flexDirection: row, alignItems: 'center', gap: 10 }}>
+        <View
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 15,
+            backgroundColor: soft,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text style={{ fontSize: 20 }}>{emoji}</Text>
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text
+            style={{ color: theme.text, fontWeight: '900', fontSize: 16, textAlign: align, writingDirection: writingDir }}
+            numberOfLines={2}
+          >
+            {title}
+          </Text>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: align, writingDirection: writingDir }}>
+            {kindLabel}
+          </Text>
+        </View>
+      </View>
+
+      <Text
+        style={{ color: accent, fontSize: 26, fontWeight: '900', textAlign: align, writingDirection: writingDir }}
+      >
+        {sign}
+        {formatMoney(tx.amount, tx.currency, { hidden })}
+      </Text>
+
+      <Divider />
+
+      <DetailRow label={t('csv.fieldAccount')} value={accountValue} />
+      {category ? (
+        <DetailRow label={t('csv.fieldCategory')} value={`${category.emoji} ${categoryName(category)}`} />
+      ) : null}
+      <DetailRow label={t('csv.fieldDate')} value={tx.date.slice(0, 10)} />
+      {tx.note ? <DetailRow label={t('csv.fieldNote')} value={tx.note} /> : null}
+
+      <Btn label={t('common.edit')} icon="✏️" onPress={onEdit} />
+    </Card>
+  );
+}
+
 export default function TransactionsScreen() {
   const router = useRouter();
+  // اختصار البحث من لانشر أندرويد: `mahfazati://transactions?focus=search` يفتح
+  // الشاشة ويضع المؤشر في حقل البحث مباشرة. لا حفظ ولا تنفيذ تلقائي — تركيز فقط.
+  const params = useLocalSearchParams<{ focus?: string }>();
+  const focusSearch = params.focus === 'search';
   const theme = useTheme();
   const { align, row, isRTL } = useDir();
   const { t, categoryName, locale, currencyLabel } = useI18n();
   const { db } = useStore();
+  const { isMasterDetail } = useResponsiveLayout();
 
   const [filter, setFilter] = useState<TxFilter>(EMPTY_FILTER);
   const [showFilters, setShowFilters] = useState(false);
+  /** الحركة المعروضة في عمود التفاصيل (وضع اللوحي فقط — لا أثر على الهاتف) */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // نافذة العرض التدريجي: كل ضغطة على «تحميل المزيد» تضيف دفعة، وأي تغيير مرشِّح يعيدها 50
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -145,6 +273,15 @@ export default function TransactionsScreen() {
   const page = useMemo(() => paginateTxs(results, 0, limit), [results, limit]);
   const groups = useMemo(() => groupByDay(page.items, locale), [page.items, locale]);
   const active = activeFilterCount(filter);
+
+  /**
+   * عمود التفاصيل يُشتق من النتائج المحمّلة أصلاً (بحث O(n) واحد على قائمة
+   * مستقلة عن طول التاريخ) — لا قراءة جديدة ولا مرور متداخل.
+   */
+  const selectedTx = useMemo(
+    () => (selectedId ? results.find((tx) => tx.id === selectedId) ?? null : null),
+    [selectedId, results]
+  );
 
   /** أي تغيير مرشِّح يصفّر النافذة إلى 50 — كي لا تبقى قائمة طويلة بعد تضييق النتائج */
   const patch = (next: Partial<TxFilter>) => {
@@ -217,15 +354,33 @@ export default function TransactionsScreen() {
     { value: 'transfer', label: t('tx.kindTransfer'), emoji: '🔁' },
   ];
 
-  return (
-    <Screen>
-      <BackBar title={t('txList.title')} onBack={() => router.back()} />
+  /**
+   * اختيار صفّ: في وضع التحديد المتعدد يبدّل التحديد، وعلى اللوحي يعرض
+   * التفاصيل في العمود الثاني، وعلى الهاتف يفتح شاشة التعديل كما كان.
+   */
+  const pressTx = (id: string) => {
+    if (selectMode) {
+      toggleSelect(id);
+      return;
+    }
+    if (isMasterDetail) {
+      setSelectedId(id);
+      return;
+    }
+    router.push({ pathname: '/tx-edit', params: { id } });
+  };
 
+  const header = <BackBar title={t('txList.title')} onBack={() => router.back()} />;
+
+  /** البحث + شرائح النوع + لوحة المرشِّحات + عدّاد النتائج + شريط التحديد */
+  const controls = (
+    <>
       <Field
         value={filter.text ?? ''}
         onChangeText={(text) => patch({ text })}
         placeholder={t('txList.searchPh')}
         autoCorrect={false}
+        autoFocus={focusSearch}
         returnKeyType="search"
       />
 
@@ -396,7 +551,12 @@ export default function TransactionsScreen() {
           </Text>
         </Card>
       ) : null}
+    </>
+  );
 
+  /** القائمة نفسها — تُستخدم بلا تغيير في الهاتف وعمود القائمة على اللوحي */
+  const list = (
+    <>
       {groups.length === 0 ? (
         <Card>
           <Empty emoji="🔍" text={t('txList.empty')} hint={t('txList.emptyHint')} />
@@ -423,11 +583,9 @@ export default function TransactionsScreen() {
                   tx={tx}
                   selectMode={selectMode}
                   selected={selected.includes(tx.id)}
+                  highlighted={isMasterDetail && selectedId === tx.id}
                   onLongPress={() => enterSelect(tx.id)}
-                  onPress={() => {
-                    if (selectMode) toggleSelect(tx.id);
-                    else router.push({ pathname: '/tx-edit', params: { id: tx.id } });
-                  }}
+                  onPress={() => pressTx(tx.id)}
                 />
               </View>
             ))}
@@ -444,6 +602,42 @@ export default function TransactionsScreen() {
           onPress={() => setLimit((current) => current + PAGE_SIZE)}
         />
       ) : null}
-    </Screen>
+    </>
+  );
+
+  // لوحي: عمودان — القائمة (42%) في جهة البداية والتفاصيل (58%) بعدها
+  if (isMasterDetail) {
+    const detail = selectedTx ? (
+      <TxDetail
+        tx={selectedTx}
+        onEdit={() => router.push({ pathname: '/tx-edit', params: { id: selectedTx.id } })}
+      />
+    ) : (
+      <MasterDetailPlaceholder
+        emoji="📄"
+        text={t('masterDetail.txEmpty')}
+        hint={t('masterDetail.emptyHint')}
+      />
+    );
+
+    return (
+      <ResponsiveNavigation>
+        <MasterDetailView
+          master={<PaneScroll>{header}{controls}{list}</PaneScroll>}
+          detail={<PaneScroll contentStyle={{ justifyContent: 'flex-start' }}>{detail}</PaneScroll>}
+        />
+      </ResponsiveNavigation>
+    );
+  }
+
+  // هاتف (وأي عرض < 768dp): نفس الشاشة السابقة حرفياً
+  return (
+    <ResponsiveNavigation>
+      <Screen>
+        {header}
+        {controls}
+        {list}
+      </Screen>
+    </ResponsiveNavigation>
   );
 }

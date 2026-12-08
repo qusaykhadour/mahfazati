@@ -4,7 +4,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-3.5.0-D4AF37?style=flat-square&labelColor=0B0F17)
+![Version](https://img.shields.io/badge/version-3.6.0-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
@@ -15,7 +15,7 @@
 ![License](https://img.shields.io/badge/license-MIT-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v3.5.0-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Release](https://img.shields.io/badge/release-v3.6.0-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 [![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
 
 <br/>
@@ -113,6 +113,14 @@
 | 🌍 | **عربية وإنجليزية** | واجهة كاملة باللغتين باتجاه صحيح RTL/LTR، وتسميات عملات وأشهر تتبع لغتك |
 
 
+### ✨ جديد 3.6.0 — نظام Royal Emerald واللوحي وأربعة اختصارات
+
+| | الجديد | التفصيل |
+|:--:|---|---|
+| 🟢 | **هوية Royal Emerald** | لوحة زمردية واحدة (`#0B1914`) بذهبي `#F5D061`، ورموز تصميم موحّدة (`src/theme/design-tokens.ts`) تسكن فيها الألوان والمساحات والطباعة والتخطيط — فلا لون خارج نظام |
+| 📱 | **تخطيط لوحي حقيقي** | `useResponsiveLayout` يصنّف الشاشة إلى **compact / medium / expanded**: شريط سفلي على الهاتف، و**Navigation Rail** على اللوحي (‏600dp فأكثر)، وتخطيط **Master-Detail** على الشاشات العريضة (‏840dp فأكثر) — مع RTL/LTR صحيحين بلا `forceRTL` |
+| ⚡ | **أربعة اختصارات للمشغّل** | ضغط مطوّل على أيقونة «محفظتي»: **مصروف · دخل · تحويل · بحث**. كل اختصار رابط عميق إلى شاشة داخلية فقط (`mahfazati://`)، **بلا مبلغ في الرابط وبلا حفظ تلقائي وبلا أي صلاحية جديدة**، و**LockGate** يبقى بوابة قبل كل شاشة |
+
 ### 🏛️ البنية والتخزين — قاعدة SQLite مشفّرة (3.5.0)
 
 منذ **3.5.0** (`versionCode` 8) لم يبقَ المخزون كتلة JSON واحدة داخل `AsyncStorage`، بل **قاعدة `SQLite` مشفّرة** داخل صندوق التطبيق الخاص:
@@ -151,6 +159,7 @@ cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 
 - **لا تجميع ولا مشاركة ولا تتبّع** — لا يوجد خادم أصلاً، ولا حزم تحليلات.
 - **إصدار 3.5.0 (`versionCode` 8)**: المخزون قاعدة `SQLite` مشفّرة على **`expo-sqlite` القياسي** بوضع `WAL`، بتشفير **على مستوى الحقل** (`AES-256-CTR` + `HMAC-SHA256` + `row_mac`) و**بلا SQLCipher**؛ المفاتيح في `SecureStore` **لا تغادر الجهاز**، وملف القاعدة يبقى في صندوق التطبيق الخاص بلا مزامنة سحابية ولا خادم.
+- **إصدار 3.6.0 (`versionCode` 9)**: هوية **Royal Emerald** وتخطيط لوحي (‏Navigation Rail ثم Master-Detail)، و**أربعة اختصارات مشغّل** (مصروف · دخل · تحويل · بحث) لا تفعل شيئاً أكثر من فتح شاشة داخلية عبر رابط عميق `mahfazati://`: **لا مبلغ في الرابط، ولا ملاحظة، ولا أمر حفظ، ولا صلاحية إضافية**، و**LockGate** يبقى قبل كل شاشة — الوجهة المعلّقة تُحفظ في الذاكرة فقط وتُستهلك مرّة واحدة بعد نجاح الفتح. لا نطاق شبكة جديد ولا جمع بيانات.
 - **تشفير كامل قبل الكتابة** بمعيار AES-256 (وضع CTR مع مصادقة HMAC-SHA256)، والمفتاح داخل Android Keystore.
 - **قفل مزدوج**: رمز ٤–٦ أرقام (تجزئته فقط في SecureStore بـ`PBKDF2-HMAC-SHA256` و**100,000 دورة**) وبصمة/وجه اختيارية، وقفل **تصاعدي** ٣٠ ثانية ← دقيقتان ← ١٠ دقائق بعد ٥ محاولات — وبلا رمز يبقى القفل البصري كما كان.
 - **نسخ `.mfz` مشفّرة بعبارة مرور منفصلة عن الرمز** — ملف واحد لكل مستخدم، ترويسته مقروءة (`formatVersion: 2` و`kdfIterations: 150000`) وحمولته مشفّرة AES-256-CTR + HMAC-SHA256، ولا خادم ولا استعادة مفاتيح؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تبقى مقروءة.
@@ -213,6 +222,14 @@ An open-source Android personal-finance app built for the Syrian context: it wor
 | ⌨️ | **Keyboard handling** | `softwareKeyboardLayoutMode: resize` plus keyboard-aware modals, so the keyboard never hides the field you are typing in |
 | 🌍 | **Arabic & English** | Fully localized UI with correct RTL/LTR direction, and currency/month names that follow your language |
 
+
+### ✨ What's new in 3.6.0 — Royal Emerald, tablet layout, four shortcuts
+
+| | New | Detail |
+|:--:|---|---|
+| 🟢 | **Royal Emerald identity** | One emerald palette (`#0B1914`) with gold `#F5D061`, and shared design tokens (`src/theme/design-tokens.ts`) holding colors, spacing, typography and layout — no color lives outside the system |
+| 📱 | **Real tablet layout** | `useResponsiveLayout` classifies the screen as **compact / medium / expanded**: a bottom tab bar on phones, a **Navigation Rail** on tablets (600dp and up), and a **Master-Detail** split on wide screens (840dp and up) — with correct RTL/LTR and no `forceRTL` |
+| ⚡ | **Four launcher shortcuts** | Long-press the Mahfazati icon: **expense · income · transfer · search**. Each one is only a deep link into an in-app screen (`mahfazati://`) — **no amount in the link, no auto-save, no new permission** — and **LockGate** still stands in front of every screen |
 
 ### 🏛️ Architecture and storage — encrypted SQLite (3.5.0)
 
@@ -294,6 +311,7 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 
 - **No collection, no sharing, no tracking** — there is no server and no analytics SDK in the app.
 - **3.5.0 (`versionCode` 8)**: the store is an encrypted `SQLite` database on **standard `expo-sqlite`** (`WAL` journaling, **column-level** `AES-256-CTR` + `HMAC-SHA256` plus a per-row MAC, **no SQLCipher**); the keys live in `SecureStore` and **never leave the device**, and the database file stays in the private app sandbox with no cloud sync and no server.
+- **3.6.0 (`versionCode` 9)**: the **Royal Emerald** identity and a tablet layout (Navigation Rail, then Master-Detail), plus **four launcher shortcuts** (expense · income · transfer · search) that do nothing more than open an in-app screen through a `mahfazati://` deep link: **no amount in the link, no note, no save command, no extra permission**, and **LockGate** still stands in front of every screen — the pending destination is kept in memory only and consumed once, after a successful unlock. No new network scope and no data collection.
 - **Everything is encrypted before it touches disk** with AES-256 (CTR + HMAC-SHA256 authentication), keyed from the Android Keystore.
 - **Dual lock**: a 4–6 digit PIN whose hash alone lives in SecureStore (`PBKDF2-HMAC-SHA256`, **100,000 rounds**), plus optional fingerprint/face, and an **escalating lockout** (30 s → 2 min → 10 min after 5 failures) — with no PIN set, the biometric lock behaves as before.
 - **`.mfz` backups are encrypted with a passphrase separate from the PIN** — one file per user (`formatVersion: 2`, `kdfIterations: 150000`), readable header, AES-256-CTR + HMAC-SHA256 payload, no server and no key recovery; 3.2.x / 3.3.0 files with 12000 iterations still restore.

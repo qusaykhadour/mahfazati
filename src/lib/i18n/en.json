@@ -802,5 +802,17 @@
   "update.autoOn": "On",
   "update.autoOff": "Off",
   "update.autoNote": "At most one check per day: a public GitHub read with no account and no personal data. Turning it off does not disable the manual check button.",
-  "backup2.passNeeded": "Enter the backup passphrase (8+ characters)"
+  "backup2.passNeeded": "Enter the backup passphrase (8+ characters)",
+  "home.wealth.title": "Total wealth",
+  "home.amounts.show": "Show amounts",
+  "home.amounts.hide": "Hide amounts",
+  "home.rateCard.toggle": "Exchange rates — {state}. Tap to expand or collapse",
+  "rates.lastUpdate": "Last update",
+  "rates.badge.fresh": "Fresh",
+  "rates.badge.stale": "Stale",
+  "nav.primary": "Primary navigation",
+  "masterDetail.txEmpty": "Pick a transaction from the list",
+  "masterDetail.debtEmpty": "Pick a debt from the list",
+  "masterDetail.accountEmpty": "Pick an account from the list",
+  "masterDetail.emptyHint": "Details of the selected item appear here."
 }

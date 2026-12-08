@@ -15,9 +15,89 @@ import { useRouter } from 'expo-router';
 import { useDir } from './rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
+import { themeOf, type Theme } from '../lib/theme';
+import {
+  AA,
+  OPAQUE_BLACK,
+  TEXT_MAX_SCALE,
+  MONEY_MAX_SCALE,
+  accessibleFontSize,
+  borderWidth,
+  breakpoints,
+  colors,
+  components,
+  contrastRatio,
+  contrastRules,
+  contrastSurfaces,
+  getContentMaxWidth,
+  getLayoutClass,
+  getLayoutTokens,
+  getRailWidth,
+  getTypeScale,
+  gradients,
+  iconSize,
+  isMasterDetailWidth,
+  isTabletWidth,
+  layout,
+  meetsAA,
+  motion,
+  opacity,
+  palette,
+  radius,
+  shadows,
+  spacing,
+  touch,
+  typography,
+  zIndex,
+} from '../theme/design-tokens';
 
-export function useTheme() {
-  return useStore().theme;
+// جسر التوافق: الشاشات تستطيع تبنّي الرموز تدريجياً دون تغيير أي استيراد
+// قائم — تُستورد من ui.tsx كما هي، وبدون إعادة تسمية أو حذف أي صدْرة قديمة.
+// ملاحظة: `tokens` هو الاسم المختصر لـ`colors` — نفس القيم تماماً.
+export {
+  AA,
+  OPAQUE_BLACK,
+  TEXT_MAX_SCALE,
+  MONEY_MAX_SCALE,
+  accessibleFontSize,
+  borderWidth,
+  breakpoints,
+  colors as tokens,
+  components,
+  contrastRatio,
+  contrastRules,
+  contrastSurfaces,
+  getContentMaxWidth,
+  getLayoutClass,
+  getLayoutTokens,
+  getRailWidth,
+  getTypeScale,
+  gradients,
+  iconSize,
+  isMasterDetailWidth,
+  isTabletWidth,
+  layout,
+  meetsAA,
+  motion,
+  opacity,
+  palette,
+  radius,
+  shadows,
+  spacing,
+  touch,
+  typography,
+  zIndex,
+};
+
+/**
+ * ثيم الشاشة الحالية.
+ * الشكل `Theme` نفسه الذي تعتمد عليه كل الشاشات، لكن مصدره الآن
+ * رموز Royal Emerald عبر `themeOf()` — فلا يمكن أن يتسرّب ثيم قديم
+ * (رمادي/أسود) من أي مسار، حتى في الجلسات القديمة.
+ */
+export function useTheme(): Theme {
+  const stored = useStore().theme;
+  return themeOf(stored?.name === 'light' ? 'light' : 'dark');
 }
 
 export function Screen({
@@ -53,7 +133,7 @@ export function Screen({
   );
 }
 
-export function cardShadow(theme: ReturnType<typeof useTheme>): ViewStyle {
+export function cardShadow(theme: Theme): ViewStyle {
   return theme.name === 'light'
     ? {
         shadowColor: theme.shadow,
@@ -79,11 +159,11 @@ export function SettingsButton({ onPress }: { onPress: () => void }) {
       hitSlop={10}
       accessibilityRole="button"
       style={{
-        width: 40,
-        height: 40,
-        borderRadius: 999,
+        width: touch.min,
+        height: touch.min,
+        borderRadius: radius.pill,
         backgroundColor: theme.card,
-        borderWidth: 1,
+        borderWidth: borderWidth.default,
         borderColor: theme.border,
         alignItems: 'center',
         justifyContent: 'center',
@@ -190,11 +270,11 @@ export function BackBar({ title, onBack }: { title: string; onBack: () => void }
         onPress={onBack}
         hitSlop={12}
         style={{
-          width: 40,
-          height: 40,
-          borderRadius: 999,
+          width: touch.min,
+          height: touch.min,
+          borderRadius: radius.pill,
           backgroundColor: theme.card,
-          borderWidth: 1,
+          borderWidth: borderWidth.default,
           borderColor: theme.border,
           alignItems: 'center',
           justifyContent: 'center',
@@ -322,7 +402,7 @@ export function Btn({
         styles.btn,
         // ترتيب الأيقونة/النص يتبع اللغة: في العربية الأيقونة يمين النص
         { direction: 'ltr', flexDirection: isRTL ? 'row-reverse' : 'row' },
-        small && { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 12 },
+        small && { paddingVertical: 9, paddingHorizontal: 14, borderRadius: radius.input },
         variant === 'primary' && cardShadow(theme),
         {
           backgroundColor: bg,
@@ -371,10 +451,10 @@ export function Field({
             backgroundColor: theme.cardAlt,
             borderColor: theme.border,
             color: theme.text,
-            borderWidth: 1,
-            borderRadius: 14,
+            borderWidth: borderWidth.default,
+            borderRadius: radius.input,
             paddingHorizontal: 14,
-            paddingVertical: 12,
+            paddingVertical: spacing[3],
             fontSize: 15.5,
             textAlign: alignText,
             writingDirection,
@@ -471,8 +551,8 @@ export function Chip({
       style={{
         paddingVertical: 9,
         paddingHorizontal: 13,
-        borderRadius: 999,
-        borderWidth: 1,
+        borderRadius: radius.pill,
+        borderWidth: borderWidth.default,
         borderColor: active ? accent : theme.border,
         backgroundColor: active ? accent + '1F' : theme.card,
       }}
@@ -539,8 +619,8 @@ export function ProgressBar({ value, color }: { value: number; color?: string })
   return (
     <View
       style={{
-        height: 9,
-        borderRadius: 999,
+        height: components.progress.trackHeight,
+        borderRadius: radius.pill,
         backgroundColor: theme.cardAlt,
         overflow: 'hidden',
         // الشريط يمتلئ من جهة اللغة: يمين في العربية
@@ -552,7 +632,7 @@ export function ProgressBar({ value, color }: { value: number; color?: string })
         style={{
           width: `${clamped * 100}%`,
           backgroundColor: color ?? theme.primary,
-          borderRadius: 999,
+          borderRadius: radius.pill,
         }}
       />
     </View>
@@ -571,7 +651,7 @@ export function Tag({ label, color, bg }: { label: string; color: string; bg: st
       style={{
         paddingHorizontal: 9,
         paddingVertical: 4,
-        borderRadius: 999,
+        borderRadius: radius.pill,
         backgroundColor: bg,
       }}
     >
@@ -581,15 +661,15 @@ export function Tag({ label, color, bg }: { label: string; color: string; bg: st
 }
 
 const styles = StyleSheet.create({
-  headerRow: { alignItems: 'center', gap: 12 },
-  card: { borderRadius: 20, borderWidth: 1, padding: 16 },
+  headerRow: { alignItems: 'center', gap: spacing[3] },
+  card: { borderRadius: radius.card, borderWidth: borderWidth.default, padding: spacing[4] },
   btn: {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
     paddingVertical: 13,
-    paddingHorizontal: 18,
-    borderRadius: 16,
-    borderWidth: 1,
+    paddingHorizontal: components.button.horizontalPadding.md,
+    borderRadius: radius.button,
+    borderWidth: borderWidth.default,
   },
 });

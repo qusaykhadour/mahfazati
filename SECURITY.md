@@ -1,7 +1,7 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.5.0 (`versionCode` 8)
+**Version · الإصدار:** 3.6.0 (`versionCode` 9)
 **Contact · التواصل:** qusay.khadoor@gmail.com
 **Last updated · آخر تحديث:** 2026-12-08
 
@@ -24,6 +24,7 @@ Mahfazati is a **local-first** app. There is no backend, no user account, and no
 | **App-door lock** | Optional dual lock: a 4–6 digit PIN stored **only as a PBKDF2-HMAC-SHA256 hash** (100,000 rounds, random 16-byte salt) in Keystore-backed `SecureStore`, plus optional biometric unlock, with a **SecureStore attempt counter and an escalating lockout** (5 failures → 30 s → 2 min → 10 min). |
 | **Portable encrypted backups** | `.mfz` files: AES-256-CTR + HMAC-SHA256 under a key derived from a **backup passphrase separate from the app PIN** (PBKDF2, 150,000 iterations in new files), with a self-describing `formatVersion: 2` header. |
 | **Exactly two optional HTTPS scopes** | Offline by design, and nothing else ever opens a socket. **Scope 1:** `GET https://sp-today.com/` — the public exchange-rate page, sent with a fixed `User-Agent` and `Accept` header only, **no credentials, no cookies, no identifiers, no user data**; the response is capped at 2 MB and must declare an HTML content type. **Scope 2:** `GET https://api.github.com/repos/qusaykhadour/mahfazati/releases` — the optional update check, same header discipline (no token, no account), and it **can be disabled in Settings**, after which no request is made at all. Everything else the app does is local-only. Precise wording in section 12. |
+| **Launcher shortcuts (since 3.6.0)** | Four Android App Shortcuts exist (expense · income · transfer · search). Each one is **only a deep link** into an in-app route: **no amount, no note and no save command in the link**, **no permission requested**, no background work, no new network scope. `LockGate` still gates every destination, and the pending route is kept **in RAM only** (never `AsyncStorage`, never `SecureStore`) and consumed **once**. Precise wording in section 14. |
 
 ### Encryption details
 
@@ -183,7 +184,8 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 3.5.x | ✅ Active — security fixes land here (encrypted SQLite engine) |
+| 3.6.x | ✅ Active — security fixes land here (Royal Emerald identity, tablet layout, launcher shortcuts) |
+| 3.5.x | ⚠️ Critical fixes only — upgrade to 3.6.0 |
 | 3.4.x | ⚠️ Critical fixes only — upgrade for the encrypted SQLite engine |
 | 3.3.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
 | 3.2.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
@@ -253,6 +255,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - CI asserts the invariant on the **built** artifact, not only on the manifest source: `debuggable=false`, `allowBackup=false`, no `MANAGE_EXTERNAL_STORAGE`, and 16 KB page alignment of the packaged `arm64-v8a` native libraries.
 - Restores take a safety backup of the live database **before** replacing it.
 - Storage stays narrow: `MANAGE_EXTERNAL_STORAGE` absent, legacy storage permissions blocked at build, and the only external writer is the user-granted SAF `Mahfazati` folder with sanitized names and extension enforcement.
+- The four launcher shortcuts are **deep links only**: `plugins/withAndroidShortcuts.js` emits four `<shortcut>` entries with no `categories` and no `android.shortcut.conversation`, and it **refuses to inject anything** (loud warning, build keeps going) when the resolved manifest would carry `android:allowBackup="true"`, when a legacy all-files/install-packages permission appears, or when a link contains an `amount`/`save`/`note` parameter. `src/lib/pending-route.ts` accepts only `mahfazati://tx-new?kind=expense|income|transfer` and `mahfazati://transactions?focus=search`, keeps the destination in memory only, and resumes it once through `router.push` — after `LockGate` has committed an unlocked state.
 - Exported PDFs pass through the `hideAmounts` confirmation guard, are capped at 300 rows, and their cache copies are deleted immediately after sharing.
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
 - `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
@@ -274,6 +277,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - **مجلد «محفظتي»**: يُمنح مرة واحدة عبر **SAF**، ويُحفظ معرّف الشجرة وحده. **لا وجود لـ`MANAGE_EXTERNAL_STORAGE`**، وصلاحيتا التخزين القديمتان محجوبتان وقت البناء، والـ SAF لا يحتاج أي صلاحية في المانيفست. قاعدة البيانات تبقى مشفّرة في تخزين التطبيق الخاص ولا تُكتب في المجلد.
 - **بطاقة الاسترجاع**: نسخة ثانية مشفّرة من قاعدة البيانات، مفتاحها مشتق داخل التطبيق من بذرة محلية (لا من الـ Keystore) لإنقاذ البيانات إذا ضاع مفتاح الـ Keystore على أجهزة شاومي. تفاصيلها وحدود حمايتها في القسم ٣ — هي تحمي من ضياع المفتاح لا من اختراق الجهاز.
 - **تصدير PDF**: يُولَّد محلياً بـ`expo-print`؛ ولو كان وضع إخفاء المبالغ مفعّلاً فلا يُصدر التطبيق أرقاماً حقيقية في PDF أو CSV بلا **إثبات بالرمز أو البصمة** أولاً، والمبالغ تبقى مخفية في شاشة التأكيد والمعاينة؛ وإن رفضت أو فشل التحقق فلا يُصدَّر شيء ولا يُكتب ملف مؤقت. النسخة المؤقتة تُحذف فوراً بعد المشاركة، والتصدير محدود بـ٣٠٠ حركة. ملف الـ PDF **غير مشفّر**: من يملكه يقرأ كل الأرقام. كل الحارس وطبقة الخصوصية يعملان **على الجهاز فقط**.
+- **اختصارات المشغّل (3.6.0)**: أربعة اختصارات في الضغط المطوّل على الأيقونة (مصروف · دخل · تحويل · بحث)، وكلها **روابط عميقة فقط** إلى شاشة داخلية: **لا مبلغ ولا ملاحظة ولا أمر حفظ في الرابط، ولا صلاحية جديدة، ولا نطاق شبكة جديد**. `LockGate` يبقى قبل كل شاشة، والوجهة المعلّقة تُحفظ **في الذاكرة فقط** (لا في AsyncStorage ولا في SecureStore) وتُستهلك مرّة واحدة بعد نجاح الفتح؛ وإضافة البناء `plugins/withAndroidShortcuts.js` ترفض الحقن إن ظهر `allowBackup=true` أو صلاحية وصول شامل أو مفتاح `amount`/`save`/`note` في أي رابط. التفصيل الكامل في القسم ١٤.
 - **الشبكة**: نطاقان اختياريان فقط، كلاهما يبدأ بطلبك: قراءة صفحة أسعار عامة عبر HTTPS (`sp-today.com`)، وقراءة عامة لـ`api.github.com` لفحص التحديث الاختياري **القابل للتعطيل من الإعدادات** — بلا حساب ولا كوكي ولا معرّف ولا بيانات مالية. جلب الأسعار محصَّن: سقف ٢ ميغابايت، وفحص `Content-Type`، ورفض القفزة الشاذة، والرجوع إلى **آخر سعر صحيح** عند الفشل. وعند الفشل يبقى التطبيق يعمل بلا إنترنت. وكلا الطلبين **`GET`** بترويسة `User-Agent` ثابتة (و`Accept` لنوع HTML في طلب الأسعار) فقط: **لا كوكي، ولا رمز وصول، ولا مفتاح API، ولا معرّف جهاز، ولا مبالغ ولا أسماء حسابات** — وكل ما عدا هذين النطاقين محلي على الجهاز. التفصيل الحرفي في القسم ١٢.
 - **فحص التحديث**: لا ينزّل أي ملف `APK` ولا يثبّته إطلاقاً — يفتح صفحة الإصدار الرسمية في المتصفح فقط، والتثبيت يبقى فعلاً يدوياً منك خارج التطبيق.
 - **وضع توافق المفاتيح**: على أجهزة شاومي قد يفقد التطبيق مفتاح Keystore بعد إعادة التشغيل، فيمكن تفعيل **وضع توافق اختياري** يشتق المفتاح محلياً من داخل مساحة التطبيق، مع **تحذير صريح**: يحمي من ضياع المفتاح لا من جهاز مخترق أو صورة جنائية.
@@ -284,13 +288,13 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (3.5.0)
+## 10. Security standard · معيار الأمان (3.6.0)
 
-Everything below is what `3.5.0` (`versionCode` 8) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently.
+Everything below is what `3.6.0` (`versionCode` 9) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently.
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 
-| Record | 3.5.0 standard | Legacy path still supported |
+| Record | 3.6.0 standard (unchanged since 3.5.0) | Legacy path still supported |
 |---|---|---|
 | `.mfz` backup (new files) | PBKDF2-HMAC-SHA256, **150,000** iterations, written as `kdfIterations` with `formatVersion: 2` | 12,000-iteration files written by 3.2.x / 3.3.0 restore unchanged |
 | App PIN record | PBKDF2-HMAC-SHA256, **100,000** rounds | a 4,000-round record is accepted, then transparently rewritten at 100,000 |
@@ -438,3 +442,42 @@ SQLite مشفّرة** مبنية على **`expo-sqlite` القياسي**. الش
 | Play compliance | Declaring and using only local notifications keeps the app inside Google Play policy; there is no push/FCM declaration to make and no background location. |
 
 **الخلاصة:** التذكيرات محلية بالكامل — تُجدول على الجهاز، ولا تُرسل أي بيانات إلى أي خدمة، والإذن يُطلب عند تفعيل أول تذكير فقط، ويُلغى التذكير فور السداد الكامل أو الأرشفة أو الحذف.
+
+---
+
+## 14. Launcher shortcuts · اختصارات المشغّل (3.6.0)
+
+أربعة اختصارات تظهر عند الضغط المطوّل على أيقونة «محفظتي». هذا القسم يحدّد بدقّة **ما يستطيعه الاختصار وما لا يستطيعه**، لأنه سطح جديد يمكن أن يُساء فهمه كأنه «تنفيذ سريع».
+
+| # | المعرّف · id | الرابط العميق · Deep link |
+|---|---|---|
+| ١ | `shortcut_expense` | `mahfazati://tx-new?kind=expense&source=shortcut` |
+| ٢ | `shortcut_income` | `mahfazati://tx-new?kind=income&source=shortcut` |
+| ٣ | `shortcut_transfer` | `mahfazati://tx-new?kind=transfer&source=shortcut` |
+| ٤ | `shortcut_search` | `mahfazati://transactions?focus=search&source=shortcut` |
+
+### 14.1 ما يفعله الاختصار · What a shortcut can do
+
+- **يفتح شاشة واحدة داخل التطبيق** فقط: شاشة إضافة حركة مع نوع محدّد مسبقاً، أو شاشة الحركات مع تركيز حقل البحث. لا شيء غير ذلك.
+- **يعبّئ الحقل مسبقاً** ولا يملأ مبلغاً: المبلغ والتصنيف والملاحظة تُدخل يدوياً، والحفظ يبقى **ضغطة صريحة** من المستخدم (`TxForm` لا يحفظ من رابط).
+- **يمرّ عبر `LockGate`**: إن كان التطبيق مقفلاً فلا تظهر أي شاشة قبل نجاح الرمز أو البصمة (أو اختيار المستخدم). الوجهة تُحفظ في الذاكرة وتُستأنف بعد الفتح فقط.
+- **يعمل كتنقّل عادي**: يُستخدم `router.push` لا `replace`، فيعود زر الرجوع إلى الشاشة السابقة بشكل طبيعي.
+
+### 14.2 ما لا يفعله الاختصار · What a shortcut never does
+
+- **لا مبلغ ولا ملاحظة في الرابط**: أي رابط يحمل `amount` أو `note` (أو `save`) يُرفض في وقت التشغيل، والرابط الرسمي المولّد لا يحتويهما أصلاً — فلا مبالغ مالية في سجلّ المشغّل ولا في أي نسخة من الرابط.
+- **لا حفظ تلقائي ولا كتابة**: لا يوجد مسار «سجّل هذه الحركة» من خارج التطبيق؛ لا حركة تُكتب إلا بعد ضغط «حفظ».
+- **لا صلاحيات جديدة**: الإضافة لا تلمس `uses-permission` إطلاقاً. الاختصار لا يطلب تخزيناً ولا كاميرا ولا تثبيت حزم ولا أي وصول شامل للملفات.
+- **لا عمل خلفي ولا شبكة**: لا مزامنة، لا تحليلات، لا نطاق جديد — الاختصار لا يفتح أي اتصال.
+- **لا تجاوز للقفل**: لا يوجد مسار يفتح شاشة مالية دون نجاح `LockGate`، ولا يُستهلك الاختصار قبل الفتح.
+- **لا بقاء بين عمليات التشغيل**: الوجهة المعلّقة تعيش في **ذاكرة العملية فقط**؛ لا `AsyncStorage` ولا `SecureStore`، فإقلاع بارد لا يعيد تنفيذ اختصار قديم.
+
+### 14.3 كيف يُفرَض ذلك · How it is enforced
+
+- **وقت البناء** (`plugins/withAndroidShortcuts.js`): يولّد أربعة عناصر `<shortcut>` فقط، بلا `categories` وبلا `android.shortcut.conversation`، ويكتب `<meta-data android:name="android.app.shortcuts"/>` داخل نشاط `MAIN` مرّة واحدة. و**حارس سياسة** يرفض الحقن كاملاً (تحذير صريح، والبناء يكمل) إذا كان المانيفست المحلول يحمل `android:allowBackup="true"`، أو ظهرت صلاحية من حقبة التخزين الواسع/تثبيت الحزم (`READ/WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`, `REQUEST_INSTALL_PACKAGES`)، أو احتوى أي رابط على `amount`/`save`/`note`.
+- **وقت التشغيل** (`src/lib/pending-route.ts`): قائمة بيضاء صريحة — مخطط `mahfazati://` ومساران فقط، مع رفض كل ما عداهما (بما فيه `http(s)` والمضيف المجهول و`kind=delete`)، وتخزين في الذاكرة، واستئناف واحد بـ`router.push`، وحاجز يمنع الاستئناف قبل استقرار توجيه الإقلاع وعندما لا يكون قرار الإقلاع هو الرئيسية.
+- **الترتيب مع القفل** (`src/components/LockGate.tsx`): الاستئناف يقع داخل تأثير React بعد تثبيت حالة «غير مغطّى» — أي بعد أن يصبح التطبيق مفتوحاً فعلاً — ويُصفَّر العلم فور عودة أي غطاء قفل. لا استئناف قبل الفتح إطلاقاً.
+
+### 14.4 الحدّ الصادق · Honest limits
+
+الاختصارات **ليست** مساراً أقصر يتجاوز القفل، ولا وسيلة لتسجيل مبلغ من شاشة المشغّل، ولا قناة لتمرير أرقام مالية عبر رابط قابل للمشاركة. من يملك الجهاز مفتوحاً يملك التطبيق كما كان قبل 3.6.0 — الاختصار يوفّر ضغطة واحدة، ولا يغيّر نموذج الأمان.

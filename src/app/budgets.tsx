@@ -4,6 +4,7 @@ import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { Card, Header, SectionTitle, Btn, Field, Screen, useTheme } from '../components/ui';
 import { TabBar } from '../components/TabBar';
+import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { budgetRows, todayMonthKey, categoryById } from '../lib/selectors';
@@ -42,7 +43,8 @@ export default function BudgetsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+    <ResponsiveNavigation>
+      <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <Screen>
         <Header title={t('budgets.title')} subtitle={t('budgets.subtitle', { month })} />
 
@@ -157,6 +159,7 @@ export default function BudgetsScreen() {
         </Card>
       </Screen>
       <TabBar />
-    </View>
+      </View>
+    </ResponsiveNavigation>
   );
 }

@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.5.0 (`versionCode` 8)
+**الإصدار · Version:** 3.6.0 (`versionCode` 9)
 **تاريخ السريان · Effective date:** 2026-12-08
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -42,6 +42,7 @@
 - **الصور (الإيصالات)** تُضغط وتُشفَّر بنفس المسار قبل حفظها في مجلد التطبيق الخاص.
 - **نسخ Android السحابية معطّلة** (`allowBackup=false`)، فلا تُنسخ بياناتك إلى خوادم Google.
 - **حماية إضافية**: منع لقطات الشاشة وتسجيلات الشاشة (`FLAG_SECURE`)، قفل مزدوج (رمز + بصمة)، قفل تلقائي بعد الغياب، ووضع إخفاء المبالغ.
+- **اختصارات المشغّل (3.6.0)**: أربعة اختصارات في الضغط المطوّل على الأيقونة (مصروف · دخل · تحويل · بحث)، وكل واحد منها **رابط عميق فقط** يفتح شاشة داخلية. الرابط **لا يحمل مبلغاً ولا ملاحظة ولا أمر حفظ**، ولا يطلب أي صلاحية، ولا يفتح أي اتصال شبكي؛ والوجهة القادمة من الاختصار تُحفظ **في ذاكرة التطبيق فقط** ولا تُكتب على القرص، وإن كان التطبيق مقفلاً فلا تُعرض أي شاشة قبل نجاح الرمز أو البصمة.
 
 ### ٤. القفل المزدوج: رمز الدخول (PIN) + البصمة
 
@@ -186,6 +187,17 @@ profileId / profileName / exportedAt
 - **المسح الشامل صار متحقَّقاً**: يعدّ كل مفاتيح التطبيق، يحذفها، ثم يعيد القراءة **ويتأكد أن شيئاً لم يبقَ**، وإن بقي مفتاح يُبلَّغ عن الفشل بدل إعلان نجاح كاذب.
 - الإصدار المعلن في `app.json` و`package.json`: **3.5.0**، و`versionCode` **8**.
 
+### ١٧. ما تغيّر في 3.6.0 — ولا بيانات جديدة
+
+هذا الإصدار **لا يجمع أي بيانات جديدة**، ولا يضيف أي SDK، ولا يوسّع أي صلاحية على الجهاز، ولا يضيف نطاق شبكة:
+
+- **واجهة Royal Emerald**: لوحة ألوان واحدة ورموز تصميم موحّدة — تغيير بصري فقط، بلا أي تغيير في التخزين ولا في التشفير ولا في الترحيل.
+- **تخطيط لوحي**: شريط تنقّل جانبي (Navigation Rail) على اللوحي وتخطيط Master-Detail على الشاشات العريضة — عرض فقط، ولا معالجة بيانات جديدة.
+- **أربعة اختصارات مشغّل** (مصروف · دخل · تحويل · بحث): كل اختصار **رابط عميق فقط** إلى شاشة داخلية. **لا يحمل مبلغاً ولا ملاحظة ولا أمر حفظ**، ولا يطلب أي صلاحية، ولا يفتح أي اتصال شبكي، ولا يسجّل أي حركة تلقائياً — الحفظ يبقى ضغطة صريحة داخل النموذج.
+- **القفل يبقى قبل كل شاشة**: الوجهة القادمة من اختصار تُحفظ في **ذاكرة التطبيق فقط** (لا في `AsyncStorage` ولا في `SecureStore`)، وتُستهلك مرّة واحدة بعد نجاح الرمز/البصمة أو اختيار المستخدم، ولا تُنفَّذ إطلاقاً إن كان التطبيق مقفلاً.
+- **لا صلاحيات جديدة**: مانيفست التطبيق كما هو؛ الاختصارات لا تحتاج أي صلاحية، وقائمة الاختصارات يعرضها نظام أندرويد نفسه لا التطبيق.
+- الإصدار المعلن في `app.json` و`package.json`: **3.6.0**، و`versionCode` **9**.
+
 ---
 
 <!-- ENGLISH -->
@@ -221,6 +233,7 @@ The app does not collect or transmit off your device — directly or on your beh
 - **Receipt images** are compressed and encrypted through the same path before being saved into the app's private folder.
 - **Android cloud backup is disabled** (`allowBackup=false`), so your data is never uploaded to Google servers.
 - **Extra hardening**: screenshot and screen-recording blocking (`FLAG_SECURE`), a dual PIN + biometric lock, auto-lock after absence, and a hidden-amounts mode.
+- **Launcher shortcuts (3.6.0)**: four long-press shortcuts (expense · income · transfer · search), each of them **only a deep link** that opens an in-app screen. The link **carries no amount, no note and no save command**, requests no permission and opens no network connection; the destination is held **in the app's memory only** and never written to disk, and while the app is locked nothing is shown before the PIN or biometric check succeeds.
 
 ### 3. Dual lock: PIN + biometrics
 
@@ -363,6 +376,17 @@ This release **collects no new data**, adds no SDK, widens no permission and add
 - **The full wipe is now verified**: it enumerates every app key, deletes them, re-reads the list and **asserts nothing remains** — a surviving key reports a failure instead of a false "erased" screen.
 - Declared version in `app.json` and `package.json`: **3.5.0**, `versionCode` **8**.
 
+### 16. What changed in 3.6.0 — and no new data collected
+
+This release **collects no new data**, adds no SDK, widens no permission and adds no network scope:
+
+- **The Royal Emerald identity**: one palette and shared design tokens — a visual change only, with no change to storage, encryption or migration.
+- **A tablet layout**: a Navigation Rail on tablets and a Master-Detail split on wide screens — presentation only, no new data processing.
+- **Four launcher shortcuts** (expense · income · transfer · search): each one is **only a deep link** into an in-app screen. It **carries no amount, no note and no save command**, requests no permission, opens no network connection and records nothing automatically — saving stays an explicit tap inside the form.
+- **The lock still gates every screen**: the destination coming from a shortcut is held **in the app's memory only** (never `AsyncStorage`, never `SecureStore`), is consumed once after a successful PIN/biometric check or user selection, and is never executed while the app is locked.
+- **No new permissions**: the app manifest is unchanged; shortcuts need no permission at all, and the shortcut list itself is drawn by Android, not by the app.
+- Declared version in `app.json` and `package.json`: **3.6.0**, `versionCode` **9**.
+
 ---
 
 ## Data safety — quick answers for the Play Console form · إجابات نموذج «أمان البيانات»
@@ -408,6 +432,7 @@ This release **collects no new data**, adds no SDK, widens no permission and add
 | Rate fetch hardening (2 MB cap, `Content-Type`, jump rejection, last valid price) · تقوية الأسعار | ✅ Built in |
 | Optional update check over `api.github.com` (disableable) · فحص تحديث اختياري | ✅ Never downloads or installs an APK |
 | Analytics, ads, trackers · تحليلات وإعلانات | ✅ None |
+| Launcher shortcuts (3.6.0): deep links only, no amount / no save / no permission · اختصارات المشغّل | ✅ LockGate still gates every link; the pending route lives in memory only |
 
 ---
 

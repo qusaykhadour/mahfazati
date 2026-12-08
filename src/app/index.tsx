@@ -2,25 +2,26 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useDir } from '../components/rtl';
 import { router, useFocusEffect } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import { TabBar } from '../components/TabBar';
+import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import { Logo } from '../components/Logo';
 import { Card, Empty, Screen, SectionTitle, Divider, useTheme, cardShadow } from '../components/ui';
 import { RateCard } from '../components/RateCard';
+import { RoyalBalanceCard } from '../components/RoyalBalanceCard';
 import { QuickTemplatesBar } from '../components/QuickTemplatesBar';
 import { budgetRows } from '../lib/selectors';
 import { recurringDue } from '../lib/recurring';
 import { debtsDueSoon, nettingPairs } from '../lib/netting';
 import { currencyExposure, fxSensitivity } from '../lib/exposure';
-import { formatMoney, formatNumber, fromSypMinor, rateQuote } from '../lib/money';
+import { formatMoney, formatNumber, fromSypMinor } from '../lib/money';
 import { isolateBidi } from '../lib/rtl';
+import { resumePendingShortcutRoute } from '../lib/pending-route';
 import {
   accountName,
   categoryById,
   groupByDay,
   monthKey,
   monthTotals,
-  totalWealth,
 } from '../lib/selectors';
 import type { Tx } from '../lib/types';
 import { useStore } from '../lib/store';
@@ -157,7 +158,6 @@ export default function HomeScreen() {
   const { t, locale } = useI18n();
   const { db, theme, ready, profileCount } = useStore();
   const hide = db.settings.hideAmounts === true;
-  const wealth = totalWealth(db);
 
   // أول استعمال: توجيه مبكر لشاشة الترحيب — فقط بعد اكتمال التحميل من القرص.
   // نُبعّد فقط عن الرئيسية (onboarding/profiles) ولا نعيد التوجيه إلى '/' أبداً —
@@ -199,6 +199,15 @@ export default function HomeScreen() {
       };
     }, [ready, profileCount])
   );
+
+  /**
+   * استئناف وجهة اختصار أندرويد المعلّقة (إن وجدت) عند كل تركيز للرئيسية.
+   * الدالة تأتي من `src/lib/pending-route.ts` (عقد مشترك مع وكيل الاختصارات):
+   * هي من يقرّر هل هناك وجهة معلّقة بعد نجاح القفل، ولا ترمي أبداً — لذا يُهمَل
+   * الناتج عمداً ولا نُدخل أي حالة إلى هذه الشاشة.
+   */
+  useFocusEffect(React.useCallback(() => { void resumePendingShortcutRoute(); }, []));
+
   const identityLabel =
     identity.user && identity.space
       ? `${identity.user} · ${identity.space}`
@@ -207,7 +216,8 @@ export default function HomeScreen() {
   const groups = groupByDay([...db.txs].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 80), locale);
 
   return (
-    <View style={{ flex: 1 }}>
+    <ResponsiveNavigation>
+      <View style={{ flex: 1 }}>
       <Screen>
         <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 11 }}>
           <View style={{ borderRadius: 15, overflow: 'hidden' }}>
@@ -273,100 +283,9 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        <LinearGradient
-          colors={theme.gradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[
-            { borderRadius: 26, padding: 20, gap: 4, overflow: 'hidden' },
-            cardShadow(theme),
-          ]}
-        >
-          <View
-            style={{
-              position: 'absolute',
-              width: 230,
-              height: 230,
-              borderRadius: 999,
-              backgroundColor: theme.headerCard,
-              top: -110,
-              left: -70,
-            }}
-          />
-          <View
-            style={{
-              position: 'absolute',
-              width: 200,
-              height: 200,
-              borderRadius: 999,
-              backgroundColor: theme.headerCardAlt,
-              bottom: -120,
-              right: -40,
-            }}
-          />
-
-          <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
-            <Text style={{ color: theme.onHeaderMuted, fontSize: 12.5, flex: 1, textAlign: alignText }}>
-              {t('home.total')}
-            </Text>
-            <View
-              style={{
-                paddingHorizontal: 9,
-                paddingVertical: 4,
-                borderRadius: 999,
-                backgroundColor: theme.headerCard,
-              }}
-            >
-              <Text style={{ color: theme.onHeader, fontSize: 10.5, fontWeight: '800' }}>
-                {t('home.accountsCount', { n: db.accounts.filter((account) => !account.archived).length })}
-              </Text>
-            </View>
-          </View>
-
-          <Text
-            style={{
-              color: theme.onHeader,
-              fontSize: 31,
-              fontWeight: '900',
-              textAlign: alignText,
-              marginTop: 2,
-            }}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {formatMoney(wealth.syp, 'SYP', { hidden: hide })}
-          </Text>
-          <Text style={{ color: theme.onHeader, fontSize: 14.5, textAlign: alignText }}>
-            ≈ {formatMoney(wealth.usd, 'USD', { hidden: hide })}
-          </Text>
-
-          <View style={{ flexDirection: dirRow, gap: 8, marginTop: 10 }}>
-            <View
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 999,
-                backgroundColor: theme.headerCard,
-              }}
-            >
-              <Text style={{ color: theme.onHeader, fontSize: 10.5, fontWeight: '700' }}>
-                {t('home.marketBuy', { buy: rateQuote(db.settings, 'USD').buy || '—', sell: rateQuote(db.settings, 'USD').sell || '—' })}
-              </Text>
-            </View>
-            <View
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 999,
-                backgroundColor: theme.headerCard,
-              }}
-            >
-              <Text style={{ color: theme.onHeader, fontSize: 10.5, fontWeight: '700' }}>
-                {t('home.official', { buy: rateQuote(db.settings, 'USD', 'official').buy || '—' })}
-              </Text>
-            </View>
-          </View>
-        </LinearGradient>
+        {/* بطاقة الرصيد الملكية — أول بطاقة تحت الترويسة، وهي مركز الشاشة.
+            كل الحساب والجمع بـBigInt داخل المكوّن، وزر العين يقلب hideAmounts. */}
+        <RoyalBalanceCard />
 
         <View style={{ flexDirection: dirRow, gap: 10 }}>
           <QuickAction
@@ -394,10 +313,6 @@ export default function HomeScreen() {
 
         {/* شريط القوالب السريعة: تسجيل الحركة المتكررة بضغطة واحدة */}
         <QuickTemplatesBar />
-
-        {/* بطاقة أسعار الصرف المضغوطة — بعد الأرصدة والإجراءات السريعة مباشرة،
-            فتبقى البطاقة المتدرّجة وإجراءاتها داخل أول شاشة. الحاسبة مطويّة افتراضياً. */}
-        <RateCard />
 
         <Card style={{ paddingVertical: 14 }}>
           <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
@@ -631,12 +546,17 @@ export default function HomeScreen() {
           ))
         )}
 
+        {/* بطاقة أسعار الصرف — آخر الشاشة بعد «آخر الحركات»: وظيفة مساندة لا تزاحم
+            بطاقة الرصيد ولا إجراءاتها. مطويّة افتراضياً، والاختيار يُحفظ في الإعدادات. */}
+        <RateCard />
+
         <View style={{ alignItems: 'center', gap: 4, marginTop: 6 }}>
           <Logo size={22} withBackground={false} />
           <Text style={{ color: theme.muted, fontSize: 10.5 }}>{t('home.footer')}</Text>
         </View>
       </Screen>
       <TabBar />
-    </View>
+      </View>
+    </ResponsiveNavigation>
   );
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { ExportProofHost } from '../components/ExportProof';
 import { UndoProvider } from '../context/UndoContext';
 import { migrateCryptoV1ToV2 } from '../lib/migration';
 import { bootTarget } from '../lib/boot';
+import { captureShortcutUrl, markBootNavigationSettled } from '../lib/pending-route';
 import { notificationSignature, refreshNotifications } from '../lib/notifications';
 import { useRtlLayout } from '../lib/rtl';
 import { useEffect, useMemo } from 'react';
@@ -34,12 +35,39 @@ function RootStack() {
     // ترحيل التشفير عند الإقلاع (SPEC §4): آمن للتكرار، لا يحذف v1 قبل نجاح إعادة التشفير
     migrateCryptoV1ToV2().catch((e) => console.warn('crypto migration:', e));
   }, [ready]);
+  // ── اختصارات المشغّل (v3.6.0): التقاط Deep Link فقط، و**لا تنقّل من هنا** ──
+  // سبب الفصل: `LockGate` وحده يعرف متى يكون الجهاز مفتوحاً فعلاً. هنا نُخزّن الوجهة
+  // في الذاكرة (انظر src/lib/pending-route.ts) ثم يستأنفها هو بعد تثبيت الفتح.
+  // نلتقط الرابط الأول (إقلاع بارد من اختصار) وكل رابط دافئ (onNewIntent)، مرّة واحدة
+  // لكل عمر الجذر، مع تنظيف المستمع عند التفكيك.
+  useEffect(() => {
+    let alive = true;
+    void Linking.getInitialURL()
+      .then((url) => {
+        if (alive) captureShortcutUrl(url, { initial: true });
+      })
+      .catch(() => {
+        // لا رابط أول (إقلاع عادي): لا شيء نلتقطه
+      });
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      // الرابط الدافئ يمرّ بنفس المصافي: مخطط التطبيق + مسار مسموح فقط
+      captureShortcutUrl(url);
+    });
+    return () => {
+      alive = false;
+      subscription.remove();
+    };
+  }, []);
+
   // توجيه واحد بعد الجاهزية: منتقي الشخصيات عند وجود شخصيتين أو أكثر، وإلا الشاشة الرئيسية
   // (وهي نفسها توجّه إلى onboarding عند أول تشغيل). قرار واحد من bootTarget — بلا سباق.
   useEffect(() => {
     if (!ready || navigated) return;
     setNavigated(true);
     router.replace(bootTarget(db, profileCount));
+    // حاجز سباق الاختصار: يُعلن أن قرار الإقلاع صدر فعلاً، فلا يستأنف الاختصار
+    // إلا بعده — ولو دهسه replace الإقلاع لضاعت وجهة المستخدم.
+    markBootNavigationSettled();
   }, [ready, navigated]);
 
   // مزامنة التنبيهات المحلية المجدولة (ديون مستحقة + معاملات متكررة) بعد أي تغيير يمسّها.

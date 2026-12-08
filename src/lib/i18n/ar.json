@@ -802,5 +802,17 @@
   "update.autoOn": "مفعّل",
   "update.autoOff": "معطّل",
   "update.autoNote": "فحص واحد يومياً كحد أقصى: قراءة عامة من GitHub بلا حساب وبلا أي بيانات شخصية. إيقافه لا يعطّل زر التحقق اليدوي.",
-  "backup2.passNeeded": "أدخل كلمة مرور النسخة (٨ محارف فأكثر)"
+  "backup2.passNeeded": "أدخل كلمة مرور النسخة (٨ محارف فأكثر)",
+  "home.wealth.title": "إجمالي الثروة",
+  "home.amounts.show": "إظهار المبالغ",
+  "home.amounts.hide": "إخفاء المبالغ",
+  "home.rateCard.toggle": "أسعار الصرف — {state}. اضغط للتوسيع أو الطي",
+  "rates.lastUpdate": "آخر تحديث",
+  "rates.badge.fresh": "حديث",
+  "rates.badge.stale": "قديم",
+  "nav.primary": "التنقّل الرئيسي",
+  "masterDetail.txEmpty": "اختر حركة من القائمة",
+  "masterDetail.debtEmpty": "اختر ديناً من القائمة",
+  "masterDetail.accountEmpty": "اختر حساباً من القائمة",
+  "masterDetail.emptyHint": "تفاصيل العنصر المختار تظهر هنا."
 }

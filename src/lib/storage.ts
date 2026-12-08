@@ -406,6 +406,8 @@ function migrateSettings(rawSettings: Record<string, unknown>, base: Settings): 
   // إعدادات الأمان إجبارياً منطقية صحيحة
   next.lockEnabled = next.lockEnabled === true;
   next.hideAmounts = next.hideAmounts === true;
+  // بطاقة الأسعار مطويّة افتراضياً في v3.6.0: الغياب يعني مطويّة، فلا ترحيل مطلوب
+  next.rateCardCollapsed = next.rateCardCollapsed !== false;
   next.welcomed = next.welcomed === true;
   if (typeof next.userName !== 'string' || next.userName.length > 80) next.userName = undefined;
   return next;

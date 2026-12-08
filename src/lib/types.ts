@@ -194,6 +194,15 @@ export interface Settings {
   welcomed?: boolean;
   /** اسم المالك (اختياري، للترحيب) */
   userName?: string;
+  /**
+   * بطاقة أسعار الصرف في الرئيسية: مطويّة (true) أم متوسّعة (false)؟
+   * الغياب = مطويّة (الافتراضي المطلوب)، فنسخ المستخدمين القدامى تفتح مطويّة
+   * بلا أي ترحيل. `storage.ts` يدمج الإعدادات الخام كما هي فتبقى القيمة محفوظة،
+   * ولا حاجة لتعديل `storage.ts` — يُستحسن فقط تطبيعها هناك مع بقية الحقول
+   * المنطقية إن أضاف المنسّق السطر:
+   *   `next.rateCardCollapsed = next.rateCardCollapsed !== false;`
+   */
+  rateCardCollapsed?: boolean;
 }
 
 export interface DB {

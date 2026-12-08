@@ -83,12 +83,12 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
   }
 });
 
-/* 3 — versionCode 8 is configured and documented outside the changelog */
-check('android.versionCode is 8 and a non-CHANGELOG doc states it', (problems) => {
-  if (versionCode !== 8) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 8`);
-  const mention = /versionCode[^0-9]{0,12}8\b/;
+/* 3 — versionCode 9 is configured and documented outside the changelog */
+check('android.versionCode is 9 and a non-CHANGELOG doc states it', (problems) => {
+  if (versionCode !== 9) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 9`);
+  const mention = /versionCode[^0-9]{0,12}9\b/;
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
-    problems.push('neither SECURITY.md nor README.md states `versionCode` 8');
+    problems.push('neither SECURITY.md nor README.md states `versionCode` 9');
   }
 });
 
@@ -288,6 +288,57 @@ check('no UTF-8 BOM and no I18nManager.forceRTL in tracked source', (problems) =
     const code = stripComments(bytes.toString('utf8'));
     if (/forceRTL/.test(code)) {
       problems.push(`${label}: executable code references I18nManager.forceRTL (RTL is derived from src/lib/rtl.ts only)`);
+    }
+  }
+});
+
+/* 12 — the v3.6.0 launcher-shortcut surface is documented precisely */
+check('launcher shortcuts documented: 4 deep links, no amount/save, LockGate, memory-only pending route', (problems) => {
+  const security = doc['SECURITY.md'];
+  const readme = doc['README.md'];
+  const privacy = doc['PRIVACY_POLICY.md'];
+
+  /* كل رابط من الروابط الأربعة مذكور حرفياً في سياسة الأمان */
+  const deepLinks = [
+    'mahfazati://tx-new?kind=expense&source=shortcut',
+    'mahfazati://tx-new?kind=income&source=shortcut',
+    'mahfazati://tx-new?kind=transfer&source=shortcut',
+    'mahfazati://transactions?focus=search&source=shortcut',
+  ];
+  for (const link of deepLinks) {
+    if (!security.includes(link)) {
+      problems.push(`SECURITY.md does not document the ${link} shortcut deep link`);
+    }
+  }
+
+  /* السطح موصوف بالعربية والإنجليزية في README كما في بقية الوثيقة */
+  if (!/shortcuts?/i.test(readme)) problems.push('README.md never mentions the launcher shortcuts (English)');
+  if (!/اختصار/.test(readme)) problems.push('README.md never mentions the launcher shortcuts (Arabic)');
+
+  /* القفل يبقى بوابةً قبل كل رابط عميق */
+  if (!/LockGate/.test(security)) {
+    problems.push('SECURITY.md does not state that LockGate still gates every shortcut deep link');
+  }
+
+  /* لا حفظ تلقائي من رابط */
+  const noAutoSave = /no automatic sav|not auto-saved|never saved automatically|no auto-save/i;
+  const noAutoSaveAr = /لا حفظ تلقائي|بلا حفظ تلقائي/;
+  if (!noAutoSave.test(security) && !noAutoSaveAr.test(security)) {
+    problems.push('SECURITY.md does not state that a shortcut never saves automatically');
+  }
+
+  /* الوجهة المعلّقة في الذاكرة فقط (لا قرص ولا تخزين دائم) */
+  const memoryOnly = /in memory only|in the app's memory only|في الذاكرة فقط|في ذاكرة التطبيق فقط/;
+  if (!memoryOnly.test(security) && !memoryOnly.test(privacy)) {
+    problems.push('neither SECURITY.md nor PRIVACY_POLICY.md states that the pending shortcut route lives in memory only');
+  }
+
+  /* لا رابط موثَّق يحمل مبلغاً أو أمر حفظ أو ملاحظة */
+  const documentedLinks =
+    `${security}\n${readme}\n${privacy}`.match(/mahfazati:\/\/[^\s<>"'()\]]+/g) || [];
+  for (const link of documentedLinks) {
+    if (/[?&](amount|save|note)=/.test(link)) {
+      problems.push(`a documented shortcut deep link carries a forbidden parameter: ${link}`);
     }
   }
 });

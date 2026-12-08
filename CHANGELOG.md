@@ -1,5 +1,32 @@
 # Changelog
 
+## [3.6.0] — 2026-12-08
+
+Design release: the app now wears the **Royal Emerald Banking** identity, the home screen leads with a luxury wealth card and a collapsible exchange-rate card, tablets (Redmi Pad 2) get a navigation rail and master-detail screens, and Android gains **four launcher shortcuts** that are lock-gated and cannot carry an amount.
+
+### Added
+- **Design system (`src/theme/design-tokens.ts`)**: the single source of truth for the emerald/gold palette (`#0B1914` / `#D4AF37` / `#F5F7F6` / `#C4D1CA` / `#9BAEA4`), semantic colours, spacing, radii, shadows, typography (phone/tablet), motion, z-index and the responsive contract `compact < 600dp` · `medium 600–767dp` · `expanded >= 768dp` (Redmi Pad 2: 800dp portrait, 1280dp landscape). Ships `contrastRatio()`, `meetsAA()`, `accessibleFontSize()` (font scale clamped to 200 %) and `getRailWidth()`/`getContentMaxWidth()`.
+- **Accessibility proof**: every text token was measured against every surface it is used on and passes **WCAG AA** — `text` 15.6:1 on cards, `textSub` 10.65:1, `muted` 7.18:1, `gold` 11.25:1, `income` 8.73:1, `expense` 6.37:1, `onPrimary` on gold 9.06:1. `colors.disabled` was lifted from `#6F847A` to `#7A8F85` because the old value measured 4.20:1 on cards.
+- **`RoyalBalanceCard`** (`src/components/RoyalBalanceCard.tsx`): emerald gradient + gold border hero card, total wealth computed by summing per-currency buckets in **`BigInt`** minor units and converting once per bucket (integer rate micro-units, half-away-from-zero rounding, unpriced currencies excluded instead of being valued at zero), month-net line, up to three currency chips, and a **>= 48dp eye button** toggling `settings.hideAmounts`. When hidden, the digits are not rendered and the number block is removed from the accessibility tree (`accessible={false}`, `accessibilityElementsHidden`, `importantForAccessibility="no-hide-descendants"`), so TalkBack can never read a balance.
+- **Collapsible `RateCard`**: collapsed by default with title, last-update time and a fresh/stale badge; the header is a single pressable (`accessibilityState={{ expanded }}`) that expands to the prices table + converter. The choice persists in the new `Settings.rateCardCollapsed` (absence = collapsed, normalised in `storage.ts`).
+- **Tablet navigation rail** (`src/components/ResponsiveNavigation.tsx`): 80dp icon-only rail at 600–767dp, 228dp rail with gold active state at `>= 768dp`, content offset by real layout (logical start, RTL/LTR from the app language only) and capped by `contentMaxWidth` so cards never stretch. **`Master-Detail`** panes (list 42 % / detail 58 %) on `transactions`, `debts` and `accounts`, with a detail placeholder and the phone layout byte-for-byte unchanged below 768dp. Every screen now renders through the wrapper, so a tablet never ends up with no navigation.
+- **Four Android launcher shortcuts** (`plugins/withAndroidShortcuts.js`): expense / income / transfer / search (`mahfazati://tx-new?kind=…&source=shortcut`, `mahfazati://transactions?focus=search&source=shortcut`), with 24×24 monochrome vector drawables, Arabic + English `strings.xml`, the `android.app.shortcuts` meta-data in the main activity, and a **policy guard** that refuses to inject when `allowBackup` is true, when a launcher-era permission appears, when a link carries `amount=`/`save=`/`note=`, or when `android.shortcut.conversation` is requested — it warns loudly instead of failing the build.
+- **Lock-gated shortcut routing** (`src/lib/pending-route.ts`): the deep link is captured in memory only (never persisted) and resumed **after** `LockGate` commits the unlocked state, only once, only when `bootTarget()` would land on the home screen, with a single-shot guard, duplicate-path de-dupe and a restore on a failed `push`. The search shortcut focuses the search field (`autoFocus` from `focus=search`) without saving or executing anything.
+
+### Changed
+- `expo.version` → **3.6.0**, `android.versionCode` → **9** (`package.json` and `package-lock.json` bumped to match).
+- `src/components/ui.tsx` re-exports the tokens and `useTheme()` now resolves through `themeOf()`; the dark theme is rebuilt from the Royal Emerald palette (bg `#0B1914` instead of `#0A0D12`), the light theme keeps its look with four AA fixes.
+- Every screen wraps its tree in `<ResponsiveNavigation>`; `TabBar` renders `null` on rails and exposes `accessibilityRole`/`Label`/`State`, and header/setting icon buttons grew to the 48dp minimum.
+- **12 new translation keys** (`home.wealth.title`, `home.amounts.show|hide`, `home.rateCard.toggle`, `rates.lastUpdate`, `rates.badge.fresh|stale`, `nav.primary`, `masterDetail.txEmpty|debtEmpty|accountEmpty|emptyHint`) → **816/816** ar/en, UTF-8 without BOM.
+- `scripts/verify-docs-sync.cjs` expects `versionCode 9` and adds a 12th check: the launcher-shortcut policy is documented (4 deep links, no `amount`/`save`, LockGate, memory-only pending route).
+
+### Notes
+- Tests: **43 suites / 627 assertions**, including the new design-token AA/font-scale suite (23 cases) and the shortcut suite (31 cases) that proves the policy guard and the lock/boot ordering.
+- Rate pills (سودا/رسمي) stay visible while amounts are hidden — they are public market prices, not holdings.
+- The bottom bar grew ~8dp on phones because every tab now guarantees a 48dp target; the phone master-detail path renders zero extra views.
+- `UndoSnackbar` still hard-codes its gold label colour; on the new light-mode gold that measures 3.41:1 for 13px bold text — it should switch to a theme-derived `onGold` token in a follow-up.
+- Nothing was verified on a real device or emulator (no local Android build allowed); rail/master-detail were validated by types, tokens and tests. A Redmi Pad 2 pass at 360/600/800/1280dp with 200 % font scale is still recommended.
+
 ## [3.5.0] — 2026-12-08
 
 Architecture release: an encrypted, column-level SQLite engine and its atomic migration are built and covered by tests, the blind-audit findings on 3.4.0 are closed, the Gradle repository flakiness gets a root fix for CI, and the new 1024 px store icon is adopted.

@@ -691,5 +691,25 @@
 - **GitHub Pages**: أُضيف `docs/.nojekyll` (ملف فارغ) لمنع معالجة Jekyll لمجلد `/docs`.
 - **الاختبار المحلي للإصلاح**: `patchIncludedBuildSettings` نُفِّذ مرتين على نسخة من ملف RN الحقيقي → «foojay-commented» ثم «skipped-marker»، والملف متطابق بايتاً بعد التشغيل الثاني، وسطر foojay النشط اختفى.
 
+### تأكيد نجاح `v3.5.0` على GitHub Actions
+
+- الالتزام `4aed1ce` والوسم `v3.5.0` (أُعيد توجيهه بـ`-f`) رُفعا إلى `origin/main`.
+- **`CI #76`** (`main` @ `4aed1ce`): ✅ نجاح — الفحوص + بناء APK/AAB + التحقق من الحزمة.
+- **`CI #77`** (الوسم `v3.5.0` @ `4aed1ce`): ✅ نجاح — بما فيها الوظيفة الموسومة التي كانت تفشل في 66 ثانية، وصارت تُكمل `Build release APK + AAB` في نحو 11 دقيقة.
+- **`pages-build-deployment #3`**: ✅ نجاح بعد إضافة `docs/.nojekyll` (كان `failure` قبلها).
+
+## 2026-12-08 — إصدار **`v3.6.0`**: نظام «Royal Emerald Banking» + تجربة التابلت (Redmi Pad 2) + أربعة اختصارات أندرويد
+
+نُفِّذت الحزمة بأربعة وكلاء متوازيين بعزل تام للملفات، ثم وحّد المنسّق الإغلاق (i18n، الإصدار، الوثائق، السجلات) وشغّل الفحوص محلياً. **لا بناء Android محلي**.
+
+- **الوكيل ١ — نظام التصميم والتباين (`src/theme/design-tokens.ts`, `ui.tsx`, `theme.ts`, اختبارات)**: لوحة زمردية/ذهبية واحدة كمصدر حقيقة، توكنات مسافات/radii/ظلال/طباعة/حركة، وعقد تخطيط `compact < 600` · `medium 600–767` · `expanded >= 768`. أُضيفت `contrastRatio`/`meetsAA`/`accessibleFontSize` (سقف 200%). كل زوج نص/خلفية اجتاز **WCAG AA**: `text` 15.6:1، `textSub` 10.65:1، `muted` 7.18:1، `gold` 11.25:1، `income` 8.73:1، `expense` 6.37:1 — ورُفع `disabled` من `#6F847A` إلى `#7A8F85` لأنه كان 4.20:1 على البطاقات. الثيم الداكن أُعيد بناؤه من التوكنات (`#0B1914`)، والفاتح بقي بشكله مع أربعة إصلاحات تباين. `ui.tsx` يعيد تصدير التوكنات دون كسر أي تصدير قائم.
+- **الوكيل ٢ — الرئيسية وبطاقة الأسعار (`RoyalBalanceCard.tsx`, `RateCard.tsx`, `index.tsx`, `types.ts`)**: بطاقة ثروة بتدرّج زمردي وإطار ذهبي، جمع **BigInt** لكل عملة وتحويل واحد لكل حاوية (بدون أي تراكم عائم)، زر عين **48dp** يبدّل `hideAmounts`، وعند الإخفاء لا تُصيَّر الأرقام ولا تصل شجرة TalkBack (`accessibilityElementsHidden`). بطاقة الأسعار صارت مطويّة افتراضياً (عنوان + آخر تحديث + شارة حديث/قديم) وتتوسع بالضغط، والحالة تُحفظ في `Settings.rateCardCollapsed` (الغياب = مطويّة، مع تطبيع في `storage.ts`). في الرئيسية: البطاقة أولاً، وبطاقة الأسعار آخر الشاشة بعد «آخر الحركات»، مع استدعاء `resumePendingShortcutRoute()` في `useFocusEffect`.
+- **الوكيل ٣ — التابلت (`ResponsiveNavigation.tsx`, `TabBar.tsx`, ثلاث شاشات)**: شريط تنقّل جانبي 80dp مطوي (600–767) و228dp موسّع (≥768) يتبع الاتجاه منطقياً عبر `direction` + ترتيب طبيعي بلا `row-reverse`، ومحتوى مُزاح فعلياً ومحدود بـ`contentMaxWidth`. تخطيط **Master-Detail** (قائمة 42% / تفاصيل 58%) في `transactions` و`debts` و`accounts`، وشاشات الهاتف كما هي حرفياً. `TabBar` يعيد `null` على الـRail ويحمل الآن `accessibilityRole/Label/State` وأهداف لمس 48dp.
+- **الوكيل ٤ — الاختصارات والوثائق (`withAndroidShortcuts.js`, `pending-route.ts`, `_layout.tsx`, `LockGate.tsx`, الوثائق, البوابة)**: أربعة اختصارات (مصروف، دخل، تحويل، بحث) بمسارات `mahfazati://…` وأيقونات vector أحادية اللون وتسميات `ar/en`، مع **حارس سياسة** يمنع `allowBackup=true` وصلاحيات اللانشر القديمة وأي `amount=/save=/note=` و`android.shortcut.conversation` (تحذير صارخ بدل إسقاط البناء). الوجهة تُلتقط في الذاكرة فقط وتُستأنف **بعد** تثبيت حالة الفتح في `LockGate`، مرة واحدة، وبعد `markBootNavigationSettled`، مع حارس سباق `bootTarget` وإزالة تكرار المسار. اختصار البحث صار يركّز حقل البحث (`focus=search` + `autoFocus`) دون حفظ أو تنفيذ.
+- **المنسّق — الإصدار والتوحيد**: `app.json` (إضافة `./plugins/withAndroidShortcuts` + `3.6.0`/`versionCode 9`)، `package.json` و`package-lock.json`، **12 مفتاح ترجمة جديداً** (`home.wealth.title`, `home.amounts.show|hide`, `home.rateCard.toggle`, `rates.lastUpdate`, `rates.badge.fresh|stale`, `nav.primary`, `masterDetail.txEmpty|debtEmpty|accountEmpty|emptyHint`) → **816/816**، وتغليف بقية الشاشات (`index`, `savings`, `reports`, `recurring`, `budgets`, `settings`) بـ`ResponsiveNavigation` كي لا يبقى تابلت بلا تنقّل، وتطبيع `rateCardCollapsed` في `storage.ts`.
+- **الفحوص**: `npx tsc --noEmit` نظيف · `npx jest` **43 مجموعة / 627 اختباراً ناجحاً** (كانت 41/573؛ +2 مجموعات و+54 اختباراً: 23 لتوكنات التصميم و31 للاختصارات) · `check:i18n` (**816/816**) · `check:docs` (**12/12**) · **صفر BOM** · لا `I18nManager.forceRTL` · لا `MANAGE_EXTERNAL_STORAGE` · **لا بناء Android محلي**.
+- **ملاحظات صادقة**: (١) لم يُختبر أي شيء على جهاز/محاكي — تخطيط التابلت والـRail والرسوم تُحقّقت بالأنواع والتوكنات والاختبارات فقط، وتحتاج جولة على Redmi Pad 2 (360/600/800/1280dp وخط 200%). (٢) شريط التنقّل السفلي زاد ~8dp على الهاتف لأن كل تبويب يضمن هدف 48dp. (٣) شرائح سعر السوق تبقى ظاهرة عند `hideAmounts` لأنها أسعار معلنة لا أرصدة. (٤) `UndoSnackbar` ما زال يثبّت لون نص ذهبي (`#171204`) يقيس 3.41:1 على الذهبي الفاتح الجديد — يحتاج توكن `onGold` في متابعة. (٥) الاختصارات لا تُحفظ عبر إعادة تشغيل العملية (بايت التصميم: رابط اللانشر لا يُدوَّن)، والمُستأنَف يُستهلك مرة واحدة فقط.
+
+
 
 

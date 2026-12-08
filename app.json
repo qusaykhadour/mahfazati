@@ -2,7 +2,7 @@
   "expo": {
     "name": "محفظتي",
     "slug": "mahfazati",
-    "version": "3.5.0",
+    "version": "3.6.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "mahfazati",
@@ -20,7 +20,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "allowBackup": false,
-      "versionCode": 8,
+      "versionCode": 9,
       "softwareKeyboardLayoutMode": "resize",
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -66,6 +66,7 @@
       "./plugins/withFlagSecure",
       "./plugins/withTabletFeatures",
       "./plugins/withGradleMirrors",
+      "./plugins/withAndroidShortcuts",
       [
         "expo-build-properties",
         {

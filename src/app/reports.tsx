@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
+import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import { PieChart } from '../components/PieChart';
 import { Btn, Card, Chip, Divider, Empty, Header, Screen, SectionTitle, useTheme } from '../components/ui';
 import { CURRENCIES, formatMoney, percent } from '../lib/money';
@@ -165,7 +166,8 @@ export default function ReportsScreen() {
   };
 
   return (
-    <View style={{ flex: 1 }}>
+    <ResponsiveNavigation>
+      <View style={{ flex: 1 }}>
       <Screen>
         <Header title={t('reports.title')} subtitle={monthLabel(month, locale)} />
 
@@ -624,6 +626,7 @@ export default function ReportsScreen() {
         ) : null}
       </Screen>
       <TabBar />
-    </View>
+      </View>
+    </ResponsiveNavigation>
   );
 }

@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
+import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import {
   Btn,
   Card,
@@ -36,7 +37,8 @@ export default function SavingsScreen() {
   const targetUsd = fromSypMinor(targetSyp, 'USD', db.settings);
 
   return (
-    <View style={{ flex: 1 }}>
+    <ResponsiveNavigation>
+      <View style={{ flex: 1 }}>
       <Screen>
         <Header
           title={t('savings.title')}
@@ -199,6 +201,7 @@ export default function SavingsScreen() {
         <Btn label={t('savings.add')} icon="＋" variant="soft" onPress={() => router.push('/goal-form')} />
       </Screen>
       <TabBar />
-    </View>
+      </View>
+    </ResponsiveNavigation>
   );
 }

@@ -5,6 +5,7 @@ import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
+import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import {
   Btn,
   Card,
@@ -1014,7 +1015,8 @@ export default function SettingsScreen() {
   );
 
   return (
-    <View style={{ flex: 1 }}>
+    <ResponsiveNavigation>
+      <View style={{ flex: 1 }}>
       {/*
         تمرير واعٍ بلوحة المفاتيح بدل ScrollView العادي: حقول الرمز/الأسعار
         تبقى ظاهرة فوق اللوحة. الإطار الآمن والخلفية من `Screen` بلا تمرير داخلي
@@ -2103,6 +2105,7 @@ export default function SettingsScreen() {
         </KeyboardAwareScrollView>
       </Screen>
       <TabBar />
-    </View>
+      </View>
+    </ResponsiveNavigation>
   );
 }

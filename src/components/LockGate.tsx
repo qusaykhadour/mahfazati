@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { usePathname } from 'expo-router';
 import { Btn, useTheme } from './ui';
 import { Logo } from './Logo';
 import { UserGate } from './UserGate';
@@ -44,6 +45,15 @@ import {
 } from '../lib/pin-crypto';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import {
+  clearPendingShortcutRoute,
+  getPendingShortcutRoute,
+  markAppLocked,
+  markAppUnlocked,
+  registerShortcutBootContext,
+  resumePendingShortcutRoute,
+  subscribePendingShortcutRoute,
+} from '../lib/pending-route';
 
 /** زر المسح في لوحة الأرقام — يُستبدل بنص الترجمة عند العرض */
 const BACKSPACE = '⌫';
@@ -144,7 +154,7 @@ async function readDeviceLock(): Promise<BiometricStatus | null> {
  * المساحة المختارة كالمعتاد. جهاز بلا قفل نظامي = لا طبقة إضافية إطلاقاً.
  */
 export function LockGate({ children }: { children: React.ReactNode }) {
-  const { db, reloadActiveProfile } = useStore();
+  const { db, ready, profileCount, reloadActiveProfile } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
   const enabled = db.settings.lockEnabled === true;
@@ -748,6 +758,60 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const showBootCover = !gateChecked || gateCounterCover;
   /** هل يغطي أي غطاء ملء الشاشة محتوى التطبيق الآن؟ (يُخفي شريط التراجع بلا تفكيكه) */
   const appCovered = showGate || showBootCover || showLock;
+
+  /* ---------- اختصارات المشغّل: استئناف الوجهة بعد الفتح فقط ---------- */
+
+  /**
+   * المسار الحالي في مرجع: يُستعمل لكشف أن راوتر إكسبو سبقنا إلى وجهة الاختصار
+   * (رابط دافئ وصل تحت غطاء القفل) فلا ندفع شاشة ثانية مطابقة للمكدّس.
+   */
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
+
+  /**
+   * سياق الإقلاع لـ`resumePendingShortcutRoute`: قرار `bootTarget` يحتاج قاعدة
+   * البيانات وعدد المستخدمين والجاهزية، ويعيش في المتجر — لا في وحدة المسار —
+   * لذلك يُسجَّل هنا كمرجع حيّ (يُحدَّث مع كل تغيّر) بدل تمريره في العقد.
+   */
+  useEffect(() => {
+    registerShortcutBootContext(() => ({ db, profileCount, ready }));
+  }, [db, profileCount, ready]);
+
+  /**
+   * بوابة اختصارات المشغّل — الترتيب هنا هو الضمانة:
+   *  ١) ما دام أي غطاء ملء الشاشة معروضاً (قفل/بوابة مستخدمين/غطاء إقلاع) فالتطبيق
+   *     **مقفل** بحسب هذه الوحدة: تُصفَّر الحالة ولا يُستأنف أي شيء.
+   *  ٢) عندما يصير `appCovered === false` فالفتح **صار مثبَّتاً في الـcommit**
+   *     (التأثير يعمل بعد التثبيت لا قبله) — وعندها فقط `markAppUnlocked` ثم
+   *     `resumePendingShortcutRoute` (push مرة واحدة، فيعمل زر الرجوع).
+   *  ٣) قبل الاستئناف: إن كان المسار الحالي هو وجهة الاختصار نفسها فالراوتر وصل
+   *     إليها بنفسه أثناء الغطاء — تُسقط الوجهة المعلّقة ولا تُدفع مرّتين.
+   *  ٤) الاشتراك يغطّي التقاطاً جديداً بينما التطبيق مفتوح، وكذلك إعلان استقرار
+   *     توجيه الإقلاع — فلا تضيع وجهة بسبب ترتيب التزامن.
+   * لا يُلمس منطق القفل نفسه: هذه طبقة استئناف فقط.
+   */
+  useEffect(() => {
+    if (appCovered) {
+      markAppLocked();
+      return;
+    }
+    const pending = getPendingShortcutRoute();
+    const currentPath = pathnameRef.current;
+    if (pending && currentPath && currentPath !== '/' && pending.href.startsWith(`${currentPath}?`)) {
+      // راوتر إكسبو سبقنا إلى الوجهة (رابط دافئ تحت الغطاء): لا تكرار في المكدّس
+      clearPendingShortcutRoute();
+    }
+    markAppUnlocked();
+    void resumePendingShortcutRoute();
+    return subscribePendingShortcutRoute(() => {
+      void resumePendingShortcutRoute();
+    });
+    // الاعتماد على `appCovered` وحده مقصود: تغيّر المسار ليس حدث فتح
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appCovered]);
 
   /* ---------- حالة لوحة الرمز ---------- */
 
