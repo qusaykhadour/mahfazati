@@ -250,3 +250,18 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - الصلاحيات الحساسة (الكاميرا، الميكروفون، التخزين، النافذة العائمة) محجوبة وقت البناء، ونسخ أندرويد السحابية معطّلة.
 - **للإبلاغ عن ثغرة:** راسل `qusay.khadoor@gmail.com` بعنوان يبدأ بـ `[SECURITY]`، دون فتح قضية عامة. الرد خلال ٧٢ ساعة، ونافذة إفصاح منسّق ٩٠ يوماً.
 - لا يوجد برنامج مكافآت مالية؛ التقدير يكون بذكر اسمك في ملاحظات الإصدار.
+
+---
+
+## 7. Local-only notifications · تنبيهات محلية 100%
+
+| Question | Answer |
+|---|---|
+| What schedules reminders? | Android's local notification API through `expo-notifications` with an absolute `date` trigger — computed on the device from the debt's due date. |
+| Is there any push service? | **No.** No FCM token, no APNs, no cloud scheduler, no background worker: the app posts local notifications itself while the OS holds the schedule. |
+| What data is sent? | **None.** The reminder text (person, remaining amount, due date) is assembled on-device and never leaves it. |
+| When is permission requested? | Only when the user turns on the **first** reminder (`POST_NOTIFICATIONS`), never at boot and never silently in the background. |
+| What cancels a reminder? | Full payment, archiving or deleting the debt — the stored identifier is cancelled; the user can also cancel explicitly from the debt card. |
+| Play compliance | Declaring and using only local notifications keeps the app inside Google Play policy; there is no push/FCM declaration to make and no background location. |
+
+**الخلاصة:** التذكيرات محلية بالكامل — تُجدول على الجهاز، ولا تُرسل أي بيانات إلى أي خدمة، والإذن يُطلب عند تفعيل أول تذكير فقط، ويُلغى التذكير فور السداد الكامل أو الأرشفة أو الحذف.

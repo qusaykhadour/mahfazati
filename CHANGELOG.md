@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.3.0] — 2026-12-08
+
+### Added
+- **Split transactions**: a `🧩` toggle in the transaction form distributes one amount across 2–20 categories/parts with a live “remaining to allocate” counter and a match indicator computed with `BigInt` minor units (never floats). Saving is blocked while the parts don’t sum to the total, and category reports (`categoryBreakdown`, budgets) attribute each part to its own category without double counting. Splits survive the storage sanitizer and backup round-trips.
+- **1-tap quick templates**: an encrypted per-space templates engine (`src/lib/templates.ts`, `mahfazati.enc.v2` payloads, max 100) plus a horizontal `QuickTemplatesBar` on Home — one tap records the transaction for today with a frozen rate snapshot, long-press deletes. Hidden amounts stay masked.
+- **5-second undo snackbar**: a global floating bar with a gold progress bar and an **Undo** button, shown after deleting a transaction, account or debt. The restore uses a full in-memory DB snapshot, so cascades (receipts, transfer legs) come back too; a second delete finalises the previous one. RTL-aware, keyboard-aware, safe-area aware, hidden while the app is locked, and reduced-motion friendly.
+- **Smart debt reminders**: each debt can carry a due date/time and a **100% local** notification (`expo-notifications`, absolute `date` trigger on a dedicated `debts` channel — no FCM, no push service, no background worker). The permission is requested only when the first reminder is enabled; reminders are cancelled automatically on full payment, archival or deletion, and an orphan sweep cleans anything left behind. The debt card shows an upcoming/today/overdue chip.
+- **Account archiving & merging**: archived accounts leave the active lists but stay in historical reports behind a collapsible “Archived accounts (n)” section. `mergeAccounts` is atomic and loss-free: it retargets every transaction (`accountId` and `toAccountId`), collapses source↔target transfers into their net movement, merges opening balances with `BigInt` (clamped to the amount cap), drops the source, and records an encrypted audit entry in `mahfazati.audit.v1`. Currencies must match; the input DB is never mutated.
+- **CI hardening**: `actions/setup-java` now uses `cache: 'gradle'`, and every `./gradlew` invocation runs through a retry wrapper (2 retries, 15 s apart) so a transient `plugins.gradle.org` hiccup no longer fails the build.
+
+### Changed
+- `expo.version` → **3.3.0**, `android.versionCode` → **6** (package.json bumped to match).
+- `PRIVACY_POLICY.md` and `SECURITY.md` document local-only reminders explicitly (no FCM/cloud, permission on first use only, cancellation paths).
+- 34 new translation keys (760/760 ar/en).
+
+### Notes
+- Debts due *today after 09:00* are intentionally not auto-scheduled on screen focus (it would re-fire on every visit); the manual reminder button schedules one a minute ahead.
+- Merging accounts does not remap `recurring` rules that pointed at the source account (out of scope for this release).
+
 ## [3.2.1-post] — 2026-12-08
 
 ### Added

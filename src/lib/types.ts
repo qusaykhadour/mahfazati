@@ -44,6 +44,19 @@ export interface Account {
   archived?: boolean;
 }
 
+/**
+ * جزء من حركة مقسومة: مبلغ صغير بأصغر وحدة **بعملة الحركة نفسها** (لا عملة أخرى)،
+ * منسوب لتصنيف واحد. الحركة الواحدة إمّا تصنيف واحد (`categoryId`) أو أجزاء (`splits`)،
+ * ولا تُجمع الاثنان معاً حتى لا يتكرر الاحتساب في التقارير.
+ */
+export interface TxSplit {
+  id: string;
+  categoryId: string;
+  /** بأصغر وحدة (عدد صحيح)، بعملة الحركة الأم */
+  amount: number;
+  note?: string;
+}
+
 export interface Tx {
   id: string;
   kind: TxKind;
@@ -67,6 +80,12 @@ export interface Tx {
   appliedRate?: AppliedRate;
   /** إيصال/فاتورة مرفقة مشفرة داخل مجلد التطبيق المعزول */
   receipt?: ReceiptRef;
+  /**
+   * تقسيم الحركة على عدة تصنيفات (اختياري). عند وجوده هو المصدر الوحيد لنسب
+   * المصروف للتصنيفات، ومجموعه يساوي مبلغ الحركة بالضبط (يُتحقق منه بـBigInt).
+   * غيابه = الحركة كلها على `categoryId`.
+   */
+  splits?: TxSplit[];
 }
 
 /** لقطة سعر الصرف المجمّدة مع الحركة */
@@ -120,6 +139,8 @@ export interface Debt {
   date: string;
   /** تاريخ استحقاق اختياري (ISO) */
   dueDate?: string | null;
+  /** ربط الدين بتذكير/موعد (اختياري) — يستخدمه محرّك التذكيرات */
+  reminderId?: string;
   /** أرشفة دين منتهٍ بدل الحذف */
   archived?: boolean;
 }

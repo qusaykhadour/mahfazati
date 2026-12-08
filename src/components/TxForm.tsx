@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Text, View } from 'react-native';
+import { Alert, Image, Pressable, Text, View } from 'react-native';
 import { useDir } from './rtl';
 import { useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Chip, Empty, Field, Screen, Segmented, useTheme } from './ui';
@@ -11,7 +11,32 @@ import { savePdfQuietly, sharePdf } from '../lib/share';
 import { confirmPdfReveal } from '../lib/pdf-guard';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import { useI18n } from '../lib/i18n';
-import type { ReceiptRef, Tx, TxKind } from '../lib/types';
+import { splitRemaining, splitsBalanced } from '../lib/selectors';
+import type { ReceiptRef, Tx, TxKind, TxSplit } from '../lib/types';
+
+/**
+ * صف مسودة في محرّر التقسيم: المبلغ يبقى **نصاً** كما يكتبه المستخدم إلى أن يُحوَّل
+ * بأصغر وحدة وقت الحساب/الحفظ (فلا كسور عائمة ولا فقدان أرقام أثناء الكتابة).
+ */
+interface SplitDraftRow {
+  id: string;
+  categoryId: string;
+  amount: string;
+  note: string;
+}
+
+function draftToSplits(rows: SplitDraftRow[], currency: Tx['currency']): TxSplit[] {
+  return rows.map((row) => {
+    const split: TxSplit = {
+      id: row.id,
+      categoryId: row.categoryId,
+      amount: parseAmount(row.amount, currency),
+    };
+    const note = row.note.trim();
+    if (note) split.note = note;
+    return split;
+  });
+}
 
 export function TxForm({
   initial,
@@ -60,6 +85,16 @@ export function TxForm({
   const [note, setNote] = useState(initial?.note ?? prefill?.note ?? '');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // تقسيم الحركة على عدة تصنيفات: الوضع مطويّ إلا إذا كانت الحركة المحفوظة مقسومة
+  const [splitMode, setSplitMode] = useState<boolean>((initial?.splits?.length ?? 0) > 0);
+  const [splitRows, setSplitRows] = useState<SplitDraftRow[]>(() =>
+    (initial?.splits ?? []).map((split) => ({
+      id: split.id,
+      categoryId: split.categoryId,
+      amount: amountToInput(split.amount, initial?.currency ?? 'SYP'),
+      note: split.note ?? '',
+    }))
+  );
   // إيصال مشفّر: uri صورة مختارة لم تُحفظ بعد، أو معاينة مفكوكة لحركة موجودة
   const [receiptUri, setReceiptUri] = useState<string | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
@@ -99,6 +134,47 @@ export function TxForm({
     : (categories[0]?.id ?? '');
 
   const amountMinor = parseAmount(amount, currency);
+
+  /* ==================== تقسيم الحركة ==================== */
+  // التحويل لا يُقسَّم: له حسابان ومبلغ واصل مستقل
+  const splitActive = splitMode && kind !== 'transfer';
+  const splitDrafts = useMemo(
+    () => (splitActive ? draftToSplits(splitRows, currency) : []),
+    [splitActive, splitRows, currency]
+  );
+  // المتبقي والتطابق بـBigInt داخل selectors — لا جمع عائم ولا «مطابقة» تقريبية
+  const splitRest = splitRemaining(amountMinor, splitDrafts);
+  const splitSumOk = splitsBalanced(amountMinor, splitDrafts);
+  const splitCategoriesOk = splitDrafts.every((split) => split.categoryId.length > 0);
+  const splitValid = splitActive ? splitSumOk && splitCategoriesOk : true;
+
+  const setSplitRow = (id: string, patch: Partial<SplitDraftRow>) =>
+    setSplitRows((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+
+  const addSplitRow = () => {
+    // التصنيف الأول غير المستخدم بعد — أسرع من اختيار يدوي مكرر
+    const used = new Set(splitRows.map((row) => row.categoryId));
+    const next = categories.find((category) => !used.has(category.id)) ?? categories[0];
+    setSplitRows((rows) => [
+      ...rows,
+      { id: newId('spl'), categoryId: next?.id ?? '', amount: '', note: '' },
+    ]);
+  };
+
+  const removeSplitRow = (id: string) =>
+    setSplitRows((rows) => (rows.length <= 1 ? rows : rows.filter((row) => row.id !== id)));
+
+  const toggleSplit = () => {
+    if (splitMode) {
+      setSplitMode(false);
+      return;
+    }
+    // أول صف يبدأ بكامل المبلغ والتصنيف المختار: التقسيم يبدأ من «مطابق» ثم يُوزَّع
+    if (splitRows.length === 0) {
+      setSplitRows([{ id: newId('spl'), categoryId: activeCategoryId, amount, note: '' }]);
+    }
+    setSplitMode(true);
+  };
 
   const autoReceived = useMemo(() => {
     if (currency === targetCurrency) return amountMinor;
@@ -150,6 +226,11 @@ export function TxForm({
       setError(t('tx.errAmount'));
       return;
     }
+    // تقسيم غير مطابق أو بجزء غير موجب → لا حفظ (نفس الشرط الذي يعطّل الزر)
+    if (splitActive && !splitValid) {
+      setError(t('split.mismatch'));
+      return;
+    }
 
     // معرّف معروف مسبقاً حتى يُربط الإيصال المشفّر بالحركة قبل حفظها
     const txId = initial?.id ?? newId('tx');
@@ -191,6 +272,8 @@ export function TxForm({
         toAccountId: targetAccount.id,
         toAmount: receivedMinor,
         categoryId: undefined,
+        // التحويل لا يحمل أجزاء تقسيم — نمسح أي أجزاء قديمة عند تعديل حركة مقسومة
+        splits: undefined,
       };
       if (initial) updateTx(initial.id, payload);
       else addTx(payload, txId);
@@ -199,7 +282,12 @@ export function TxForm({
         ...base,
         toAccountId: undefined,
         toAmount: undefined,
-        categoryId: activeCategoryId || undefined,
+        // التصنيف الأصلي يبقى أول جزء (لسرد الحركات) بينما التوزيع من splits
+        categoryId: splitActive
+          ? splitDrafts[0]?.categoryId || activeCategoryId || undefined
+          : activeCategoryId || undefined,
+        // خارج وضع التقسيم يجب ألا يبقى أي أثر لأجزاء قديمة
+        splits: splitActive ? splitDrafts : undefined,
       };
       if (initial) updateTx(initial.id, payload);
       else addTx(payload, txId);
@@ -236,7 +324,15 @@ export function TxForm({
     <Screen>
       <BackBar title={initial ? t('tx.editTitle') : t('tx.newTitle')} onBack={() => router.back()} />
 
-      <Segmented value={kind} onChange={setKind} options={KIND_OPTIONS} />
+      <Segmented
+        value={kind}
+        onChange={(next) => {
+          setKind(next);
+          // التحويل لا يُقسَّم — إبقاء المحرّر مفتوحاً كان سيحفظ أجزاء بلا معنى
+          if (next === 'transfer') setSplitMode(false);
+        }}
+        options={KIND_OPTIONS}
+      />
 
       <Card style={{ gap: 12 }}>
         <Field
@@ -301,18 +397,113 @@ export function TxForm({
           </>
         ) : (
           <>
-            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('tx.category')}</Text>
-            <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
-              {categories.map((category) => (
-                <Chip
-                  key={category.id}
-                  label={`${category.emoji} ${categoryName(category)}`}
-                  active={category.id === activeCategoryId}
-                  color={category.color}
-                  onPress={() => setCategoryId(category.id)}
-                />
-              ))}
+            {splitMode ? null : (
+              <>
+                <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('tx.category')}</Text>
+                <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
+                  {categories.map((category) => (
+                    <Chip
+                      key={category.id}
+                      label={`${category.emoji} ${categoryName(category)}`}
+                      active={category.id === activeCategoryId}
+                      color={category.color}
+                      onPress={() => setCategoryId(category.id)}
+                    />
+                  ))}
+                </View>
+              </>
+            )}
+
+            {/* مفتاح وضع التقسيم — يفتح المحرّر ويغلقه، ومعه تحقّق فوري بـBigInt */}
+            <View style={{ flexDirection: row, alignItems: 'center', gap: 8 }}>
+              <Chip label={`🧩 ${t('split.title')}`} active={splitMode} onPress={toggleSplit} />
             </View>
+
+            {splitMode ? (
+              <View style={{ gap: 10 }}>
+                {splitRows.map((splitRow, index) => (
+                  <View
+                    key={splitRow.id}
+                    style={{
+                      gap: 9,
+                      padding: 11,
+                      borderRadius: 15,
+                      backgroundColor: theme.cardAlt,
+                      borderWidth: 1,
+                      borderColor: theme.border,
+                    }}
+                  >
+                    <View style={{ flexDirection: row, alignItems: 'center', gap: 8 }}>
+                      <Text
+                        style={{
+                          color: theme.muted,
+                          fontSize: 11.5,
+                          fontWeight: '800',
+                          flex: 1,
+                          textAlign: alignText,
+                        }}
+                      >
+                        #{index + 1}
+                      </Text>
+                      <Pressable
+                        onPress={() => removeSplitRow(splitRow.id)}
+                        disabled={splitRows.length <= 1}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('split.remove')}
+                        style={{ opacity: splitRows.length <= 1 ? 0.35 : 1, paddingHorizontal: 4 }}
+                      >
+                        <Text style={{ color: theme.expense, fontWeight: '900', fontSize: 15 }}>✕</Text>
+                      </Pressable>
+                    </View>
+
+                    <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 6 }}>
+                      {categories.map((category) => (
+                        <Chip
+                          key={category.id}
+                          label={`${category.emoji} ${categoryName(category)}`}
+                          active={category.id === splitRow.categoryId}
+                          color={category.color}
+                          onPress={() => setSplitRow(splitRow.id, { categoryId: category.id })}
+                        />
+                      ))}
+                    </View>
+
+                    <Field
+                      label={`${t('split.amount')} (${CURRENCIES[currency].symbol})`}
+                      value={splitRow.amount}
+                      onChangeText={(text) => setSplitRow(splitRow.id, { amount: text })}
+                      placeholder="0"
+                      keyboardType="decimal-pad"
+                    />
+                    <Field
+                      label={t('split.note')}
+                      value={splitRow.note}
+                      onChangeText={(text) => setSplitRow(splitRow.id, { note: text })}
+                      placeholder={t('tx.notePh')}
+                    />
+                  </View>
+                ))}
+
+                <Btn small variant="soft" icon="➕" label={t('split.add')} onPress={addSplitRow} />
+
+                <View style={{ gap: 4 }}>
+                  <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+                    {t('split.remaining')}: {formatMoney(splitRest, currency)}
+                  </Text>
+                  <Text
+                    style={{
+                      color: splitSumOk && splitCategoriesOk ? theme.income : theme.expense,
+                      fontSize: 12,
+                      fontWeight: '800',
+                      textAlign: alignText,
+                    }}
+                  >
+                    {splitSumOk && splitCategoriesOk ? t('split.match') : t('split.mismatch')}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
           </>
         )}
 
@@ -381,7 +572,17 @@ export function TxForm({
         </Card>
       ) : null}
 
-      <Btn label={initial ? t('tx.saveEdit') : t('tx.save')} onPress={onSave} />
+      <Btn
+        label={initial ? t('tx.saveEdit') : t('tx.save')}
+        onPress={onSave}
+        // تقسيم غير مطابق/بجزء غير موجب يعطّل الحفظ (نفس الشرط مفروض داخل onSave)
+        disabled={!splitValid}
+      />
+      {splitActive && !splitValid ? (
+        <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
+          {t('split.mismatch')}
+        </Text>
+      ) : null}
 
       {initial ? (
         <View style={{ gap: 8 }}>

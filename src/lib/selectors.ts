@@ -1,4 +1,4 @@
-import type { Account, Budget, Category, Currency, DB, Settings, Tx } from './types';
+import type { Account, Budget, Category, Currency, DB, Settings, Tx, TxSplit } from './types';
 import { fromSypMinor, minorAtRate, toSypMinor } from './money';
 
 /**
@@ -10,6 +10,110 @@ export function txSypMinor(tx: Tx, settings: Settings): number {
   if (tx.currency === 'SYP') return tx.amount;
   if (tx.appliedRate && tx.appliedRate.buy > 0) return minorAtRate(tx.amount, tx.currency, tx.appliedRate);
   return toSypMinor(tx.amount, tx.currency, settings);
+}
+
+/* ==================== تقسيم الحركة (splits) — حساب دقيق بـBigInt ==================== */
+
+/**
+ * كل المبالغ في التطبيق «أصغر وحدة» أعداد صحيحة (بلا كسور عائمة)، لذا تُجمع هنا
+ * بـBigInt لا بـNumber: جمع أعداد صحيحة كبيرة بكسور عائمة قد ينتج 0.30000000000000004
+ * أو يفقد دقة فوق 2^53، فيبدو التقسيم «مطابقاً» وهو ليس كذلك.
+ * القيمة العائدة number للعرض فقط؛ أي قيمة خارج النطاق الآمن تُشبع على الحد الآمن
+ * بدل أن تُقرَّب بصمت.
+ */
+const MAX_SAFE_MINOR = Number.MAX_SAFE_INTEGER;
+
+/** مبلغ بأصغر وحدة → BigInt (تدوير آمن؛ أي قيمة غير رقمية تُحتسب صفراً فلا ترمي أبداً) */
+function toMinorBigInt(value: unknown): bigint {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0n;
+  return BigInt(Math.round(value));
+}
+
+/** BigInt → number مع تشبيع على النطاق الآمن (لا NaN ولا كسور) */
+function bigToSafeNumber(value: bigint): number {
+  if (value > BigInt(MAX_SAFE_MINOR)) return MAX_SAFE_MINOR;
+  if (value < BigInt(-MAX_SAFE_MINOR)) return -MAX_SAFE_MINOR;
+  return Number(value);
+}
+
+function splitsSumBigInt(splits?: TxSplit[] | null): bigint {
+  if (!Array.isArray(splits)) return 0n;
+  let sum = 0n;
+  for (const split of splits) sum += toMinorBigInt(split?.amount);
+  return sum;
+}
+
+/**
+ * مجموع أجزاء التقسيم بأصغر وحدة بعملة الحركة الأم.
+ * مجموع رياضي خام: قد يكون سالباً أو صفراً أو أكبر من مبلغ الحركة — الفحص
+ * (`splitsBalanced`) هو من يقرر الصلاحية، وواجهة الحفظ تمنع الحفظ عند عدم التطابق.
+ */
+export function splitsTotal(splits?: TxSplit[] | null): number {
+  return bigToSafeNumber(splitsSumBigInt(splits));
+}
+
+/** المتبقي للتوزيع = مبلغ الحركة − مجموع الأجزاء (سالب = توزيع زائد) */
+export function splitRemaining(total: number, splits?: TxSplit[] | null): number {
+  return bigToSafeNumber(toMinorBigInt(total) - splitsSumBigInt(splits));
+}
+
+/**
+ * شرط صلاحية التقسيم للحفظ: جزء واحد على الأقل، كل جزء موجب، والمجموع مطابق للمبلغ تماماً.
+ * المقارنة بـBigInt فلا تُقبل «مطابقة» ناتجة عن تقريب عائم.
+ */
+export function splitsBalanced(total: number, splits?: TxSplit[] | null): boolean {
+  if (!Array.isArray(splits) || splits.length === 0) return false;
+  const totalBig = toMinorBigInt(total);
+  if (totalBig <= 0n) return false;
+  let sum = 0n;
+  for (const split of splits) {
+    const part = toMinorBigInt(split?.amount);
+    if (part <= 0n) return false;
+    sum += part;
+  }
+  return sum === totalBig;
+}
+
+/** معرّف التصنيف البديل للحركات بلا تصنيف — مطابق لسلوك `categoryBreakdown` */
+const UNCATEGORIZED_ID = 'cat-other';
+
+/** جزء صالح للاحتساب: تصنيف غير فارغ ومبلغ موجب */
+function splitIsUsable(split: TxSplit | undefined | null): split is TxSplit {
+  if (!split || typeof split !== 'object') return false;
+  if (typeof split.categoryId !== 'string' || split.categoryId.length === 0) return false;
+  return toMinorBigInt(split.amount) > 0n;
+}
+
+/** مبلغ الجزء بالليرة (أصغر وحدة) — بنفس لقطة السعر المجمّدة للحركة الأم */
+function splitSypMinor(tx: Tx, amountMinor: number, settings: Settings): number {
+  if (tx.currency === 'SYP') return amountMinor;
+  if (tx.appliedRate && tx.appliedRate.buy > 0) {
+    return minorAtRate(amountMinor, tx.currency, tx.appliedRate);
+  }
+  return toSypMinor(amountMinor, tx.currency, settings);
+}
+
+export interface TxCategoryShare {
+  categoryId: string;
+  /** بالليرة (العملة الأساس) بأصغر وحدة */
+  sypMinor: number;
+}
+
+/**
+ * توزيع الحركة الواحدة على التصنيفات بالليرة السورية:
+ *  - مع `splits` صالحة: جزء لكل تصنيف، محوّل بلقطة سعر الحركة المجمّدة.
+ *  - بلا `splits` (أو كل أجزائها غير صالحة): كامل المبلغ على `categoryId`.
+ * الحركة تُحتسب **مرة واحدة** في الحالتين — لا جمع بين الأجزاء والتصنيف الأصلي.
+ */
+export function txCategoryShares(tx: Tx, settings: Settings): TxCategoryShare[] {
+  const splits = Array.isArray(tx.splits) ? tx.splits.filter(splitIsUsable) : [];
+  if (splits.length === 0) {
+    return [{ categoryId: tx.categoryId || UNCATEGORIZED_ID, sypMinor: txSypMinor(tx, settings) }];
+  }
+  return splits.map((split) => ({
+    categoryId: split.categoryId,
+    sypMinor: splitSypMinor(tx, split.amount, settings),
+  }));
 }
 
 /** شهر اليوم بصيغة YYYY-MM (توقيت محلي) */
@@ -52,11 +156,20 @@ export function monthlySeries(db: DB, n = 6, now = new Date()): MonthPoint[] {
 }
 
 
-/** مصروف تصنيف واحد خلال شهر YYYY-MM بأصغر وحدة بعملته */
+/**
+ * مصروف تصنيف واحد خلال شهر YYYY-MM بالليرة (أصغر وحدة) — واعٍ للتقسيم:
+ * يُحتسب نصيب التصنيف من كل حركة (جزء من splits أو المبلغ كله عند غيابها)،
+ * فلا تُحتسب الحركة المقسومة كاملةً لتصنيفها الأول ولا تتكرر في تصنيفين.
+ */
 export function categorySpendInMonth(db: DB, categoryId: string, month: string): number {
-  return db.txs
-    .filter((tx) => tx.kind === 'expense' && tx.categoryId === categoryId && monthKey(tx.date) === month)
-    .reduce((sum, tx) => sum + tx.amount, 0);
+  let total = 0;
+  for (const tx of db.txs) {
+    if (tx.kind !== 'expense' || monthKey(tx.date) !== month) continue;
+    for (const share of txCategoryShares(tx, db.settings)) {
+      if (share.categoryId === categoryId) total += share.sypMinor;
+    }
+  }
+  return total;
 }
 
 export interface BudgetRow {
@@ -76,9 +189,11 @@ export function budgetRows(db: DB, month = todayMonthKey()): BudgetRow[] {
     if (budget.month !== month) continue;
     let spentMinor = 0;
     for (const tx of db.txs) {
-      if (tx.kind !== 'expense' || tx.categoryId !== budget.categoryId) continue;
-      if (monthKey(tx.date) !== month) continue;
-      spentMinor += txSypMinor(tx, db.settings);
+      if (tx.kind !== 'expense' || monthKey(tx.date) !== month) continue;
+      // واعٍ للتقسيم: نصيب التصنيف فقط من كل حركة (بلا احتساب مزدوج للمبلغ كله)
+      for (const share of txCategoryShares(tx, db.settings)) {
+        if (share.categoryId === budget.categoryId) spentMinor += share.sypMinor;
+      }
     }
     const ratio = budget.capMinor > 0 ? spentMinor / budget.capMinor : spentMinor > 0 ? 1 : 0;
     const remainingMinor = Math.max(0, budget.capMinor - spentMinor);
@@ -246,16 +361,17 @@ export interface CategorySlice {
   share: number;
 }
 
-/** توزيع فئة على الشهر — كل العملات محوّلة للليرة (العملة الأساس) */
+/** توزيع فئة على الشهر — كل العملات محوّلة للليرة (العملة الأساس) وواعٍ لتقسيم الحركة */
 export function categoryBreakdown(db: DB, kind: 'expense' | 'income', month: string): CategorySlice[] {
   const sums = new Map<string, number>();
   let total = 0;
   for (const tx of db.txs) {
     if (tx.kind !== kind || !inMonth(tx.date, month)) continue;
-    const id = tx.categoryId ?? 'cat-other';
-    const syp = txSypMinor(tx, db.settings);
-    sums.set(id, (sums.get(id) ?? 0) + syp);
-    total += syp;
+    // حركة واحدة = مجموعة أنصبة: إمّا تصنيف واحد، أو جزء لكل تصنيف — بلا جمع مزدوج
+    for (const share of txCategoryShares(tx, db.settings)) {
+      sums.set(share.categoryId, (sums.get(share.categoryId) ?? 0) + share.sypMinor);
+      total += share.sypMinor;
+    }
   }
   return [...sums.entries()]
     .map(([categoryId, sum]) => {

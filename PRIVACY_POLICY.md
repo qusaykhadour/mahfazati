@@ -334,3 +334,12 @@ Privacy questions: **qusay.khadoor@gmail.com**
 | Narrow storage access via SAF only · وصول ضيّق عبر SAF | ✅ No `MANAGE_EXTERNAL_STORAGE`, legacy storage permissions blocked |
 | Hidden amounts mode · وضع إخفاء المبالغ | ✅ Optional, with a confirmation guard before real-number PDFs |
 | Analytics, ads, trackers · تحليلات وإعلانات | ✅ None |
+
+---
+
+## Local-only reminders · التنبيهات المحلية 100%
+
+- **Debt and recurring reminders are scheduled entirely on your device** with Android's own local notification API (`expo-notifications`, `trigger: { type: 'date' }`). There is **no FCM token, no push service, no cloud scheduler and no background server** — nothing about a reminder, a person's name or an amount leaves the phone.
+- The notification permission (`POST_NOTIFICATIONS`) is requested **only when you activate your first reminder**, never at startup and never in the background; declining it simply means no reminders.
+- Reminders are cancelled immediately when a debt is fully paid, archived or deleted, and they can be turned off at any time from the debt card (`cancel reminder`).
+- **تذكيرات الديون والمتكررات تُجدول على جهازك فقط** عبر واجهة الإشعارات المحلية في أندرويد — لا يوجد FCM ولا خدمة دفع سحابية ولا مجدول خلفي، ولا يغادر الهاتف أي اسم شخص أو مبلغ أو موعد. إذن `POST_NOTIFICATIONS` يُطلب **عند تفعيل أول تذكير فقط**، ويُلغى التذكير فوراً عند السداد الكامل أو الأرشفة أو الحذف.

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, DB } from './types';
+import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, TxSplit, DB } from './types';
 import { CURRENCY_ORDER } from './money';
 import {
   clearCryptState,
@@ -55,6 +55,8 @@ export function getActiveDataKey(): string {
 
 /** سقف المبلغ بأصغر وحدة: 10^15 = مليون مليار ليرة — يمنع الأرقام الخيالية */
 export const MAX_AMOUNT_MINOR = 1_000_000_000_000_000;
+/** سقف أجزاء تقسيم الحركة الواحدة — تقسيم واقعي لا يتحول لملف مفتوح */
+const MAX_TX_SPLITS = 20;
 /** حدود عناصر الاستيراد — حماية من ملفات ضخمة أو حقن عناصر كثيرة */
 const MAX_ACCOUNTS = 200;
 const MAX_TXS = 20000;
@@ -164,6 +166,32 @@ function sanitizeAppliedRate(raw: unknown): AppliedRate | null {
   return { buy, sell, market, at: at ?? new Date().toISOString() };
 }
 
+/**
+ * أجزاء تقسيم الحركة — معرّفات فريدة، تصنيفات غير فارغة، مبالغ صحيحة موجبة،
+ * بحد أقصى ٢٠ جزءاً. أي جزء تالف يُسقَط وحده ولا يُسقِط الحركة.
+ */
+function sanitizeSplits(raw: unknown): TxSplit[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: TxSplit[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const s = entry as Record<string, unknown>;
+    const id = boundedString(s.id, 1, 64);
+    const categoryId = boundedString(s.categoryId, 1, 64);
+    const amount = capAmount(s.amount);
+    if (!id || !categoryId || amount === null || amount <= 0) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const split: TxSplit = { id, categoryId, amount };
+    const note = s.note == null ? undefined : boundedString(s.note, 1, 300);
+    if (note) split.note = note;
+    out.push(split);
+    if (out.length >= MAX_TX_SPLITS) break;
+  }
+  return out;
+}
+
 /** مرجع إيصال — اسم ملف مسطّح فقط (يمنع أي اجتياز مسار) */
 function sanitizeReceipt(raw: unknown): ReceiptRef | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -250,6 +278,9 @@ function sanitizeTx(raw: unknown): Tx | null {
   if (appliedRate) tx.appliedRate = appliedRate;
   const receipt = sanitizeReceipt(t.receipt);
   if (receipt) tx.receipt = receipt;
+  // تقسيم الحركة ينجو من الحفظ/التحميل/الاستيراد — بدونه تفقد التقارير نسب التصنيفات
+  const splits = sanitizeSplits(t.splits);
+  if (splits.length) tx.splits = splits;
   return tx;
 }
 

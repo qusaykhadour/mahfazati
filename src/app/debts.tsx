@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { useDir } from '../components/rtl';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
 import {
   Btn,
@@ -15,22 +15,136 @@ import {
   useTheme,
 } from '../components/ui';
 import { formatMoney, fromSypMinor, percent, toSypMinor } from '../lib/money';
-import { debtRemaining } from '../lib/selectors';
+import { dayLabel, debtRemaining, todayISO } from '../lib/selectors';
+import {
+  cancelDebtReminder,
+  debtDueStatus,
+  ensureNotificationPermission,
+  reminderDateFor,
+  reminderIdOf,
+  scheduleDebtReminder,
+  syncDebtReminders,
+} from '../lib/debt-reminders';
 import { debtPersonHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
 import { confirmPdfReveal } from '../lib/pdf-guard';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
-import type { DebtDirection } from '../lib/types';
+import type { Debt, DebtDirection } from '../lib/types';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
 export default function DebtsScreen() {
   const { align: alignText, row: dirRow, isRTL } = useDir();
-  const { db, theme, setDebtArchived } = useStore();
+  const { db, theme, setDebtArchived, updateDebt } = useStore();
   const { t, locale } = useI18n();
   const router = useRouter();
   const [direction, setDirection] = useState<DebtDirection>('owed');
   const hide = db.settings.hideAmounts === true;
+  /** معرّف الدين الذي يجري جدولة/إلغاء تذكيره الآن — يمنع النقر المزدوج */
+  const [reminderBusyId, setReminderBusyId] = useState<string | null>(null);
+
+  /**
+   * بصمة التذكيرات: كل ما يؤثر في الجدولة (النشاط/الاستحقاق/المعرّف المخزّن).
+   * تُستخدم اعتماداً لـ useFocusEffect حتى لا نزامن نظام التشغيل عند كل تغيير غير متعلق.
+   */
+  const reminderSignature = db.debts
+    .map((debt) =>
+      [
+        debt.id,
+        debt.dueDate ?? '',
+        debt.paid >= debt.amount ? 'paid' : 'open',
+        debt.archived === true ? 'archived' : 'active',
+        reminderIdOf(debt) ?? '',
+      ].join('~')
+    )
+    .sort()
+    .join('|');
+
+  /**
+   * مزامنة التذكيرات المحلية مع النظام عند كل تركيز للشاشة:
+   * تلغي تذكيرات الديون المسدَّدة/المؤرشفة/المحذوفة، وتجدول الناقص للديون النشطة.
+   * لا تطلب أي إذن هنا (الطلب لحظة الضغط على زر التذكير فقط).
+   */
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      void (async () => {
+        try {
+          await syncDebtReminders(db.debts);
+          if (!alive) return;
+          // دين سُدّد أو أُرشف: يُمسح معرّف تذكيره المخزّن حتى لا يبقى زر بلا تذكير
+          for (const debt of db.debts) {
+            if (!reminderIdOf(debt)) continue;
+            if (!debt.archived && !(debt.paid >= debt.amount)) continue;
+            updateDebt(debt.id, { reminderId: undefined });
+          }
+        } catch {
+          // المزامنة أفضل جهد — لا تعطّل الشاشة أبداً
+        }
+      })();
+      return () => {
+        alive = false;
+      };
+      // البصمة تغطي كل حقول الديون المستخدمة داخل الأثر
+    }, [reminderSignature])
+  );
+
+  /** لون شارة الاستحقاق: متأخر أحمر، اليوم لون التطبيق، القادم باهت */
+  const statusColor = (status: ReturnType<typeof debtDueStatus>) =>
+    status === 'late' ? theme.expense : status === 'today' ? theme.primary : theme.muted;
+
+  /**
+   * تذكير محلي واحد لهذا الدين (١٠٠٪ على الجهاز):
+   * - يوجد تذكير مخزّن ← يُلغى ويُمسح معرّفه.
+   * - لا يوجد ← نطلب الإذن الآن فقط، ثم نجدول ونخزّن المعرّف على الدين.
+   * بلا تاريخ استحقاق نعتمد اليوم كي يصبح التذكير ممكناً (تظهر شارة «اليوم» مباشرة).
+   */
+  const setDebtReminder = (debt: Debt) => {
+    if (reminderBusyId) return;
+    setReminderBusyId(debt.id);
+    void (async () => {
+      try {
+        const stored = reminderIdOf(debt);
+        if (stored) {
+          await cancelDebtReminder(stored);
+          updateDebt(debt.id, { reminderId: undefined });
+          return;
+        }
+        const dueDate = reminderDateFor(debt) ? (debt.dueDate as string) : todayISO();
+        const granted = await ensureNotificationPermission();
+        if (!granted) {
+          Alert.alert(t('debts.reminderDenied'));
+          return;
+        }
+        const label = `${debt.person}: ${formatMoney(Math.max(0, debt.amount - debt.paid), debt.currency, { hidden: hide })}`;
+        const identifier = await scheduleDebtReminder({ ...debt, dueDate }, label);
+        if (!identifier) {
+          Alert.alert(t('debts.reminderDenied'));
+          return;
+        }
+        updateDebt(debt.id, { reminderId: identifier, dueDate });
+      } catch {
+        Alert.alert(t('debts.reminderDenied'));
+      } finally {
+        setReminderBusyId(null);
+      }
+    })();
+  };
+
+  /** أرشفة دين منتهٍ: تذكيره يُلغى أولاً فلا يصل تنبيه عن دين مؤرشف */
+  const archiveDebt = (debt: Debt) => {
+    void (async () => {
+      try {
+        const stored = reminderIdOf(debt);
+        if (stored) {
+          await cancelDebtReminder(stored);
+          updateDebt(debt.id, { reminderId: undefined });
+        }
+      } finally {
+        setDebtArchived(debt.id, true);
+      }
+    })();
+  };
 
   /**
    * اتجاه الكتابة الصريح للنصوص: يمنع bidi من إعادة ترتيب المبالغ والأرقام
@@ -131,6 +245,20 @@ export default function DebtsScreen() {
 
         <SectionTitle>{t('debts.people', { n: list.length })}</SectionTitle>
 
+        {list.length > 0 ? (
+          <Text
+            style={{
+              color: theme.muted,
+              fontSize: 11,
+              marginBottom: 4,
+              textAlign: alignText,
+              writingDirection: writingDir,
+            }}
+          >
+            ⏰ {t('debts.reminderNote')}
+          </Text>
+        ) : null}
+
         {list.length === 0 ? (
           <Card>
             <Empty
@@ -143,6 +271,8 @@ export default function DebtsScreen() {
           list.map((debt) => {
             const remaining = debtRemaining(debt.paid, debt.amount);
             const settled = remaining === 0;
+            const status = debtDueStatus(debt);
+            const hasReminder = reminderIdOf(debt) !== null;
             return (
               <Pressable
                 key={debt.id}
@@ -175,6 +305,39 @@ export default function DebtsScreen() {
                       {formatMoney(remaining, debt.currency, { hidden: hide })}
                     </Text>
                   </View>
+                  {debt.dueDate && status !== 'none' ? (
+                    <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <Text
+                        style={{
+                          color: theme.muted,
+                          fontSize: 11.5,
+                          textAlign: alignText,
+                          writingDirection: writingDir,
+                        }}
+                      >
+                        🗓️ {t('debts.dueTime')}: {dayLabel(debt.dueDate, locale)}
+                      </Text>
+                      <View
+                        style={{
+                          paddingVertical: 2,
+                          paddingHorizontal: 8,
+                          borderRadius: 999,
+                          backgroundColor: `${statusColor(status)}1F`,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: statusColor(status),
+                            fontSize: 10.5,
+                            fontWeight: '900',
+                            writingDirection: writingDir,
+                          }}
+                        >
+                          {t(`debts.status.${status}`)}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
                   {debt.note ? (
                     <Text
                       style={{
@@ -212,8 +375,28 @@ export default function DebtsScreen() {
                       🧾 {t('pdf.debts')}
                     </Text>
                   </Pressable>
+                  {!settled ? (
+                    <Pressable
+                      onPress={() => setDebtReminder(debt)}
+                      disabled={reminderBusyId === debt.id}
+                      hitSlop={6}
+                    >
+                      <Text
+                        style={{
+                          color: theme.primary,
+                          fontSize: 11.5,
+                          fontWeight: '800',
+                          textAlign: alignText,
+                          writingDirection: writingDir,
+                          opacity: reminderBusyId === debt.id ? 0.5 : 1,
+                        }}
+                      >
+                        {hasReminder ? `🔕 ${t('debts.reminderCancel')}` : `🔔 ${t('debts.setReminder')}`}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   {settled ? (
-                    <Pressable onPress={() => setDebtArchived(debt.id, true)} hitSlop={6}>
+                    <Pressable onPress={() => archiveDebt(debt)} hitSlop={6}>
                       <Text
                         style={{
                           color: theme.primary,

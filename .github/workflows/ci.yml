@@ -54,6 +54,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: 'gradle' # تسريع البناء وتقليل الاعتماد على شبكة Gradle في كل مرة
       - name: Expo prebuild (android)
         run: npx expo prebuild -p android --no-install
       # تثبيت معماريات 64-bit في الملفات **المولّدة فعلياً**: بعض إصدارات قالب
@@ -131,7 +132,24 @@ jobs:
         working-directory: android
         env:
           MAHFAZATI_ALLOW_SCREENSHOTS: 'true'
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          # إعادة محاولة عند انقطاع عابر في plugins.gradle.org (مرّتان بفارق 15 ثانية)
+          run_gradle() {
+            local attempt=1
+            while true; do
+              if "$@"; then return 0; fi
+              if [ "$attempt" -ge 3 ]; then
+                echo "::error::gradle failed after $attempt attempts"
+                return 1
+              fi
+              attempt=$((attempt + 1))
+              echo "::warning::gradle failed — retrying in 15s (attempt $attempt of 3)"
+              sleep 15
+            done
+          }
+          run_gradle ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
       # الرفع يأتي قبل تطبيق التوقيع الرسمي — فيبقى هذا الـAPK بمفتاح debug كما هو مطلوب للقطات
       - uses: actions/upload-artifact@v4
         with:
@@ -160,7 +178,24 @@ jobs:
       # حزمة المتجر: بلا متغيّر البيئة → ALLOW_SCREENSHOTS=false → FLAG_SECURE مفعّل بالكامل.
       - name: Build Play Store AAB (FLAG_SECURE enforced)
         working-directory: android
-        run: ./gradlew bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          # إعادة محاولة عند انقطاع عابر في plugins.gradle.org (مرّتان بفارق 15 ثانية)
+          run_gradle() {
+            local attempt=1
+            while true; do
+              if "$@"; then return 0; fi
+              if [ "$attempt" -ge 3 ]; then
+                echo "::error::gradle failed after $attempt attempts"
+                return 1
+              fi
+              attempt=$((attempt + 1))
+              echo "::warning::gradle failed — retrying in 15s (attempt $attempt of 3)"
+              sleep 15
+            done
+          }
+          run_gradle ./gradlew bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
       - name: Upload Play Store AAB
         uses: actions/upload-artifact@v4
         with:
@@ -202,6 +237,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: 'gradle' # تسريع البناء وتقليل الاعتماد على شبكة Gradle في كل مرة
       - run: npx expo prebuild -p android --no-install
       - name: Configure release signing (optional)
         shell: bash
@@ -224,7 +260,24 @@ jobs:
       # → ALLOW_SCREENSHOTS=false → FLAG_SECURE مفعّل بالكامل، والتوقيع توقيع إصدار حقيقي.
       - name: Build release APK + AAB
         working-directory: android
-        run: ./gradlew assembleRelease bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          # إعادة محاولة عند انقطاع عابر في plugins.gradle.org (مرّتان بفارق 15 ثانية)
+          run_gradle() {
+            local attempt=1
+            while true; do
+              if "$@"; then return 0; fi
+              if [ "$attempt" -ge 3 ]; then
+                echo "::error::gradle failed after $attempt attempts"
+                return 1
+              fi
+              attempt=$((attempt + 1))
+              echo "::warning::gradle failed — retrying in 15s (attempt $attempt of 3)"
+              sleep 15
+            done
+          }
+          run_gradle ./gradlew assembleRelease bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: app-release-apk

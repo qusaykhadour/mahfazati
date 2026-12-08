@@ -10,6 +10,7 @@ import { appendRateHistory } from './rate-history';
 import { clearCryptState } from './crypt';
 import { clearAllReceipts, removeReceiptFile } from './receipts';
 import { cancelPlannedNotifications } from './notifications';
+import { pushUndo } from '../context/UndoContext';
 
 export function newId(prefix = 'id'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -169,6 +170,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       removeTx: (id) => {
         const victim = db.txs.find((tx) => tx.id === id);
         if (victim?.receipt) void removeReceiptFile(victim.receipt);
+        // تراجع ٥ ثوانٍ: لقطة كاملة قبل الحذف تستعيد الحركة وأرصدتها (والحذف يصبح نهائياً بعدها)
+        const snapshot = db;
+        pushUndo({
+          label: victim?.note ?? victim?.kind ?? id,
+          restore: () => {
+            writableRef.current = true;
+            setDb(snapshot);
+          },
+        });
         patch((current) => ({ ...current, txs: current.txs.filter((tx) => tx.id !== id) }));
       },
 
@@ -186,6 +196,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         for (const tx of db.txs) {
           if ((tx.accountId === id || tx.toAccountId === id) && tx.receipt) void removeReceiptFile(tx.receipt);
         }
+        const accountName = db.accounts.find((a) => a.id === id)?.name ?? id;
+        const snapshot = db;
+        pushUndo({
+          label: accountName,
+          restore: () => {
+            writableRef.current = true;
+            setDb(snapshot);
+          },
+        });
         patch((current) => ({
           ...current,
           accounts: current.accounts.filter((a) => a.id !== id),
@@ -203,8 +222,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ...current,
           debts: current.debts.map((d) => (d.id === id ? { ...d, ...next } : d)),
         })),
-      removeDebt: (id) =>
-        patch((current) => ({ ...current, debts: current.debts.filter((d) => d.id !== id) })),
+      removeDebt: (id) => {
+        const person = db.debts.find((d) => d.id === id)?.person ?? id;
+        const snapshot = db;
+        pushUndo({
+          label: person,
+          restore: () => {
+            writableRef.current = true;
+            setDb(snapshot);
+          },
+        });
+        patch((current) => ({ ...current, debts: current.debts.filter((d) => d.id !== id) }));
+      },
 
       addGoal: (input) =>
         patch((current) => ({

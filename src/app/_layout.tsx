@@ -6,8 +6,10 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '../lib/store';
 import { I18nProvider } from '../lib/i18n';
 import { SplashIntro } from '../components/SplashIntro';
+import { UndoSnackbar } from '../components/UndoSnackbar';
 import { RootErrorBoundary } from '../components/RootErrorBoundary';
 import { LockGate } from '../components/LockGate';
+import { UndoProvider } from '../context/UndoContext';
 import { migrateCryptoV1ToV2 } from '../lib/migration';
 import { bootTarget } from '../lib/boot';
 import { notificationSignature, refreshNotifications } from '../lib/notifications';
@@ -87,6 +89,13 @@ function RootStack() {
         شاشة البداية». هنا تُركّب مرة واحدة لكل عملية وتختفي نهائياً بعد ~١٫٦ ثانية.
       */}
       <SplashIntro />
+      {/*
+        شريط التراجع العالمي: آخر عنصر في الجذر (خارج بوابة القفل) فلا يُفكَّك مع
+        إعادة تركيب المحتوى عند القفل/الفتح، ويبقى `zIndex` أدنى من طبقات بوابة
+        القفل (40/60/70) وشاشة البداية (100) — فلا يظهر إلا والتطبيق مفتوح.
+        الهامش من `useSafeAreaInsets` داخل المكوّن نفسه.
+      */}
+      <UndoSnackbar />
     </View>
   );
 }
@@ -96,9 +105,11 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <I18nProvider>
         <StoreProvider>
-          <RootErrorBoundary>
-            <RootStack />
-          </RootErrorBoundary>
+          <UndoProvider>
+            <RootErrorBoundary>
+              <RootStack />
+            </RootErrorBoundary>
+          </UndoProvider>
         </StoreProvider>
       </I18nProvider>
     </SafeAreaProvider>

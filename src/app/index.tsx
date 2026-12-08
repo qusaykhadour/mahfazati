@@ -7,6 +7,7 @@ import { TabBar } from '../components/TabBar';
 import { Logo } from '../components/Logo';
 import { Card, Empty, Screen, SectionTitle, Divider, useTheme, cardShadow } from '../components/ui';
 import { RateCard } from '../components/RateCard';
+import { QuickTemplatesBar } from '../components/QuickTemplatesBar';
 import { budgetRows } from '../lib/selectors';
 import { recurringDue } from '../lib/recurring';
 import { debtsDueSoon, nettingPairs } from '../lib/netting';
@@ -390,6 +391,9 @@ export default function HomeScreen() {
             onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'transfer' } })}
           />
         </View>
+
+        {/* شريط القوالب السريعة: تسجيل الحركة المتكررة بضغطة واحدة */}
+        <QuickTemplatesBar />
 
         {/* بطاقة أسعار الصرف المضغوطة — بعد الأرصدة والإجراءات السريعة مباشرة،
             فتبقى البطاقة المتدرّجة وإجراءاتها داخل أول شاشة. الحاسبة مطويّة افتراضياً. */}
