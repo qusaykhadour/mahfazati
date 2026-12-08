@@ -17,7 +17,23 @@ export interface FetchedRates {
   /** العملات التي وُجدت أسعارها تلقائياً */
   found: Currency[];
   source: string;
+  /** عملات رفضها حارس الشذوذ (قفزة سعرية غير معقولة) — اختياري للتوافق الخلفي */
+  rejected?: Currency[];
+  /** تعذّر الوصول إلى المصدر: الأسعار فارغة عمداً والمخزَّن هو المرجع — اختياري */
+  sourceUnavailable?: boolean;
 }
+
+/**
+ * سقف حجم استجابة المصدر: ٢ ميغابايت. الصفحة الحقيقية عشرات الكيلوبايت، والسقف
+ * يحمي جهازاً ضعيفاً من استجابة ضخمة تُجمّد الذاكرة قبل أن نرفضها.
+ */
+export const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+/**
+ * أقصى تذبذب منطقي بين سعرين متتاليين: ٣٥٪. السوق الموازي يتحرك فعلاً، لكن قفزة
+ * أكبر من ذلك في يوم واحد تعني خطأ في الصفحة (سعر عملة أخرى أو رقم مشوّه) لا سعراً حقيقياً.
+ */
+export const MAX_RATE_JUMP_RATIO = 0.35;
 
 function decodePayload(html: string): string {
   return html.replace(/\\"/g, '"');
@@ -57,6 +73,21 @@ export function parseRatesFromHtml(html: string): Partial<Record<Currency, RateQ
   return quotes;
 }
 
+/**
+ * يقرأ ترويسة من الاستجابة بلا انفجار إن غابت واجهة الترويسات أو رمت.
+ * يعيد null عند الغياب — والغياب يُقرأ في موضعه (نوع المحتوى: رفض، الحجم: تجاوز).
+ */
+function headerOf(res: Response, name: string): string | null {
+  try {
+    const headers = res?.headers;
+    if (!headers || typeof headers.get !== 'function') return null;
+    const value = headers.get(name);
+    return typeof value === 'string' && value.length > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchRates(): Promise<FetchedRates> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
@@ -69,7 +100,29 @@ export async function fetchRates(): Promise<FetchedRates> {
       },
     });
     if (!res.ok) throw new Error(`تعذّر الوصول إلى المصدر (HTTP ${res.status})`);
+
+    // نوع المحتوى: الصفحة يجب أن تعلن HTML؛ غياب الإعلان أو خطؤه يعني صفحة اعتراض
+    // (شبكة عامة/بوابة/ملف ثنائي) لا تُقرأ أسعاراً — نرفضها قبل قراءة الجسم
+    const contentType = (headerOf(res, 'content-type') ?? '').toLowerCase();
+    if (!contentType.includes('text/html') && !contentType.includes('xhtml')) {
+      throw new Error('rates-bad-content-type');
+    }
+
+    // الحجم المُعلَن: لا نقرأ الجسم إطلاقاً إذا تجاوز السقف
+    const declared = Number(headerOf(res, 'content-length'));
+    if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {
+      throw new Error('rates-too-large');
+    }
+
     const html = await res.text();
+
+    // حجم مقرَّب: طول النص بالمحارف ليس حجم البايتات، لكنه حدّ أدنى حتمي له —
+    // كل محرف يشغل بايتاً واحداً على الأقل، فالنص الذي يتجاوز السقف محارف يتجاوز
+    // السقف بايتات بالضرورة. نرفضه بدل تحليله (توفير ذاكرة على حساب لا شيء).
+    if (typeof html === 'string' && html.length > MAX_RESPONSE_BYTES) {
+      throw new Error('rates-too-large');
+    }
+
     const quotes = parseRatesFromHtml(html);
     const found = (Object.keys(quotes) as Currency[]).filter(
       (code) => quotes[code] && quotes[code]!.buy > 0
@@ -87,6 +140,94 @@ export async function fetchUsdRate(): Promise<RateQuote> {
   const quote = result.quotes.USD;
   if (!quote) throw new Error('لم أجد سعر الدولار في صفحة المصدر');
   return quote;
+}
+
+/* ================== حارس الشذوذ في الأسعار ================== */
+
+/**
+ * هل القفزة بين سعرين غير معقولة؟ جلب سعر مشوّه أخطر من عدم الجلب: سعر خاطئ
+ * يُطبَّق على كل حركة جديدة بصمت، أما السعر القديم فمعلوم وقديم فقط.
+ *
+ * صفر أو سالب = «غير معروف» لا قفزة (لا أساس للمقارنة)، والقفزة تُقاس في الاتجاهين
+ * (ارتفاع أو انهيار)، والحدّ مقارنة صارمة: نسبة تساوي الحدّ بالضبط ليست شذوذاً.
+ */
+export function isAnomalousJump(
+  prev: number,
+  next: number,
+  maxRatio: number = MAX_RATE_JUMP_RATIO
+): boolean {
+  if (!(prev > 0) || !(next > 0)) return false;
+  if (!Number.isFinite(prev) || !Number.isFinite(next)) return false;
+  const limit =
+    typeof maxRatio === 'number' && Number.isFinite(maxRatio) && maxRatio >= 0
+      ? maxRatio
+      : MAX_RATE_JUMP_RATIO;
+  return Math.abs(next - prev) / prev > limit;
+}
+
+/** نتيجة الفلترة: ما قُبل للاستخدام، وما رُفض ومعه سببه الضمني (شذوذ) */
+export interface RateGuardResult {
+  accepted: Partial<Record<Currency, RateQuote>>;
+  rejected: Currency[];
+}
+
+/**
+ * يفلتر أسعاراً مجلوبة مقابل آخر أسعار محفوظة: يسقط كل سعر قفز شراؤه أو بيعه
+ * فوق الحدّ، ويُبقي الباقي كما هو. لا يُعدّل المدخلات إطلاقاً (ينسخ المقبول نسخاً سطحياً).
+ */
+export function guardFetchedQuotes(
+  fetched: Partial<Record<Currency, RateQuote>>,
+  previous: Partial<Record<Currency, RateQuote>> | null | undefined,
+  maxRatio: number = MAX_RATE_JUMP_RATIO
+): RateGuardResult {
+  const accepted: Partial<Record<Currency, RateQuote>> = {};
+  const rejected: Currency[] = [];
+  const incoming = fetched ?? {};
+
+  for (const code of Object.keys(incoming) as Currency[]) {
+    const quote = incoming[code];
+    if (!quote) continue;
+    const before = previous?.[code];
+    if (before) {
+      const jumpedBuy = isAnomalousJump(before.buy, quote.buy, maxRatio);
+      const jumpedSell = isAnomalousJump(before.sell, quote.sell, maxRatio);
+      if (jumpedBuy || jumpedSell) {
+        rejected.push(code);
+        continue;
+      }
+    }
+    // نسخة سطحية: لا نُعيد مراجع كائنات المستدعي كي لا يمسّها تعديل لاحق بالخطأ
+    accepted[code] = { ...quote };
+  }
+
+  return { accepted, rejected };
+}
+
+/**
+ * الجلب الآمن: لا يرمي أبداً.
+ * نجاح → أسعار مقبولة بعد حارس الشذوذ، وفشل (شبكة/HTTP/محتوى/حجم) → نتيجة فارغة
+ * تحمل `sourceUnavailable: true`. لا أصفار ولا أسعار مُلفَّقة أبداً: المستدعي يُبقي
+ * آخر سعر محفوظ ويعرضه بشارة «قديم» بدل أن يُطبّق صفراً على الحركات.
+ */
+export async function fetchRatesSafe(
+  previous?: Partial<Record<Currency, RateQuote>>
+): Promise<FetchedRates> {
+  try {
+    const fetched = await fetchRates();
+    const guarded = guardFetchedQuotes(fetched.quotes, previous);
+    const found = (Object.keys(guarded.accepted) as Currency[]).filter((code) => {
+      const quote = guarded.accepted[code];
+      return !!quote && quote.buy > 0;
+    });
+    return {
+      quotes: guarded.accepted,
+      found,
+      source: fetched.source,
+      rejected: guarded.rejected,
+    };
+  } catch {
+    return { quotes: {}, found: [], source: '', sourceUnavailable: true };
+  }
 }
 
 /* ================== مساعدات العرض والتحويل السريع ================== */

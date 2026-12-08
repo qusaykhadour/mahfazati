@@ -1,5 +1,34 @@
 # Changelog
 
+## [3.4.0] — 2026-12-08
+
+Security hardening release (priority P0): higher KDF cost, a `.mfz` passphrase that is separate from the app PIN, an instant privacy cover, a tamper-resistant attempt counter, an explicit export guard for unencrypted files, a hardened rates engine, and a documentation-coherence gate in CI.
+
+### Security
+- **`.mfz` passphrase is now separate from the app unlock PIN**: exporting a backup asks for a strong passphrase (≥ 8 characters with letters and digits, symbols recommended) with a live strength verdict. Reusing the app PIN is still possible but is an explicit opt-in that carries a visible warning (`backup2.passUsePinWarn`); the resulting file records which kind was used (non-secret `passphraseKind`).
+- **KDF cost raised with full backward compatibility**: new backups derive the key with `PBKDF2-HMAC-SHA256` at **150 000** iterations and new PIN records at **100 000** iterations. New `.mfz` headers carry `formatVersion: 2` and `kdfIterations` next to the existing `rounds` field, so files written by `v3.2.x`/`v3.3.0` (12 000) and older PIN records (4 000) still open exactly as before; a PIN record is transparently re-hashed at the new cost on the next successful unlock.
+- **Instant privacy cover** (`src/components/PrivacyOverlay.tsx`): as soon as `AppState` leaves `active`, an opaque logo screen covers the whole app — including the lock screen — so balances never show up in the recent-apps thumbnail on MIUI/HyperOS skins. Idle auto-lock is unchanged and still driven by `decideAppStateEvent`.
+- **PIN attempts counter moved to SecureStore** with an escalating lockout: 5 wrong attempts → 30 s, then 2 min, then 10 min (capped). The legacy counter is migrated once; nothing about the counter is written to plain AsyncStorage any more. The PIN is wiped from React state in the same tick a verification succeeds.
+- **Export guard**: with `hideAmounts` on, a PDF/CSV export requires PIN or biometric proof, and the warning states plainly that the file is unencrypted. A `sweepTempExports()` pass deletes leftover exports from the cache right after a share finishes.
+- **Rates engine hardening**: 2 MB response cap, `Content-Type` validation, an anomalous-jump guard (35 % versus the previous price) that rejects suspicious quotes instead of storing them, and `fetchRatesSafe()` which reports `sourceUnavailable` and keeps the last valid prices instead of showing zeros.
+- **Device compatibility (fallback) mode is now opt-in**: the local derived-key path that some Xiaomi devices need is never entered silently; it is enabled from settings behind an explicit security warning, and already-enrolled devices keep working untouched.
+- **`UndoSnackbar` moved inside `LockGate`** so the last-action bar can never float over a locked app.
+- `android.permission.MANAGE_EXTERNAL_STORAGE` added to `blockedPermissions` (it was already never granted; now the manifest merger refuses it explicitly).
+
+### Added
+- `scripts/verify-docs-sync.cjs` + `npm run check:docs`: fails the build when `app.json`, `package.json`, `README.md`, `SECURITY.md`, `PRIVACY_POLICY.md` and `CHANGELOG.md` disagree on the version, `versionCode`, KDF iterations, network scopes, the movement cap, or when the official site page `docs/index.html` is missing.
+- **Optional update check switch** in settings (`update.autoTitle`): the daily silent GitHub Releases read can be turned off without disabling the manual check button.
+- Official GitHub Pages site moved to `docs/index.html` (the temporary `docs/Github page/` folder is gone), with the developer credit linking to the author's Facebook profile.
+
+### Changed
+- `expo.version` → **3.4.0**, `android.versionCode` → **7** (package.json bumped to match).
+- `ci.yml`: `npm install` → `npm ci` everywhere, `npm run check:docs` added to the check job, the Play Store AAB step is skipped (with a warning) when `secrets.ANDROID_KEYSTORE_BASE64` is absent instead of silently producing a debug-signed bundle, and a post-build package audit asserts `debuggable=false`, `allowBackup=false`, no `MANAGE_EXTERNAL_STORAGE` and 16 KB page alignment of the native libraries.
+- 42 new translation keys (802/802 ar/en), all written as UTF-8 without BOM.
+
+### Notes
+- The `.mfz` passphrase cannot be recovered: no server, no key escrow, no developer-side restore. A lost passphrase means a lost backup.
+- The 150 000 / 100 000 iteration cost is felt only when exporting or unlocking a PIN record; the KDF result is cached for the session, so normal app navigation is unaffected.
+
 ## [3.3.0] — 2026-12-08
 
 ### Added

@@ -43,8 +43,18 @@ const PBKDF2_ROUNDS_LEGACY = 1000;
 const PBKDF2_ROUNDS = 10000;
 /** مفتاح حفظ عدد دورات البذرة الحالية (غيابه = بذرة قديمة بدورات legacy) */
 const FALLBACK_KDF_ROUNDS_KEY = 'mahfazati.crypt.kdf.rounds.v2';
+/**
+ * علم «الموافقة الصريحة» على الوضع المحلي المشتق (3.4.0+).
+ * غيابه = false: لا ننشئ بذرة محلية جديدة بصمت أبداً؛ الجهاز الذي يتعطّل فيه
+ * SecureStore يبقى في وضع locked (قراءة فقط) حتى يوافق المستخدم من الإعدادات.
+ * الأجهزة التي تحمل MODE_MARKER === 'fallback' منذ إصدار أقدم تبقى تعمل كما هي.
+ */
+export const FALLBACK_COMPAT_KEY = 'mahfazati.crypt.fallback.compat.v1';
 
-type Mode = 'secure' | 'fallback' | 'locked';
+/** نوع وضع التشفير الحالي — يُعرض في شاشة الإعدادات */
+export type CryptMode = 'secure' | 'fallback' | 'locked';
+
+type Mode = CryptMode;
 interface KeyState {
   mode: Mode;
   enc: Uint8Array;
@@ -266,6 +276,47 @@ export function strToHex(s: string): string {
   return out;
 }
 
+/**
+ * هل وافق المستخدم صراحةً على الوضع المحلي المشتق (fallback)؟
+ * الافتراضي false؛ أي فشل في القراءة يعني false (Fail-Closed).
+ */
+export async function isFallbackCompatEnabled(): Promise<boolean> {
+  try {
+    const raw = await AsyncStorage.getItem(FALLBACK_COMPAT_KEY);
+    return raw === '1' || raw === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * تفعيل/إيقاف الموافقة على الوضع المحلي المشتق.
+ * «أفضل جهد» بالكامل: لا يرمي أبداً مهما كان حال التخزين.
+ */
+export async function setFallbackCompatEnabled(enabled: boolean): Promise<void> {
+  try {
+    if (enabled) {
+      await AsyncStorage.setItem(FALLBACK_COMPAT_KEY, '1');
+    } else {
+      await AsyncStorage.removeItem(FALLBACK_COMPAT_KEY);
+    }
+  } catch {
+    // لا يجوز أن يُعطّل فشل كتابة العلم التطبيق — يبقى الوضع الافتراضي (مغلق)
+  }
+}
+
+/**
+ * وضع التشفير الحالي كما حُسم فعلاً في الجلسة (secure/fallback/locked).
+ * للعرض في شاشة الإعدادات؛ لا يرمي أبداً (أي فشل ⇒ locked، وهي القراءة الآمنة).
+ */
+export async function getCryptModeAsync(): Promise<CryptMode> {
+  try {
+    return (await loadDerivedKeys()).mode;
+  } catch {
+    return 'locked';
+  }
+}
+
 async function getFallbackKeyHex(): Promise<string | null> {
   try {
     let seed = await AsyncStorage.getItem(FALLBACK_SEED);
@@ -328,13 +379,20 @@ async function resolve(): Promise<KeyState> {
     return buildState(fresh, 'secure');
   }
 
-  // ٤) SecureStore لا يثبت (شاومي...) — مفتاح محلي مشتق ثابت داخل التطبيق
-  const local = await getFallbackKeyHex();
-  if (local) {
-    await AsyncStorage.setItem(MODE_MARKER, 'fallback').catch(() => {});
-    return buildState(local, 'fallback');
+  // ٤) SecureStore لا يثبت (شاومي...) — المفتاح المحلي المشتق **اختياري صريح**:
+  //    لا ننشئ بذرة جديدة بصمت أبداً. لا موافقة ⇒ locked (قراءة فقط للبيانات المشفرة
+  //    الموجودة، ولا كتابة بمفتاح أضعف). الموافقة تُحفظ في FALLBACK_COMPAT_KEY.
+  if (await isFallbackCompatEnabled()) {
+    const local = await getFallbackKeyHex();
+    if (local) {
+      await AsyncStorage.setItem(MODE_MARKER, 'fallback').catch(() => {});
+      return buildState(local, 'fallback');
+    }
   }
 
+  // ٥) Fail-Closed: لا مفتاح Keystore، لا مخزون مشفر، ولا موافقة على المفتاح المحلي.
+  //    لا شيء يُفقَد هنا (البداية نظيفة) لكننا لا نكتب بيانات جديدة بمفتاح أضعف؛
+  //    يبقى التطبيق للقراءة فقط حتى يوافق المستخدم أو يصلح SecureStore.
   return { mode: 'locked', enc: new Uint8Array(0), mac: new Uint8Array(0) };
 }
 
@@ -390,7 +448,15 @@ export async function decryptRecovery(payload: string): Promise<string> {
   return bytesToUtf8(ctr.decrypt(fromHex(ctHex)));
 }
 
-/** الانتقال الهادئ إلى الوضع المحلي المشتق بعد نجاح الاسترجاع — لا عودة لـ SecureStore */
+/**
+ * الانتقال الهادئ إلى الوضع المحلي المشتق بعد نجاح الاسترجاع — لا عودة لـ SecureStore.
+ *
+ * ملاحظة 3.4.0: هذا المسار **صريح ويأتي من مستخدم واعٍ** بعد استرجاع موثوق
+ * (بطاقة استرجاع فُكّت بنجاح)، لذلك يعمل حتى لو كانت الموافقة العامة
+ * (isFallbackCompatEnabled) مطفأة — الرفض هنا يعني ترك المستخدم بلا مخرج
+ * من وضع locked بعد أن أثبت للتو أن بياناته سليمة. الفرق عن resolve() هو
+ * أن resolve() لا يُنشئ بذرة بصمت أبداً.
+ */
 export async function demoteToFallback(): Promise<void> {
   const state = await loadFallbackState();
   resolvedKeys = state;

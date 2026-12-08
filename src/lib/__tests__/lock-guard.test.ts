@@ -23,6 +23,7 @@ import {
   registerBoot,
   shouldAutoTrigger,
   shouldRelockAfterReturn,
+  shouldShowPrivacyCover,
   shouldTripRenderStorm,
 } from '../lock-guard';
 import { __reset as resetAsyncStorage } from '../../__mocks__/async-storage';
@@ -401,5 +402,82 @@ describe('الفتح المستمر عبر إعادة تشغيل JS (MIUI Activi
     const boot = await registerBoot(T0);
     expect(boot.unlockedRecently).toBe(false);
     expect(boot.bootLoop).toBe(false);
+  });
+});
+
+/**
+ * ستارة الخصوصية: دالة قرار نقية واحدة، تستعملها طبقة الغطاء في الجذر.
+ * المطلوب إثباته: قرار العرض مستقل تماماً عن قرار القفل — لا يُعيد القفل ولا
+ * يُلغيه، ولا يتأثر بفترة السماح الحيوية.
+ */
+describe('ستارة الخصوصية — قرار الظهور وحده', () => {
+  it('تظهر في background وinactive ولا تظهر في active', () => {
+    expect(shouldShowPrivacyCover('background')).toBe(true);
+    expect(shouldShowPrivacyCover('inactive')).toBe(true);
+    expect(shouldShowPrivacyCover('active')).toBe(false);
+  });
+
+  it('أي حالة غير معروفة أو قيمة فاسدة ⇒ لا ستارة (لا تغطية خاطئة لواجهة مرئية)', () => {
+    expect(shouldShowPrivacyCover('unknown')).toBe(false);
+    expect(shouldShowPrivacyCover('extension')).toBe(false);
+    expect(shouldShowPrivacyCover('')).toBe(false);
+    expect(shouldShowPrivacyCover('BACKGROUND')).toBe(false); // حالة أحرف كبيرة ليست حالة نظام
+    expect(shouldShowPrivacyCover(undefined as unknown as string)).toBe(false);
+    expect(shouldShowPrivacyCover(null as unknown as string)).toBe(false);
+  });
+
+  it('التتابع background → inactive → active: متكرر (idempotent) بلا حالة داخلية عالقة', () => {
+    // الخروج: inactive ثم background — الستارة مطلوبة في الحالتين معاً
+    expect(shouldShowPrivacyCover('inactive')).toBe(true);
+    expect(shouldShowPrivacyCover('background')).toBe(true);
+    // العودة: active مرتين متتاليتين ⇒ false في المرتين (لا تنقّل عكسي)
+    expect(shouldShowPrivacyCover('active')).toBe(false);
+    expect(shouldShowPrivacyCover('active')).toBe(false);
+    // دورة كاملة تعيد نفس القيم حرفياً: الدالة بلا ذاكرة
+    expect(shouldShowPrivacyCover('background')).toBe(true);
+    expect(shouldShowPrivacyCover('active')).toBe(false);
+  });
+
+  it('ظهور الستارة عند الخروج لا يقفل التطبيق ولا يُسجّل إعادة قفل', () => {
+    const gate = newGate({ locked: false });
+    gate.now = T0;
+    expect(shouldShowPrivacyCover('background')).toBe(true);
+    expect(deliverAppState(gate, 'background')).toBe(false);
+    expect(gate.locked).toBe(false);
+    expect(gate.relocks).toBe(0);
+    expect(gate.backgroundedAt).toBe(T0); // خروج حقيقي يُسجَّل كما كان
+  });
+
+  it('الستارة لا تُعطّل إعادة القفل بعد خمول فعلي (٥ دقائق عودة بعد ربع ساعة)', () => {
+    const gate = newGate({ locked: false });
+    gate.now = T0;
+    expect(shouldShowPrivacyCover('inactive')).toBe(true);
+    expect(deliverAppState(gate, 'inactive')).toBe(false);
+
+    gate.now = T0 + 16 * 60 * 1000;
+    expect(shouldShowPrivacyCover('active')).toBe(false);
+    expect(deliverAppState(gate, 'active')).toBe(false);
+
+    expect(gate.relocks).toBe(1);
+    expect(gate.locked).toBe(true);
+    expect(gate.backgroundedAt).toBeNull();
+  });
+
+  it('الستارة لا تلغي حارس نافذة البصمة: الحدث يبقى مُهمَلاً كما هو', () => {
+    const gate = newGate({ authenticating: true, backgroundedAt: T0 - 20 * 60 * 1000 });
+    // نافذة البصمة مفتوحة: الستارة تظهر (مقصود)، لكن القفل يُهمل الحدث تماماً
+    expect(shouldShowPrivacyCover('inactive')).toBe(true);
+    expect(deliverAppState(gate, 'inactive')).toBe(true);
+    expect(gate.backgroundedAt).toBe(T0 - 20 * 60 * 1000); // لم يُسجَّل خمول وهمي
+    expect(gate.relocks).toBe(0);
+    expect(gate.locked).toBe(true);
+  });
+
+  it('قفل معطّل: الستارة قرار عرض مستقل يظهر حتى مع تعطيل القفل', () => {
+    const gate = newGate({ enabled: false, locked: false });
+    expect(shouldShowPrivacyCover('background')).toBe(true);
+    expect(deliverAppState(gate, 'background')).toBe(true); // قرار القفل لم يتغيّر
+    expect(gate.backgroundedAt).toBeNull();
+    expect(gate.relocks).toBe(0);
   });
 });

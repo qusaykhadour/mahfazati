@@ -15,6 +15,7 @@ import {
   setCryptProfileScope,
 } from './crypt';
 import { cleanupCacheDir, clearAllReceiptDirs } from './cleanup';
+import { clearPin } from './pin-crypto';
 import {
   ACTIVE_PROFILE_KEY,
   listProfiles,
@@ -731,6 +732,10 @@ async function purgeResidualArtifacts(): Promise<void> {
   try {
     await Promise.allSettled([
       deleteSecureKeyAsync(),
+      // رمز القفل وعدّاد المحاولات يعيشان في SecureStore لا في AsyncStorage،
+      // فمسح مفاتيح `mahfazati.*` لا يصل إليهما. `clearPin` يمسح السجل والعدّادين
+      // (v1 القديم وv2 الجديد) — بلا هذا يبقى رمز مسروق/قديم فعّالاً بعد «المسح الشامل».
+      clearPin(),
       clearAllReceiptDirs(),
       cleanupCacheDir(),
     ]);

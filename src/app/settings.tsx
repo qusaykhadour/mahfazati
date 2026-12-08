@@ -20,7 +20,7 @@ import { CURRENCIES, rateQuote, MAX_RATE } from '../lib/money';
 import Constants from 'expo-constants';
 import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, type StoredBackup } from '../lib/backups';
 import { checkBiometric, type BiometricStatus } from '../lib/security';
-import { fetchRates, type FetchedRates } from '../lib/rates';
+import { fetchRatesSafe, type FetchedRates } from '../lib/rates';
 import { parseImportedDB } from '../lib/storage';
 import { preservePrivacySettings } from '../lib/privacy-settings';
 import {
@@ -30,10 +30,22 @@ import {
   decryptBackupFromMfz,
   encryptBackupToMfz,
   hasPinSet,
+  MFZ_KDF_ITERATIONS,
+  passphraseStrength,
   setPin,
+  validateBackupPassphrase,
   validatePinFormat,
   verifyPin,
+  type BackupPassphraseReason,
 } from '../lib/pin-crypto';
+import {
+  getCryptModeAsync,
+  isFallbackCompatEnabled,
+  setFallbackCompatEnabled,
+  type CryptMode,
+} from '../lib/crypt';
+import { guardPlaintextExport } from '../lib/pdf-guard';
+import { requestExportProof } from '../components/ExportProof';
 import {
   initFolder,
   listAllBackups,
@@ -82,6 +94,12 @@ const EDITABLE: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
 /** مفتاح الفحص التلقائي للتحديثات — مرة واحدة كل ٢٤ ساعة كحد أقصى */
 const UPDATE_CHECK_KEY = 'mahfazati.update.lastcheck.v1';
 const UPDATE_CHECK_MS = 24 * 60 * 60 * 1000;
+/**
+ * مفتاح إيقاف الفحص التلقائي: `'0'` = موقوف.
+ * الغياب = مفعّل (السلوك السابق)، وزر التحقق اليدوي يبقى يعمل مهما كانت القيمة.
+ * الشبكة الوحيدة هنا قراءة عامة من GitHub بلا أي بيانات شخصية — لكن القرار قرار المستخدم.
+ */
+const UPDATE_AUTO_KEY = 'mahfazati.update.auto.v1';
 
 function formatDate(iso?: string, t?: (k: string) => string): string {
   if (!iso) return t ? t('settings.noRate') : '';
@@ -91,6 +109,23 @@ function formatDate(iso?: string, t?: (k: string) => string): string {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} · ${pad(
     date.getHours()
   )}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * ترجمة أسباب ضعف كلمة مرور النسخة الاحتياطية.
+ * الرموز تأتي من `validateBackupPassphrase` بالإنجليزية الثابتة، وهنا فقط تُعرض بالعربية.
+ */
+function passReasonText(
+  reasons: BackupPassphraseReason[],
+  t: (key: string, params?: Record<string, string | number>) => string
+): string {
+  const map: Record<BackupPassphraseReason, string> = {
+    'too-short': 'backup2.passReason.tooShort',
+    'no-letter': 'backup2.passReason.noLetter',
+    'no-digit': 'backup2.passReason.noDigit',
+    'weak-symbols': 'backup2.passReason.weakSymbols',
+  };
+  return reasons.map((reason) => t(map[reason])).join(' · ');
 }
 
 function LanguageSwitcher() {
@@ -156,6 +191,37 @@ export default function SettingsScreen() {
   const [updBusy, setUpdBusy] = useState(false);
   const [updInfo, setUpdInfo] = useState<UpdateInfo | null>(null);
   const [updState, setUpdState] = useState<'idle' | 'current' | 'available' | 'failed'>('idle');
+  /** هل الفحص التلقائي مفعّل؟ (افتراضي: نعم — والغياب يعني مفعّل) */
+  const [updAuto, setUpdAuto] = useState(true);
+
+  /** وضع تشفير البيانات الحالي — عرض للقراءة فقط، لا يغيّر أي مفتاح */
+  const [cryptMode, setCryptMode] = useState<CryptMode>('secure');
+  /** وضع توافق الأجهزة (شاومي/MIUI): اختياري، افتراضياً معطّل */
+  const [fallbackCompat, setFallbackCompat] = useState(false);
+  /**
+   * قراءة وضع التشفير ووضع التوافق مرة واحدة عند فتح الشاشة.
+   * قراءة فقط: لا نولّد مفتاحاً ولا نغيّر وضعاً هنا — التغيير يحتاج ضغط المستخدم.
+   */
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const mode = await getCryptModeAsync();
+        if (alive) setCryptMode(mode);
+      } catch {
+        // تعذّرت القراءة: نُبقي القيمة الافتراضية ولا نعرض حالة كاذبة
+      }
+      try {
+        const compat = await isFallbackCompatEnabled();
+        if (alive) setFallbackCompat(compat);
+      } catch {
+        // افتراضياً معطّل — وهو الخيار الآمن
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   /** الإصدار الحالي من إعدادات التطبيق — يُعرض كبيانات لا كزر */
   const currentVersion = Constants.expoConfig?.version ?? '';
@@ -171,6 +237,10 @@ export default function SettingsScreen() {
     let alive = true;
     (async () => {
       try {
+        // خيار المستخدم أولاً: الفحص التلقائي قابل للإيقاف من بطاقة التحقق أدناه
+        const autoOn = (await AsyncStorage.getItem(UPDATE_AUTO_KEY)) !== '0';
+        if (alive) setUpdAuto(autoOn);
+        if (!autoOn) return;
         const last = Number((await AsyncStorage.getItem(UPDATE_CHECK_KEY)) ?? 0);
         if (Number.isFinite(last) && Date.now() - last < UPDATE_CHECK_MS) return;
         await AsyncStorage.setItem(UPDATE_CHECK_KEY, String(Date.now()));
@@ -234,9 +304,19 @@ export default function SettingsScreen() {
   /** اسم تقرير PDF الشهري: ‏Mahfazati-Report-YYYY-MM.pdf — الامتداد مضمون دائماً */
   const monthlyPdfName = () => forceExtension(`Mahfazati-Report-${todayMonthKey()}`, '.pdf');
 
-  /** تصدير التقرير الشهري بصمت إلى مجلد محفظتي — بلا نافذة مشاركة، وحذف المؤقت داخل الدالة */
+  /**
+   * تصدير التقرير الشهري بصمت إلى مجلد محفظتي — بلا نافذة مشاركة، وحذف المؤقت داخل الدالة.
+   * حارس التصدير يسبق أي كتابة: مع إخفاء المبالغ لا يُنتج التطبيق ملفاً صريحاً بلا تحقق.
+   */
   const exportMonthlyPdfQuietly = async () => {
     setExportMsg('');
+    const allowed = await guardPlaintextExport({
+      kind: 'pdf',
+      hideAmounts: db.settings.hideAmounts === true,
+      t,
+      verify: () => requestExportProof('pdf'),
+    });
+    if (!allowed) return;
     const name = monthlyPdfName();
     try {
       const ok = await savePdfQuietly(monthlyReportHtml(db, todayMonthKey()), name);
@@ -252,6 +332,13 @@ export default function SettingsScreen() {
    */
   const exportCsvQuietly = async () => {
     setExportMsg('');
+    const allowed = await guardPlaintextExport({
+      kind: 'csv',
+      hideAmounts: db.settings.hideAmounts === true,
+      t,
+      verify: () => requestExportProof('csv'),
+    });
+    if (!allowed) return;
     const name = t('export.csvName');
     try {
       const ok = await saveCsvQuietly(txsToCsv(db, db.txs), name);
@@ -432,33 +519,52 @@ export default function SettingsScreen() {
     }
   };
 
-  // إنشاء النسخة: لوحة رمز تشفير مضمّنة (لا حاجة لقفل التطبيق)
+  // إنشاء النسخة: لوحة كلمة مرور مستقلة عن رمز التطبيق (الافتراضي الآمن)
   const [pinPanel, setPinPanel] = useState<'none' | 'save' | 'share'>('none');
   const [backupPin, setBackupPin] = useState('');
   const [pinError, setPinError] = useState('');
   const [backupBusy, setBackupBusy] = useState(false);
   const [lastBackup, setLastBackup] = useState<{ text: string; name: string } | null>(null);
+  /**
+   * «استخدام رمز التطبيق على مسؤوليتي»: خيار صريح لمسار التوافق القديم.
+   * الافتراضي `false` — أي كلمة مرور نسخة مستقلة عن رمز فتح التطبيق.
+   */
+  const [useAppLockPin, setUseAppLockPin] = useState(false);
 
   const startBackup = (intent: 'save' | 'share') => {
     setPinPanel(intent);
     setBackupPin('');
     setPinError('');
     setBackupMsg('');
+    // الافتراضي الآمن في كل مرة: كلمة مرور نسخة مستقلة، لا رمز التطبيق
+    setUseAppLockPin(false);
   };
 
   /**
-   * المسار الموحّد: حزمة المستخدم النشط (كل مساحاته) ← تشفير بـ PIN ←
+   * المسار الموحّد: حزمة المستخدم النشط (كل مساحاته) ← تشفير بكلمة مرور النسخة ←
    * إمّا حفظ صامت (داخلي + خارجي) أو مشاركة عبر نافذة النظام عند الطلب فقط.
+   *
+   * الافتراضي: كلمة مرور مستقلة عن رمز التطبيق (٨ محارف فأكثر). مسار «رمز التطبيق»
+   * يبقى متاحاً لمن يريده، لكنه خيار صريح لا يُفعَّل تلقائياً — ولذلك تحذير ظاهر في اللوحة.
    */
   const runBackup = async () => {
     if (backupBusy) return;
-    if (!backupPin.trim()) {
-      setPinError(t('backup2.pinNeeded'));
+    const secret = backupPin.trim();
+    if (!secret) {
+      setPinError(useAppLockPin ? t('backup2.pinNeeded') : t('backup2.passNeeded'));
       return;
     }
-    if (!validatePinFormat(backupPin)) {
-      setPinError(t('security.pin.invalid'));
-      return;
+    if (useAppLockPin) {
+      if (!validatePinFormat(secret)) {
+        setPinError(t('security.pin.invalid'));
+        return;
+      }
+    } else {
+      const check = validateBackupPassphrase(secret);
+      if (!check.ok) {
+        setPinError(t('backup2.passWeak', { why: passReasonText(check.reasons, t) }));
+        return;
+      }
     }
     setBackupBusy(true);
     setPinError('');
@@ -469,10 +575,16 @@ export default function SettingsScreen() {
         setBackupMsg(t('backup2.failed'));
         return;
       }
-      const text = await encryptBackupToMfz(JSON.stringify(bundle), backupPin, {
-        profileId: bundle.user.id,
-        profileName: bundle.user.name,
-      });
+      const text = await encryptBackupToMfz(
+        JSON.stringify(bundle),
+        secret,
+        {
+          profileId: bundle.user.id,
+          profileName: bundle.user.name,
+        },
+        new Date(),
+        { kind: useAppLockPin ? 'app-pin' : 'strong' }
+      );
       const name = buildMfzFileName(bundle.user.name);
       setLastBackup({ text, name });
 
@@ -740,15 +852,26 @@ export default function SettingsScreen() {
     setBusy(true);
     setRateMsg('');
     try {
-      const result: FetchedRates = await fetchRates();
+      // آخر أسعار السوق المحفوظة — أساس حارس «القفزة الشاذة» قبل تطبيق أي سعر جديد
+      const previous: Partial<Record<Currency, RateQuote>> = {};
+      for (const code of Object.keys(db.settings.rates) as Currency[]) {
+        const quote = db.settings.rates[code]?.parallel;
+        if (quote) previous[code] = quote;
+      }
+      const result: FetchedRates = await fetchRatesSafe(previous);
+      // فشل الشبكة لا يُفرّغ شيئاً: الأسعار المحفوظة تبقى بتاريخها ونقول ذلك صراحةً
+      if (result.sourceUnavailable) {
+        setRateMsg(t('rates.sourceUnavailable'));
+        return;
+      }
       const nextRates = { ...db.settings.rates };
       for (const code of result.found) {
         const quote = result.quotes[code];
         if (!quote) continue;
-        const previous = nextRates[code];
+        const before = nextRates[code];
         nextRates[code] = {
           parallel: quote,
-          official: previous?.official ?? { buy: 0, sell: 0, manual: true },
+          official: before?.official ?? { buy: 0, sell: 0, manual: true },
         };
       }
       updateSettings({ rates: nextRates });
@@ -756,7 +879,14 @@ export default function SettingsScreen() {
         .map((code) => `${CURRENCIES[code].short} ${result.quotes[code]?.buy}`)
         .filter(Boolean)
         .join(' · ');
-      setRateMsg(t('settings.rates.fetched', { n: result.found.length, src: result.source, summary }));
+      const lines = [
+        t('settings.rates.fetched', { n: result.found.length, src: result.source, summary }),
+      ];
+      // أسعار قُفزت فوق الحدّ لم تُعتمد — نُبلّغ بعددها بدل تمريرها بصمت
+      if (result.rejected && result.rejected.length) {
+        lines.push(t('rates.rejectedJump', { n: result.rejected.length }));
+      }
+      setRateMsg(lines.join('\n'));
     } catch (error) {
       const message = error instanceof Error ? error.message : t('settings.rates.errUnknown');
       setRateMsg(t('settings.rates.fetchFailed', { msg: message }));
@@ -1215,6 +1345,63 @@ export default function SettingsScreen() {
             {securityMsg ? (
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{securityMsg}</Text>
             ) : null}
+
+            <Divider />
+            {/* وضع تشفير البيانات: عرض للقراءة فقط — لا نعرض زراً يغيّر مفتاحاً قائماً */}
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+              {t('security.crypt.mode')}
+            </Text>
+            <Text
+              style={{
+                color: cryptMode === 'locked' ? theme.expense : theme.primary,
+                fontSize: 12,
+                fontWeight: '800',
+                textAlign: alignText,
+              }}
+            >
+              {t(`security.crypt.${cryptMode}`)}
+            </Text>
+
+            <Divider />
+            {/* وضع توافق الأجهزة: كان صامتاً سابقاً — صار اختياراً صريحاً بتحذير */}
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+              {t('security.fallback.title')}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+              {t('security.fallback.note')}
+            </Text>
+            <Segmented
+              value={String(fallbackCompat)}
+              onChange={(value) => {
+                const wantsCompat = value === 'true';
+                if (!wantsCompat) {
+                  setFallbackCompat(false);
+                  void setFallbackCompatEnabled(false);
+                  setSecurityMsg(t('security.fallback.off'));
+                  return;
+                }
+                Alert.alert(t('security.fallback.warnTitle'), t('security.fallback.warnBody'), [
+                  { text: t('common.cancel'), style: 'cancel', onPress: () => setFallbackCompat(false) },
+                  {
+                    text: t('common.confirm'),
+                    onPress: () => {
+                      setFallbackCompat(true);
+                      void setFallbackCompatEnabled(true);
+                      setSecurityMsg(t('security.fallback.on'));
+                    },
+                  },
+                ]);
+              }}
+              options={[
+                { value: 'false', label: t('security.fallback.off'), emoji: '🛡️' },
+                { value: 'true', label: t('security.fallback.on'), emoji: '⚠️' },
+              ]}
+            />
+            {fallbackCompat ? (
+              <Text style={{ color: theme.expense, fontSize: 10.5, textAlign: alignText }}>
+                {t('security.fallback.warnBody')}
+              </Text>
+            ) : null}
           </Card>
 
           <SectionTitle>{t('cats.title')}</SectionTitle>
@@ -1326,20 +1513,68 @@ export default function SettingsScreen() {
                 }}
               >
                 <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
-                  {t('backup2.pinTitle')}
+                  {useAppLockPin ? t('backup2.pinTitle') : t('backup2.passTitle')}
                 </Text>
                 <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
-                  {t('backup2.pinBody')}
+                  {useAppLockPin ? t('backup2.pinBody') : t('backup2.passBody')}
                 </Text>
                 <Field
-                  label={t('backup2.pinField')}
+                  label={useAppLockPin ? t('backup2.pinField') : t('backup2.passField')}
                   value={backupPin}
-                  onChangeText={setBackupPin}
-                  keyboardType="number-pad"
+                  onChangeText={(next) => {
+                    setBackupPin(next);
+                    setPinError('');
+                  }}
+                  keyboardType={useAppLockPin ? 'number-pad' : 'default'}
+                  autoCapitalize="none"
+                  autoCorrect={false}
                   secureTextEntry
-                  maxLength={6}
-                  placeholder={t('lock.pinHint')}
+                  maxLength={useAppLockPin ? 6 : 64}
+                  placeholder={useAppLockPin ? t('lock.pinHint') : t('backup2.passField')}
                 />
+                {/* مؤشر قوة كلمة المرور — لون فقط، بلا زحمة نصية */}
+                {!useAppLockPin && backupPin ? (
+                  <Text
+                    style={{
+                      color:
+                        passphraseStrength(backupPin) === 'strong'
+                          ? theme.primary
+                          : passphraseStrength(backupPin) === 'fair'
+                            ? theme.muted
+                            : theme.expense,
+                      fontSize: 11,
+                      fontWeight: '700',
+                      textAlign: alignText,
+                    }}
+                  >
+                    {passphraseStrength(backupPin) === 'strong'
+                      ? t('backup2.passStrong')
+                      : passphraseStrength(backupPin) === 'fair'
+                        ? t('backup2.passFair')
+                        : t('backup2.passWeak', {
+                            why: passReasonText(validateBackupPassphrase(backupPin).reasons, t),
+                          })}
+                  </Text>
+                ) : null}
+                <Text style={{ color: theme.muted, fontSize: 10, textAlign: alignText }}>
+                  {t('backup2.passIterations', { n: MFZ_KDF_ITERATIONS.toLocaleString('en-US') })}
+                </Text>
+                {/* الخيار القديم: رمز التطبيق — صريح، لا يُفعَّل صامتاً، ومصحوب بتحذير */}
+                <Btn
+                  label={useAppLockPin ? t('backup2.passTitle') : t('backup2.passUsePin')}
+                  variant="ghost"
+                  small
+                  onPress={() => {
+                    setUseAppLockPin(!useAppLockPin);
+                    setBackupPin('');
+                    setPinError('');
+                  }}
+                />
+                {useAppLockPin ? (
+                  <Text style={{ color: theme.expense, fontSize: 10.5, textAlign: alignText }}>
+                    {t('backup2.passUsePinWarn')}
+                  </Text>
+                ) : null}
                 <View style={{ flexDirection: dirRow, gap: 8 }}>
                   <Btn
                     label={backupBusy ? t('backup2.working') : t('backup2.encrypt')}
@@ -1356,6 +1591,7 @@ export default function SettingsScreen() {
                       setPinPanel('none');
                       setBackupPin('');
                       setPinError('');
+                      setUseAppLockPin(false);
                     }}
                   />
                 </View>
@@ -1599,6 +1835,27 @@ export default function SettingsScreen() {
               onPress={() => void runUpdateCheck()}
             />
 
+            {/* إيقاف الفحص التلقائي: لا يمسّ زر التحقق اليدوي أعلاه */}
+            <Divider />
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+              {t('update.autoTitle')}
+            </Text>
+            <Segmented
+              value={String(updAuto)}
+              onChange={(value) => {
+                const next = value === 'true';
+                setUpdAuto(next);
+                AsyncStorage.setItem(UPDATE_AUTO_KEY, next ? '1' : '0').catch(() => {});
+              }}
+              options={[
+                { value: 'true', label: t('update.autoOn'), emoji: '🔔' },
+                { value: 'false', label: t('update.autoOff'), emoji: '🔕' },
+              ]}
+            />
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+              {t('update.autoNote')}
+            </Text>
+
             {updState === 'available' && updInfo ? (
               // نسخة أمان مشفّرة أولاً، ثم نافذة تأكيد — ثم فتح صفحة الإصدار فقط
               <Btn label={t('update.open')} icon="🌐" onPress={() => void openUpdate(updInfo)} />
@@ -1798,14 +2055,16 @@ export default function SettingsScreen() {
                 {t('backup2.noBackups')}
               </Text>
             )}
+            {/* خانة واحدة تقبل كلمة مرور النسخة الجديدة أو رمز التطبيق القديم (توافق خلفي) */}
             <Field
-              label={t('backup2.pinField')}
+              label={t('backup2.passField')}
               value={restorePin}
               onChangeText={setRestorePin}
-              keyboardType="number-pad"
+              autoCapitalize="none"
+              autoCorrect={false}
               secureTextEntry
-              maxLength={6}
-              placeholder={t('lock.pinHint')}
+              maxLength={64}
+              placeholder={t('backup2.passField')}
             />
             <Btn
               label={t('folder.importExternal')}

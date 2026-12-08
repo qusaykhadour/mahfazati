@@ -35,6 +35,12 @@ const MAX_STEM_LENGTH = 80;
 /** الاسم البديل حين يكون الاسم المطلوب فارغاً بعد التنقية */
 const FALLBACK_STEM = 'mahfazati-export';
 
+/** عمر افتراضي يُعتبر بعده ملف التصدير في الكاش مخلفات: دقيقة واحدة */
+const DEFAULT_SWEEP_AGE_MS = 60_000;
+
+/** امتدادات ملفات التطبيق التي قد تبقى في الكاش: PDF وكشوف ونسخ احتياطية */
+const TEMP_EXPORT_EXTS = ['.pdf', '.csv', '.mfz', '.json'] as const;
+
 /** نوع وحدة الملفات القديمة (Namespace الـ SAF والكتابة النصية يعيشان فيه) */
 type LegacyModule = typeof import('expo-file-system/legacy');
 
@@ -108,6 +114,81 @@ function scheduleTempCleanup(uri: string): void {
     }, TEMP_CLEANUP_DELAY_MS);
   } catch {
     // لا مؤقتات في هذه البيئة — يبقى الملف حتى تنظيف الكاش
+  }
+}
+
+/**
+ * هل الاسم من أسماء ملفاتنا؟ لا نحذف إلا ما نستطيع إثبات أن التطبيق نفسه أنشأه:
+ * الاسم الموحّد `mahfazati-*`/`Mahfazati-*`، أو بادئة الطابع الزمني التي يضيفها
+ * `shareTextFile` (`<ms>-`)، أو اسم التطبيق العربي داخل اسم التصدير القادم من الترجمة.
+ */
+function looksLikeOurTemp(name: string): boolean {
+  if (typeof name !== 'string' || name.length === 0) return false;
+  if (/^mahfazati[-_ ]/i.test(name)) return true;
+  if (/^\d{10,}-/.test(name)) return true;
+  return name.includes('محفظتي');
+}
+
+/** وقت آخر تعديل بالمللي ثانية، أو null إذا تعذّرت قراءته (لا نخمّن) */
+function modifiedMs(file: File): number | null {
+  try {
+    const fresh = (file as File & { lastModified?: number | null }).lastModified;
+    const legacyStamp = (file as File & { modificationTime?: number | null }).modificationTime;
+    const stamp = typeof fresh === 'number' ? fresh : legacyStamp;
+    return typeof stamp === 'number' && Number.isFinite(stamp) && stamp > 0 ? stamp : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * كنس مخلفات التصدير من كاش التطبيق — أقوى ضمانة ضد بقاء ملفات صريحة بعد مشاركة
+ * فشلت في منتصفها (انهيار، إغلاق قسري، حذف مؤقت تعذّر).
+ *
+ * يحذف فقط ملفاً يجتمع فيه شرطان: (١) اسم من أسماء التطبيق المعروفة — فما لا نستطيع
+ * إثبات أنه لنا لا نلمسه، و(٢) أقدم من `maxAgeMs` (افتراضياً دقيقة) كي لا يُحذف ملف
+ * المشاركة الجارية. لا يرمي أبداً، ويعيد عدد الملفات المحذوفة فعلاً. في Jest/Node حيث
+ * لا نظام ملفات أصلي يكون هذا الدعاء بلا أثر (يعيد ٠).
+ */
+export async function sweepTempExports(maxAgeMs: number = DEFAULT_SWEEP_AGE_MS): Promise<number> {
+  let removed = 0;
+  try {
+    const age =
+      typeof maxAgeMs === 'number' && Number.isFinite(maxAgeMs) && maxAgeMs >= 0
+        ? maxAgeMs
+        : DEFAULT_SWEEP_AGE_MS;
+    const now = Date.now();
+    const entries = Paths.cache.list();
+
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      try {
+        // المجلدات تُتجاهل دائماً: الحذف هنا للملفات النصية فقط
+        if (!(entry instanceof File)) continue;
+        const name = typeof entry.name === 'string' ? entry.name : '';
+        if (!looksLikeOurTemp(name)) continue;
+        const lower = name.toLowerCase();
+        if (!TEMP_EXPORT_EXTS.some((ext) => lower.endsWith(ext))) continue;
+        const stamp = modifiedMs(entry);
+        // وقت مجهول = لا إثبات على القِدَم → نتخطّى الملف
+        if (stamp === null || now - stamp < age) continue;
+        entry.delete();
+        removed += 1;
+      } catch {
+        // ملف واحد تعذّر حذفه (قيد استخدام) — نكمل على البقية
+      }
+    }
+  } catch {
+    // لا واجهة ملفات أصلية في هذه البيئة (Jest/Node/الويب) — الكنسة لا شيء
+  }
+  return removed;
+}
+
+/** يطلق الكنسة بلا انتظار: التنظيف لا يُفشل المشاركة ولا يؤخّرها */
+function kickTempSweep(): void {
+  try {
+    void sweepTempExports().catch(() => {});
+  } catch {
+    // لا وعود/مؤقتات في هذه البيئة
   }
 }
 
@@ -208,6 +289,8 @@ export async function sharePdf(html: string, fileName: string): Promise<boolean>
   } finally {
     // الحذف في finally يجري قبل إتمام الوعد، فلا تبقى نسخة صريحة في الكاش
     await deleteTempFile(tempUri);
+    // كنسة خلفية لأي مخلفات سابقة (بلا انتظار: لا تُبطئ المشاركة)
+    kickTempSweep();
   }
 }
 
@@ -230,6 +313,7 @@ export async function savePdfQuietly(html: string, fileName: string): Promise<bo
   } finally {
     // حذف النسخة المؤقتة إجباري: PDF مالي لا يبقى في الكاش بعد الحفظ
     await deleteTempFile(tempUri);
+    kickTempSweep();
   }
 }
 
@@ -253,7 +337,10 @@ export async function saveCsvQuietly(csv: string, fileName: string): Promise<boo
 
 /** يحفظ CSV في ذاكرة التطبيق المؤقتة ثم يشاركه كملف محلي */
 export async function shareCsv(csv: string, fileName: string): Promise<boolean> {
-  return shareTextFile(csv, fileName, CSV_MIME);
+  const shared = await shareTextFile(csv, fileName, CSV_MIME);
+  // كنسة في نهاية مسار CSV تحديداً: الملف النصي هو الأخطر إن بقي
+  kickTempSweep();
+  return shared;
 }
 
 /**
@@ -282,6 +369,8 @@ export async function shareTextFile(
     return true;
   } finally {
     scheduleTempCleanup(file.uri);
+    // كنسة فورية خلفية لمخلفات سابقة: الملف الحالي أحدث من المهلة فلا يُمَس
+    kickTempSweep();
   }
 }
 

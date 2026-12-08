@@ -4,7 +4,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-3.2.1-D4AF37?style=flat-square&labelColor=0B0F17)
+![Version](https://img.shields.io/badge/version-3.4.0-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
@@ -14,12 +14,12 @@
 ![License](https://img.shields.io/badge/license-MIT-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v3.2.1-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Release](https://img.shields.io/badge/release-v3.4.0-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 [![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
 
 <br/>
 
-**🌐 [العربية](#ar)** &nbsp;·&nbsp; **🌐 [English](#en)** &nbsp;·&nbsp; **[✨ Features](#ar-features)** &nbsp;·&nbsp; **[📸 Screenshots](#shots)** &nbsp;·&nbsp; **[🔒 Privacy Policy](PRIVACY_POLICY.md)** &nbsp;·&nbsp; **[📥 Download](https://github.com/qusaykhadour/mahfazati/releases/latest)** &nbsp;·&nbsp; **[📄 Changelog](CHANGELOG.md)**
+**🌐 [العربية](#ar)** &nbsp;·&nbsp; **🌐 [English](#en)** &nbsp;·&nbsp; **[✨ Features](#ar-features)** &nbsp;·&nbsp; **[📸 Screenshots](#shots)** &nbsp;·&nbsp; **[🔒 Privacy Policy](PRIVACY_POLICY.md)** &nbsp;·&nbsp; **[🌐 Official site](docs/index.html)** &nbsp;·&nbsp; **[📥 Download](https://github.com/qusaykhadour/mahfazati/releases/latest)** &nbsp;·&nbsp; **[📄 Changelog](CHANGELOG.md)**
 
 </div>
 
@@ -97,10 +97,16 @@
 | ☑️ | **تحديد متعدد وتصدير مجمّع** | ضغط مطوّل لاختيار مجموعة حركات (حتى ٣٠٠) ثم تصديرها في ملف واحد |
 | 💱 | **بطاقة الأسعار والحاسبة** | كل عملة مقابل الليرة مع شارة «حديث/قديم» ووقت آخر تحديث وتحديث يومي صامت، وحاسبة تحويل فورية تُسجّل النتيجة كحركة |
 | 👤 | **مستخدم ← مساحات** | المستخدم يملك عدة مساحات مستقلة تماماً (بيانات ومفاتيح منفصلة)؛ أول مستخدم هو المدير، وعند تعدد المستخدمين تظهر شاشة اختيار المستخدم قبل الدخول |
-| 🔐 | **قفل مزدوج: رمز + بصمة** | رمز ٤–٦ أرقام تُخزَّن تجزئته فقط (PBKDF2-HMAC-SHA256 داخل SecureStore) مع بصمة/وجه اختيارية، وقفل ٣٠ ثانية بعد ٥ محاولات خاطئة |
-| 💾 | **نسخ `.mfz` شاملة للمستخدم** | ملف واحد مشفّر بمفتاح رمزك (AES-256-CTR + HMAC-SHA256) يحتوي كل مساحاتك، ويُفكّ على هاتف آخر أو بعد تغيير الرمز — وحدّه الصادق: رمز قصير يُخمَّن بلا إنترنت |
+| 🔐 | **قفل مزدوج: رمز + بصمة** | رمز ٤–٦ أرقام تُخزَّن تجزئته فقط (PBKDF2-HMAC-SHA256 بـ100,000 دورة داخل SecureStore) مع بصمة/وجه اختيارية، وقفل **تصاعدي** ٣٠ ثانية ← دقيقتان ← ١٠ دقائق بعد ٥ محاولات خاطئة |
+| 💾 | **نسخ `.mfz` شاملة للمستخدم** | ملف واحد مشفّر بعبارة مرور للنسخ (AES-256-CTR + HMAC-SHA256، PBKDF2 بـ150,000 دورة) يحتوي كل مساحاتك، ويُفكّ على هاتف آخر أو بعد تغيير العبارة — وحدّه الصادق: عبارة مرور قصيرة تُخمَّن بلا إنترنت |
 | 📁 | **مجلد «محفظتي»** | مجلد تختاره مرة عبر SAF، تُحفظ فيه النسخ المشفّرة وملفات PDF — بلا `MANAGE_EXTERNAL_STORAGE` وبلا أي صلاحية تخزين |
 | 🛡️ | **أمان مصرفي** | تشفير AES-256 بمفتاح داخل Android Keystore، منع لقطات الشاشة، إخفاء المبالغ، وحارس يمنع إخراج أرقام حقيقية في PDF بلا تأكيد صريح |
+| 🧬 | **معيار KDF مرفوع (3.4.0)** | نسخ `.mfz` الجديدة تُشتق بـ`PBKDF2-HMAC-SHA256` بـ**150,000 دورة** (`formatVersion: 2`)، ورمز الدخول بـ**100,000 دورة** مع ترقية شفافة للسجلّات القديمة (4000 دورة) — وملفات 3.2.x / 3.3.0 تبقى مقروءة |
+| 🔑 | **عبارة مرور للنسخ منفصلة عن الرمز** | ٨ أحرف على الأقل، حروف وأرقام (والرموز مستحسنة)؛ استخدام رمز التطبيق للنسخة **اختياري صراحةً** ومعه تحذير أن رمزاً قصيراً يُخمَّن بلا إنترنت |
+| 🚨 | **قفل تصاعدي** | ٥ محاولات خاطئة ← ٣٠ ثانية ← دقيقتان ← ١٠ دقائق، والعدّاد محفوظ في `SecureStore` بلا أي سرّ داخله |
+| 🛡️ | **حارس تصدير بإثبات** | أي PDF أو CSV يحمل أرقاماً حقيقية أثناء وضع إخفاء المبالغ يطلب **إثباتاً بالرمز أو البصمة** أولاً، والمبالغ تبقى مخفية في المعاينة — والحارس وطبقة الخصوصية على الجهاز فقط |
+| 💱 | **تقوية جلب الأسعار** | سقف ٢ ميغابايت للاستجابة، فحص `Content-Type`، رفض القفزة الشاذة، والرجوع إلى **آخر سعر صحيح** عند أي فشل |
+| ⬆️ | **فحص تحديث اختياري** | قراءة HTTPS عامة لـ`api.github.com` قابلة للتعطيل من الإعدادات، ولا ينزّل ولا يثبّت أي `APK` — يفتح صفحة الإصدار في المتصفح فقط |
 | 📱 | **لوحي وشاشات كبيرة** | اتجاه الشاشة `default` يدعم اللوحي والوضع الأفقي، والعتاد (بصمة/كاميرا/هاتف) مُعلَن اختيارياً `required="false"` فلا يُستبعد جهاز من Google Play |
 | ⌨️ | **لوحة المفاتيح** | `softwareKeyboardLayoutMode: resize` مع نوافذ تراعي لوحة المفاتيح فلا تحجب الحقول |
 | 🌍 | **عربية وإنجليزية** | واجهة كاملة باللغتين باتجاه صحيح RTL/LTR، وتسميات عملات وأشهر تتبع لغتك |
@@ -121,16 +127,18 @@ cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 # خريطة R8:      android/app/build/outputs/mapping/release/mapping.txt
 ```
 
-أسهل طريقة: **CI يبني تلقائياً** — كل دفعة إلى `main` تُنتج APK وAAB في تبويب Actions. وعند توفّر أسرار التوقيع الأربعة تكون الحزمة موقّعة بمفتاح الإصدار الرسمي ومعها ملف `mapping.txt` لفك رموز الأعطال. وقبل أي بناء تتحقق خطوة `Verify generated Android config` من ثلاثة شروط وتُفشل التشغيل عند فقدانها: وجود `arm64-v8a` ضمن المعماريات، وغياب `MANAGE_EXTERNAL_STORAGE` من المانيفست المولّد، وأن تكون البصمة مُعلنة `android:required="false"` إن وُجدت.
+أسهل طريقة: **CI يبني تلقائياً** — كل دفعة إلى `main` تُنتج **APK اختباري** (بمفتاح debug، ولقطات الشاشة مسموحة عليه) في تبويب Actions. أما حزمة المتجر `AAB` فلا تُبنى ولا تُرفع **إلا عند وجود سرّ التوقيع** `ANDROID_KEYSTORE_BASE64`، ومعه ملف `mapping.txt` لفك رموز الأعطال — فلا تخرج حزمة متجر موقّعة بمفتاح debug إطلاقاً، وإن غاب السرّ يُتخطّى البناء مع تحذير لا مع فشل. وقبل أي بناء تتحقق خطوة `Verify generated Android config` من ثلاثة شروط وتُفشل التشغيل عند فقدانها: وجود `arm64-v8a` ضمن المعماريات، وغياب `MANAGE_EXTERNAL_STORAGE` من المانيفست المولّد، وأن تكون البصمة مُعلنة `android:required="false"` إن وُجدت.
 
 ### 🔒 الخصوصية والأمان
 
 - **لا تجميع ولا مشاركة ولا تتبّع** — لا يوجد خادم أصلاً، ولا حزم تحليلات.
 - **تشفير كامل قبل الكتابة** بمعيار AES-256 (وضع CTR مع مصادقة HMAC-SHA256)، والمفتاح داخل Android Keystore.
-- **قفل مزدوج**: رمز ٤–٦ أرقام (تجزئته فقط في SecureStore) وبصمة/وجه اختيارية — وبلا رمز يبقى القفل البصري كما كان.
-- **نسخ `.mfz` مشفّرة بمفتاح رمزك** — ملف واحد لكل مستخدم، ترويسته مقروءة وحمولته مشفّرة، ولا خادم ولا استعادة مفاتيح.
+- **قفل مزدوج**: رمز ٤–٦ أرقام (تجزئته فقط في SecureStore بـ`PBKDF2-HMAC-SHA256` و**100,000 دورة**) وبصمة/وجه اختيارية، وقفل **تصاعدي** ٣٠ ثانية ← دقيقتان ← ١٠ دقائق بعد ٥ محاولات — وبلا رمز يبقى القفل البصري كما كان.
+- **نسخ `.mfz` مشفّرة بعبارة مرور منفصلة عن الرمز** — ملف واحد لكل مستخدم، ترويسته مقروءة (`formatVersion: 2` و`kdfIterations: 150000`) وحمولته مشفّرة AES-256-CTR + HMAC-SHA256، ولا خادم ولا استعادة مفاتيح؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تبقى مقروءة.
+- **حارس تصدير**: أي PDF أو CSV يحمل أرقاماً حقيقية أثناء وضع إخفاء المبالغ يحتاج **إثباتاً بالرمز أو البصمة** أولاً، والمبالغ تبقى مخفية في المعاينة؛ والحارس وطبقة الخصوصية يعملان **على الجهاز فقط**.
 - **لا وصول شامل للملفات**: `MANAGE_EXTERNAL_STORAGE` غير موجود إطلاقاً، ومجلد «محفظتي» يعمل عبر SAF وحده (لا صلاحية في المانيفست)، وصلاحيتا التخزين القديمتان محجوبتان وقت البناء.
-- **الشبكة اختيارية**: تُستخدم فقط لقراءة أسعار السوق عند طلبك، ويمكنك إدخالها يدوياً.
+- **الشبكة اختيارية**: نطاقان فقط — قراءة أسعار السوق عند طلبك (بسقف ٢ ميغابايت، وفحص `Content-Type`، ورفض القفزة الشاذة، والرجوع لآخر سعر صحيح)، وفحص تحديث اختياري عبر `api.github.com` يمكن تعطيله من الإعدادات ولا ينزّل أو يثبّت أي `APK`. ويمكنك إدخال الأسعار يدوياً والاستغناء عن الشبكة نهائياً.
+- **وضع توافق المفاتيح** اختياري للأجهزة التي تفقد Keystore بعد إعادة التشغيل، مع تحذير صريح أن الحماية أقل من الـ Keystore.
 - **الصلاحيات محجوبة**: الكاميرا · الميكروفون · التخزين الخارجي · النافذة العائمة — غير موجودة في التطبيق، والعتاد يُعلَن `required="false"` فلا يُقصى جهاز لوحي.
 - **نسخ أندرويد السحابية معطّلة** (`allowBackup=false`).
 - التفاصيل الكاملة: **[سياسة الخصوصية](PRIVACY_POLICY.md)** · **[سياسة الأمان](SECURITY.md)**
@@ -172,10 +180,16 @@ An open-source Android personal-finance app built for the Syrian context: it wor
 | ☑️ | **Multi-select export** | Long-press to pick a set of transactions (up to 300) and export them into one document |
 | 💱 | **Rate card & converter** | Every currency against the SYP with a fresh/stale badge, last-update time and a silent once-a-day refresh; the instant converter can record its result as a transaction |
 | 👤 | **User → spaces** | A user owns several fully isolated spaces (own data, own keys); the first user is the admin, and with more than one user a start-up picker asks who is entering |
-| 🔐 | **Dual lock: PIN + biometric** | 4–6 digit PIN with only its PBKDF2-HMAC-SHA256 hash kept in SecureStore, plus optional fingerprint/face, and a 30-second lockout after 5 wrong attempts |
-| 💾 | **`.mfz` user-wide backups** | One file encrypted with your PIN (AES-256-CTR + HMAC-SHA256) covering every space you own; it restores on another phone or after a PIN change — with its honest limit: a short PIN is offline-guessable |
+| 🔐 | **Dual lock: PIN + biometric** | 4–6 digit PIN with only its PBKDF2-HMAC-SHA256 hash (100,000 rounds) kept in SecureStore, plus optional fingerprint/face, and an **escalating lockout** (30 s → 2 min → 10 min after 5 wrong attempts) |
+| 💾 | **`.mfz` user-wide backups** | One file encrypted with a backup passphrase (AES-256-CTR + HMAC-SHA256, PBKDF2 at 150,000 iterations) covering every space you own; it restores on another phone or after a passphrase change — with its honest limit: a short passphrase is offline-guessable |
 | 📁 | **Mahfazati folder** | A folder you grant once through SAF where encrypted backups and exported PDFs are written — with **no** `MANAGE_EXTERNAL_STORAGE` and no storage permission |
 | 🛡️ | **Bank-grade security** | AES-256 with an Android Keystore key, screenshot blocking, hidden amounts, and a guard that refuses to emit real numbers into a PDF without explicit confirmation |
+| 🧬 | **Higher KDF standard (3.4.0)** | New `.mfz` files derive with `PBKDF2-HMAC-SHA256` at **150,000 iterations** (`formatVersion: 2`), the PIN record uses **100,000 rounds** with a transparent upgrade of old 4,000-round records — and 3.2.x / 3.3.0 files stay readable |
+| 🔑 | **Backup passphrase, separate from the PIN** | At least 8 characters, letters and digits (symbols recommended); reusing the app PIN is an **explicit opt-in behind a warning** that a short PIN is offline-guessable |
+| 🚨 | **Escalating lockout** | 5 wrong attempts → 30 seconds → 2 minutes → 10 minutes, with the counter in `SecureStore` and no secret inside it |
+| 🛡️ | **Export guard with proof** | A PDF or CSV carrying real figures while hidden-amounts mode is on requires **PIN or biometric proof** first, with amounts masked in the preview — the guard and the privacy overlay run on-device only |
+| 💱 | **Rate-fetch hardening** | 2 MB response cap, `Content-Type` check, anomalous-jump rejection, and a fallback to the **last valid price** on any failure |
+| ⬆️ | **Optional update check** | A plain HTTPS read of `api.github.com` that can be disabled in Settings and **never downloads or installs an APK** — it only opens the release page in the browser |
 | 📱 | **Tablets & large screens** | Screen orientation is `default`, so tablets and landscape work, and hardware (biometrics/camera/telephony) is declared optional `required="false"` so no device is excluded on Google Play |
 | ⌨️ | **Keyboard handling** | `softwareKeyboardLayoutMode: resize` plus keyboard-aware modals, so the keyboard never hides the field you are typing in |
 | 🌍 | **Arabic & English** | Fully localized UI with correct RTL/LTR direction, and currency/month names that follow your language |
@@ -209,7 +223,7 @@ cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 
 <br/>
 
-Every push to `main` produces an APK **and** a store `.aab` in the Actions tab. Release signing is applied only when these repository secrets exist:
+Every push to `main` produces a **test APK** (debug-signed, screenshots allowed) in the Actions tab. The Play Store `.aab` is built and uploaded **only when the `ANDROID_KEYSTORE_BASE64` signing secret exists** — a store bundle is never shipped debug-signed; without the secret the step is skipped with a warning, not a failure. Release signing is applied when these repository secrets exist:
 
 | Secret | Value |
 |---|---|
@@ -218,7 +232,7 @@ Every push to `main` produces an APK **and** a store `.aab` in the Actions tab. 
 | `ANDROID_KEY_ALIAS` | key alias |
 | `ANDROID_KEY_PASSWORD` | key password |
 
-Without them the build falls back to the debug key (testing only). R8 minification and resource shrinking are enabled in release, so `mapping.txt` is uploaded as the `mahfazati-r8-mapping` artifact for Play Console deobfuscation.
+Without them the test APK stays debug-signed (testing only) and the store AAB step is skipped instead of uploading an unsigned bundle. R8 minification and resource shrinking are enabled in release, so `mapping.txt` is uploaded as the `mahfazati-r8-mapping` artifact for Play Console deobfuscation.
 
 Before any Gradle work, the `Verify generated Android config` step fails the run if `arm64-v8a` is missing from the configured ABIs, if `MANAGE_EXTERNAL_STORAGE` appears in the generated manifest, or if `android.hardware.fingerprint` is declared without `android:required="false"`.
 
@@ -236,6 +250,7 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 | [`CHANGELOG.md`](CHANGELOG.md) | Version-by-version history |
 | [`PROJECT_HANDOVER.md`](PROJECT_HANDOVER.md) | Full engineering handover for any future maintainer |
 | [`docs/`](docs/) | Workplan, decisions, progress log, file map, AI-agent system prompts |
+| [`docs/index.html`](docs/index.html) | Official GitHub Pages site (privacy policy, data deletion and recovery guide, Arabic) |
 
 </details>
 
@@ -243,10 +258,12 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 
 - **No collection, no sharing, no tracking** — there is no server and no analytics SDK in the app.
 - **Everything is encrypted before it touches disk** with AES-256 (CTR + HMAC-SHA256 authentication), keyed from the Android Keystore.
-- **Dual lock**: a 4–6 digit PIN whose hash alone lives in SecureStore, plus optional fingerprint/face — with no PIN set, the biometric lock behaves as before.
-- **`.mfz` backups are encrypted with your PIN** — one file per user, readable header, encrypted payload, no server and no key recovery.
+- **Dual lock**: a 4–6 digit PIN whose hash alone lives in SecureStore (`PBKDF2-HMAC-SHA256`, **100,000 rounds**), plus optional fingerprint/face, and an **escalating lockout** (30 s → 2 min → 10 min after 5 failures) — with no PIN set, the biometric lock behaves as before.
+- **`.mfz` backups are encrypted with a passphrase separate from the PIN** — one file per user (`formatVersion: 2`, `kdfIterations: 150000`), readable header, AES-256-CTR + HMAC-SHA256 payload, no server and no key recovery; 3.2.x / 3.3.0 files with 12000 iterations still restore.
+- **Export guard**: a PDF or CSV carrying real figures while hidden-amounts mode is on requires **PIN or biometric proof** first, with the amounts masked in the preview; the guard and the privacy overlay run **on-device only**.
 - **No broad storage access**: `MANAGE_EXTERNAL_STORAGE` is absent from the app entirely; the Mahfazati folder works through SAF only (no manifest permission), and the legacy storage permissions are removed at build time.
-- **Networking is optional**: it only reads a public exchange-rate page when you ask, and you can enter rates manually.
+- **Networking is optional and narrow**: exactly two scopes — reading the market rates you asked for (2 MB cap, `Content-Type` check, anomalous-jump rejection, last-valid-price fallback) and an optional update check over `api.github.com` that can be disabled and **never downloads or installs an APK**. You can also enter rates manually and skip the network entirely.
+- **Optional device-compatibility key mode** for ROMs that lose Keystore access after a restart, shipped with an explicit warning that it is weaker than the Keystore.
 - **Blocked permissions**: camera · microphone · external storage · overlay windows — not present in the app, and optional hardware is declared `required="false"` so tablets are not excluded.
 - **Android cloud backup is disabled** (`allowBackup=false`).
 - Read the full **[Privacy Policy](PRIVACY_POLICY.md)** and **[Security Policy](SECURITY.md)**.

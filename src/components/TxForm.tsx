@@ -8,7 +8,8 @@ import { newId, useStore } from '../lib/store';
 import { loadReceiptDataUri, removeReceiptFile, saveReceipt } from '../lib/receipts';
 import { singleTxHtml } from '../lib/export';
 import { savePdfQuietly, sharePdf } from '../lib/share';
-import { confirmPdfReveal } from '../lib/pdf-guard';
+import { guardPlaintextExport } from '../lib/pdf-guard';
+import { requestExportProof } from './ExportProof';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import { useI18n } from '../lib/i18n';
 import { splitRemaining, splitsBalanced } from '../lib/selectors';
@@ -590,25 +591,30 @@ export function TxForm({
             label={t('pdf.saveReceipt')}
             icon="🧾"
             onPress={() => {
-              // حارس الخصوصية: لا نُخرج أرقاماً حقيقية في PDF بلا تأكيد صريح عند تفعيل الإخفاء
-              confirmPdfReveal(db.settings.hideAmounts === true, t, () => {
-                void (async () => {
-                  const name = `Mahfazati-Receipt-${initial.date.slice(0, 10)}.pdf`;
-                  try {
-                    const html = await receiptHtml();
-                    if (!html) {
-                      Alert.alert(t('pdf.failed'));
-                      return;
-                    }
-                    // حفظ صامت داخل مجلد «محفظتي» — بلا نافذة مشاركة، والمؤقت يُحذف داخلياً
-                    const saved = await savePdfQuietly(html, name);
-                    // تأكيد بنمط Toast: الرسالة تظهر بعد نجاح الكتابة الفعلية
-                    Alert.alert(saved ? t('pdf.savedFolder', { name }) : t('pdf.failed'));
-                  } catch {
+              // حارس التصدير: لا نُخرج أرقاماً حقيقية في PDF بلا إثبات حضور عند تفعيل الإخفاء
+              void (async () => {
+                const allowed = await guardPlaintextExport({
+                  kind: 'pdf',
+                  hideAmounts: db.settings.hideAmounts === true,
+                  t,
+                  verify: () => requestExportProof('pdf'),
+                });
+                if (!allowed) return;
+                const name = `Mahfazati-Receipt-${initial.date.slice(0, 10)}.pdf`;
+                try {
+                  const html = await receiptHtml();
+                  if (!html) {
                     Alert.alert(t('pdf.failed'));
+                    return;
                   }
-                })();
-              });
+                  // حفظ صامت داخل مجلد «محفظتي» — بلا نافذة مشاركة، والمؤقت يُحذف داخلياً
+                  const saved = await savePdfQuietly(html, name);
+                  // تأكيد بنمط Toast: الرسالة تظهر بعد نجاح الكتابة الفعلية
+                  Alert.alert(saved ? t('pdf.savedFolder', { name }) : t('pdf.failed'));
+                } catch {
+                  Alert.alert(t('pdf.failed'));
+                }
+              })();
             }}
           />
           <Btn
@@ -617,20 +623,25 @@ export function TxForm({
             variant="soft"
             onPress={() => {
               // نفس الحارس على المشاركة الصريحة: الشاشة قد ترسل الملف خارج الجهاز
-              confirmPdfReveal(db.settings.hideAmounts === true, t, () => {
-                void (async () => {
-                  try {
-                    const html = await receiptHtml();
-                    if (!html) {
-                      Alert.alert(t('pdf.failed'));
-                      return;
-                    }
-                    await sharePdf(html, `mahfazati-receipt-${initial.date.slice(0, 10)}.pdf`);
-                  } catch {
+              void (async () => {
+                const allowed = await guardPlaintextExport({
+                  kind: 'pdf',
+                  hideAmounts: db.settings.hideAmounts === true,
+                  t,
+                  verify: () => requestExportProof('pdf'),
+                });
+                if (!allowed) return;
+                try {
+                  const html = await receiptHtml();
+                  if (!html) {
                     Alert.alert(t('pdf.failed'));
+                    return;
                   }
-                })();
-              });
+                  await sharePdf(html, `mahfazati-receipt-${initial.date.slice(0, 10)}.pdf`);
+                } catch {
+                  Alert.alert(t('pdf.failed'));
+                }
+              })();
             }}
           />
         </View>

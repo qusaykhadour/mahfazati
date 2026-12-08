@@ -115,6 +115,26 @@ export function decideAppStateEvent(input: AppStateEventInput): AppStateEventDec
   return { ignored: false, backgroundedAt: input.now, relock: false, realIdleLock: false };
 }
 
+/* ---------- ستارة الخصوصية: قرار العرض وحده، بمعزل تام عن قرار القفل ---------- */
+
+/**
+ * هل يجب إظهار ستارة الخصوصية الفورية في حالة `AppState` هذه؟
+ *
+ * ملاحظات تصميمية:
+ *  - `inactive` قبل `background` على أندرويد/iOS: التغطية تبدأ من أول إشارة خروج،
+ *    أي **قبل** أن يأخذ النظام لقطة شاشة لشريط المهام.
+ *  - الستارة طبقة بصرية فقط: لا تُصفّر `backgroundedAt` ولا تُعيد القفل ولا تلمس
+ *    فترة السماح الحيوية. لذلك **لا تُمرَّر عبر `isBiometricWindow`** — ظهورها
+ *    أثناء نافذة البصمة النظامية مقصود ومطلوب (غطاء لا يُخفي شيئاً حساساً).
+ *  - أي قيمة غير معروفة أو فاسدة (سلسلة فارغة، `undefined`، حالة مستقبلية جديدة
+ *    في إصدار React Native أحدث) تُعطي `false`: لا نُغطّي واجهة قد تكون مرئية
+ *    فعلاً بسبب حالة لم نعرفها. التغطية الزائدة الخاطئة أسوأ من غيابها لحظة.
+ */
+export function shouldShowPrivacyCover(appState: string): boolean {
+  if (typeof appState !== 'string') return false;
+  return appState === 'background' || appState === 'inactive';
+}
+
 /**
  * قاطع التيار: هل يُسمح بمحاولة تلقائية الآن؟
  * مرة واحدة فقط لكل قفل، وبفاصل لا يقل عن `AUTO_TRIGGER_COOLDOWN_MS` بين محاولتين.

@@ -6,9 +6,10 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '../lib/store';
 import { I18nProvider } from '../lib/i18n';
 import { SplashIntro } from '../components/SplashIntro';
-import { UndoSnackbar } from '../components/UndoSnackbar';
 import { RootErrorBoundary } from '../components/RootErrorBoundary';
 import { LockGate } from '../components/LockGate';
+import { PrivacyOverlay, usePrivacyCoverVisible } from '../components/PrivacyOverlay';
+import { ExportProofHost } from '../components/ExportProof';
 import { UndoProvider } from '../context/UndoContext';
 import { migrateCryptoV1ToV2 } from '../lib/migration';
 import { bootTarget } from '../lib/boot';
@@ -24,6 +25,9 @@ function RootStack() {
   // `direction` يُوضع صريحاً على حاوية الجذر أدناه: Yoga يعكس الصفوف مرة واحدة
   // حسبه، فلا حاجة إلى forceRTL ولا إلى تعويض يدوي بـ row-reverse (سبب الانقلاب المزدوج).
   const { isRTL, direction } = useRtlLayout();
+  // ستارة الخصوصية: مستمع AppState ذاتي (بلا مؤقت) يغطي الشاشة عند inactive/background.
+  // لا علاقة لها بقرار القفل — طبقة بصرية فقط، ومستمع البوابة يبقى وحده من يقفل.
+  const privacyCoverVisible = usePrivacyCoverVisible();
   const [navigated, setNavigated] = React.useState(false);
   useEffect(() => {
     if (!ready) return;
@@ -90,12 +94,23 @@ function RootStack() {
       */}
       <SplashIntro />
       {/*
-        شريط التراجع العالمي: آخر عنصر في الجذر (خارج بوابة القفل) فلا يُفكَّك مع
-        إعادة تركيب المحتوى عند القفل/الفتح، ويبقى `zIndex` أدنى من طبقات بوابة
-        القفل (40/60/70) وشاشة البداية (100) — فلا يظهر إلا والتطبيق مفتوح.
-        الهامش من `useSafeAreaInsets` داخل المكوّن نفسه.
+        ↩️ شريط التراجع العالمي انتقل إلى **داخل** `LockGate`: هناك يُخفى فور القفل
+        ويبقى مركّباً مرة واحدة، فلا يُعاد تركيب شريط التراجع ولا يُصفَّر مؤقّت
+        الخمس ثوانٍ. (كان هنا آخر عنصر في الجذر — لا تُعِد إضافته هنا، وإلا ظهر مرتين.)
+
+        🔒 ستارة الخصوصية: آخر عنصر في الجذر عن قصد، بـ`zIndex/elevation` ٩٠٠٠،
+        فتُغطي كل ما تحتها — بوابة القفل (40/60/70) وشاشة البداية (100) وشريط
+        التراجع (20) — ولا تُركَّب إلا عند خروج التطبيق من الواجهة.
+        الترتيب هنا ثابت: الغطاء هو آخر ما يُصيَّر دائماً، فترتيب الطبقات حتمي.
       */}
-      <UndoSnackbar />
+      <PrivacyOverlay visible={privacyCoverVisible} />
+      {/*
+        🛡️ مضيف إثبات الحضور: نافذة الرمز/البصمة التي يطلبها حارس التصدير
+        (`guardPlaintextExport`) قبل كتابة PDF/CSV غير مشفّر. مركّبة مرة واحدة هنا
+        كي تستدعيها كل الشاشات عبر `requestExportProof` بلا تركيب مكرّر —
+        ونافذتها من نوع Modal فهي فوق كل الطبقات بطبيعتها.
+      */}
+      <ExportProofHost />
     </View>
   );
 }

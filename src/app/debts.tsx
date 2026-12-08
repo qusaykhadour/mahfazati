@@ -27,7 +27,8 @@ import {
 } from '../lib/debt-reminders';
 import { debtPersonHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
-import { confirmPdfReveal } from '../lib/pdf-guard';
+import { guardPlaintextExport } from '../lib/pdf-guard';
+import { requestExportProof } from '../components/ExportProof';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import type { Debt, DebtDirection } from '../lib/types';
 import { useStore } from '../lib/store';
@@ -154,19 +155,25 @@ export default function DebtsScreen() {
 
   /** كشف ديون شخص واحد PDF — بسعر اليوم مع تاريخ ومصدر السعر في تذييل الكشف */
   const exportPersonPdf = (person: string) => {
-    confirmPdfReveal(hide, t, () => {
-      void (async () => {
-        try {
-          const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
-          const profileName = profiles.find((profile) => profile.id === activeId)?.name;
-          const html = debtPersonHtml(db, person, { locale, profileName, reveal: true });
-          const slug = person.slice(0, 24).replace(/[\\/:*?"<>|]+/g, '_') || 'person';
-          await sharePdf(html, `mahfazati-debts-${slug}.pdf`);
-        } catch {
-          Alert.alert(t('pdf.failed'));
-        }
-      })();
-    });
+    // حارس التصدير: كشف الديون ملف نصّي غير مشفّر — لا يُنتج بلا إثبات حضور عند الإخفاء
+    void (async () => {
+      const allowed = await guardPlaintextExport({
+        kind: 'pdf',
+        hideAmounts: hide,
+        t,
+        verify: () => requestExportProof('pdf'),
+      });
+      if (!allowed) return;
+      try {
+        const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
+        const profileName = profiles.find((profile) => profile.id === activeId)?.name;
+        const html = debtPersonHtml(db, person, { locale, profileName, reveal: true });
+        const slug = person.slice(0, 24).replace(/[\\/:*?"<>|]+/g, '_') || 'person';
+        await sharePdf(html, `mahfazati-debts-${slug}.pdf`);
+      } catch {
+        Alert.alert(t('pdf.failed'));
+      }
+    })();
   };
 
   const list = db.debts.filter((debt) => debt.direction === direction && !debt.archived);

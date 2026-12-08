@@ -8,6 +8,7 @@ import {
   toSypMinor,
 } from './money';
 import { accountBalance, categoryById, accountById, txSypMinor } from './selectors';
+import { requiresPlaintextProof } from './pdf-guard';
 
 function csvCell(value: string): string {
   const safe = /^[=+\-@]/.test(value.trimStart()) ? `'${value}` : value;
@@ -232,6 +233,17 @@ function txt(key: PdfTextKey, locale: PdfLocale): string {
 /** هل نخفي المبالغ؟ الكشف الصريح (reveal) يتجاوز إعداد الإخفاء دائماً */
 function pdfMasked(db: DB, opts?: PdfOptions): boolean {
   return opts?.reveal !== true && db.settings.hideAmounts === true;
+}
+
+/**
+ * هل يحتاج تصدير هذا المستند إثبات هوية قبل كتابته على قرص غير مشفّر؟
+ *
+ * مجرّد غلاف حول `pdfMasked` + `requiresPlaintextProof` كي تستدعي الشاشات حكماً
+ * واحداً بدل تكرار منطق الإخفاء: الغرض أن يقرّر المستدعي أي بوابة يفتح
+ * (`guardPlaintextExport`) بدل أن يكتشف متأخراً أن الملف صريح.
+ */
+export function pdfExportNeedsProof(db: DB, opts?: PdfOptions): boolean {
+  return requiresPlaintextProof(pdfMasked(db, opts));
 }
 
 /** هل المبلغ قابلاً للعرض كرقم؟ أي شذوذ يُقرأ صفراً بدل NaN */

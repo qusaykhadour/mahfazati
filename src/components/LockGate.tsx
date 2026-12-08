@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Btn, useTheme } from './ui';
 import { Logo } from './Logo';
 import { UserGate } from './UserGate';
+import { UndoSnackbar } from './UndoSnackbar';
 import {
   AUTO_LOCK_MS,
   authenticate,
@@ -58,6 +59,15 @@ const PAD_ROWS: readonly (readonly string[])[] = [
 const USER_GATE_TIMEOUT_MS = 2500;
 /** أقصى انتظار لقراءة قفل الجهاز (بصمة/رمز الشاشة) قبل تجاوز الطبقة الإضافية */
 const DEVICE_LOCK_TIMEOUT_MS = 2500;
+
+/**
+ * حالة محاولات محايدة (احتياط عند تعذّر قراءة العدّاد، وبعد نجاح التحقق).
+ *
+ * تُعرَّف كائناً ثابتاً خارج الاستدعاء لا حرفياً داخله: عقد `PinAttemptState` قد
+ * يُضاف إليه حقل `stage` لاحقاً (سلالم القفل التصاعدي)، والكائن المعرَّف خارج
+ * الاستدعاء يمرّ بنيوياً قبل الإضافة وبعدها — فلا ينكسر هذا الملف على أي حال.
+ */
+const PIN_ATTEMPTS_FALLBACK = { attemptsLeft: PIN_MAX_ATTEMPTS, lockedUntil: 0, stage: 0 };
 
 /**
  * تنفيذ وعد بمهلة: إن تجاوزت المهلة (تخزين معلّق) نُعيد القيمة الاحتياطية.
@@ -309,6 +319,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     return () => {
       alive = false;
       mountedRef.current = false;
+      // خصوصية: عند تفكيك البوابة لا يبقى في الشجرة أي رقم مُدخل (الحالة تُفقد
+      // مع المكوّن أصلاً، والمسح هنا تصريح بالنيّة لا أكثر — بلا أي خطر).
+      setPin('');
     };
   }, []);
 
@@ -381,10 +394,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     void (async () => {
       const [hasPin, attemptState] = await Promise.all([
         hasPinSet().catch(() => false),
-        getPinAttemptState().catch(() => ({
-          attemptsLeft: PIN_MAX_ATTEMPTS,
-          lockedUntil: 0,
-        })),
+        getPinAttemptState().catch(() => PIN_ATTEMPTS_FALLBACK),
       ]);
       if (!alive || !mountedRef.current) return;
       setPinSet(hasPin);
@@ -509,13 +519,16 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     trace('PIN_SUBMIT');
     try {
       const ok = await verifyPin(pin);
+      // خصوصية: يُمسح الرمز من حالة React **فوراً** في نفس دورة التحقق، وقبل أي
+      // `await` تالٍ (تصفير العدّاد ثم الفتح): لا يبقى أي رقم مُدخل في `useState`
+      // بعد النجاح ولا بين التحقق والفتح.
+      setPin('');
       if (!mountedRef.current) return;
       if (ok) {
         await resetPinFailures();
         if (!mountedRef.current) return;
-        setAttempts({ attemptsLeft: PIN_MAX_ATTEMPTS, lockedUntil: 0 });
+        setAttempts(PIN_ATTEMPTS_FALLBACK);
         setPinMsg(null);
-        setPin('');
         handleUnlocked();
         return;
       }
@@ -592,10 +605,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         setBootChecked(true);
         const [hasPin, attemptState] = await Promise.all([
           hasPinSet().catch(() => false),
-          getPinAttemptState().catch(() => ({
-            attemptsLeft: PIN_MAX_ATTEMPTS,
-            lockedUntil: 0,
-          })),
+          getPinAttemptState().catch(() => PIN_ATTEMPTS_FALLBACK),
         ]);
         if (!mountedRef.current) return;
         setPinSet(hasPin);
@@ -644,6 +654,10 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   // القفل التلقائي بعد الغياب — القرار كله من وحدة الحارس النقية (مُختبَرة)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
+      // خصوصية: أي خروج من الواجهة (ولو كان نافذة البصمة النظامية أو تبديل تطبيق)
+      // يمسح الأرقام المُدخلة فوراً — يحدث هذا قبل قرار القفل، وفي كل الحالات،
+      // فلا يبقى رمز جزئي في الذاكرة أثناء غياب المستخدم.
+      if (state !== 'active') setPin('');
       const decision = decideAppStateEvent({
         state,
         now: Date.now(),
@@ -732,6 +746,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const showLock = deviceGate || (enabled && locked && !showGate && !gateCounterCover);
   /** قبل معرفة شرط البوابة (أو أثناء قراءة قفل الجهاز): غطاء معتم قصير فلا يظهر محتوى أحد */
   const showBootCover = !gateChecked || gateCounterCover;
+  /** هل يغطي أي غطاء ملء الشاشة محتوى التطبيق الآن؟ (يُخفي شريط التراجع بلا تفكيكه) */
+  const appCovered = showGate || showBootCover || showLock;
 
   /* ---------- حالة لوحة الرمز ---------- */
 
@@ -741,7 +757,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
 
   const pinHintText =
     lockSeconds > 0
-      ? t('lock.pinLocked', { n: lockSeconds })
+      ? lockSeconds < 60
+        ? // أقل من دقيقة: نبقى بالثواني (المفتاح القائم)
+          t('lock.pinLocked', { n: lockSeconds })
+        : // دقيقة فأكثر (سلالم القفل التصاعدي: ٢ دقيقة ثم ١٠ دقائق): دقائق مُقرَّبة للأعلى
+          t('lock.pinLockedMinutes', { n: Math.ceil(lockSeconds / 60) })
       : pinMsg?.kind === 'wrong'
         ? t('lock.pinWrong', { n: pinMsg.n })
         : pin.length > 0 && pin.length < PIN_MIN_LENGTH
@@ -971,6 +991,26 @@ export function LockGate({ children }: { children: React.ReactNode }) {
           </Text>
         </View>
       ) : null}
+
+      {/*
+        ↩️ شريط التراجع العالمي داخل البوابة (نُقل من جذر `_layout.tsx`):
+         - يختفي فور القفل: أي غطاء ملء الشاشة (`appCovered`) يخفيه بـ`display: none`،
+           فلا يظهر اسم عنصر محذوف فوق شاشة القفل.
+         - ويبقى **مركّباً مرة واحدة** طوال عمر البوابة (لا يُفكَّك عند القفل/الفتح)،
+           فلا تُصفَّر نافذة الخمس ثوانٍ ولا تُعاد حركة شريط التقدّم.
+         - الحاوية مطلقة الشاشة بلا خلفية: هي فقط مرجع التموضع المطلق لشريط التراجع
+           (left/right/bottom) وتبقى شفافة للمس حوله (`box-none`).
+         - `zIndex/elevation` ٢٠ أدنى من طبقات البوابة (40/60/70) وشاشة البداية (100).
+      */}
+      <View
+        pointerEvents="box-none"
+        style={[
+          StyleSheet.absoluteFill,
+          { zIndex: 20, elevation: 20, display: appCovered ? 'none' : 'flex' },
+        ]}
+      >
+        <UndoSnackbar />
+      </View>
     </View>
   );
 }

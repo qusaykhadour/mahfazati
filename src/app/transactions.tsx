@@ -7,7 +7,8 @@ import { CURRENCIES, CURRENCY_ORDER, formatMoney } from '../lib/money';
 import { accountName, categoryById, groupByDay } from '../lib/selectors';
 import { MAX_MULTI_TX, multiTxHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
-import { confirmPdfReveal } from '../lib/pdf-guard';
+import { guardPlaintextExport } from '../lib/pdf-guard';
+import { requestExportProof } from '../components/ExportProof';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
@@ -182,27 +183,32 @@ export default function TransactionsScreen() {
       Alert.alert(t('pdf.empty'));
       return;
     }
-    // حارس الخصوصية: لا أرقام في PDF بلا تأكيد صريح عند تفعيل وضع الإخفاء
-    confirmPdfReveal(db.settings.hideAmounts === true, t, () => {
-      void (async () => {
-        try {
-          const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
-          const profileName = profiles.find((profile) => profile.id === activeId)?.name;
-          const { html } = multiTxHtml(db, chosen, {
-            locale,
-            profileName,
-            reveal: true,
-            title: t('pdf.multiTitle'),
-          });
-          const stamp = new Date().toISOString().slice(0, 10);
-          await sharePdf(html, `mahfazati-selected-${stamp}.pdf`);
-          setSelected([]);
-          setSelectMode(false);
-        } catch {
-          Alert.alert(t('pdf.failed'));
-        }
-      })();
-    });
+    // حارس التصدير: لا ملف PDF غير مشفّر بلا إثبات حضور عند تفعيل وضع الإخفاء
+    void (async () => {
+      const allowed = await guardPlaintextExport({
+        kind: 'pdf',
+        hideAmounts: db.settings.hideAmounts === true,
+        t,
+        verify: () => requestExportProof('pdf'),
+      });
+      if (!allowed) return;
+      try {
+        const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
+        const profileName = profiles.find((profile) => profile.id === activeId)?.name;
+        const { html } = multiTxHtml(db, chosen, {
+          locale,
+          profileName,
+          reveal: true,
+          title: t('pdf.multiTitle'),
+        });
+        const stamp = new Date().toISOString().slice(0, 10);
+        await sharePdf(html, `mahfazati-selected-${stamp}.pdf`);
+        setSelected([]);
+        setSelectMode(false);
+      } catch {
+        Alert.alert(t('pdf.failed'));
+      }
+    })();
   };
   const kindOptions: { value: TxKindFilter | 'all'; label: string; emoji?: string }[] = [
     { value: 'all', label: t('txList.kindAll') },

@@ -10,7 +10,8 @@ import { RateChart } from '../components/RateChart';
 import { monthlyCompare } from '../lib/monthly-compare';
 import { monthlyStatementHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
-import { confirmPdfReveal } from '../lib/pdf-guard';
+import { guardPlaintextExport } from '../lib/pdf-guard';
+import { requestExportProof } from '../components/ExportProof';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import type { Currency } from '../lib/types';
 import {
@@ -143,18 +144,24 @@ export default function ReportsScreen() {
 
   /** كشف حساب الشهر الحالي PDF — عبر sharePdf (نسخة في مجلد محفظتي + تنظيف الكاش) */
   const exportMonthlyPdf = () => {
-    confirmPdfReveal(db.settings.hideAmounts === true, t, () => {
-      void (async () => {
-        try {
-          const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
-          const profileName = profiles.find((profile) => profile.id === activeId)?.name;
-          const html = monthlyStatementHtml(db, month, { locale, profileName, reveal: true });
-          await sharePdf(html, `mahfazati-statement-${month}.pdf`);
-        } catch {
-          Alert.alert(t('pdf.failed'));
-        }
-      })();
-    });
+    // حارس التصدير: مع إخفاء المبالغ يلزم إثبات حضور قبل إنتاج ملف غير مشفّر
+    void (async () => {
+      const allowed = await guardPlaintextExport({
+        kind: 'pdf',
+        hideAmounts: db.settings.hideAmounts === true,
+        t,
+        verify: () => requestExportProof('pdf'),
+      });
+      if (!allowed) return;
+      try {
+        const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
+        const profileName = profiles.find((profile) => profile.id === activeId)?.name;
+        const html = monthlyStatementHtml(db, month, { locale, profileName, reveal: true });
+        await sharePdf(html, `mahfazati-statement-${month}.pdf`);
+      } catch {
+        Alert.alert(t('pdf.failed'));
+      }
+    })();
   };
 
   return (

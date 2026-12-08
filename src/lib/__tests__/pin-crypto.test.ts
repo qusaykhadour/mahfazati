@@ -3,11 +3,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { __reset as resetAsyncStorage } from '../../__mocks__/async-storage';
 import { __reset as resetSecureStore } from '../../__mocks__/expo-secure-store';
 import {
+  MFZ_FORMAT_VERSION,
+  MFZ_KDF_ITERATIONS,
+  MFZ_KDF_ITERATIONS_LEGACY,
+  PIN_KDF_ROUNDS,
+  PIN_KDF_ROUNDS_LEGACY,
   PIN_LOCKOUT_MS,
+  PIN_LOCKOUT_STAGES_MS,
   PIN_MAX_ATTEMPTS,
   PIN_MAX_LENGTH,
   PIN_MIN_LENGTH,
   __resetPinStateForTests,
+  __setPinKdfRoundsForTests,
   buildMfzFileName,
   changePin,
   clearPin,
@@ -27,7 +34,9 @@ import {
 /**
  * اختبارات رمز الدخول الرئيسي وملف النسخة الاحتياطية `.mfz`:
  *  - الرمز يُخزَّن مجزّأً (PBKDF2) بملح عشوائي في SecureStore، ولا يُخزَّن نصاً أبداً.
- *  - القفل المؤقت بعد ٥ محاولات (٣٠ ثانية) يُشتق من عدّاد AsyncStorage.
+ *  - سجل الرمز الجديد بدورات PIN_KDF_ROUNDS (100000)؛ الاختبار يخفضها عبر
+ *    `__setPinKdfRoundsForTests` كي لا يعمل الـ mock 100000 دورة حقيقية.
+ *  - القفل المؤقت المتصاعد بعد كل ٥ محاولات، وعدّاده في SecureStore (v2).
  *  - ملف `.mfz` يفكّ على جهاز آخر وبعد تغيير الرمز لأنه يحمل ترويسته كاملة.
  */
 
@@ -42,6 +51,11 @@ const SAMPLE_DB = JSON.stringify({
 
 const META = { profileId: 'p-1', profileName: 'شخصي' };
 
+/** دورات سجل الرمز داخل الاختبار: كلفة صغيرة بلا عشرات الثواني */
+const TEST_PIN_ROUNDS = 60;
+/** دورات ملف `.mfz` داخل الاختبار (المسار كامل بلا انتظار 150000 دورة) */
+const TEST_MFZ_ROUNDS = 120;
+
 /** يقلب أول حرف hex — أصغر عبث ممكن يكفي لكسر التوقيع */
 function flipHex(hex: string): string {
   return (hex.charAt(0) === '0' ? '1' : '0') + hex.slice(1);
@@ -51,6 +65,7 @@ beforeEach(() => {
   __resetPinStateForTests();
   resetSecureStore();
   resetAsyncStorage();
+  __setPinKdfRoundsForTests(TEST_PIN_ROUNDS);
 });
 
 describe('الثوابت', () => {
@@ -59,6 +74,15 @@ describe('الثوابت', () => {
     expect(PIN_MAX_LENGTH).toBe(6);
     expect(PIN_MAX_ATTEMPTS).toBe(5);
     expect(PIN_LOCKOUT_MS).toBe(30_000);
+    // 3.4.0: رفع كلفة KDF مع إبقاء قيم الإصدارات القديمة معروفة
+    expect(PIN_KDF_ROUNDS).toBe(100_000);
+    expect(PIN_KDF_ROUNDS_LEGACY).toBe(4_000);
+    expect(MFZ_KDF_ITERATIONS).toBe(150_000);
+    expect(MFZ_KDF_ITERATIONS_LEGACY).toBe(12_000);
+    expect(MFZ_FORMAT_VERSION).toBe(2);
+    // مراحل القفل المتصاعد: ٣٠ث ← ٢د ← ١٠د
+    expect(Array.from(PIN_LOCKOUT_STAGES_MS)).toEqual([30_000, 120_000, 600_000]);
+    expect(PIN_LOCKOUT_STAGES_MS[0]).toBe(PIN_LOCKOUT_MS);
   });
 });
 
@@ -95,7 +119,8 @@ describe('دورة حياة الرمز: ضبط / تحقق / تغيير / حذف'
     };
     expect(record.salt).toMatch(/^[0-9a-f]{32}$/);
     expect(record.hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(record.rounds).toBe(4000);
+    // الدورات المكتوبة = الهدف الحالي (في الإنتاج PIN_KDF_ROUNDS = 100000)
+    expect(record.rounds).toBe(TEST_PIN_ROUNDS);
     expect(Number.isNaN(Date.parse(record.createdAt))).toBe(false);
     expect(JSON.stringify(record)).not.toContain('1234');
   });
@@ -140,7 +165,7 @@ describe('القفل المؤقت بعد المحاولات الفاشلة', () 
     const t0 = 1_000_000;
 
     const first = await registerPinFailure(t0);
-    expect(first).toEqual({ attemptsLeft: 4, lockedUntil: 0 });
+    expect(first).toEqual({ attemptsLeft: 4, lockedUntil: 0, stage: 0 });
     expect((await registerPinFailure(t0 + 1)).attemptsLeft).toBe(3);
     expect((await registerPinFailure(t0 + 2)).attemptsLeft).toBe(2);
     expect((await registerPinFailure(t0 + 3)).attemptsLeft).toBe(1);
@@ -149,13 +174,17 @@ describe('القفل المؤقت بعد المحاولات الفاشلة', () 
     const locked = await registerPinFailure(t0 + 4);
     expect(locked.attemptsLeft).toBe(0);
     expect(locked.lockedUntil).toBe(t0 + 4 + PIN_LOCKOUT_MS);
+    expect(locked.stage).toBe(0);
 
-    // العدّاد محفوظ في AsyncStorage بالمفتاح المتفق عليه
-    const rawAttempts = await AsyncStorage.getItem('mahfazati.pin.attempts.v1');
+    // العدّاد محفوظ في SecureStore (v2) بالمفتاح المتفق عليه — لا AsyncStorage
+    const rawAttempts = await SecureStore.getItemAsync('mahfazati.pin.attempts.v2');
     expect(JSON.parse(rawAttempts as string)).toEqual({
       failures: 0,
       lockedUntil: t0 + 4 + PIN_LOCKOUT_MS,
+      stage: 0,
+      locks: 1,
     });
+    expect(await AsyncStorage.getItem('mahfazati.pin.attempts.v1')).toBeNull();
 
     // داخل المدة: مقفل، وصفر محاولات
     const almost = await getPinAttemptState(t0 + 4 + PIN_LOCKOUT_MS - 1);
@@ -164,11 +193,15 @@ describe('القفل المؤقت بعد المحاولات الفاشلة', () 
 
     // محاولة فاشلة أثناء القفل لا تمدّد المدة ولا تزيد العدّاد
     const duringLock = await registerPinFailure(t0 + 4 + 10);
-    expect(duringLock).toEqual({ attemptsLeft: 0, lockedUntil: t0 + 4 + PIN_LOCKOUT_MS });
+    expect(duringLock).toEqual({
+      attemptsLeft: 0,
+      lockedUntil: t0 + 4 + PIN_LOCKOUT_MS,
+      stage: 0,
+    });
 
     // بعد انتهاء المدة: غير مقفل، والمحاولات كاملة من جديد
     const expired = await getPinAttemptState(t0 + 4 + PIN_LOCKOUT_MS);
-    expect(expired).toEqual({ attemptsLeft: PIN_MAX_ATTEMPTS, lockedUntil: 0 });
+    expect(expired).toEqual({ attemptsLeft: PIN_MAX_ATTEMPTS, lockedUntil: 0, stage: 0 });
     expect((await registerPinFailure(t0 + 4 + PIN_LOCKOUT_MS)).attemptsLeft).toBe(4);
   });
 
@@ -181,21 +214,26 @@ describe('القفل المؤقت بعد المحاولات الفاشلة', () 
     expect(await getPinAttemptState(t0 + 1)).toEqual({
       attemptsLeft: PIN_MAX_ATTEMPTS,
       lockedUntil: 0,
+      stage: 0,
     });
     // ولا محاولات قديمة تُستأنف
     expect((await registerPinFailure(t0 + 2)).attemptsLeft).toBe(4);
   });
 
   it('عدّاد تالف لا يعطّل القفل', async () => {
-    await AsyncStorage.setItem('mahfazati.pin.attempts.v1', 'ليس JSON');
+    await SecureStore.setItemAsync('mahfazati.pin.attempts.v2', 'ليس JSON');
     expect(await getPinAttemptState(1)).toEqual({
       attemptsLeft: PIN_MAX_ATTEMPTS,
       lockedUntil: 0,
+      stage: 0,
     });
   });
 
   it('عدد محاولات مبالغ فيه يُقصّ إلى صفر متبقٍ', async () => {
-    await AsyncStorage.setItem('mahfazati.pin.attempts.v1', JSON.stringify({ failures: 99 }));
+    await SecureStore.setItemAsync(
+      'mahfazati.pin.attempts.v2',
+      JSON.stringify({ failures: 99 })
+    );
     const clamped = await getPinAttemptState(1);
     expect(clamped.attemptsLeft).toBe(0);
     expect(clamped.lockedUntil).toBe(0);
@@ -217,7 +255,13 @@ describe('اسم ملف النسخة الاحتياطية', () => {
 
 describe('ملف .mfz — التشفير وفك التشفير', () => {
   it('رحلة كاملة: تشفير ثم فك يعيد نفس JSON تماماً', async () => {
-    const mfz = await encryptBackupToMfz(SAMPLE_DB, '4831', META, new Date('2026-12-07T10:00:00.000Z'));
+    const mfz = await encryptBackupToMfz(
+      SAMPLE_DB,
+      '4831',
+      META,
+      new Date('2026-12-07T10:00:00.000Z'),
+      { iterations: TEST_MFZ_ROUNDS }
+    );
     expect(typeof mfz).toBe('string');
     expect(isMfzText(mfz)).toBe(true);
 
@@ -226,7 +270,11 @@ describe('ملف .mfz — التشفير وفك التشفير', () => {
     expect(header?.format).toBe('mfz1');
     expect(header?.version).toBe(1);
     expect(header?.kdf).toBe('PBKDF2-HMAC-SHA256');
-    expect(header?.rounds).toBe(12000);
+    // v3.4.0: الصيغة 2 مع إبقاء `rounds` للقارئات القديمة
+    expect(header?.formatVersion).toBe(2);
+    expect(header?.kdfIterations).toBe(TEST_MFZ_ROUNDS);
+    expect(header?.rounds).toBe(TEST_MFZ_ROUNDS);
+    expect(header?.passphraseKind).toBe('app-pin');
     expect(header?.salt).toMatch(/^[0-9a-f]{32}$/);
     expect(header?.iv).toMatch(/^[0-9a-f]{32}$/);
     expect(header?.mac).toMatch(/^[0-9a-f]{64}$/);
@@ -242,7 +290,9 @@ describe('ملف .mfz — التشفير وفك التشفير', () => {
 
   it('الملف يحمل ترويسته: يُفكّ على «جهاز آخر» بعد تغيير الرمز', async () => {
     await setPin('1234');
-    const mfz = await encryptBackupToMfz(SAMPLE_DB, '1234', META);
+    const mfz = await encryptBackupToMfz(SAMPLE_DB, '1234', META, new Date(), {
+      iterations: TEST_MFZ_ROUNDS,
+    });
     expect(await changePin('1234', '9999')).toBe(true);
     // الرمز تغيّر، لكن الملف يحمل ملحه ودوراته فبقي قابلاً للفك بالرمز القديم
     expect((await decryptBackupFromMfz(mfz, '1234')).dbJson).toBe(SAMPLE_DB);
@@ -256,13 +306,17 @@ describe('ملف .mfz — التشفير وفك التشفير', () => {
   });
 
   it('الرمز الخاطئ يُرفض قبل فك التشفير', async () => {
-    const mfz = await encryptBackupToMfz(SAMPLE_DB, '4831', META);
+    const mfz = await encryptBackupToMfz(SAMPLE_DB, '4831', META, new Date(), {
+      iterations: TEST_MFZ_ROUNDS,
+    });
     await expect(decryptBackupFromMfz(mfz, '1111')).rejects.toThrow('mfz-wrong-pin');
     await expect(decryptBackupFromMfz(mfz, '')).rejects.toThrow('mfz-wrong-pin');
   });
 
   it('أي عبث في data أو mac أو iv يُكتشف', async () => {
-    const mfz = await encryptBackupToMfz(SAMPLE_DB, '4831', META);
+    const mfz = await encryptBackupToMfz(SAMPLE_DB, '4831', META, new Date(), {
+      iterations: TEST_MFZ_ROUNDS,
+    });
     const tampered = (patch: Record<string, string>): string =>
       JSON.stringify({ ...(JSON.parse(mfz) as Record<string, unknown>), ...patch });
 

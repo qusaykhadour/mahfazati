@@ -1,0 +1,285 @@
+import React, { useEffect, useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { authenticate, checkBiometric, type BiometricStatus } from '../lib/security';
+import {
+  getPinAttemptState,
+  hasPinSet,
+  registerPinFailure,
+  resetPinFailures,
+  validatePinFormat,
+  verifyPin,
+} from '../lib/pin-crypto';
+import { useI18n } from '../lib/i18n';
+import { Btn, useTheme } from './ui';
+
+/**
+ * إثبات حضور قبل تصدير ملف غير مشفّر (PDF / CSV).
+ *
+ * لماذا مكوّن منفصل؟ لأن التحقق يحتاج واجهة (رمز أو بصمة)، بينما قرار السماح
+ * بالتصدير يعيش في `src/lib/pdf-guard.ts` كمنطق نقي. الشاشة تستدعي
+ * `guardPlaintextExport` من الحارس وتمرّر له `requestExportProof` كدالة تحقّق —
+ * فلا تُكرَّر نافذة الرمز في كل شاشة، ولا يعرف الحارس شيئاً عن React.
+ *
+ * قاعدة الفشل الآمن: لا واجهة مركّبة ⇒ `false` فوراً. لا تصدير بلا إثبات أبداً.
+ */
+
+export type ExportProofKind = 'pdf' | 'csv';
+
+interface PendingRequest {
+  kind: ExportProofKind;
+  resolve: (ok: boolean) => void;
+}
+
+/** الطلب الوحيد المعلّق — لا نكدّس نوافذ تحقّق فوق بعضها */
+let pending: PendingRequest | null = null;
+/** من يعرف كيف يرسم النافذة الآن */
+const subscribers = new Set<(req: PendingRequest | null) => void>();
+/** سقف زمني: نافذة لم تُحسم لا تُعلّق زر التصدير إلى الأبد */
+const PROOF_TIMEOUT_MS = 60_000;
+
+function publish(): void {
+  for (const notify of subscribers) {
+    try {
+      notify(pending);
+    } catch {
+      // مشترك تالف لا يجوز أن يمنع بقية المستمعين
+    }
+  }
+}
+
+function settle(ok: boolean): void {
+  const current = pending;
+  pending = null;
+  publish();
+  current?.resolve(ok);
+}
+
+/**
+ * يطلب إثباتاً (PIN أو بصمة) ويعيد النتيجة. يُستدعى من شاشات التصدير فقط،
+ * ويُرافقها `<ExportProofHost />` في نفس الشجرة.
+ */
+export function requestExportProof(kind: ExportProofKind): Promise<boolean> {
+  // واجهة غير مركّبة أو طلب سابق معلّق: fail-closed بلا تعليق الوعد
+  if (pending || subscribers.size === 0) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    pending = { kind, resolve };
+    publish();
+    setTimeout(() => {
+      if (pending && pending.resolve === resolve) settle(false);
+    }, PROOF_TIMEOUT_MS);
+  });
+}
+
+/** نص انتظار القفل: ثوانٍ تحت الدقيقة، ودقائق فوقها */
+function lockWaitText(
+  seconds: number,
+  t: (key: string, vars?: Record<string, string | number>) => string
+): string {
+  const safe = Math.max(0, Math.ceil(seconds));
+  if (safe >= 60) return t('lock.pinLockedMinutes', { n: Math.ceil(safe / 60) });
+  return t('lock.pinLocked', { n: safe });
+}
+
+export function ExportProofHost(): React.ReactElement | null {
+  const theme = useTheme();
+  const { t, isRTL } = useI18n();
+  const [req, setReq] = useState<PendingRequest | null>(pending);
+  const [pin, setPin] = useState('');
+  const [message, setMessage] = useState('');
+  const [pinSet, setPinSet] = useState(false);
+  const [biometric, setBiometric] = useState<BiometricStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const notify = (next: PendingRequest | null) => setReq(next);
+    subscribers.add(notify);
+    return () => {
+      subscribers.delete(notify);
+    };
+  }, []);
+
+  // عند فتح النافذة: هل يوجد رمز؟ هل البصمة متاحة؟ وهل الحساب مقفل الآن؟
+  useEffect(() => {
+    if (!req) {
+      setPin('');
+      setMessage('');
+      setBusy(false);
+      return;
+    }
+    let alive = true;
+    (async () => {
+      try {
+        const [hasPin, bio, attempt] = await Promise.all([
+          hasPinSet(),
+          checkBiometric(),
+          getPinAttemptState(),
+        ]);
+        if (!alive) return;
+        setPinSet(hasPin);
+        setBiometric(bio);
+        if (attempt.lockedUntil > Date.now()) {
+          setMessage(lockWaitText((attempt.lockedUntil - Date.now()) / 1000, t));
+          return;
+        }
+        // بصمة متاحة وبلا رمز مضبوط: نطلقها فوراً بدل إجبار المستخدم على نقرة زائدة
+        if (!hasPin && bio.available && bio.enrolled) void runBiometric();
+      } catch {
+        if (alive) setMessage(t('export.guardDenied'));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [req]);
+
+  const submitPin = async () => {
+    if (busy) return;
+    if (!validatePinFormat(pin)) {
+      setMessage(t('security.pin.invalid'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const ok = await verifyPin(pin);
+      if (ok) {
+        await resetPinFailures();
+        setPin('');
+        setMessage('');
+        settle(true);
+        return;
+      }
+      const attempt = await registerPinFailure();
+      setPin('');
+      setMessage(
+        attempt.lockedUntil > Date.now()
+          ? lockWaitText((attempt.lockedUntil - Date.now()) / 1000, t)
+          : t('lock.pinWrong', { n: attempt.attemptsLeft })
+      );
+    } catch {
+      setMessage(t('export.guardDenied'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runBiometric = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const ok = await authenticate(t('export.guardBioPrompt'));
+      if (ok) {
+        await resetPinFailures();
+        setMessage('');
+        settle(true);
+        return;
+      }
+      setMessage(t('export.guardDenied'));
+    } catch {
+      setMessage(t('export.guardDenied'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!req) return null;
+
+  const bioReady = !!biometric?.available && !!biometric?.enrolled;
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      onRequestClose={() => settle(false)}
+      statusBarTranslucent
+    >
+      <View style={styles.backdrop}>
+        <View
+          style={[
+            styles.sheet,
+            { backgroundColor: theme.card, borderColor: theme.border, direction: isRTL ? 'rtl' : 'ltr' },
+          ]}
+        >
+          <Text style={[styles.title, { color: theme.text }]}>{t('export.guardPinPrompt')}</Text>
+          <Text style={[styles.body, { color: theme.muted }]}>
+            {t('export.guardConfirmNote')}
+          </Text>
+
+          {pinSet ? (
+            <TextInput
+              value={pin}
+              onChangeText={(next) => {
+                setPin(next.replace(/[^0-9]/g, '').slice(0, 6));
+                setMessage('');
+              }}
+              onSubmitEditing={() => void submitPin()}
+              keyboardType="number-pad"
+              maxLength={6}
+              secureTextEntry
+              autoFocus
+              placeholder={t('lock.pinHint')}
+              placeholderTextColor={theme.muted}
+              style={[
+                styles.input,
+                { color: theme.text, borderColor: theme.border, backgroundColor: theme.bg },
+              ]}
+            />
+          ) : null}
+
+          {message ? <Text style={[styles.message, { color: theme.expense }]}>{message}</Text> : null}
+
+          <View style={styles.actions}>
+            {pinSet ? (
+              <Btn
+                label={t('lock.pinUnlock')}
+                onPress={() => void submitPin()}
+                disabled={busy}
+              />
+            ) : null}
+            {bioReady ? (
+              <Btn
+                label={t('export.guardBioBtn', { label: biometric?.label ?? t('bio.finger') })}
+                variant={pinSet ? 'soft' : 'primary'}
+                onPress={() => void runBiometric()}
+                disabled={busy}
+              />
+            ) : null}
+            <Btn label={t('common.cancel')} variant="ghost" onPress={() => settle(false)} />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 22,
+  },
+  sheet: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 20,
+    gap: 12,
+  },
+  title: { fontSize: 17, fontWeight: '800' },
+  body: { fontSize: 13, lineHeight: 20 },
+  input: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 20,
+    letterSpacing: 6,
+    textAlign: 'center',
+  },
+  message: { fontSize: 13, fontWeight: '700' },
+  actions: { gap: 8 },
+});

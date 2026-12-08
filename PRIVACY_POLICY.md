@@ -1,8 +1,8 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.2.0
-**تاريخ السريان · Effective date:** 2026-12-07
+**الإصدار · Version:** 3.4.0 (`versionCode` 7)
+**تاريخ السريان · Effective date:** 2026-12-08
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
 > هذه الوثيقة هي النصّ الرسمي المعتمد لسياسة الخصوصية في صفحة Google Play. النسخة العربية والإنجليزية متطابقتان في المعنى، وأي تعارض يُحسم بالنصّ العربي.
@@ -47,11 +47,11 @@
 | البند | التفصيل الفعلي |
 |---|---|
 | شكل الرمز | ٤ إلى ٦ أرقام فقط (أرقام لاتينية)، يضبطه المستخدم بنفسه |
-| كيف يُخزَّن | **لا يُخزَّن الرمز نفسه إطلاقاً.** يُخزَّن تجزئته فقط: `PBKDF2-HMAC-SHA256` بعدد **٤٠٠٠ دورة**، مع **ملح عشوائي بطول ١٦ بايت** |
+| كيف يُخزَّن | **لا يُخزَّن الرمز نفسه إطلاقاً.** يُخزَّن تجزئته فقط: `PBKDF2-HMAC-SHA256` بعدد **100,000 دورة**، مع **ملح عشوائي بطول ١٦ بايت**. السجلّ القديم بـ4000 دورة يُقبل ثم يُرقّى تلقائياً إلى 100,000 |
 | أين يُخزَّن | داخل `SecureStore` المدعوم بـ **Android Keystore**، تحت المفتاح `mahfazati.pin.v1`، بوسم `WHEN_UNLOCKED_THIS_DEVICE_ONLY` (لا يُنسخ لجهاز آخر) |
 | ماذا تحمل السجلة | الملح + التجزئة + عدد الدورات + تاريخ الإنشاء — **بلا رمز، بلا أي سرّ صريح** |
 | فتح البصمة | اختياري، يُنفَّذ داخل نظام أندرويد عبر `LocalAuthentication`؛ التطبيق لا يرى ولا يخزّن أي بيانات بيومترية، ولا يصل إلى بصماتك |
-| الحماية من التخمين | **٥ محاولات خاطئة ⇒ قفل مؤقت ٣٠ ثانية**. العدّاد محفوظ في تخزين التطبيق ولا يحتوي أي سرّ |
+| الحماية من التخمين | **٥ محاولات خاطئة ⇒ قفل تصاعدي: ٣٠ ثانية ثم دقيقتان ثم ١٠ دقائق.** العدّاد محفوظ في `SecureStore` ولا يحتوي أي سرّ |
 | خروج الرمز من الجهاز | **لا يحدث أبداً.** لا يُرسَل إلى أي خادم، ولا يُكتب في سجلّ (log)، ولا يُضمَّن في أي تصدير أو نسخة احتياطية |
 
 **حدود هذا القفل — بصراحة:** القفل يمنع من يفتح التطبيق على هاتفك من رؤية أرقامك؛ وهو **ليس** مفتاح قاعدة البيانات. قاعدة البيانات محمية بمفتاح Android Keystore المستقل. وإذا كان جهازك مفتوحاً أو مخترقاً (root) فالحدّ الأمني الحقيقي هو **قفل شاشة الجهاز**، لا رمز التطبيق.
@@ -61,25 +61,26 @@
 عند ضغطك «تصدير نسخة مشفّرة» يُنتج التطبيق ملفاً واحداً بامتداد **`.mfz`**. الملف **حاوية JSON نصية** (يمكنك فتحه بأي محرّر نصوص ورؤية ترويسته)، وباطنها حمولة مشفّرة:
 
 ```
-format:    "mfz1"
-version:   1
-kdf:       "PBKDF2-HMAC-SHA256"
-rounds:    12000            ← تُستخرج من الملف عند الفكّ، لا تُفترض
-salt:      16 بايت (32 hex) ← عشوائي لكل ملف
-iv:        16 بايت (32 hex) ← عشوائي لكل ملف
-mac:       32 بايت (64 hex) ← HMAC-SHA256 على iv:النص المشفّر
-data:      الحمولة: AES-256-CTR ثم HMAC-SHA256 (encrypt-then-MAC)
+format:        "mfz1"
+version:       1             ← يبقى للقارئات القديمة فقط
+formatVersion: 2
+kdf:           "PBKDF2-HMAC-SHA256"
+kdfIterations: 150000        ← تُستخرج من الملف عند الفكّ، لا تُفترض
+salt:          16 بايت (32 hex) ← عشوائي لكل ملف
+iv:            16 بايت (32 hex) ← عشوائي لكل ملف
+mac:           32 بايت (64 hex) ← HMAC-SHA256 على iv:النص المشفّر
+data:          الحمولة: AES-256-CTR ثم HMAC-SHA256 (encrypt-then-MAC)
 profileId / profileName / exportedAt
 ```
 
-- **المفتاح مشتق من رمزك**: `PBKDF2-HMAC-SHA256(الرمز، الملح، ١٢٠٠٠ دورة، ٣٢ بايت)`. الدورات أعلى من دورات سجل الرمز لأن هذا الملف يخرج من الجهاز.
+- **المفتاح مشتق من عبارة مرور النسخ، لا من رمز التطبيق**: `PBKDF2-HMAC-SHA256(عبارة المرور، الملح، 150000 دورة، ٣٢ بايت)`. عبارة المرور **منفصلة عن رمز التطبيق** منذ 3.4.0: **٨ أحرف على الأقل، حروف وأرقام**، ويُستحسن إضافة رموز. استخدام رمز التطبيق للنسخة **اختياري صراحةً** ويظهر معه تحذير أن رمزاً قصيراً يمكن تخمينه بلا إنترنت. عدد الدورات أعلى بكثير من دورات سجل الرمز لأن هذا الملف يخرج من الجهاز، والملفات القديمة بـ12000 دورة تُفتح كما هي.
 - **الترويسة ليست سرّاً، عن قصد**: وجود الملح والدورات والـ IV داخل الملف هو ما يجعله **يفكّ بعد تغيير الرمز، وعلى هاتف آخر**، بلا حاجة إلى أي خادم أو سجل خارجي.
 - **المصادقة قبل الفكّ**: أي تعديل بايت واحد في الملف يُفشل المقارنة، والمقارنة **بزمن ثابت**. والرمز الخاطئ والملف المعبوث يعطيان **الرسالة نفسها** حتى لا ينتفع أحد بالمقارنة.
 - **سقف الدورات**: ترويسة بعدد دورات ضخم تُرفَض (سقف مليون دورة) لمنع تعطيل التطبيق بملف مصنوع.
 - **نسخة واحدة لكل مستخدم**: منذ `3.2.0` الملف الواحد يحتوي **كل مساحات المستخدم النشط** داخل حمولته المشفّرة (غلاف `kind: "mahfazati-user"`)، أما الترويسة المقروءة فتحمل **معرّف المستخدم واسمه** وتاريخ التصدير. أسماء المساحات وبياناتها موجودة **داخل الحمولة المشفّرة فقط**، وكل مساحة تبقى معزولة بمفاتيحها. الاسترجاع يعيد بناء كل مساحة ببياناتها المعزولة، وملفات `.mfz`/`.json` القديمة (مساحة واحدة) تُسترجع عبر مسار التوافق.
 - **حفظ صامت**: زر «نسخ احتياطي الآن» يكتب الملف تلقائياً في مجلد محفظتي **الداخلي دائماً**، وفي المجلد **الخارجي** إن منحت إذن `SAF` مرة واحدة — دون فتح نافذة مشاركة النظام إطلاقاً. المشاركة تحدث فقط عند ضغطك على زر «مشاركة النسخة».
 
-**الحدّ الصادق لهذا التصميم:** رمز من ٤–٦ أرقام يعني مساحة **١٠ آلاف إلى مليون احتمال فقط**. من يسرق الملف يمكنه تجريبها **بلا إنترنت وبلا حدود**، و١٢٠٠٠ دورة ترفع كلفة المحاولة لكنها **لا تجعل رمزاً قصيراً قوياً** — جهاز واحد ببطاقة رسومية قد يستنفد المساحة في ساعات، لا سنوات. لذلك:
+**الحدّ الصادق لهذا التصميم:** رمز من ٤–٦ أرقام يعني مساحة **١٠ آلاف إلى مليون احتمال فقط**. من يسرق الملف يمكنه تجريبها **بلا إنترنت وبلا حدود**، و150,000 دورة ترفع كلفة المحاولة لكنها **لا تجعل رمزاً قصيراً قوياً** — جهاز واحد ببطاقة رسومية قد يستنفد مساحة رمز من ٦ أرقام في ساعات، لا سنوات. لذلك التركيز على **عبارة مرور للنسخ** من ٨ أحرف على الأقل بحروف وأرقام، لا على الرمز القصير:
 
 - **لا يوجد خادم، ولا استعادة مفاتيح (key escrow)، ولا استرجاع من المطوّر.** من يفقد رمزه يفقد الملف، وليس لدى أحد — بما فينا نحن — أي وسيلة لفتحه.
 - التوصية العملية: **قفل شاشة قوي على الجهاز**، وعدم إرسال ملف `.mfz` في محادثة أو بريد إلا لقناة تثق بها، وحفظه في مكان خاص. الملف يحمي سرّيتك من العابرين، لا من خصم يملك الملف وصبراً حاسوبياً.
@@ -100,10 +101,14 @@ profileId / profileName / exportedAt
 | البند | التفصيل |
 |---|---|
 | المصدر | صفحة سوق سورية عامة (`sp-today.com`) تُنشر فيها أسعار السوق الموازي |
+| المصدر الثاني (اختياري) | قراءة HTTPS عامة لواجهة GitHub Releases العامة `https://api.github.com/repos/qusaykhadour/mahfazati/releases` لفحص التحديث الاختياري فقط — بلا حساب، بلا رمز وصول، بلا معرّف |
+| تعطيل فحص التحديث | **يمكنك تعطيل فحص التحديث من الإعدادات**، وعندها لا يُرسل التطبيق أي طلب إلى `api.github.com` إطلاقاً |
+| التحديث والتثبيت | **لا ينزّل التطبيق أي ملف `APK` ولا يثبّته إطلاقاً**: يفتح صفحة الإصدار الرسمية في المتصفح فقط، والتثبيت قرار يدوي منك خارج التطبيق |
 | ما يُرسَل | **طلب HTTPS عادي (GET)** لقراءة الصفحة فقط. لا حساب، لا تسجيل دخول، لا كوكي، لا معرّف جهاز، لا معرّف إعلان، لا بيانات مالية، لا أي وسيط تحليلات |
 | ما يعرفه الطرف الآخر | ما يراه أي موقع ويب في العالم: عنوان IP الخاص باتصالك، وبيانات HTTP القياسية (نوع المتصفح التقريبي). هذا قيد الشبكة نفسها لا ميزة في التطبيق |
 | متى يحدث | عند ضغطك زر التحديث بنفسك، أو — إن فعّلت الخيار — **محاولة صامتة واحدة كحدّ أقصى في اليوم**. لا شيء غير ذلك |
 | عند الفشل | تبقى الأسعار المحفوظة (القديمة) كما هي، ويستمرّ التطبيق بالعمل؛ الفشل لا يُفرّغ شيئاً ولا ينتظر |
+| حدود الاستجابة | سقف **٢ ميغابايت** للاستجابة، وفحص `Content-Type`، و**رفض القفزة الشاذة** في السعر، والرجوع إلى **آخر سعر صحيح** عند أي فشل |
 | البديل الكامل | يمكنك إدخال الأسعار يدوياً والاستغناء عن الشبكة نهائياً |
 | ما لا نفعله | لا نرسل أرقامك، ولا نطلب من أي خادم حساباً أو مزامنة؛ **لا يوجد خادم للمشروع أصلاً** |
 
@@ -123,7 +128,7 @@ profileId / profileName / exportedAt
 ### ٩. تصدير PDF ووضع إخفاء المبالغ
 
 - ملفات `PDF` تُولَّد **محلياً على جهازك** بواسطة `expo-print` — لا رفع، ولا تحويل على خادم، ولا خدمة خارجية.
-- عند تفعيل **وضع إخفاء المبالغ**، لا يُنتج التطبيق ملفاً يحمل أرقاماً حقيقية بصمت: **يسألك تأكيداً صريحاً أولاً**، وإن رفضت لا يُصدَّر شيء.
+- عند تفعيل **وضع إخفاء المبالغ**، لا يُنتج التطبيق ملفاً يحمل أرقاماً حقيقية بصمت: **يطلب إثباتاً بالرمز أو البصمة على شاشة تأكيد مخصّصة أولاً**، والمبالغ تبقى مخفية في المعاينة وفي شاشة التأكيد، وإن رفضت أو فشل التحقق فلا يُصدَّر شيء ولا يُكتب ملف مؤقت. الحارس وطبقة الخصوصية يعملان **على الجهاز فقط** ولا يُرفع أي شيء ولا تُستدعى أي خدمة خارجية.
 - بعد الإنشاء: يُشارَك الملف عبر نافذة مشاركة النظام، وقد تُحفظ نسخة داخل مجلد «محفظتي» **إن كنت قد منحت المجلد**؛ ثم يُحذف الملف المؤقت من كاش التطبيق **فوراً** في كتلة `finally`، حتى لا يبقى PDF مالي صريح في مساحة التطبيق.
 - مقدار التصدير محدود (حتى **٣٠٠ حركة** في الملف الواحد) لتظلّ الكشوفات قابلة للقراءة والطباعة.
 - **تنبيه صريح**: الـ `PDF` **غير مشفّر**. من يملك الملف يقرأ كل الأرقام. تعامل معه كوثيقة حسّاسة.
@@ -151,6 +156,18 @@ profileId / profileName / exportedAt
 ### ١٤. التواصل
 
 لأي سؤال عن الخصوصية: **qusay.khadoor@gmail.com**
+
+### ١٥. ما تغيّر في 3.4.0 — ولا بيانات جديدة
+
+هذا الإصدار **لا يجمع أي بيانات جديدة**، ولا يضيف أي SDK، ولا يوسّع أي صلاحية على الجهاز:
+
+- **معيار اشتقاق مفتاح أعلى**: نسخ `.mfz` الجديدة بـ`PBKDF2-HMAC-SHA256` و**150,000 دورة** (`formatVersion: 2` مع `kdfIterations` في الترويسة)، وسجلّ الرمز بـ**100,000 دورة** مع ترقية تلقائية للسجلّات القديمة (4000 دورة). ملفات 3.2.x / 3.3.0 بـ12000 دورة تبقى مقروءة.
+- **عبارة مرور للنسخ منفصلة عن رمز التطبيق** (٨ أحرف على الأقل، حروف وأرقام)، واستخدام الرمز بدلاً منها **اختياري صراحةً** مع تحذير أن رمزاً قصيراً يُخمَّن بلا إنترنت.
+- **قفل تصاعدي** بعد ٥ محاولات: ٣٠ ثانية ← دقيقتان ← ١٠ دقائق، والعدّاد في `SecureStore` بلا أي سرّ داخله.
+- **حارس تصدير**: أي PDF أو CSV يحمل أرقاماً حقيقية أثناء وضع إخفاء المبالغ يطلب **إثباتاً بالرمز أو البصمة** أولاً، والمبالغ تبقى مخفية في المعاينة. الحارس وطبقة الخصوصية **على الجهاز فقط**، ولا يُرفع أي شيء إلى أي مكان.
+- **تقوية جلب الأسعار**: سقف ٢ ميغابايت، فحص `Content-Type`، رفض القفزة الشاذة، والرجوع إلى آخر سعر صحيح.
+- **وضع توافق المفاتيح** اختياري مع تحذير صريح، و**فحص تحديث اختياري عبر `api.github.com`** يمكن تعطيله من الإعدادات ولا ينزّل أو يثبّت أي `APK`.
+- الإصدار المعلن في `app.json` و`package.json`: **3.4.0**، و`versionCode` **7**.
 
 ---
 
@@ -192,11 +209,11 @@ This section covers the **app door only**, and is deliberately precise because G
 | Item | Actual implementation |
 |---|---|
 | PIN format | 4 to 6 digits, chosen by you |
-| How it is stored | **The PIN itself is never stored.** Only its hash: `PBKDF2-HMAC-SHA256`, **4,000 rounds**, with a **random 16-byte salt** |
+| How it is stored | **The PIN itself is never stored.** Only its hash: `PBKDF2-HMAC-SHA256`, **100,000 rounds**, with a **random 16-byte salt**. A legacy 4,000-round record is accepted, then transparently upgraded to 100,000 |
 | Where it is stored | In **Keystore-backed `SecureStore`** under `mahfazati.pin.v1`, with `WHEN_UNLOCKED_THIS_DEVICE_ONLY` (not copied to another device) |
 | What the record holds | Salt, hash, round count, creation time — **no PIN, no plaintext secret** |
 | Biometric unlock | Optional, performed by the Android OS via `LocalAuthentication`; the app never sees or stores biometric data and never reads your fingerprints |
-| Anti-guessing | **5 wrong attempts ⇒ 30-second lockout.** The counter lives in app storage and contains no secret |
+| Anti-guessing | **5 wrong attempts ⇒ escalating lockout: 30 seconds, then 2 minutes, then 10 minutes.** The counter lives in `SecureStore` and contains no secret |
 | Leaving the device | **Never.** Not sent to any server, not written to logs, not included in any export or backup |
 
 **Honest limits:** the lock stops someone who picks up your unlocked phone from reading your numbers. It is **not** the database key — the database is protected by a separate Android Keystore key. If the device itself is unlocked or rooted, the real boundary is your **device screen lock**, not the app PIN.
@@ -206,23 +223,24 @@ This section covers the **app door only**, and is deliberately precise because G
 When you tap "export encrypted backup", the app produces one file with the **`.mfz`** extension. It is a **plaintext JSON container** (you can open it in any text editor and read its header), whose payload is encrypted:
 
 ```
-format:    "mfz1"
-version:   1
-kdf:       "PBKDF2-HMAC-SHA256"
-rounds:    12000            ← read from the file when decrypting, never assumed
-salt:      16 bytes (32 hex) ← random per file
-iv:        16 bytes (32 hex) ← random per file
-mac:       32 bytes (64 hex) ← HMAC-SHA256 over iv:ciphertext
-data:      payload: AES-256-CTR, then HMAC-SHA256 (encrypt-then-MAC)
+format:        "mfz1"
+version:       1             ← kept only for older readers
+formatVersion: 2
+kdf:           "PBKDF2-HMAC-SHA256"
+kdfIterations: 150000        ← read from the file when decrypting, never assumed
+salt:          16 bytes (32 hex) ← random per file
+iv:            16 bytes (32 hex) ← random per file
+mac:           32 bytes (64 hex) ← HMAC-SHA256 over iv:ciphertext
+data:          payload: AES-256-CTR, then HMAC-SHA256 (encrypt-then-MAC)
 profileId / profileName / exportedAt
 ```
 
-- **The key is derived from your PIN**: `PBKDF2-HMAC-SHA256(PIN, salt, 12,000 rounds, 32 bytes)`. More rounds than the PIN record uses, because this file leaves the device.
+- **The key is derived from the backup passphrase, not the app PIN**: `PBKDF2-HMAC-SHA256(passphrase, salt, 150000 rounds, 32 bytes)`. Since 3.4.0 the passphrase is **separate from the app PIN**: **at least 8 characters, letters and digits**, symbols recommended. Reusing the app PIN is an **explicit opt-in shown with a warning** that a short numeric PIN is offline-guessable. The iteration count is far higher than the PIN record's because this file leaves the device, and older 12,000-iteration files still open.
 - **The header is not secret, by design**: carrying the salt, round count and IV inside the file is exactly what lets it restore **after a PIN change and on another phone**, with no server and no external key registry.
 - **Authenticated before decryption**: changing a single byte breaks the comparison, and the comparison is **constant-time**. A wrong PIN and a tampered file return the **same error**, so nothing can be learned from the difference.
 - **Round cap**: a crafted header claiming a huge round count is rejected (1,000,000 cap) to prevent a denial-of-service file.
 
-**The honest limit of this design:** a 4–6 digit PIN means only **10,000 to 1,000,000 possibilities**. Anyone who steals the file can try them **offline and without limits**, and 12,000 rounds raises the cost per guess but **does not make a short PIN strong** — a single machine with a GPU may exhaust that space in hours, not years. Therefore:
+**The honest limit of this design:** a 4–6 digit PIN means only **10,000 to 1,000,000 possibilities**. Anyone who steals the file can try them **offline and without limits**, and 150,000 iterations raise the cost per guess but **do not make a short PIN strong** — a single machine with a GPU may exhaust a 6-digit PIN space in hours, not years. That is exactly why 3.4.0 moves the default to a **backup passphrase** of at least 8 characters with letters and digits:
 
 - **No server, no key escrow, no developer recovery.** Lose the PIN and the file is unreadable; no one — including us — can open it.
 - Practical advice: keep a **strong device screen lock**, never send an `.mfz` over chat or email to a channel you do not trust, and store it somewhere private. The file protects you from casual observers, not from an adversary who holds the file and patience.
@@ -243,10 +261,14 @@ The app **works fully offline**. The only network use is reading a public rate p
 | Item | Detail |
 |---|---|
 | Source | A public Syrian market page (`sp-today.com`) publishing parallel-market rates |
+| Second source (optional) | A plain HTTPS read of the public GitHub Releases API `https://api.github.com/repos/qusaykhadour/mahfazati/releases`, used **only** for the optional update check — no account, no access token, no identifier |
+| Disabling the update check | **You can disable the update check in Settings**; while it is off, the app makes no request to `api.github.com` at all |
+| Updates and installation | **The app never downloads or installs an APK**: it only opens the official release page in the browser, and installing stays a manual action you take outside the app |
 | What is sent | **An ordinary HTTPS GET** to read the page. No account, no sign-in, no cookie, no device identifier, no advertising ID, no financial data, no analytics middleware |
 | What the remote side can see | Whatever any website sees: your connection's IP address and standard HTTP metadata (approximate browser type). That is a property of the network, not a feature of the app |
 | When it happens | When you tap the refresh button, or — if you enable the option — **at most one silent attempt per day**. Nothing else |
 | On failure | Cached (previous) rates are kept and the app keeps working; a failure never wipes or blocks anything |
+| Response limits | **2 MB** response cap, `Content-Type` check, **anomalous-jump rejection**, and a fallback to the **last valid price** on any failure |
 | Full alternative | Enter rates manually and never use the network at all |
 | What we never do | We never send your figures, and we never ask any server for an account or a sync; **the project has no server to begin with** |
 
@@ -266,7 +288,7 @@ Picking a receipt photo uses the **system photo picker**, which hands the app on
 ### 8. PDF exports and hidden amounts
 
 - `PDF` files are generated **locally on your device** by `expo-print` — no upload, no server-side rendering, no external service.
-- With **hidden amounts** mode on, the app does not silently produce a file containing real numbers: it **asks you for explicit confirmation first**, and exports nothing if you decline.
+- With **hidden amounts** mode on, the app does not silently produce a file (PDF or CSV) containing real numbers: it requires **PIN or biometric proof on a dedicated confirmation screen first**, keeps the amounts masked in the preview, and exports nothing — and leaves no temporary file — if you decline or the proof fails. The guard and the privacy overlay are **on-device only**; nothing is uploaded.
 - After creation the file is shared through the system share sheet and may be copied into the `Mahfazati` folder **if you granted it**; the temporary cache file is then **deleted immediately** in a `finally` block, so no plaintext financial PDF lingers in app storage.
 - Export size is capped (up to **300 transactions** per file) so statements stay readable and printable.
 - **Explicit warning**: a `PDF` is **not encrypted**. Whoever holds the file reads every number. Treat it as a sensitive document.
@@ -295,6 +317,18 @@ Any material change bumps the version number, is documented in the public reposi
 
 Privacy questions: **qusay.khadoor@gmail.com**
 
+### 14. What changed in 3.4.0 — and no new data collected
+
+This release **collects no new data**, adds no SDK and widens no permission:
+
+- **Stronger key derivation**: new `.mfz` files use `PBKDF2-HMAC-SHA256` with **150,000 iterations** (`formatVersion: 2`, `kdfIterations` in the header), and the PIN record uses **100,000 rounds** with a transparent upgrade of old 4,000-round records. Files written by 3.2.x / 3.3.0 with 12,000 iterations remain readable.
+- **Backup passphrase separate from the app PIN** (at least 8 characters, letters and digits); reusing the PIN is an explicit opt-in behind a warning.
+- **Escalating lockout** after 5 failures: 30 seconds → 2 minutes → 10 minutes, with the counter in `SecureStore` and no secret in it.
+- **Export guard**: a plaintext PDF or CSV carrying real figures while hidden-amounts mode is on requires **PIN or biometric proof** first, with amounts masked in the preview. The guard and the privacy overlay are **on-device only** and nothing is uploaded.
+- **Rate hardening**: 2 MB response cap, `Content-Type` check, anomalous-jump rejection, and a fallback to the last valid price.
+- **Optional device-compatibility key mode** with an explicit warning, and an **optional update check over `api.github.com`** that can be disabled in Settings and never downloads or installs an APK.
+- Declared version in `app.json` and `package.json`: **3.4.0**, `versionCode` **7**.
+
 ---
 
 ## Data safety — quick answers for the Play Console form · إجابات نموذج «أمان البيانات»
@@ -307,7 +341,7 @@ Privacy questions: **qusay.khadoor@gmail.com**
 | Data collected: financial info, photos, personal info, location, contacts… | **None** · لا شيء |
 | Data shared with third parties | **None** · لا شيء |
 | Advertising or tracking | **None** · لا شيء |
-| Security practices | AES-256 local encryption · Android Keystore · PIN stored as PBKDF2 hash only · `allowBackup=false` · screenshot blocking · no cloud sync |
+| Security practices | AES-256 local encryption · Android Keystore · PIN stored as PBKDF2 hash only (100,000 rounds) · `.mfz` key from a separate passphrase (PBKDF2, 150,000 iterations) · `allowBackup=false` · screenshot blocking · no cloud sync |
 
 ### Data types the app touches on-device (never collected) · أنواع البيانات التي يلمسها التطبيق محلياً (ولا يجمعها)
 
@@ -326,13 +360,18 @@ Privacy questions: **qusay.khadoor@gmail.com**
 |---|---|
 | Encrypted database (AES-256-CTR + HMAC-SHA256) · قاعدة بيانات مشفّرة | ✅ Always on |
 | Key in Android Keystore · المفتاح في Keystore | ✅ Always on |
-| Dual lock: 4–6 digit PIN (PBKDF2, 4,000 rounds) + biometric · قفل مزدوج | ✅ Optional — user enables |
-| Lockout after 5 wrong PINs (30 s) · قفل بعد ٥ محاولات | ✅ Built in |
+| Dual lock: 4–6 digit PIN (PBKDF2, 100,000 rounds) + biometric · قفل مزدوج | ✅ Optional — user enables |
+| Escalating lockout after 5 wrong PINs (30 s → 2 min → 10 min) · قفل تصاعدي | ✅ Built in |
+| Backup passphrase separate from the app PIN (≥ 8 characters, letters + digits) · عبارة مرور مستقلة للنسخ | ✅ Default — PIN reuse is an opt-in with a warning |
+| `.mfz` key derivation (PBKDF2, 150,000 iterations, `formatVersion: 2`) · اشتقاق مفتاح النسخة | ✅ Default for new files · legacy 12,000 still readable |
 | PIN never stored, logged or transmitted · الرمز لا يُخزَّن ولا يُسجَّل | ✅ Enforced |
 | Screenshot / recents blocking (FLAG_SECURE) · منع اللقطات | ✅ Injected at build |
 | Android cloud backup disabled · تعطيل النسخ السحابي | ✅ `allowBackup=false` |
 | Narrow storage access via SAF only · وصول ضيّق عبر SAF | ✅ No `MANAGE_EXTERNAL_STORAGE`, legacy storage permissions blocked |
-| Hidden amounts mode · وضع إخفاء المبالغ | ✅ Optional, with a confirmation guard before real-number PDFs |
+| Hidden amounts mode · وضع إخفاء المبالغ | ✅ Optional, with PIN/biometric proof before a real-number PDF/CSV |
+| Export guard + privacy overlay (on-device only) · حارس التصدير وطبقة الخصوصية | ✅ Enforced, nothing uploaded |
+| Rate fetch hardening (2 MB cap, `Content-Type`, jump rejection, last valid price) · تقوية الأسعار | ✅ Built in |
+| Optional update check over `api.github.com` (disableable) · فحص تحديث اختياري | ✅ Never downloads or installs an APK |
 | Analytics, ads, trackers · تحليلات وإعلانات | ✅ None |
 
 ---
