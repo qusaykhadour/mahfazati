@@ -83,12 +83,12 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
   }
 });
 
-/* 3 — versionCode 7 is configured and documented outside the changelog */
-check('android.versionCode is 7 and a non-CHANGELOG doc states it', (problems) => {
-  if (versionCode !== 7) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 7`);
-  const mention = /versionCode[^0-9]{0,12}7\b/;
+/* 3 — versionCode 8 is configured and documented outside the changelog */
+check('android.versionCode is 8 and a non-CHANGELOG doc states it', (problems) => {
+  if (versionCode !== 8) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 8`);
+  const mention = /versionCode[^0-9]{0,12}8\b/;
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
-    problems.push('neither SECURITY.md nor README.md states `versionCode` 7');
+    problems.push('neither SECURITY.md nor README.md states `versionCode` 8');
   }
 });
 
@@ -192,6 +192,106 @@ check('no MANAGE_EXTERNAL_STORAGE grant and APK handling is browser-only', (prob
   }
   if (!/browser/i.test(doc['SECURITY.md'])) problems.push('SECURITY.md does not state that an update is opened in the browser');
 });
+
+/* ---- helpers shared by checks 9–11 (deterministic, offline, zero deps) ---- */
+
+/* SQLCipher يجوز ذكره فقط ليُقال إنه غير مستخدم */
+const notUsingSqlCipher =
+  /(no SQLCipher|SQLCipher is not used|SQLCipher[^.\n]{0,40}not used|not used[^.\n]{0,40}SQLCipher|لا نستخدم SQLCipher|بدون SQLCipher|دون SQLCipher|SQLCipher غير مستخدم)/i;
+
+/* «التخزين الوحيد JSON»: صحيح قبل SQLite، وخطأ بعد وجود مخططه */
+const staleJsonOnlyClaims = [
+  /التخزين الوحيد[^\n]{0,80}(JSON|AsyncStorage)/i,
+  /(JSON|AsyncStorage)[^\n]{0,60}التخزين الوحيد/,
+  /(?:only|sole) (?:storage|persistence)[^\n]{0,80}(JSON|AsyncStorage)/i,
+  /(JSON|AsyncStorage)[^\n]{0,80}(?:is|remains) the only (?:storage|persistence)/i,
+  /لا SQLite/,
+  /بدون SQLite/,
+  /no SQLite/,
+];
+
+/* الملفات النصية المفحوصة: كل src/ + ملفا الجذر (وi18n JSON داخل src أصلاً) */
+const SOURCE_EXT = /\.(?:ts|tsx|js|jsx|mjs|cjs|json)$/i;
+function sourceFiles() {
+  const files = [];
+  const walk = (absDir) => {
+    for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+      const abs = path.join(absDir, entry.name);
+      if (entry.isDirectory()) walk(abs);
+      else if (entry.isFile() && SOURCE_EXT.test(entry.name)) files.push(abs);
+    }
+  };
+  const srcRoot = path.join(ROOT, 'src');
+  if (fs.existsSync(srcRoot)) walk(srcRoot);
+  for (const rel of ['app.json', 'package.json']) {
+    const abs = path.join(ROOT, rel);
+    if (fs.existsSync(abs)) files.push(abs);
+  }
+  return files;
+}
+
+/* تقشير التعليقات قبل البحث عن استعمال API: التعليق ليس كوداً */
+function stripComments(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(?<!:)\/\/[^\n]*/g, '');
+}
+
+/* 9 — the v3.5.0 encrypted-SQLite architecture is documented, not implied */
+check('SQLite architecture documented: expo-sqlite + WAL + no SQLCipher + column-level encryption', (problems) => {
+  for (const label of ['SECURITY.md', 'PRIVACY_POLICY.md']) {
+    const text = doc[label];
+    if (!/expo-sqlite/i.test(text)) {
+      problems.push(`${label} does not name the \`expo-sqlite\` storage engine`);
+    }
+    if (!/\bWAL\b/.test(text)) {
+      problems.push(`${label} does not mention \`WAL\` journaling`);
+    }
+    if (!/SQLCipher/.test(text)) {
+      problems.push(`${label} does not mention SQLCipher at all`);
+    } else if (!notUsingSqlCipher.test(text)) {
+      problems.push(`${label} mentions SQLCipher without stating that it is not used`);
+    }
+    if (!/(column|حقل)/i.test(text)) {
+      problems.push(`${label} does not describe encryption at the column/field level`);
+    }
+  }
+});
+
+/* 10 — once the SQLite schema exists, no doc may still call JSON/AsyncStorage the only store */
+check('no stale "JSON-only storage" claim once src/db/schema.ts exists', (problems) => {
+  // فحص ناعم ومقصود: قبل وجود المخطط لا شيء يُدّعى، وبعد وجوده تصبح العبارات القديمة خطأً.
+  if (!exists('src/db/schema.ts')) {
+    if (!/sqlite/i.test(doc['README.md'])) {
+      problems.push('src/db/schema.ts does not exist yet, but README.md does not mention SQLite either — one of the two must land');
+    }
+    return;
+  }
+  for (const label of ['README.md', 'SECURITY.md', 'PRIVACY_POLICY.md']) {
+    for (const pattern of staleJsonOnlyClaims) {
+      if (pattern.test(doc[label])) {
+        problems.push(`${label} still claims JSON/AsyncStorage is the only storage engine (matched ${pattern})`);
+      }
+    }
+  }
+});
+
+/* 11 — no UTF-8 BOM and no executable I18nManager.forceRTL anywhere in tracked source */
+check('no UTF-8 BOM and no I18nManager.forceRTL in tracked source', (problems) => {
+  for (const abs of sourceFiles()) {
+    const label = path.relative(ROOT, abs).split(path.sep).join('/');
+    const bytes = fs.readFileSync(abs);
+    if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+      problems.push(`${label}: file starts with a UTF-8 BOM`);
+    }
+    // التعليقات تُقشَّر أولاً: ذكر المنع في تعليق توثيقي ليس استعمالاً للـ API
+    const code = stripComments(bytes.toString('utf8'));
+    if (/forceRTL/.test(code)) {
+      problems.push(`${label}: executable code references I18nManager.forceRTL (RTL is derived from src/lib/rtl.ts only)`);
+    }
+  }
+});
+
 
 /* report */
 let failed = 0;

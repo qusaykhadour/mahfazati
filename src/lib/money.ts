@@ -70,8 +70,68 @@ export function minorToNumber(minor: number, currency: Currency): number {
   return minor / minorFactor(currency);
 }
 
-/** سقف المبلغ بأصغر وحدة (مليون مليار) — يمنع الأرقام الخيالية دون كسر الاستعمال العادي */
-const MAX_AMOUNT_MINOR = 1_000_000_000_000_000;
+/**
+ * سقف المبلغ بأصغر وحدة (مليون مليار) — يمنع الأرقام الخيالية دون كسر الاستعمال العادي.
+ * الرقم الوحيد المعتمد في هذه الوحدة: بوابة الكتابة الصارمة وكاشف الإدخال
+ * كلاهما يشير إليه، فلا يتفرّع السقف إلى قيمتين.
+ */
+export const MAX_MONEY_MINOR = 1_000_000_000_000_000;
+
+/**
+ * الاسم القديم للسقف — يبقى مصدَّراً للتوافق الخلفي مع الوحدات التي تعرفه
+ * (`storage.ts` تعرّف نفس القيمة محلياً). لا تغيّر القيمة إلا بمزامنة الاثنين.
+ */
+export const MAX_AMOUNT_MINOR = MAX_MONEY_MINOR;
+
+/** أقصى طول نص يُظهره رمز الخطأ عند وصف قيمة مرفوضة */
+const MAX_OFFENDING_TEXT = 40;
+
+/**
+ * وصف قصير ومعقّم للقيمة المرفوضة يصلح للوضع في رسالة خطأ/سجل:
+ * بلا فواصل أسطر ولا محارف تحكم، وبطول محدود (لا يُفجّر السجل بكائن ضخم).
+ */
+function describeOffendingValue(value: unknown): string {
+  let text: string;
+  if (typeof value === 'string') {
+    text = JSON.stringify(value.slice(0, MAX_OFFENDING_TEXT));
+  } else if (typeof value === 'number') {
+    text = String(value); // NaN / Infinity / -0 تظهر بأسمائها بلا لبس
+  } else if (typeof value === 'bigint') {
+    text = `${value.toString().slice(0, MAX_OFFENDING_TEXT)}n`;
+  } else if (value === null) {
+    text = 'null';
+  } else if (Array.isArray(value)) {
+    text = `array(${value.length})`;
+  } else if (typeof value === 'object') {
+    text = 'object';
+  } else {
+    text = typeof value; // undefined / symbol / boolean / function
+  }
+  return text.replace(/[\u0000-\u001F\u007F]/g, '?').slice(0, MAX_OFFENDING_TEXT + 2);
+}
+
+/**
+ * حارس الكتابة الصارم للمبالغ: **يرمي ولا يُقيّد ولا يُصلح**.
+ *
+ * يقبل فقط عدداً صحيحاً آمناً `Number.isSafeInteger` داخل ±`MAX_MONEY_MINOR`.
+ * السالب مقبول داخل السقف عمداً: الاسترجاعات (refunds) والأرصدة السالبة حالات
+ * حقيقية في دفتر الحسابات، ورفضها يفسد الحساب؛ ما يرفضه الحارس هو الكسور
+ * (`0.5` minor)، و`NaN`، و`Infinity`، و`bigint`، والنصوص، وما فوق السقف.
+ *
+ * يُستعمل في كل مسار كتابة مالي (حركة، رصيد افتتاحي، دفعة دين، هدف، موازنة).
+ * `label` اسم الحقل يظهر في الرسالة كي يُعرف أي قيمة رُفضت بلا تخمين.
+ */
+export function assertMoneyMinor(value: unknown, label = 'amount'): number {
+  const name = typeof label === 'string' && label.trim() ? label : 'amount';
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    Math.abs(value) > MAX_MONEY_MINOR
+  ) {
+    throw new RangeError(`money-invalid:${name}:${describeOffendingValue(value)}`);
+  }
+  return value;
+}
 
 /** سقف سعر الصرف اليدوي (ليرة لكل وحدة) */
 export const MAX_RATE = 1_000_000_000;

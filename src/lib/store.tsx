@@ -5,7 +5,7 @@ import { getActiveProfileId, listProfiles, setActiveProfileId } from './profiles
 import { themeOf, type Theme } from './theme';
 import type { Account, Budget, Category, DB, Debt, Goal, RecurringRule, Settings, Tx } from './types';
 import { todayISO } from './selectors';
-import { snapshotRate } from './money';
+import { assertMoneyMinor, snapshotRate } from './money';
 import { appendRateHistory } from './rate-history';
 import { clearCryptState } from './crypt';
 import { clearAllReceipts, removeReceiptFile } from './receipts';
@@ -26,6 +26,10 @@ interface StoreValue {
   /** يضيف حركة ويعيد معرّفها — معرّف صريح اختياري لربط إيصال مشفّر قبل الحفظ */
   addTx: (input: Omit<Tx, 'id'>, id?: string) => string;
   updateTx: (id: string, patch: Partial<Tx>) => void;
+  /**
+   * يمسح كل بيانات المساحة الحالية. **لا يرمي أبداً**: أي فشل في المسح يعود
+   * كنتيجة `{ ok: false, error }` كي تعرضه شاشة الإعدادات بأمان بدل رفض غير مُعالَج.
+   */
   removeTx: (id: string) => void;
   addAccount: (input: Omit<Account, 'id'>) => void;
   updateAccount: (id: string, patch: Partial<Account>) => void;
@@ -50,7 +54,7 @@ interface StoreValue {
   switchProfile: (id: string) => Promise<void>;
   reloadActiveProfile: () => Promise<void>;
   importFromText: (text: string) => void;
-  resetAll: () => Promise<void>;
+  resetAll: () => Promise<{ ok: boolean; error?: string }>;
   exportText: () => string;
 }
 
@@ -142,6 +146,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       addTx: (input, explicitId) => {
         const id = explicitId ?? newId('tx');
+        // حارس صارم قبل أي كتابة: لا كسور ولا قيم خارج السقف تدخل المخزن.
+        // النماذج تتحقق أصلاً بـparseAmount، فهذا الحارس خطّ دفاع أخير (يرمي RangeError).
+        assertMoneyMinor(input.amount, `tx.amount:${id}`);
+        if (input.toAmount !== undefined) assertMoneyMinor(input.toAmount, `tx.toAmount:${id}`);
+        if (input.splits) {
+          for (const split of input.splits) {
+            assertMoneyMinor(split.amount, `tx.split.amount:${id}:${split.id}`);
+          }
+        }
         patch((current) => {
           // لقطة سعر مجمّدة: أرقام التقارير القديمة لا تتغير بعد تحديث جدول الأسعار
           const tx: Tx = { ...input, id };
@@ -152,7 +165,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
         return id;
       },
-      updateTx: (id, next) =>
+      updateTx: (id, next) => {
+        // نفس حارس `addTx`: التعديل لا يمرّر مبلغاً كسرياً أو خارج السقف
+        if (next.amount !== undefined) assertMoneyMinor(next.amount, `tx.amount:${id}`);
+        if (next.toAmount !== undefined) assertMoneyMinor(next.toAmount, `tx.toAmount:${id}`);
+        if (next.splits) {
+          for (const split of next.splits) {
+            assertMoneyMinor(split.amount, `tx.split.amount:${id}:${split.id}`);
+          }
+        }
         patch((current) => ({
           ...current,
           txs: current.txs.map((tx) => {
@@ -166,7 +187,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
             return merged;
           }),
-        })),
+        }));
+      },
       removeTx: (id) => {
         const victim = db.txs.find((tx) => tx.id === id);
         if (victim?.receipt) void removeReceiptFile(victim.receipt);
@@ -341,8 +363,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resetAll: async () => {
         // ترتيب مقصود: منع أي كتابة أثناء المسح، ثم مسح المخزون والملفات والتنبيهات،
         // ثم تصفير نطاق الشخصية والمفاتيح في الذاكرة وعدّاد الشخصيات.
+        // العقد: لا رفض غير مُعالَج — النتيجة تعود للواجهة دائماً.
         switchingProfileRef.current = true;
         writableRef.current = false;
+        let failure: string | null = null;
         try {
           await purgeAll();
           await clearAllReceipts();
@@ -351,12 +375,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setProfileScope(null);
           clearCryptState();
           setProfileCount(0);
+        } catch (error) {
+          // فشل المسح لا يُسقط الشاشة: نُبقي البيانات كما هي ونعيد سبب الفشل نصاً
+          failure = error instanceof Error ? error.message : String(error);
         } finally {
           switchingProfileRef.current = false;
-          // بيانات فارغة جديدة: الكتابة مسموحة بعدها
-          writableRef.current = true;
+          // الكتابة تُفتح فقط بعد نجاح المسح — وإلا فقد نكتب قاعدة فارغة فوق بقايا فاشلة
+          writableRef.current = failure === null;
         }
+        if (failure !== null) return { ok: false, error: failure };
         setDb(defaultDB());
+        return { ok: true };
       },
 
       exportText: () => JSON.stringify(db, null, 2),

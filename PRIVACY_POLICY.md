@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.4.0 (`versionCode` 7)
+**الإصدار · Version:** 3.5.0 (`versionCode` 8)
 **تاريخ السريان · Effective date:** 2026-12-08
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -35,6 +35,9 @@
 
 - **محلياً على جهازك فقط** — داخل مساحة التطبيق الخاصة والمعزولة عن بقية التطبيقات.
 - **مشفّرة بالكامل** بمعيار **AES-256** (وضع CTR مع مصادقة HMAC-SHA256) قبل الكتابة على القرص؛ لا تُكتب أي بيانات مالية بصيغة مقروءة أبداً.
+- **قاعدة البيانات في 3.5.0**: ملف `SQLite` واحد داخل **صندوق التطبيق الخاص (app sandbox)**، مبني على **`expo-sqlite` القياسي** بوضع `WAL` ومفاتيح أجنبية مفعّلة. التشفير **على مستوى الحقل (column-level)**: كل مبلغ واسم وملاحظة تُشفَّر وحدها `AES-256-CTR` مع `HMAC-SHA256` لكل حقل، وبصمة `row_mac` لكل صف تكتشف أي تلاعب.
+- **لا نستخدم SQLCipher إطلاقاً**، ولا نضيف أي مكتبة تشفير أو قاعدة بيانات أصلية جديدة: التشفير كله داخل التطبيق بمكتبات إكسبو المعتمدة.
+- **ما لا يتغيّر بهذا:** البيانات **لا تُرفع إلى أي مكان**، ولا مزامنة سحابية، ولا خادم يستقبل الملف. ملف القاعدة يبقى على جهازك، والمفاتيح (`…sqlite.enc` / `…sqlite.mac` / `…sqlite.keyid`) **لا تغادر `SecureStore`** ولا تُرسل إلينا.
 - **المفتاح محفوظ داخل Android Keystore** في الجهاز، ولا يخرج منه ولا يُرسَل إلينا.
 - **الصور (الإيصالات)** تُضغط وتُشفَّر بنفس المسار قبل حفظها في مجلد التطبيق الخاص.
 - **نسخ Android السحابية معطّلة** (`allowBackup=false`)، فلا تُنسخ بياناتك إلى خوادم Google.
@@ -104,7 +107,7 @@ profileId / profileName / exportedAt
 | المصدر الثاني (اختياري) | قراءة HTTPS عامة لواجهة GitHub Releases العامة `https://api.github.com/repos/qusaykhadour/mahfazati/releases` لفحص التحديث الاختياري فقط — بلا حساب، بلا رمز وصول، بلا معرّف |
 | تعطيل فحص التحديث | **يمكنك تعطيل فحص التحديث من الإعدادات**، وعندها لا يُرسل التطبيق أي طلب إلى `api.github.com` إطلاقاً |
 | التحديث والتثبيت | **لا ينزّل التطبيق أي ملف `APK` ولا يثبّته إطلاقاً**: يفتح صفحة الإصدار الرسمية في المتصفح فقط، والتثبيت قرار يدوي منك خارج التطبيق |
-| ما يُرسَل | **طلب HTTPS عادي (GET)** لقراءة الصفحة فقط. لا حساب، لا تسجيل دخول، لا كوكي، لا معرّف جهاز، لا معرّف إعلان، لا بيانات مالية، لا أي وسيط تحليلات |
+| ما يُرسَل | **طلب HTTPS عادي (GET)** لقراءة الصفحة فقط، بترويسة `User-Agent` ثابتة (و`Accept` لنوع HTML في طلب الأسعار) ولا شيء غيرها. لا حساب، لا تسجيل دخول، لا كوكي، لا رمز وصول، لا معرّف جهاز، لا معرّف إعلان، لا مبالغ ولا أسماء حسابات، لا أي وسيط تحليلات |
 | ما يعرفه الطرف الآخر | ما يراه أي موقع ويب في العالم: عنوان IP الخاص باتصالك، وبيانات HTTP القياسية (نوع المتصفح التقريبي). هذا قيد الشبكة نفسها لا ميزة في التطبيق |
 | متى يحدث | عند ضغطك زر التحديث بنفسك، أو — إن فعّلت الخيار — **محاولة صامتة واحدة كحدّ أقصى في اليوم**. لا شيء غير ذلك |
 | عند الفشل | تبقى الأسعار المحفوظة (القديمة) كما هي، ويستمرّ التطبيق بالعمل؛ الفشل لا يُفرّغ شيئاً ولا ينتظر |
@@ -169,6 +172,20 @@ profileId / profileName / exportedAt
 - **وضع توافق المفاتيح** اختياري مع تحذير صريح، و**فحص تحديث اختياري عبر `api.github.com`** يمكن تعطيله من الإعدادات ولا ينزّل أو يثبّت أي `APK`.
 - الإصدار المعلن في `app.json` و`package.json`: **3.4.0**، و`versionCode` **7**.
 
+### ١٦. ما تغيّر في 3.5.0 — ولا بيانات جديدة
+
+هذا الإصدار **لا يجمع أي بيانات جديدة**، ولا يضيف أي SDK، ولا يوسّع أي صلاحية على الجهاز، ولا نطاق شبكة جديداً:
+
+- **محرّك التخزين صار `SQLite` مشفّراً**: ملف واحد داخل صندوق التطبيق الخاص على **`expo-sqlite` القياسي**، بوضع `WAL` ومفاتيح أجنبية مفعّلة.
+- **التشفير على مستوى الحقل**: كل قيمة حسّاسة (مبلغ، اسم، ملاحظة) تُشفَّر وحدها `AES-256-CTR` مع `HMAC-SHA256`، وبصمة `row_mac` لكل صف.
+- **لا SQLCipher ولا مكتبات أصلية جديدة**: لا شيء يضاف إلى الحزمة، وتبقى الحزمة على `arm64-v8a` ومتوافقة مع صفحات الذاكرة 16 كيلوبايت.
+- **المفاتيح في `SecureStore`**: `mahfazati.profile.<spaceId>.sqlite.enc.v1` و`.mac.v1` و`.keyid.v1` — لا تُكتب داخل قاعدة البيانات ولا في أي ملف، ولا تغادر الجهاز.
+- **الترحيل غير مدمّر**: JSON القديم يبقى **للقراءة فقط** في 3.5.0، والتحقق يتم بـ`BigInt` على الأرصدة وعدد الصفوف، وأي فشل أو انقطاع يعيدك إلى المخزون القديم سليماً.
+- **مقايضة معلنة**: عمود `amount_sort_minor` يحمل قيمة رقمية قابلة للفرز، محمية بـ`row_mac` (تعديلها يُكتشف ويُرفض)، لأنه يجعل التقارير ممكنة بلا فكّ كل الصفوف.
+- **الشبكة كما هي حرفياً**: نطاقان اختياريان فقط — `sp-today.com` لقراءة صفحة أسعار عامة بطلب `GET` بلا كوكي ولا معرّف ولا بيانات مستخدم، و`api.github.com` لفحص تحديث اختياري **يمكن تعطيله من الإعدادات** ولا ينزّل أو يثبّت أي `APK`. ما عدا ذلك محلي بالكامل.
+- **المسح الشامل صار متحقَّقاً**: يعدّ كل مفاتيح التطبيق، يحذفها، ثم يعيد القراءة **ويتأكد أن شيئاً لم يبقَ**، وإن بقي مفتاح يُبلَّغ عن الفشل بدل إعلان نجاح كاذب.
+- الإصدار المعلن في `app.json` و`package.json`: **3.5.0**، و`versionCode` **8**.
+
 ---
 
 <!-- ENGLISH -->
@@ -197,6 +214,9 @@ The app does not collect or transmit off your device — directly or on your beh
 
 - **Locally on your device only**, inside the app's private, sandboxed storage.
 - **Fully encrypted** with **AES-256** (CTR mode with HMAC-SHA256 authentication) before anything is written to disk; financial data is never stored in readable form.
+- **The database in 3.5.0**: a single `SQLite` file inside the **private app sandbox**, built on **standard `expo-sqlite`** with `WAL` journaling and foreign keys enabled. Encryption is **column-level**: every amount, name and note is sealed on its own with `AES-256-CTR` + `HMAC-SHA256`, and a per-row `row_mac` detects tampering.
+- **SQLCipher is not used at all**, and no new native database or crypto library is added: all encryption happens inside the app with Expo's own modules.
+- **What does not change:** nothing is uploaded anywhere, there is no cloud sync, and no server ever receives the file. The database file stays on your device, and its keys (`…sqlite.enc` / `…sqlite.mac` / `…sqlite.keyid`) **never leave `SecureStore`** and are never sent to us.
 - **The key is held in the device's Android Keystore**, never exported and never sent to us.
 - **Receipt images** are compressed and encrypted through the same path before being saved into the app's private folder.
 - **Android cloud backup is disabled** (`allowBackup=false`), so your data is never uploaded to Google servers.
@@ -264,7 +284,7 @@ The app **works fully offline**. The only network use is reading a public rate p
 | Second source (optional) | A plain HTTPS read of the public GitHub Releases API `https://api.github.com/repos/qusaykhadour/mahfazati/releases`, used **only** for the optional update check — no account, no access token, no identifier |
 | Disabling the update check | **You can disable the update check in Settings**; while it is off, the app makes no request to `api.github.com` at all |
 | Updates and installation | **The app never downloads or installs an APK**: it only opens the official release page in the browser, and installing stays a manual action you take outside the app |
-| What is sent | **An ordinary HTTPS GET** to read the page. No account, no sign-in, no cookie, no device identifier, no advertising ID, no financial data, no analytics middleware |
+| What is sent | **An ordinary HTTPS GET** to read the page, carrying a fixed `User-Agent` header (and `Accept: text/html` for the rate request) and nothing else. No account, no sign-in, no cookie, no access token, no device identifier, no advertising ID, no amounts or account names, no analytics middleware |
 | What the remote side can see | Whatever any website sees: your connection's IP address and standard HTTP metadata (approximate browser type). That is a property of the network, not a feature of the app |
 | When it happens | When you tap the refresh button, or — if you enable the option — **at most one silent attempt per day**. Nothing else |
 | On failure | Cached (previous) rates are kept and the app keeps working; a failure never wipes or blocks anything |
@@ -329,6 +349,20 @@ This release **collects no new data**, adds no SDK and widens no permission:
 - **Optional device-compatibility key mode** with an explicit warning, and an **optional update check over `api.github.com`** that can be disabled in Settings and never downloads or installs an APK.
 - Declared version in `app.json` and `package.json`: **3.4.0**, `versionCode` **7**.
 
+### 15. What changed in 3.5.0 — and no new data collected
+
+This release **collects no new data**, adds no SDK, widens no permission and adds no network scope:
+
+- **The storage engine is now encrypted `SQLite`**: one file inside the private app sandbox, on **standard `expo-sqlite`**, with `WAL` journaling and foreign keys enabled.
+- **Column-level encryption**: every sensitive value (amount, name, note) is sealed on its own with `AES-256-CTR` + `HMAC-SHA256`, plus a per-row `row_mac`.
+- **No SQLCipher and no new native libraries**: nothing is added to the bundle, which stays on `arm64-v8a` and compatible with 16 KB memory pages.
+- **Keys live in `SecureStore`**: `mahfazati.profile.<spaceId>.sqlite.enc.v1`, `.mac.v1` and `.keyid.v1` — never written into the database or any file, and never leaving the device.
+- **Non-destructive migration**: the old JSON stays **read-only** in 3.5.0, balances and row counts are verified with `BigInt`, and any failure or interruption returns you to the intact legacy store.
+- **A disclosed trade-off**: `amount_sort_minor` holds a sortable numeric value protected by `row_mac` (edits are detected and rejected), which is what keeps reports fast without decrypting every row.
+- **Networking is unchanged, literally**: exactly two optional scopes — `sp-today.com` for a public rate page via a `GET` with no cookie, no identifier and no user data, and `api.github.com` for an optional update check that **can be disabled in Settings** and never downloads or installs an APK. Everything else is local-only.
+- **The full wipe is now verified**: it enumerates every app key, deletes them, re-reads the list and **asserts nothing remains** — a surviving key reports a failure instead of a false "erased" screen.
+- Declared version in `app.json` and `package.json`: **3.5.0**, `versionCode` **8**.
+
 ---
 
 ## Data safety — quick answers for the Play Console form · إجابات نموذج «أمان البيانات»
@@ -341,7 +375,7 @@ This release **collects no new data**, adds no SDK and widens no permission:
 | Data collected: financial info, photos, personal info, location, contacts… | **None** · لا شيء |
 | Data shared with third parties | **None** · لا شيء |
 | Advertising or tracking | **None** · لا شيء |
-| Security practices | AES-256 local encryption · Android Keystore · PIN stored as PBKDF2 hash only (100,000 rounds) · `.mfz` key from a separate passphrase (PBKDF2, 150,000 iterations) · `allowBackup=false` · screenshot blocking · no cloud sync |
+| Security practices | AES-256 local encryption · encrypted `SQLite` on standard `expo-sqlite` (`WAL`, column-level AES-256-CTR + HMAC-SHA256 and a per-row MAC, **no SQLCipher**) · Android Keystore · PIN stored as PBKDF2 hash only (100,000 rounds) · `.mfz` key from a separate passphrase (PBKDF2, 150,000 iterations) · `allowBackup=false` · screenshot blocking · no cloud sync |
 
 ### Data types the app touches on-device (never collected) · أنواع البيانات التي يلمسها التطبيق محلياً (ولا يجمعها)
 
@@ -349,6 +383,7 @@ This release **collects no new data**, adds no SDK and widens no permission:
 |---|---|---|
 | Accounts, transactions, debts, budgets, savings | Encrypted private app storage (AES-256 + HMAC) · تخزين التطبيق الخاص المشفّر | **No** · لا |
 | Receipt images | Encrypted private app storage · تخزين التطبيق الخاص المشفّر | **No** · لا |
+| Encrypted `SQLite` database file (3.5.0) | Private app sandbox, `WAL` mode · صندوق التطبيق الخاص | **No** · لا |
 | Unlock PIN | PBKDF2 hash only, in Keystore-backed SecureStore · تجزئة فقط في SecureStore | **No** · لا |
 | `.mfz` backups | The `Mahfazati` folder / wherever you save or share them · مجلد «محفظتي» أو حيث تحفظها | Only where **you** put it · حيث تضعها أنت فقط |
 | Exported PDFs | `Mahfazati` folder / share target · مجلد «محفظتي» أو وجهة المشاركة | Only where **you** send it · حيث ترسلها أنت فقط |

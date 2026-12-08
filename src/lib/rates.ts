@@ -1,7 +1,130 @@
-import type { Currency, RateMarket, RateQuote, Settings } from './types';
+import type { Currency, RateMarket, RatePoint, RateQuote, Settings } from './types';
 import { CURRENCY_ORDER, minorFactor, rateQuote } from './money';
 
 const PAGE_URL = 'https://sp-today.com/';
+
+/* ================== منافذ التخزين (Ports) ================== */
+
+/**
+ * فلتر سجل الأسعار — نفس شكل الاستعلام الذي تحتاجه الشاشات (عملة/سوق/نافذة أيام).
+ * العملات والتواريخ كلها قابلة للتركيب: أي حقل غائب يعني «بلا قيد».
+ */
+export interface RateHistoryFilter {
+  currency?: Currency;
+  market?: RateMarket;
+  /** أول يوم مشمول YYYY-MM-DD (محلي) */
+  fromDay?: string;
+  /** آخر يوم مشمول YYYY-MM-DD (محلي) */
+  toDay?: string;
+}
+
+/**
+ * منفذ سجل الأسعار — الواجهة الوحيدة التي يعرفها هذا الملف عن طبقة التخزين.
+ *
+ * التنفيذ الحقيقي (SQLite في v3.5.0) يعيش في `src/db/repositories.ts` ويسجّل نفسه عبر
+ * `setRateHistoryStore` (بهذا الشكل) أو `setRateHistoryAdapter` (بشكل `ExchangeRateAdapter`).
+ * **هذا الملف لا يستورد `src/db` إطلاقاً**، والشكل هنا مطابق حرفياً للعقد في
+ * `docs/08-sqlite-architecture.md` (القسم ٤) كي يتركّب التنفيذ بلا محوّل.
+ */
+export interface RateHistoryStore {
+  /** إضافة نقطة كما هي (قد تكرّر اليوم نفسه) */
+  append(spaceId: string, point: RatePoint): Promise<void>;
+  /** إضافة/تحديث نقطة واحدة لكل (يوم، عملة، سوق) — المسار الذي يستعمله الجلب الدوري */
+  upsertDaily(spaceId: string, point: RatePoint): Promise<void>;
+  /** قراءة السجل بترتيب زمني تصاعدي مع فلتر اختياري */
+  list(spaceId: string, filter?: RateHistoryFilter): Promise<RatePoint[]>;
+}
+
+/**
+ * المنفذ الكامل الذي يستبدل طبقة الإعدادات والسجل معاً في بناء SQLite
+ * (يطابق `ExchangeRateAdapter` في خطة v3.5.0 دون أن يستوردها).
+ */
+export interface ExchangeRateAdapter {
+  getSettings(spaceId: string): Promise<Settings>;
+  updateSettings(spaceId: string, patch: Partial<Settings>): Promise<void>;
+  appendRatePoint(spaceId: string, point: RatePoint): Promise<void>;
+  upsertDailyRatePoint(spaceId: string, point: RatePoint): Promise<void>;
+  getRateHistory(spaceId: string, filter?: RateHistoryFilter): Promise<RatePoint[]>;
+}
+
+let rateHistoryStore: RateHistoryStore | null = null;
+let rateHistoryAdapter: ExchangeRateAdapter | null = null;
+/**
+ * المساحة النشطة التي تُنسب إليها النقاط المحفوظة. لا شيء يُحفظ قبل ضبطها:
+ * مساحة مجهولة = لا نقطة (أفضل من نقطة في المساحة الخطأ).
+ */
+let rateHistorySpaceId: string | null = null;
+
+/**
+ * يسجّل منفذ سجل الأسعار أو يلغيه بـ`null`.
+ * التمرير `null` يُعيد الملف إلى وضع «بلا حفظ» (الحالة الافتراضية في الاختبارات).
+ */
+export function setRateHistoryStore(store: RateHistoryStore | null): void {
+  rateHistoryStore = store ?? null;
+}
+
+export function getRateHistoryStore(): RateHistoryStore | null {
+  return rateHistoryStore;
+}
+
+/**
+ * يسجّل ملاءماً كاملاً (`ExchangeRateAdapter`) بدل المنفذ الضيق.
+ *
+ * السبب العملي: تنفيذ SQLite في `src/db/repositories.ts` يقدّم `ExchangeRateAdapter`
+ * (بـ`upsertDailyRatePoint`) لا `RateHistoryStore`. هذه الدالة تسمح له بالتسجيل كما هو
+ * بلا محوّل ولا تحويل نوع، وهذا الملف يبقى بلا استيراد لـ`src/db`.
+ * آخر ما يُسجَّل (منفذ أو ملاءم) هو المستعمل، ولا يُخلط بينهما.
+ */
+export function setRateHistoryAdapter(adapter: ExchangeRateAdapter | null): void {
+  rateHistoryAdapter = adapter ?? null;
+}
+
+export function getRateHistoryAdapter(): ExchangeRateAdapter | null {
+  return rateHistoryAdapter;
+}
+
+/** يضبط المساحة التي تُكتب فيها النقاط، أو `null` لإيقاف الحفظ */
+export function setRateHistorySpace(spaceId: string | null): void {
+  rateHistorySpaceId = spaceId ?? null;
+}
+
+export function getRateHistorySpace(): string | null {
+  return rateHistorySpaceId;
+}
+
+/* ================== نقل الشبكة (قابل للحقن) ================== */
+
+/** التوقيع الوحيد الذي يحتاجه هذا الملف من الشبكة — لا أكثر */
+export type RatesFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * `null` = استعمل `globalThis.fetch` **وقت النداء** لا وقت تحميل الوحدة.
+ *
+ * هذا مقصود: لا أثر جانبي عند الاستيراد، واختبار الوحدة يستطيع استبدال الشبكة بلا
+ * تسجيل وحدات (module registry) ولا اتصال حقيقي.
+ */
+let ratesFetchImpl: RatesFetch | null = null;
+
+/** يحقن دالة جلب بديلة (اختبار أو منصة بلا `fetch`)، و`null` يعيد الافتراضي */
+export function setRateFetchImpl(fn: RatesFetch | null): void {
+  ratesFetchImpl = typeof fn === 'function' ? fn : null;
+}
+
+export function getRateFetchImpl(): RatesFetch | null {
+  return ratesFetchImpl;
+}
+
+/** يحلّ دالة الجلب وقت النداء، ويرمي إن كانت المنصة بلا `fetch` إطلاقاً */
+function resolveFetch(): RatesFetch {
+  if (ratesFetchImpl) return ratesFetchImpl;
+  const globalScope = globalThis as { fetch?: RatesFetch };
+  if (typeof globalScope?.fetch !== 'function') {
+    throw new Error('rates-fetch-unavailable');
+  }
+  // نستدعي الخاصية عبر النطاق كي لا نفقد مستقبِل الاستدعاء (Illegal invocation)
+  return (input, init) => globalScope.fetch!(input, init);
+}
+
 
 /**
  * صفحة س بي توداي الرئيسية تحمل بيانات السوق السودا (الموازي) داخل حمولة React Server
@@ -21,6 +144,13 @@ export interface FetchedRates {
   rejected?: Currency[];
   /** تعذّر الوصول إلى المصدر: الأسعار فارغة عمداً والمخزَّن هو المرجع — اختياري */
   sourceUnavailable?: boolean;
+  /**
+   * نتيجة حفظ النقاط المقبولة في سجل الأسعار. يظهر **فقط** حين جُرّب الحفظ فعلاً
+   * (منفذ مسجَّل + مساحة نشطة)، فلا يتغيّر شكل النتيجة في أي بناء بلا مستودع.
+   */
+  persisted?: boolean;
+  /** سبب فشل الحفظ (نصّ تشخيصي، لا يُعرض للمستخدم) — لا يُرمى أبداً */
+  persistWarning?: string;
 }
 
 /**
@@ -92,7 +222,10 @@ export async function fetchRates(): Promise<FetchedRates> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const res = await fetch(PAGE_URL, {
+    // الشبكة تمر عبر منفذ واحد قابل للحقن: الاختبار لا يحتاج اتصالاً ولا يعتمد على
+    // أي أثر جانبي وقت تحميل الوحدة
+    const doFetch = resolveFetch();
+    const res = await doFetch(PAGE_URL, {
       signal: controller.signal,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36',
@@ -203,11 +336,103 @@ export function guardFetchedQuotes(
   return { accepted, rejected };
 }
 
+/** مفتاح اليوم بالتوقيت المحلي للجهاز — YYYY-MM-DD (نقطة واحدة لكل يوم) */
+function localDayKey(date: Date): string {
+  const pad = (value: number): string => (value < 10 ? `0${value}` : String(value));
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** كاتب نقطة اليوم — يعمل مع أي من الشكلين المسجَّلين أدناه */
+type RatePointWriter = (spaceId: string, point: RatePoint) => Promise<void>;
+
+/**
+ * يحلّ دالة الكتابة اليومية من أي مسجَّل، بلا فرض شكل واحد:
+ *  - ملاءم مسجَّل (`ExchangeRateAdapter`) ⇒ `upsertDailyRatePoint`
+ *  - أو منفذ سجل (`RateHistoryStore`) ⇒ `upsertDaily`
+ * التسامح مقصود: تنفيذ SQLite في `src/db/repositories.ts` يستطيع تسجيل أي من الشكلين
+ * بلا محوّل، وهذا الملف يبقى غير مستورد لـ`src/db` إطلاقاً.
+ */
+function resolveDailyWriter(): RatePointWriter | null {
+  if (rateHistoryAdapter) {
+    const adapter = rateHistoryAdapter;
+    return (spaceId, point) => adapter.upsertDailyRatePoint(spaceId, point);
+  }
+  const store = rateHistoryStore as (RateHistoryStore & Partial<ExchangeRateAdapter>) | null;
+  if (!store) return null;
+  if (typeof store.upsertDaily === 'function') {
+    return (spaceId, point) => store.upsertDaily(spaceId, point);
+  }
+  if (typeof store.upsertDailyRatePoint === 'function') {
+    return (spaceId, point) => store.upsertDailyRatePoint!(spaceId, point);
+  }
+  return null;
+}
+
+/**
+ * يحفظ الأسعار المقبولة كي تُبنى عليها سلسلة الرسم البياني — **ولا يكسر الواجهة أبداً**.
+ *
+ * قاعدة الحفظ (دقيقة ومقصودة، وهي كل ما يحدث):
+ *  - يُحفظ **فقط** ما قبله حارس الشذوذ (`accepted`): لا المرفوض، ولا الأصفار، ولا الليرة (١ ثابت).
+ *  - نقطة واحدة لكل (يوم محلي `YYYY-MM-DD`، عملة، سوق). السوق هنا `parallel` لأن المصدر
+ *    الوحيد (`sp-today.com`) يعلن سوق الموازي؛ السعر الرسمي يبقى يدوياً ولا يُلفَّق.
+ *  - `at` = وقت الالتقاط الفعلي بصيغة ISO، و`source` = مصدر السعر كما جاء.
+ *  - تُستعمل الكتابة اليومية (`upsertDaily` / `upsertDailyRatePoint`) فهذه النقطة تُحدَّث في
+ *    مكانها لا تتكرر في اليوم نفسه.
+ *  - **لا يوجد منفذ مسجَّل أو لا مساحة نشطة ⇒ لا حفظ إطلاقاً** (لا نقطة في مساحة مجهولة).
+ *  - أي فشل تخزين (قرص ممتلئ، مستودع مقفل) **يُلتقط** ويُبلَّغ عنه بـ`persisted: false`
+ *    و`persistWarning`؛ الواجهة تكمل بأسعارها الجديدة ولو لم تُحفظ النقطة. لا رمي أبداً.
+ */
+async function persistAcceptedQuotes(
+  quotes: Partial<Record<Currency, RateQuote>>,
+  source: string
+): Promise<Pick<FetchedRates, 'persisted' | 'persistWarning'>> {
+  const spaceId = rateHistorySpaceId;
+  if (!spaceId) return {};
+  const write = resolveDailyWriter();
+  if (!write) return {};
+
+  const now = new Date();
+  const day = localDayKey(now);
+  const at = now.toISOString();
+  let saved = 0;
+  let failed = 0;
+
+  for (const code of Object.keys(quotes) as Currency[]) {
+    if (code === 'SYP') continue;
+    const quote = quotes[code];
+    if (!quote) continue;
+    if (!(quote.buy > 0) || !(quote.sell > 0)) continue;
+    const point: RatePoint = {
+      day,
+      currency: code,
+      market: 'parallel',
+      buy: quote.buy,
+      sell: quote.sell,
+      at,
+    };
+    const label = quote.source ?? source;
+    if (label) point.source = label;
+    try {
+      await write(spaceId, point);
+      saved += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+
+  if (saved === 0 && failed === 0) return {};
+  if (failed === 0) return { persisted: true };
+  return { persisted: false, persistWarning: `rate-history-persist-failed:${failed}` };
+}
+
 /**
  * الجلب الآمن: لا يرمي أبداً.
  * نجاح → أسعار مقبولة بعد حارس الشذوذ، وفشل (شبكة/HTTP/محتوى/حجم) → نتيجة فارغة
  * تحمل `sourceUnavailable: true`. لا أصفار ولا أسعار مُلفَّقة أبداً: المستدعي يُبقي
  * آخر سعر محفوظ ويعرضه بشارة «قديم» بدل أن يُطبّق صفراً على الحركات.
+ *
+ * بعد نجاح الحارس تُحفظ النقاط المقبولة في سجل الأسعار إن كان منفذ مسجَّلاً — وفشل
+ * الحفظ لا يُفشل الجلب (انظر `persistAcceptedQuotes`).
  */
 export async function fetchRatesSafe(
   previous?: Partial<Record<Currency, RateQuote>>
@@ -219,11 +444,14 @@ export async function fetchRatesSafe(
       const quote = guarded.accepted[code];
       return !!quote && quote.buy > 0;
     });
+    const persisted = await persistAcceptedQuotes(guarded.accepted, fetched.source);
     return {
       quotes: guarded.accepted,
       found,
       source: fetched.source,
       rejected: guarded.rejected,
+      // يظهر فقط إن جُرّب الحفظ فعلاً؛ الحقول الغائبة لا تُضاف (شكل النتيجة لا يتغيّر)
+      ...persisted,
     };
   } catch {
     return { quotes: {}, found: [], source: '', sourceUnavailable: true };

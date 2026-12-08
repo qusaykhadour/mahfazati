@@ -1,7 +1,7 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.4.0 (`versionCode` 7)
+**Version · الإصدار:** 3.5.0 (`versionCode` 8)
 **Contact · التواصل:** qusay.khadoor@gmail.com
 **Last updated · آخر تحديث:** 2026-12-08
 
@@ -14,6 +14,7 @@ Mahfazati is a **local-first** app. There is no backend, no user account, and no
 | Property | How it is achieved |
 |---|---|
 | **Confidentiality at rest** | Every byte written to disk (database, internal backups, rescue box, receipts) is encrypted with **AES-256-CTR + HMAC-SHA256** (encrypt-then-MAC) before it touches storage. |
+| **Storage engine (since 3.5.0)** | The live store is an **encrypted SQLite database** on **standard `expo-sqlite`** in `WAL` mode with foreign keys on: each sensitive **column** is sealed on device (`AES-256-CTR` + per-column `HMAC-SHA256`), and every row carries a `row_mac`. **SQLCipher is not used and no extra native crypto library is added** — full detail in section 11. |
 | **Key protection** | The data key is 32 random bytes generated on device and stored in the **Android Keystore** (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`). It is never exported, logged, or transmitted. |
 | **No plaintext fallback** | Fail-closed: if encryption is unavailable, the app refuses to write. A corrupted or unreadable store is never overwritten with an empty one. |
 | **No cloud leakage** | `android:allowBackup="false"` disables Android cloud backup and `adb backup` for all app data. |
@@ -22,7 +23,7 @@ Mahfazati is a **local-first** app. There is no backend, no user account, and no
 | **Narrow storage access** | The only writable folder outside the sandbox is the user-chosen `Mahfazati` folder, granted once through **Android's StorageAccessFramework (SAF)** and accessed through `content://` URIs. No broad storage permission exists. |
 | **App-door lock** | Optional dual lock: a 4–6 digit PIN stored **only as a PBKDF2-HMAC-SHA256 hash** (100,000 rounds, random 16-byte salt) in Keystore-backed `SecureStore`, plus optional biometric unlock, with a **SecureStore attempt counter and an escalating lockout** (5 failures → 30 s → 2 min → 10 min). |
 | **Portable encrypted backups** | `.mfz` files: AES-256-CTR + HMAC-SHA256 under a key derived from a **backup passphrase separate from the app PIN** (PBKDF2, 150,000 iterations in new files), with a self-describing `formatVersion: 2` header. |
-| **Two network scopes, both optional** | Offline by design. Exactly two user-triggered HTTPS reads: the public exchange-rate page `https://sp-today.com/`, and the public GitHub Releases API `https://api.github.com/repos/qusaykhadour/mahfazati/releases` for the optional update check, which can be disabled in Settings. No cookies, no identifiers, no financial data, no analytics. |
+| **Exactly two optional HTTPS scopes** | Offline by design, and nothing else ever opens a socket. **Scope 1:** `GET https://sp-today.com/` — the public exchange-rate page, sent with a fixed `User-Agent` and `Accept` header only, **no credentials, no cookies, no identifiers, no user data**; the response is capped at 2 MB and must declare an HTML content type. **Scope 2:** `GET https://api.github.com/repos/qusaykhadour/mahfazati/releases` — the optional update check, same header discipline (no token, no account), and it **can be disabled in Settings**, after which no request is made at all. Everything else the app does is local-only. Precise wording in section 12. |
 
 ### Encryption details
 
@@ -182,7 +183,8 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 3.4.x | ✅ Active — security fixes land here |
+| 3.5.x | ✅ Active — security fixes land here (encrypted SQLite engine) |
+| 3.4.x | ⚠️ Critical fixes only — upgrade for the encrypted SQLite engine |
 | 3.3.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
 | 3.2.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
 | 3.1.x | ⚠️ Critical fixes only |
@@ -253,7 +255,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Storage stays narrow: `MANAGE_EXTERNAL_STORAGE` absent, legacy storage permissions blocked at build, and the only external writer is the user-granted SAF `Mahfazati` folder with sanitized names and extension enforcement.
 - Exported PDFs pass through the `hideAmounts` confirmation guard, are capped at 300 rows, and their cache copies are deleted immediately after sharing.
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
-- `purgeAll()` removes every `mahfazati.*` key (all profiles), the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material — best-effort, never throwing.
+- `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
 - 257+ unit tests, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
@@ -265,12 +267,14 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 - التطبيق محلي بالكامل: لا خادم، لا حساب، لا تتبّع، ولا جمع بيانات.
 - كل ما يُكتب على القرص مشفّر AES-256 مع مصادقة HMAC-SHA256، والمفتاح داخل Android Keystore ولا يغادر الجهاز.
+- **قاعدة البيانات في 3.5.0**: `SQLite` على **`expo-sqlite` القياسي** بوضع `WAL` ومفاتيح أجنبية مفعّلة، والتشفير **على مستوى الحقل** داخل كل صف (`AES-256-CTR` + `HMAC-SHA256` + `row_mac`). **لا نستخدم SQLCipher إطلاقاً** ولا أي مكتبة تشفير أصلية إضافية، فتبقى الحزمة على `arm64-v8a` ومتوافقة مع صفحات 16 كيلوبايت. المقايضة المعلنة: عمود `amount_sort_minor` الواضح يبقي الفرز ممكناً وهو محمي بـ`row_mac`؛ التفاصيل في القسم ١١.
+- **الترحيل آمن**: معاملة واحدة، تحقق أرصدة بـ`BigInt`، وJSON القديم يبقى **للقراءة فقط** في 3.5.0 (لا يُمسح) وتُستعاد منه عند أي فشل — أي انقطاع ينتهي إما بترحيل مكتمل مُتحقَّق أو بمخزون قديم سليم، بلا نصف نقل.
 - **القفل المزدوج**: رمز ٤–٦ أرقام يُخزَّن **تجزئة PBKDF2-HMAC-SHA256 فقط** (**100,000 دورة** وملح عشوائي ١٦ بايت داخل SecureStore المدعوم بالـ Keystore)، مع بصمة اختيارية، وعدّاد محاولات في SecureStore وقفل **تصاعدي**: ٥ محاولات خاطئة ← ٣٠ ثانية ← دقيقتان ← ١٠ دقائق. سجلّ قديم بـ4000 دورة يُقبل ثم يُرقّى تلقائياً إلى 100,000. الرمز لا يُخزَّن ولا يُسجَّل ولا يخرج من الجهاز. القفل يحمي **باب التطبيق**، لا مفتاح قاعدة البيانات.
 - **نسخ `.mfz`**: حاوية JSON **نصية الترويسة**، باطنها مشفّر AES-256-CTR + HMAC-SHA256 بمفتاح مشتق من **عبارة مرور للنسخ منفصلة عن رمز التطبيق** (`PBKDF2-HMAC-SHA256`، **150,000 دورة** في الملفات الجديدة، `formatVersion: 2` و`kdfIterations` داخل الترويسة)، والملح والـ IV وعدد الدورات داخل الملف حتى يُفكّ على أي هاتف وبعد تغيير رمزك؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تُفتح كما هي. **الحدّ الصادق**: رمز أو عبارة مرور قصيرة قابلة للتخمين بلا إنترنت لمن يسرق الملف — لا خادم ولا استعادة مفاتيح ولا استرجاع من المطوّر، والحماية الحقيقية عبارة مرور قوية (٨ أحرف على الأقل، حروف وأرقام) وقفل شاشة قوي وملف محفوظ في مكان خاص.
 - **مجلد «محفظتي»**: يُمنح مرة واحدة عبر **SAF**، ويُحفظ معرّف الشجرة وحده. **لا وجود لـ`MANAGE_EXTERNAL_STORAGE`**، وصلاحيتا التخزين القديمتان محجوبتان وقت البناء، والـ SAF لا يحتاج أي صلاحية في المانيفست. قاعدة البيانات تبقى مشفّرة في تخزين التطبيق الخاص ولا تُكتب في المجلد.
 - **بطاقة الاسترجاع**: نسخة ثانية مشفّرة من قاعدة البيانات، مفتاحها مشتق داخل التطبيق من بذرة محلية (لا من الـ Keystore) لإنقاذ البيانات إذا ضاع مفتاح الـ Keystore على أجهزة شاومي. تفاصيلها وحدود حمايتها في القسم ٣ — هي تحمي من ضياع المفتاح لا من اختراق الجهاز.
 - **تصدير PDF**: يُولَّد محلياً بـ`expo-print`؛ ولو كان وضع إخفاء المبالغ مفعّلاً فلا يُصدر التطبيق أرقاماً حقيقية في PDF أو CSV بلا **إثبات بالرمز أو البصمة** أولاً، والمبالغ تبقى مخفية في شاشة التأكيد والمعاينة؛ وإن رفضت أو فشل التحقق فلا يُصدَّر شيء ولا يُكتب ملف مؤقت. النسخة المؤقتة تُحذف فوراً بعد المشاركة، والتصدير محدود بـ٣٠٠ حركة. ملف الـ PDF **غير مشفّر**: من يملكه يقرأ كل الأرقام. كل الحارس وطبقة الخصوصية يعملان **على الجهاز فقط**.
-- **الشبكة**: نطاقان اختياريان فقط، كلاهما يبدأ بطلبك: قراءة صفحة أسعار عامة عبر HTTPS (`sp-today.com`)، وقراءة عامة لـ`api.github.com` لفحص التحديث الاختياري **القابل للتعطيل من الإعدادات** — بلا حساب ولا كوكي ولا معرّف ولا بيانات مالية. جلب الأسعار محصَّن: سقف ٢ ميغابايت، وفحص `Content-Type`، ورفض القفزة الشاذة، والرجوع إلى **آخر سعر صحيح** عند الفشل. وعند الفشل يبقى التطبيق يعمل بلا إنترنت.
+- **الشبكة**: نطاقان اختياريان فقط، كلاهما يبدأ بطلبك: قراءة صفحة أسعار عامة عبر HTTPS (`sp-today.com`)، وقراءة عامة لـ`api.github.com` لفحص التحديث الاختياري **القابل للتعطيل من الإعدادات** — بلا حساب ولا كوكي ولا معرّف ولا بيانات مالية. جلب الأسعار محصَّن: سقف ٢ ميغابايت، وفحص `Content-Type`، ورفض القفزة الشاذة، والرجوع إلى **آخر سعر صحيح** عند الفشل. وعند الفشل يبقى التطبيق يعمل بلا إنترنت. وكلا الطلبين **`GET`** بترويسة `User-Agent` ثابتة (و`Accept` لنوع HTML في طلب الأسعار) فقط: **لا كوكي، ولا رمز وصول، ولا مفتاح API، ولا معرّف جهاز، ولا مبالغ ولا أسماء حسابات** — وكل ما عدا هذين النطاقين محلي على الجهاز. التفصيل الحرفي في القسم ١٢.
 - **فحص التحديث**: لا ينزّل أي ملف `APK` ولا يثبّته إطلاقاً — يفتح صفحة الإصدار الرسمية في المتصفح فقط، والتثبيت يبقى فعلاً يدوياً منك خارج التطبيق.
 - **وضع توافق المفاتيح**: على أجهزة شاومي قد يفقد التطبيق مفتاح Keystore بعد إعادة التشغيل، فيمكن تفعيل **وضع توافق اختياري** يشتق المفتاح محلياً من داخل مساحة التطبيق، مع **تحذير صريح**: يحمي من ضياع المفتاح لا من جهاز مخترق أو صورة جنائية.
 - عند تعذّر التشفير يمتنع التطبيق عن الكتابة (Fail-Closed) — لا بديل نصّي صريح.
@@ -280,13 +284,13 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard 3.4.0 · معيار الأمان في الإصدار 3.4.0
+## 10. Security standard · معيار الأمان (3.5.0)
 
-Everything below is what `3.4.0` (`versionCode` 7) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently.
+Everything below is what `3.5.0` (`versionCode` 8) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently.
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 
-| Record | 3.4.0 standard | Legacy path still supported |
+| Record | 3.5.0 standard | Legacy path still supported |
 |---|---|---|
 | `.mfz` backup (new files) | PBKDF2-HMAC-SHA256, **150,000** iterations, written as `kdfIterations` with `formatVersion: 2` | 12,000-iteration files written by 3.2.x / 3.3.0 restore unchanged |
 | App PIN record | PBKDF2-HMAC-SHA256, **100,000** rounds | a 4,000-round record is accepted, then transparently rewritten at 100,000 |
@@ -333,7 +337,96 @@ Everything below is what `3.4.0` (`versionCode` 7) actually does. The figures ar
 
 ---
 
-## 7. Local-only notifications · تنبيهات محلية 100%
+## 11. v3.5.0 encrypted SQLite architecture · بنية SQLite المشفّرة في 3.5.0
+
+`3.5.0` (`versionCode` 8) ينقل التخزين من كتلة JSON مشفّرة واحدة داخل `AsyncStorage` إلى **قاعدة
+SQLite مشفّرة** مبنية على **`expo-sqlite` القياسي**. الشاشات لا تعرف الفرق: نفس النماذج ونفس
+الشاشات، والطبقة الجديدة تعيش **تحت** واجهات Repository لا داخل الواجهة.
+
+### 11.1 المحرّك أولاً — القياسي وحده · The engine, and what is deliberately absent
+
+| البند · Item | قرار 3.5.0 · Decision |
+|---|---|
+| المحرّك · Engine | **`expo-sqlite` القياسي** المرفق مع إكسبو نفسه — لا مكتبة قاعدة بيانات أصلية أخرى |
+| SQLCipher | **غير مستخدم إطلاقاً · not used at all**: لا حزمة SQLCipher، ولا مكتبة تشفير أصلية إضافية، ولا `.so` جديدة تدخل الحزمة |
+| وضع السجل · Journal | `PRAGMA journal_mode = WAL` — قراءة أثناء الكتابة، ومعاملات أقصر وأكثر أماناً على جهاز محلي |
+| المفاتيح الأجنبية · FKs | `PRAGMA foreign_keys = ON` عند **كل** فتح اتصال، فالحذف المتسلسل والقيود مضمونة |
+| المزامنة · Synchronous | `PRAGMA synchronous = NORMAL` مع `busy_timeout = 5000` لتفادي التصادم بين كتابتين |
+| الحمولة · Payload | الحقول الحسّاسة مشفّرة **على مستوى العمود (column-level)** لا ملفاً كاملاً ولا قاعدة كاملة |
+| بصمة الصف · Row MAC | `row_mac` لكل صف، يُتحقق منه قبل إعادة أي قيمة حسّاسة |
+
+**لماذا بلا SQLCipher؟** لأن التشفير على مستوى الحقل يعطينا ما نحتاجه فعلاً — سرّية القيم
+الحسّاسة داخل الصف — بينما يُبقي الحقول المفهرسة واضحة وقابلة للبحث والفرز. وإدخال SQLCipher
+كان سيضيف مكتبة أصلية ثقيلة ومخاطر بناء وABI وتوافق 16 كيلوبايت بلا مقابل أمني ملموس لبياناتنا.
+
+### 11.2 التشفير: ما يُشفَّر بالضبط · Column-level encryption
+
+- الخوارزمية نفسها المعتمدة في التطبيق منذ `3.2.0`: **AES-256-CTR + HMAC-SHA256** (encrypt-then-MAC، مقارنة بزمن ثابت)، لكل حقل على حدة.
+- IV عشوائي 16 بايت **لكل حقل**، والـ MAC يُحسب على `version | keyId | table | column | rowId | iv | ciphertext` — فنسخ حقل من صف إلى صف آخر يفشل فوراً.
+- **الحقول المشفّرة**: أسماء الحسابات والمساحات والمستخدمين، أرصدة الافتتاح، المبالغ (`amount_enc`)، مبالغ التحويل، أسماء التصنيفات ورموزها، ملاحظات الحركات، المبالغ المقسّمة، سقوف الموازنات، أطراف الديون ومبالغها ومسدّداتها، أهداف الادخار، أسعار السجل (`buy_enc` / `sell_enc`)، وكتلة الإعدادات (`settings_enc`).
+- **الحقول الواضحة عمداً**: المعرّفات، `space_id`، النوع، العملة، `occurred_at_ms`، `date_ymd`، `month_ym`، وحقول `*_sort_minor` — لأنها كل ما يحتاجه الفرز والفلترة والفهارس.
+- **المفاتيح**: مفتاح تشفير ومفتاح MAC ومعرّف نسخة لكل مساحة، تُحفظ في `SecureStore` المدعوم بالـ Keystore تحت الأسماء التالية حصراً:
+  `mahfazati.profile.<spaceId>.sqlite.enc.v1` · `mahfazati.profile.<spaceId>.sqlite.mac.v1` · `mahfazati.profile.<spaceId>.sqlite.keyid.v1`.
+  المفاتيح **لا تغادر `SecureStore` ولا الجهاز**، ولا تُكتب داخل قاعدة البيانات ولا في أي ملف، ولا تُرسل إلى أي جهة.
+
+### 11.3 المقايضة بصراحة: العمود `amount_sort_minor` · The sortable-amount trade-off
+
+لا يمكن ترتيب نص AES تشفيرياً بمعنى مالي، فكل مبلغ مشفّر (`amount_enc`) يقابله عمود واضح
+`amount_sort_minor` يُستعمل للفرز والتجميع والتقارير دون فكّ كل الصفوف. هذا يعني أن **قيمة قابلة
+للمقارنة بالمبلغ تبقى ظاهرة داخل ملف القاعدة**، لكنها **محمية بـ`row_mac`**: أي تعديل عليها
+يُكتشف ويُرفض بـ`DataTamperError` بدل أن يُقرأ رصيداً مزيفاً. التنازل الأمني صريح: سرّية القيمة
+الأصلية محفوظة في العمود المشفّر، ومقاربتها العددية مكشوفة لمن يملك الملف. من يفضّل إخفاء
+المبلغ حتى عن الفرز يمكنه إسقاط `amount_sort_minor` وقبول فكّ كل الصفوف عند التقارير — قرار
+مقايضة معلن لا خفاء فيه.
+
+### 11.4 الترحيل: ذرّي، مُتحقَّق، وغير مدمّر · Atomic, verified, non-destructive migration
+
+- الترحيل يتم داخل **معاملة واحدة** (`BEGIN IMMEDIATE` … `COMMIT`): إما تُنقل كل الكيانات أو لا شيء.
+- **تحقق بـ`BigInt`**: تُقارن الأرصدة المعاد حسابها من المصدر مع الأرصدة المعاد حسابها من SQLite، إضافةً إلى عدد الصفوف في كل جدول — بأعداد صحيحة كاملة بلا حساب عائم.
+- **JSON القديم يبقى للقراءة فقط**: لا يُمسح في `3.5.0`. يبقى نسخة إنقاذ تُستعاد إليها إن فشل التحقق.
+- **حالة الترحيل محفوظة** (`migration_state`) مع بصمة المصدر والهدف، فإعادة الفتح تعرف تماماً أين توقّف الترحيل.
+
+### 11.5 الانقطاع والتراجع · Crash and rollback guarantees
+
+| متى يقع الانقطاع | ماذا يحدث عند الفتح التالي |
+|---|---|
+| قبل أخذ نسخة الطوارئ | لا شيء تغيّر: يُعاد الترحيل من البداية |
+| بعد النسخة وقبل النسخ | قاعدة SQLite الجزئية تُهمَل ويُعاد البدء من النسخة |
+| أثناء النسخ (داخل المعاملة) | SQLite يُرجِع المعاملة تلقائياً؛ لا يظهر نصف نقل |
+| بعد النسخ وقبل التحقق | يُعاد التحقق؛ وإن فشل تُهمَل القاعدة الجديدة ويبقى JSON |
+| بعد التحقق وقبل التفعيل | يُفعَّل SQLite فقط إن طابقت بصمة المصدر |
+| بعد التفعيل | SQLite هو المخزون، وJSON يبقى للقراءة فقط كنسخة احتياطية |
+
+التراجع لا يحتاج إعادة كتابة JSON لأنه لم يُحذف أصلاً — وهذا هو سبب بقائه في `3.5.0`.
+
+### 11.6 16 كيلوبايت و`arm64-v8a` · Page size and ABI
+
+`expo-sqlite` القياسي يأتي بالمحرّك الأصلي المُجمَّع مع إكسبو، ولا نضيف أي مكتبة أصلية جديدة في
+`3.5.0` (لا SQLCipher ولا تشفير أصلي خارجي)، فتبقى الحزمة على **`arm64-v8a`** بالتوازي مع بقية
+المعماريات، ومتوافقة مع متطلب **صفحات الذاكرة 16 كيلوبايت** في Google Play. CI يتحقق من أن
+المكتبات الأصلية داخل الحزمة المبنية محاذاة فعلاً لصفحات 16 كيلوبايت، لا من المانيفست فقط.
+
+---
+
+## 12. Network scope, stated precisely · نطاق الشبكة بالدقة الكاملة
+
+التطبيق **محلي بالكامل**: كل حساب وكل تقرير وكل حفظ يقع على الجهاز. لا يوجد خادم للمشروع، ولا
+مزامنة سحابية، ولا حساب مستخدم، ولا تحليلات، ولا تقارير أعطال. النطاقات الخارجة **نطاقان
+اختياريان فقط، لا ثالث لهما**:
+
+| # | الوجهة · Destination | الطريقة · Method | الترويسات · Headers | ما لا يُرسَل أبداً |
+|---|---|---|---|---|
+| ١ | `https://sp-today.com/` — صفحة أسعار عامة | `GET` واحد عند طلبك أو محاولة صامتة واحدة يومياً | `User-Agent` ثابت و`Accept` لنوع HTML فقط | لا كوكي، لا رمز دخول، لا معرّف جهاز، لا معرّف إعلان، لا مبالغ، لا أسماء حسابات، لا أي بيانات مستخدم |
+| ٢ | `https://api.github.com/repos/qusaykhadour/mahfazati/releases` — فحص تحديث اختياري | `GET` واحد عند تفعيل الفحص فقط | `User-Agent` فقط، بلا رمز وصول وبلا حساب | لا كوكي، لا معرّف، ولا أي بيانات مالية؛ ولا ينزّل أي `APK` ولا يثبّته إطلاقاً |
+
+- **لا شيء غير هذين النطاقين**: لا إعلانات، ولا تحليلات، ولا SDK يفتح اتصالاً، ولا نطاق ثالث مخفي في أي وحدة.
+- **الأسعار**: طلب قراءة صفحة عامة فقط، بلا اعتماد وبلا تسجيل. الاستجابة محدودة بـ2 ميغابايت، ويُفحص `Content-Type`، وتُرفض القفزة الشاذة، ويُرجَع إلى آخر سعر صحيح عند الفشل.
+- **فحص التحديث**: اختياري، و**يمكن تعطيل فحص التحديث من الإعدادات** — وعندها لا يُرسل التطبيق أي طلب إلى `api.github.com` إطلاقاً. وهو لا ينزّل أي `APK` ولا يثبّته: يفتح صفحة الإصدار الرسمية في المتصفح فقط.
+- **ما يراه الطرف الآخر** هو ما يراه أي موقع ويب: عنوان IP لاتصالك وبيانات HTTP القياسية. هذا خاصية الشبكة نفسها، وليس ميزة في التطبيق، ويمكن تجنّبه بالكامل: أدخل الأسعار يدوياً وعطّل فحص التحديث.
+
+---
+
+## 13. Local-only notifications · تنبيهات محلية 100%
 
 | Question | Answer |
 |---|---|

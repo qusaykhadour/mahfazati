@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, TxSplit, DB } from './types';
-import { CURRENCY_ORDER } from './money';
+import { CURRENCY_ORDER, assertMoneyMinor } from './money';
 import {
   clearCryptState,
   decryptText,
@@ -122,6 +122,46 @@ function capAmount(value: unknown): number | null {
   const v = Math.round(value);
   if (v < 0 || v > MAX_AMOUNT_MINOR) return null;
   return v;
+}
+
+/**
+ * حارس الوحدات الصغرى **قبل أي كتابة على القرص**.
+ *
+ * يمشي على كل مبلغ في القاعدة (أرصدة افتتاحية، حركات، تحويلات، تقسيمات، ديون
+ * ودفعاتها، أهداف، موازنات، قواعد متكرّرة) ويستدعي `assertMoneyMinor` — الذي يقبل
+ * فقط `Number.isSafeInteger` داخل السقف ويرمي `RangeError` بوسم الحقل.
+ *
+ * الغاية: أن تبقى الحماية فعّالة **وقت التشغيل** لا في الاختبارات فقط. `saveDB` تستدعي هذا
+ * الحارس أولاً، فقيمة كسرية أو خارج السقف لا تُشفَّر ولا تُكتب إطلاقاً (fail-closed)،
+ * بينما البيانات المحمَّلة والمستوردة تمرّ أصلاً عبر `capAmount` فتُقرَّب قبل الحفظ.
+ */
+export function assertDbMoneyMinor(db: DB): void {
+  for (const account of db.accounts) {
+    assertMoneyMinor(account.opening, `account.opening:${account.id}`);
+  }
+  for (const tx of db.txs) {
+    assertMoneyMinor(tx.amount, `tx.amount:${tx.id}`);
+    if (tx.toAmount !== undefined) assertMoneyMinor(tx.toAmount, `tx.toAmount:${tx.id}`);
+    if (tx.splits) {
+      for (const split of tx.splits) {
+        assertMoneyMinor(split.amount, `tx.split.amount:${tx.id}:${split.id}`);
+      }
+    }
+  }
+  for (const debt of db.debts) {
+    assertMoneyMinor(debt.amount, `debt.amount:${debt.id}`);
+    assertMoneyMinor(debt.paid, `debt.paid:${debt.id}`);
+  }
+  for (const goal of db.goals) {
+    assertMoneyMinor(goal.target, `goal.target:${goal.id}`);
+    assertMoneyMinor(goal.saved, `goal.saved:${goal.id}`);
+  }
+  for (const budget of db.budgets) {
+    assertMoneyMinor(budget.capMinor, `budget.capMinor:${budget.id}`);
+  }
+  for (const rule of db.recurring) {
+    assertMoneyMinor(rule.amount, `recurring.amount:${rule.id}`);
+  }
 }
 
 function boundedString(value: unknown, min: number, max: number): string | null {
@@ -647,6 +687,8 @@ async function tryRestoreFromBackups(): Promise<DB | null> {
 }
 
 export async function saveDB(db: DB): Promise<void> {
+  // Fail-Closed على المال: مبلغ كسري أو خارج السقف يوقف الكتابة قبل التشفير
+  assertDbMoneyMinor(db);
   // Fail-Closed: التشفير شرط للكتابة. إذا تعذّر التشفير (وضع locked) لا نكتب شيئاً
   const dataKey = activeKey;
   const profileId = activeProfileId;
@@ -672,63 +714,259 @@ export async function clearDB(): Promise<void> {
   await AsyncStorage.removeItem(activeKey);
 }
 
+/* ============ المسح الشامل: تعداد كامل + تحقق بعد الحذف ============ */
+
 /**
- * مسح شامل بوعي المستخدم — لا يرمي أبداً.
- * الترتيب: (١) كل مفاتيح AsyncStorage ذات بادئة mahfazati. — أو قائمة صريحة إن تعذّر
- * تعداد المفاتيح — ثم (٢) مفتاح Keystore، (٣) جذر مجلد الإيصالات لكل الشخصيات،
- * (٤) مدخلات الكاش المؤقتة، وأخيراً (٥) تصفير المفاتيح المشتقة في الذاكرة
- * (بما فيها مفتاح بطاقة الاسترجاع) فلا تبقى أي بقايا قابلة للاستعمال بعد المسح.
+ * بادئة كل مفتاح يكتبه التطبيق في AsyncStorage — بلا استثناء.
+ * المسح يعتمد على البادئة لا على قائمة أسماء، فأي مفتاح جديد (تخزين SQLite، سجل أسعار،
+ * إعدادات) يُمسح تلقائياً بلا تعديل هنا.
  */
-export async function purgeAll(): Promise<void> {
-  try {
-    const keys = await AsyncStorage.getAllKeys();
-    const targets = keys.filter((k) => k.startsWith('mahfazati.'));
-    await AsyncStorage.multiRemove(targets);
-  } catch {
-    const profileKeys = await listProfiles()
-      .then((profiles) =>
-        profiles.flatMap((profile) => [
-          profileDataKey(profile.id, 'db.v2'),
-          profileDataKey(profile.id, 'db.rescue.v1'),
-          profileDataKey(profile.id, 'recovery.v1'),
-          profileDataKey(profile.id, 'db.backups.v1'),
-          profileDataKey(profile.id, 'db.pre-restore.v1'),
-          profileDataKey(profile.id, 'migration.v2'),
-          profileDataKey(profile.id, 'db.pre-migration.v1'),
-        ])
-      )
-      .catch(() => []);
-    await Promise.all([
-      AsyncStorage.removeItem(activeKey),
-      AsyncStorage.removeItem(getProfileStorageKey('db.rescue.v1')),
-      AsyncStorage.removeItem(getRecoveryStorageKey()),
-      AsyncStorage.removeItem(getProfileStorageKey('db.backups.v1')),
-      AsyncStorage.removeItem(getProfileStorageKey('db.pre-restore.v1')),
-      AsyncStorage.removeItem(LEGACY_KEY),
-      AsyncStorage.removeItem(RECOVERY_STORAGE_KEY),
-      AsyncStorage.removeItem('mahfazati.db.backups.v1'),
-      AsyncStorage.removeItem('mahfazati.db.pre-restore.v1'),
-      AsyncStorage.removeItem('mahfazati.db.pre-migration.v1'),
-      AsyncStorage.removeItem('mahfazati.db.rescue.v1'),
-      AsyncStorage.removeItem(PROFILES_KEY),
-      AsyncStorage.removeItem(ACTIVE_PROFILE_KEY),
-      AsyncStorage.removeItem('mahfazati.crypt.mode.v1'),
-      AsyncStorage.removeItem('mahfazati.crypt.fallback.seed.v1'),
-      // عدد دورات PBKDF2 للبذرة المحلية — بذرة بلا دورات تبقى قابلة للاشتقاق، فتُمسح معها
-      AsyncStorage.removeItem('mahfazati.crypt.kdf.rounds.v2'),
-      ...profileKeys.map((key) => AsyncStorage.removeItem(key)),
-    ]).catch(() => {});
+export const STORAGE_KEY_PREFIX = 'mahfazati.';
+
+/** حجم الدفعة في `multiRemove`: متجر ضخم يُمسح بدفعات ٢٠٠ فلا تتجمد الجلسة ولا تنتهي مهلتها */
+export const PURGE_BATCH_SIZE = 200;
+
+/**
+ * مفاتيح تبقى عمداً بعد «المسح الشامل».
+ *
+ * القائمة **فارغة عن قصد** في v3.5.0: المسح شامل، ولا يبقى مفتاح `mahfazati.*` واحد —
+ * لا قاعدة البيانات، ولا النسخ الداخلية، ولا صندوق الإنقاذ، ولا بذرة المفاتيح، ولا عدّاد
+ * المحاولات، ولا فهرس المساحات. وجود هذه المجموعة هو **العقد**: أي مفتاح مستقبلي يُراد
+ * إبقاؤه (تفضيل واجهة غير حسّاس مثلاً) يجب أن يُدرج هنا صراحةً مع سبب مكتوب، وإلا فسيُمسح.
+ */
+const PURGE_PRESERVED_KEYS: ReadonlySet<string> = new Set<string>([]);
+
+/**
+ * أسماء المفاتيح المعروفة اليوم — **مسار احتياطي فقط** حين يتعذّر تعداد المتجر عبر
+ * `getAllKeys` (منصة بلا تعداد، أو فشل قراءة الفهرس). المسار الأساسي هو التعداد + البادئة،
+ * فالقائمة لا تحتاج ملاحقة كل مفتاح جديد: وجودها شبكة أمان لا مصدر حقيقة.
+ */
+const PURGE_KNOWN_KEYS: readonly string[] = [
+  LEGACY_KEY,
+  RECOVERY_STORAGE_KEY,
+  PROFILES_KEY,
+  ACTIVE_PROFILE_KEY,
+  'mahfazati.db.backups.v1',
+  'mahfazati.db.pre-restore.v1',
+  'mahfazati.db.pre-migration.v1',
+  'mahfazati.db.rescue.v1',
+  'mahfazati.crypt.mode.v1',
+  'mahfazati.crypt.fallback.seed.v1',
+  'mahfazati.crypt.fallback.compat.v1',
+  // عدد دورات PBKDF2 للبذرة المحلية — بذرة بلا دورات تبقى قابلة للاشتقاق، فتُمسح معها
+  'mahfazati.crypt.kdf.rounds.v2',
+  'mahfazati.pin.attempts.v1',
+  'mahfazati.folder.uri.v1',
+  'mahfazati.audit.v1',
+  'mahfazati.lock.state.v1',
+  'mahfazati.locale.v1',
+  'mahfazati.users.v1',
+  'mahfazati.users.gate.v1',
+  'mahfazati.rates.autofetch.v1',
+  'mahfazati.update.lastcheck.v1',
+  'mahfazati.update.auto.v1',
+];
+
+/** لواحق مفاتيح المساحة الواحدة — تُستعمل في المسار الاحتياطي فقط */
+const PURGE_PROFILE_SUFFIXES: readonly string[] = [
+  'db.v2',
+  'db.rescue.v1',
+  'recovery.v1',
+  'db.backups.v1',
+  'db.pre-restore.v1',
+  'migration.v2',
+  'db.pre-migration.v1',
+];
+
+/** سبب فشل التحقق بعد المسح — يفرّق بين بقاء مفاتيح وتعذّر التحقق أصلاً */
+export type PurgeFailureReason = 'leftover-keys' | 'unverifiable' | 'repository-purge-failed';
+
+/**
+ * خطأ التحقق بعد المسح: يُرمى فقط حين **لا يمكن الجزم** بأن كل شيء مُسح.
+ * الغاية صريحة: ألا تعرض الواجهة «تم المسح» على مخزون ما زال قائماً. المستدعي يقرأ
+ * `leftoverKeys` ليعرف ما بقي، و`failures` للأسباب الجزئية.
+ */
+export class PurgeVerificationError extends Error {
+  readonly reason: PurgeFailureReason;
+  readonly leftoverKeys: readonly string[];
+  readonly failures: readonly string[];
+
+  constructor(
+    reason: PurgeFailureReason,
+    leftoverKeys: readonly string[] = [],
+    failures: readonly string[] = []
+  ) {
+    super(
+      reason === 'leftover-keys'
+        ? `purge-incomplete: ${leftoverKeys.length} key(s) survived`
+        : `purge-${reason}`
+    );
+    this.name = 'PurgeVerificationError';
+    this.reason = reason;
+    this.leftoverKeys = [...leftoverKeys];
+    this.failures = [...failures];
+    // هدف ES5 مع Babel/Hermes يفقد سلسلة prototype للأخطاء الموروثة
+    Object.setPrototypeOf(this, PurgeVerificationError.prototype);
   }
-  // خارج الفرعين: بقايا القرص والذاكرة تُمسح حتى لو تعذّر تعداد المفاتيح
-  await purgeResidualArtifacts();
+}
+
+/** توقيع خطّاف المستودع: مسح بيانات مساحة واحدة في طبقة التخزين الجديدة (SQLite) */
+export type PurgeRepositoryHook = (spaceId: string | null) => Promise<void>;
+
+let purgeRepositoryHook: PurgeRepositoryHook | null = null;
+
+/**
+ * يسجّل خطّاف مسح طبقة المستودعات (SQLite في v3.5.0) أو يلغيه بـ`null`.
+ *
+ * العقد مقصود: **هذا الملف لا يستورد `src/db` إطلاقاً**. الحزمة الجديدة تسجّل مسحها
+ * بنفسها عند التهيئة، فيبقى `storage.ts` صالحاً قبل وجود SQLite وبعده، وبلا اعتمادية
+ * دائرية بين الطبقتين.
+ */
+export function setPurgeRepositoryHook(fn: PurgeRepositoryHook | null): void {
+  purgeRepositoryHook = typeof fn === 'function' ? fn : null;
+}
+
+export function getPurgeRepositoryHook(): PurgeRepositoryHook | null {
+  return purgeRepositoryHook;
 }
 
 /**
- * المسح العميق بعد AsyncStorage: مفتاح Keystore + ملفات الإيصالات لكل الشخصيات
- * + الكاش المؤقت + مفاتيح الذاكرة. أفضل جهد بالكامل (نمط allSettled): فشل مسار
- * واحد (Keystore معطّل، ملف مقفل، وحدة أصلية غائبة) لا يوقف البقية ولا يُفشل purgeAll.
+ * يشغّل مسح المستودع إن كان مسجَّلاً.
+ * **لا يرمي حين لا يوجد خطّاف** (الحالة الافتراضية في الاختبارات وفي أي بناء بلا SQLite)،
+ * وإن كان مسجَّلاً فخطؤه يظهر للمستدعي بدل أن يُكتم صامتاً.
  */
-async function purgeResidualArtifacts(): Promise<void> {
+export async function runRepositoryPurge(
+  spaceId: string | null = activeProfileId
+): Promise<void> {
+  const hook = purgeRepositoryHook;
+  if (!hook) return;
+  await hook(spaceId);
+}
+
+/** مفاتيح التطبيق الباقية فعلاً في AsyncStorage (بلا مفاتيح محفوظة عمداً) */
+async function listAppKeys(): Promise<string[]> {
+  const keys = await AsyncStorage.getAllKeys();
+  if (!Array.isArray(keys)) throw new Error('purge-key-enumeration-failed');
+  return keys.filter(
+    (key) =>
+      typeof key === 'string' &&
+      key.startsWith(STORAGE_KEY_PREFIX) &&
+      !PURGE_PRESERVED_KEYS.has(key)
+  );
+}
+
+/**
+ * حذف المفاتيح بدفعات. الفشل الفردي يُسجَّل في `failures` ويستمر الباقي:
+ * مفتاح واحد معطوب لا يمنع مسح ألف مفتاح.
+ */
+async function removeAppKeys(keys: readonly string[], failures: string[]): Promise<void> {
+  for (let offset = 0; offset < keys.length; offset += PURGE_BATCH_SIZE) {
+    const batch = keys.slice(offset, offset + PURGE_BATCH_SIZE);
+    let batchRemoved = false;
+    try {
+      if (typeof AsyncStorage.multiRemove === 'function') {
+        await AsyncStorage.multiRemove(batch);
+        batchRemoved = true;
+      }
+    } catch {
+      // فشل جماعي: ننزل للمحاولة الفردية حتى لا يسقط مفتاح بسبب جاره
+    }
+    if (batchRemoved) continue;
+    for (const key of batch) {
+      try {
+        await AsyncStorage.removeItem(key);
+      } catch {
+        failures.push(key);
+      }
+    }
+  }
+}
+
+/** المسار الاحتياطي: أسماء صريحة لكل مفتاح معروف (تعداد المتجر متعذّر) */
+async function knownAppKeys(): Promise<string[]> {
+  const keys = new Set<string>(PURGE_KNOWN_KEYS);
+  keys.add(activeKey);
+  if (activeProfileId) keys.add(profileDataKey(activeProfileId, 'db.v2'));
+  try {
+    const profiles = await listProfiles();
+    for (const profile of profiles) {
+      for (const suffix of PURGE_PROFILE_SUFFIXES) keys.add(profileDataKey(profile.id, suffix));
+    }
+  } catch {
+    // فهرس المساحات تالف — القائمة الثابتة تبقى أفضل ما يمكن فعله
+  }
+  return [...keys].filter(
+    (key) => key.startsWith(STORAGE_KEY_PREFIX) && !PURGE_PRESERVED_KEYS.has(key)
+  );
+}
+
+/**
+ * مسح شامل بوعي المستخدم — **يرمي `PurgeVerificationError` إن لم يُثبت المسح**.
+ *
+ * الترتيب:
+ *  (٠) خطّاف المستودع (SQLite) إن سُجّل — قبل حذف المفاتيح، فالتخزين الجديد لا يعتمد عليها.
+ *  (١) تعداد **كل** مفاتيح `mahfazati.*` وحذفها بدفعات (٢٠٠ لكل نداء) لا بقائمة ثابتة،
+ *      مع الاستمرار عند أي فشل فردي وجمع الفاشلة. تعذّر التعداد ← القائمة الصريحة.
+ *  (٢) **تحقق بعد الحذف**: إعادة تعداد المفاتيح، وأي مفتاح بقي يُحذف مرة ثانية (محاولة
+ *      واحدة)، ثم يُعاد التعداد و**يُرمى الخطأ** إن بقي شيء — لا شاشة «تم المسح» كاذبة.
+ *  (٣) `purgeResidualArtifacts()` بترتيبه الحالي: مفتاح Keystore، رمز القفل وعدّاداته،
+ *      جذور الإيصالات لكل المساحات، الكاش المؤقت، وتصفير مفاتيح الذاكرة.
+ *
+ * لا يُلتقط الخطأ هنا ولا يُحوَّل إلى نجاح: المستدعي وحده يقرر كيف يعرض الفشل.
+ */
+export async function purgeAll(): Promise<void> {
+  const failures: string[] = [];
+  const spaceId = activeProfileId;
+
+  let repositoryFailed = false;
+  try {
+    await runRepositoryPurge(spaceId);
+  } catch {
+    repositoryFailed = true;
+    failures.push('repository-purge');
+  }
+
+  try {
+    await removeAppKeys(await listAppKeys(), failures);
+  } catch {
+    // تعداد المتجر متعذّر: نمسح القائمة الصريحة المعروفة، والتحقق أدناه هو الحكم
+    try {
+      await removeAppKeys(await knownAppKeys(), failures);
+    } catch {
+      failures.push('known-keys');
+    }
+  }
+
+  // التحقق بعد الحذف — محاولة ثانية واحدة قبل إعلان الفشل
+  let leftover: string[] | null = null;
+  try {
+    leftover = await listAppKeys();
+    if (leftover.length > 0) {
+      await removeAppKeys(leftover, failures);
+      leftover = await listAppKeys();
+    }
+  } catch {
+    leftover = null;
+  }
+
+  // بقايا القرص والذاكرة تُمسح دائماً: حتى لو فشل التحقق، وحتى لو تعذّر التعداد
+  await purgeResidualArtifacts();
+
+  // القاعدة: التحقق هو الحكم. بلا تعداد سليم للقراءة الثانية لا يمكن ادّعاء أي شيء
+  if (leftover === null) throw new PurgeVerificationError('unverifiable', [], failures);
+  if (leftover.length > 0) throw new PurgeVerificationError('leftover-keys', leftover, failures);
+  if (repositoryFailed) throw new PurgeVerificationError('repository-purge-failed', [], failures);
+  // `enumerationFailed` وحده لا يفشل المسح: القراءة الثانية أثبتت غياب كل مفتاح تطبيق
+}
+
+/**
+ * المسح العميق بعد AsyncStorage: مفتاح Keystore + رمز القفل وعدّاداته + ملفات الإيصالات
+ * لكل الشخصيات + الكاش المؤقت + مفاتيح الذاكرة. أفضل جهد بالكامل (نمط allSettled): فشل
+ * مسار واحد (Keystore معطّل، ملف مقفل، وحدة أصلية غائبة) لا يوقف البقية.
+ *
+ * لا يرمي أبداً: `purgeAll` هي من تُبلّغ عن الفشل، بعد أن تكون هذه الخطوة قد حاولت كل شيء.
+ */
+export async function purgeResidualArtifacts(): Promise<void> {
   try {
     await Promise.allSettled([
       deleteSecureKeyAsync(),

@@ -89,8 +89,36 @@ const MFZ_KDF = 'PBKDF2-HMAC-SHA256' as const;
 export const MFZ_KDF_ITERATIONS = 150_000;
 /** دورات الملفات القديمة (3.2.x / 3.3.0) — تُقرأ كما هي */
 export const MFZ_KDF_ITERATIONS_LEGACY = 12_000;
-/** سقف أمان لدورات الملف: ترويسة معبوثة بعدد دورات ضخم = حرمان خدمة */
-export const MFZ_MAX_ROUNDS = 1_000_000;
+/**
+ * سقف أمان لدورات KDF في أي ملف يُقرأ من الخارج: ترويسة معبوثة بعدد دورات
+ * ضخم (مليار مثلاً) = حرمان خدمة على الجهاز. ما فوق السقف **يُرفض ولا يُقصّ**:
+ * قيمة من ملف غير موثوق لا تُشتق منها مفاتيح أبداً، ولا تُقبل «مقيّدة».
+ */
+export const MAX_KDF_ITERATIONS = 1_000_000;
+/**
+ * الاسم القديم للسقف نفسه — يبقى مصدَّراً للتوافق الخلفي (سكربت مزامنة الوثائق
+ * والاختبارات القائمة تتتبعه، و`parsePinRecord` يحرس به دورات سجل الرمز).
+ */
+export const MFZ_MAX_ROUNDS = MAX_KDF_ITERATIONS;
+
+/** رمز خطأ الصيغة v2 — يُستعمل في الرسالة ويُفحص آلياً في الاختبارات */
+export const MFZ_V2_INVALID = 'mfz-v2-invalid';
+
+/**
+ * خطأ صيغة `.mfz`. رسالته تبدأ بـ`mfz-corrupt` (يبقى التوافق مع كل من يطابق
+ * الرسالة القديمة) ثم تحمل الرمز المحدد، فتعرف طبقة العرض سبب الرفض بدقة:
+ *  - `mfz-corrupt`      : أي خلل في ترويسة v1/البنية العامة.
+ *  - `mfz-v2-invalid`   : ترويسة v2 ناقصة أو متعارضة — لا نزول صامت إلى v1.
+ */
+export class MfzFormatError extends Error {
+  readonly code: string;
+
+  constructor(code: string, detail?: string) {
+    super(`mfz-corrupt:${code}${detail ? `:${detail}` : ''}`);
+    this.name = 'MfzFormatError';
+    this.code = code;
+  }
+}
 
 /* ---------- عبارة مرور النسخة الاحتياطية (منفصلة عن رمز التطبيق) ---------- */
 
@@ -621,72 +649,125 @@ function normalizeMfzText(text: unknown): string | null {
 }
 
 /**
- * قراءة متحفّظة: أي خلل في الترويسة ⇒ null (لا رمي).
+ * رفض ترويسة عام (v1 أو بنية غير مفهومة) — رسم الرسالة يبقى `mfz-corrupt:<reason>`
+ * كي تظل كل المطابقات القائمة على `mfz-corrupt` تعمل.
+ */
+function throwMfzCorrupt(detail: string): never {
+  throw new MfzFormatError('mfz-corrupt', detail);
+}
+
+/** رفض ترويسة v2 ناقصة/متعارضة — رمز مستقل `mfz-v2-invalid` بلا أي نزول إلى v1 */
+function throwMfzV2Invalid(detail: string): never {
+  throw new MfzFormatError(MFZ_V2_INVALID, detail);
+}
+
+/** يرفض حسب نسخة الصيغة: v2 ⇒ `mfz-v2-invalid`، وما عداها ⇒ `mfz-corrupt` */
+function throwMfzBad(detail: string, isV2: boolean): never {
+  if (isV2) throwMfzV2Invalid(detail);
+  throwMfzCorrupt(detail);
+}
+
+/**
+ * يقرأ عدّاد دورات من الترويسة: `null` إن غاب الحقل، أو عدد صحيح داخل
+ * `[1, MAX_KDF_ITERATIONS]` فقط.
+ * النوع يجب أن يكون `number` فعلاً: لا نقبل نصاً يشبه الرقم (`"150000"`)،
+ * ولا كسراً، ولا سالباً، ولا نُقصّ قيمة كبيرة — الملف غير الموثوق يُرفض كاملاً.
+ */
+function readMfzIterations(
+  obj: Record<string, unknown>,
+  key: 'rounds' | 'kdfIterations',
+  isV2: boolean
+): number | null {
+  const value = obj[key];
+  if (value === undefined) return null;
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > MAX_KDF_ITERATIONS
+  ) {
+    throwMfzBad(key === 'rounds' ? 'bad-rounds' : 'bad-kdf-iterations', isV2);
+  }
+  return value;
+}
+
+/**
+ * تحليل الترويسة — **صارم ويرمي** عند أول خلل (لا `null` صامت):
  * تقبل صيغتين:
  *  - v3.2.x / v3.3.0: بلا `formatVersion` وبلا `kdfIterations` (`rounds` = 12000 أو 4000).
- *  - v3.4.0+       : `formatVersion: 2` و`kdfIterations: 150000` مع إبقاء `rounds`.
- * الدورات الفعلية = `kdfIterations ?? rounds`، ونسخة الصيغة الافتراضية 1.
+ *  - v3.4.0+       : `formatVersion: 2` و`kdfIterations` **إلزامي** مع إبقاء `rounds`.
+ *
+ * قواعد الأمان المطبقة هنا:
+ *  ١) دورات KDF الفعلية داخل `[1, MAX_KDF_ITERATIONS]` دائماً؛ ما فوق السقف يُرفض
+ *     (لا يُقصّ) قبل أي اشتقاق مفتاح.
+ *  ٢) `formatVersion: 2` يتطلب `kdfIterations`؛ غيابه أو تعارضه مع `rounds` ⇒
+ *     `mfz-v2-invalid` صريح، **لا** معالجة الملف كأنه v1 بدورات `rounds`.
+ *  ٣) `formatVersion` أحدث من المدعوم لا يُخمَّن ولا يُقرأ بأي مسار توافق.
  */
-function parseMfz(text: unknown): ParsedMfz | null {
+function parseMfz(text: unknown): ParsedMfz {
   const clean = normalizeMfzText(text);
-  if (!clean) return null;
+  if (!clean) throwMfzCorrupt('not-json-text');
   let raw: unknown;
   try {
     raw = JSON.parse(clean);
   } catch {
-    return null;
+    throwMfzCorrupt('invalid-json');
   }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throwMfzCorrupt('not-object');
   const obj = raw as Record<string, unknown>;
-  if (obj.format !== MFZ_FORMAT) return null;
-  if (obj.kdf !== MFZ_KDF) return null;
+  if (obj.format !== MFZ_FORMAT) throwMfzCorrupt('bad-format');
+  if (obj.kdf !== MFZ_KDF) throwMfzCorrupt('bad-kdf');
   const version = Number(obj.version);
-  if (!Number.isInteger(version) || version !== MFZ_VERSION) return null;
+  if (!Number.isInteger(version) || version !== MFZ_VERSION) throwMfzCorrupt('bad-version');
 
-  // حارس DoS: أي عدد دورات غير صحيح أو خارج [1, MFZ_MAX_ROUNDS] ⇒ ملف تالف
-  const rawRounds = obj.rounds === undefined ? null : Number(obj.rounds);
-  if (
-    rawRounds !== null &&
-    (!Number.isInteger(rawRounds) || rawRounds < 1 || rawRounds > MFZ_MAX_ROUNDS)
-  ) {
-    return null;
-  }
+  // نسخة الصيغة: غيابها يعني 1 (ملفات 3.2.x / 3.3.0)
   const rawFormatVersion = obj.formatVersion === undefined ? 1 : Number(obj.formatVersion);
   if (
     !Number.isInteger(rawFormatVersion) ||
     rawFormatVersion < 1 ||
     rawFormatVersion > MFZ_FORMAT_VERSION
   ) {
-    return null;
+    throwMfzCorrupt('unsupported-format-version');
   }
-  const rawKdfIterations = obj.kdfIterations === undefined ? null : Number(obj.kdfIterations);
-  if (
-    rawKdfIterations !== null &&
-    (!Number.isInteger(rawKdfIterations) ||
-      rawKdfIterations < 1 ||
-      rawKdfIterations > MFZ_MAX_ROUNDS)
-  ) {
-    return null;
+  const isV2 = rawFormatVersion === MFZ_FORMAT_VERSION;
+
+  // حارس DoS: أي عدد دورات غير صحيح أو خارج [1, MAX_KDF_ITERATIONS] ⇒ رفض قبل الاشتقاق
+  const rawRounds = readMfzIterations(obj, 'rounds', isV2);
+  const rawKdfIterations = readMfzIterations(obj, 'kdfIterations', isV2);
+
+  let kdfIterations: number;
+  if (isV2) {
+    // v2 تُعلن دوراتها في `kdfIterations`: غيابه ترويسة ناقصة لا ملف v1
+    if (rawKdfIterations === null) throwMfzV2Invalid('missing-kdf-iterations');
+    kdfIterations = rawKdfIterations;
+    // و`rounds` (حيّ للقارئات القديمة) إن حضر يجب أن يطابق، وإلا فهو تعارض
+    if (rawRounds !== null && rawRounds !== kdfIterations) {
+      throwMfzV2Invalid('rounds-kdf-iterations-mismatch');
+    }
+  } else {
+    // v1: `rounds` هو المصدر (مع تسامح تجاه kdfIterations في ملفات نادرة)
+    const legacyIterations = rawKdfIterations ?? rawRounds;
+    if (legacyIterations === null) throwMfzCorrupt('missing-iterations');
+    kdfIterations = legacyIterations;
   }
-  const kdfIterations = rawKdfIterations ?? rawRounds;
-  if (
-    kdfIterations === null ||
-    !Number.isInteger(kdfIterations) ||
-    kdfIterations < 1 ||
-    kdfIterations > MFZ_MAX_ROUNDS
-  ) {
-    return null;
+
+  const kind = obj.passphraseKind;
+  if (kind !== undefined && kind !== 'strong' && kind !== 'app-pin') {
+    throwMfzBad('bad-passphrase-kind', isV2);
   }
 
   const salt = obj.salt;
   const iv = obj.iv;
   const mac = obj.mac;
   const data = obj.data;
-  if (!isHex(salt, 32) || !isHex(iv, 32) || !isHex(mac, 64)) return null;
-  if (typeof data !== 'string' || data.length === 0 || data.length % 2 !== 0) return null;
-  if (!/^[0-9a-fA-F]+$/.test(data)) return null;
+  if (!isHex(salt, 32)) throwMfzBad('bad-salt', isV2);
+  if (!isHex(iv, 32)) throwMfzBad('bad-iv', isV2);
+  if (!isHex(mac, 64)) throwMfzBad('bad-mac', isV2);
+  if (typeof data !== 'string' || data.length === 0 || data.length % 2 !== 0) {
+    throwMfzBad('bad-data', isV2);
+  }
+  if (!/^[0-9a-fA-F]+$/.test(data)) throwMfzBad('bad-data', isV2);
 
-  const kind = obj.passphraseKind;
   return {
     header: {
       format: MFZ_FORMAT,
@@ -707,15 +788,23 @@ function parseMfz(text: unknown): ParsedMfz | null {
   };
 }
 
-/** هل النص ملف `.mfz` سليم الترويسة؟ */
+/** هل النص ملف `.mfz` سليم الترويسة؟ (لا يرمي أبداً) */
 export function isMfzText(text: string): boolean {
-  return parseMfz(text) !== null;
+  try {
+    parseMfz(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-/** ترويسة الملف بلا البيانات، أو null إن كان النص تالفاً */
+/** ترويسة الملف بلا البيانات، أو null إن كان النص تالفاً (لا يرمي أبداً) */
 export function parseMfzHeader(text: string): MfzHeader | null {
-  const parsed = parseMfz(text);
-  return parsed ? parsed.header : null;
+  try {
+    return parseMfz(text).header;
+  } catch {
+    return null;
+  }
 }
 
 /** خيارات التشفير — `iterations` للاختبارات فقط (الإنتاج: MFZ_KDF_ITERATIONS) */
@@ -761,7 +850,7 @@ export async function encryptBackupToMfz(
 
   // ٢) الدورات: القيمة الافتراضية الإنتاجية، مع تجاوز اختباري محصور
   const iterations = opts?.iterations === undefined ? MFZ_KDF_ITERATIONS : Number(opts.iterations);
-  if (!Number.isInteger(iterations) || iterations < 1 || iterations > MFZ_MAX_ROUNDS) {
+  if (!Number.isInteger(iterations) || iterations < 1 || iterations > MAX_KDF_ITERATIONS) {
     throw new Error('mfz-bad-iterations');
   }
 
@@ -800,22 +889,25 @@ export async function encryptBackupToMfz(
 /**
  * يفك ملف `.mfz`.
  * - رمز/عبارة خاطئة أو ملف معبوث ⇒ `mfz-wrong-pin` (لا نفرّق: التفريق يسرّب معلومة).
- * - ملف غير مطابق للصيغة ⇒ `mfz-corrupt`.
- * التوقيع يُتحقق منه **قبل** أي فك تشفير.
+ * - ترويسة غير مطابقة للصيغة ⇒ `mfz-corrupt:<reason>`، وترويسة v2 ناقصة/متعارضة
+ *   ⇒ `mfz-corrupt:mfz-v2-invalid:<reason>` — **لا نزول صامت إلى مسار v1**.
+ *
+ * ترتيب العمليات مقصود وآمن (Fail-Fast): اشتقاق المفتاح ⇒ HMAC ⇒ مقارنة بزمن
+ * ثابت ⇒ **ثم** اشتقاق مفتاح التشفير وتفكيك AES. فإن فشل التوقيع (رمز خاطئ أو
+ * عبث) لا يُنشأ كائن AES ولا يُفكّ حرف واحد من الحمولة.
  *
  * يقبل الملفات القديمة (v3.2.x / 3.3.0) كما هي: يشتق بعدد الدورات المذكور في
- * ترويستها (`kdfIterations ?? rounds`) وبالملح نفسه، فتُفكّ بلا أي ترحيل.
+ * ترويستها (`rounds`) وبالملح نفسه، فتُفكّ بلا أي ترحيل.
  */
 export async function decryptBackupFromMfz(
   mfzText: string,
   passphrase: string
 ): Promise<{ dbJson: string; header: MfzHeader }> {
-  const parsed = parseMfz(mfzText);
-  if (!parsed) throw new Error('mfz-corrupt');
+  // التحليل يرمي بنفسه (mfz-corrupt / mfz-corrupt:mfz-v2-invalid)
+  const { header, data } = parseMfz(mfzText);
   if (typeof passphrase !== 'string' || passphrase.length === 0) {
     throw new Error('mfz-wrong-pin');
   }
-  const { header, data } = parsed;
 
   const keyHex = await pbkdf2Hex(
     toHex(utf8ToBytes(passphrase)),
@@ -823,10 +915,12 @@ export async function decryptBackupFromMfz(
     header.kdfIterations,
     32
   );
+  // ١) التحقق من التوقيع أولاً — قبل اشتقاق مفتاح التشفير وقبل أي AES
   const macKey = fromHex(await sha256Hex(keyHex + ':mac'));
   const expected = await hmacSha256Hex(macKey, `${header.salt}:${header.iv}:${data}`);
   if (!timingSafeEqualHex(expected, header.mac)) throw new Error('mfz-wrong-pin');
 
+  // ٢) التوقيع سليم فقط الآن: نشتق مفتاح التشفير ونفكّ
   const encKey = fromHex(await sha256Hex(keyHex + ':enc'));
   const ctr = new aesjs.ModeOfOperation.ctr(encKey, new aesjs.Counter(fromHex(header.iv)));
   const dbJson = bytesToUtf8(ctr.decrypt(fromHex(data)));

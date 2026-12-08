@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<meta name="description" content="محفظتي · Mahfazati: تطبيق مالي شخصي يعمل دون إنترنت ومشفر محلياً بـ AES-256. سياسة الخصوصية وسياسة حذف البيانات ودليل الاستعادة.">
+<meta name="description" content="محفظتي · Mahfazati: تطبيق مالي شخصي يعمل دون إنترنت ومشفر محلياً بـ AES-256 داخل قاعدة SQLite مشفرة على مستوى الحقل. سياسة الخصوصية وسياسة حذف البيانات ودليل الاستعادة.">
 <title>محفظتي · Mahfazati | الخصوصية وحذف البيانات</title>
 <style>
 :root{--bg:#0B1914;--deep:#07110d;--card:#11261E;--card2:#163026;--gold:#D4AF37;--gold2:#f0d677;--text:#f4f1e8;--muted:#b6c5bc;--soft:#84988c;--line:rgba(212,175,55,.18);--ok:#67d69a;--warn:#efc66c;--bad:#ff8b83;--r:22px;--hh:68px}
@@ -211,7 +211,7 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 
 <div class="strip"><div class="wrap sgrid">
 <div class="si"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M5 5l14 14"/></svg><div><b>Offline-First</b><small data-lang="ar">الميزات الأساسية بلا اتصال</small><small data-lang="en">Core features work offline</small></div></div>
-<div class="si"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><div><b>AES-256</b><small data-lang="ar">تشفير محلي على الجهاز</small><small data-lang="en">Local on-device encryption</small></div></div>
+<div class="si"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><div><b>AES-256</b><small data-lang="ar">تشفير محلي على مستوى الحقل داخل SQLite</small><small data-lang="en">On-device, column-level encryption (SQLite)</small></div></div>
 <div class="si"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0M4 4l16 16"/></svg><div><b data-lang="ar">دون حساب</b><b data-lang="en">No account</b><small data-lang="ar">لا تسجيل ولا بريد</small><small data-lang="en">No sign-up, no email</small></div></div>
 <div class="si"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><div><b data-lang="ar">دون تتبع</b><b data-lang="en">No tracking</b><small data-lang="ar">لا إعلانات ولا تحليلات</small><small data-lang="en">No ads, no analytics</small></div></div>
 </div></div>
@@ -240,8 +240,8 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 <p data-lang="en">Monthly summaries and charts, with PDF or CSV export only when you request it.</p></article>
 <article class="card feat"><div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></div>
 <h3><span data-lang="ar">PIN وبصمة وتشفير</span><span data-lang="en">PIN, biometrics, encryption</span></h3>
-<p data-lang="ar">قفل برمز PIN وبصمة اختيارية، وقاعدة بيانات مشفرة بـ AES-256، ومنع لقطات الشاشة في نسخة المتجر.</p>
-<p data-lang="en">PIN lock with optional biometrics, an AES-256 encrypted database and screenshot blocking in the store build.</p></article>
+<p data-lang="ar">قفل برمز PIN وبصمة اختيارية، وقاعدة بيانات SQLite مشفرة بـ AES-256 على مستوى الحقل، ومنع لقطات الشاشة في نسخة المتجر.</p>
+<p data-lang="en">PIN lock with optional biometrics, a column-level AES-256 encrypted SQLite database and screenshot blocking in the store build.</p></article>
 <article class="card feat"><div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg></div>
 <h3><span data-lang="ar">نسخ احتياطية مشفرة يدوية</span><span data-lang="en">Manual encrypted backups</span></h3>
 <p data-lang="ar">صدّر نسخة مشفرة واحتفظ بها حيث تريد. لا نسخ سحابي تلقائي ولا مزامنة مع المطور.</p>
@@ -264,6 +264,7 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 </div>
 <div class="meta">
 <span class="chip"><span data-lang="ar">تاريخ السريان: 8 ديسمبر 2026</span><span data-lang="en">Effective: 8 December 2026</span></span>
+<span class="chip"><span data-lang="ar">الإصدار 3.5.0 · versionCode 8</span><span data-lang="en">Version 3.5.0 · versionCode 8</span></span>
 <span class="chip"><span data-lang="ar">المطور: قصي خضور</span><span data-lang="en">Developer: Qusay Khadour</span></span>
 <span class="chip"><span data-lang="ar">المنصة: Android</span><span data-lang="en">Platform: Android</span></span>
 </div>
@@ -301,12 +302,18 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 <h3><span class="num">3</span><span data-lang="ar">التخزين المحلي والتشفير</span><span data-lang="en">Local storage and encryption</span></h3>
 <ul data-lang="ar">
 <li>تُحفظ قاعدة البيانات في مساحة التخزين الخاصة بالتطبيق، مشفرة بـ AES-256، مع حماية مفتاح التشفير عبر مخزن مفاتيح Android عند توفره.</li>
+<li>منذ الإصدار 3.5.0 صار المخزون قاعدة <b>SQLite</b> مبنية على <code>expo-sqlite</code> القياسي، بوضع <code>WAL</code> ومفاتيح أجنبية مفعّلة، والتشفير <b>على مستوى الحقل</b> (<code>AES-256-CTR</code> مع <code>HMAC-SHA256</code> لكل قيمة حسّاسة، وبصمة صف لكل سجل).</li>
+<li><b>لا نستخدم SQLCipher</b> ولا نضيف أي مكتبة تشفير أو قاعدة بيانات أصلية جديدة، وتبقى الحزمة متوافقة مع صفحات الذاكرة 16 كيلوبايت ومعمارية <code>arm64-v8a</code>.</li>
+<li>مفاتيح القاعدة محفوظة في مخزن آمن داخل الجهاز (<code>…sqlite.enc</code> / <code>…sqlite.mac</code> / <code>…sqlite.keyid</code>)، ولا تُكتب داخل ملف القاعدة ولا تُرسل إلى أي جهة؛ ولا توجد مزامنة سحابية.</li>
 <li>النسخ الاحتياطي السحابي التلقائي لنظام Android معطّل لهذا التطبيق، فلا تُنسخ بياناتك إلى حساب Google تلقائياً.</li>
 <li>لا يملك المطور مفتاحاً رئيسياً، ولا يستطيع فتح بياناتك أو استرجاع رمز PIN.</li>
 <li>ملفات التصدير الواضحة مثل PDF وCSV غير مشفرة، وتصبح حمايتها مسؤوليتك بعد حفظها أو مشاركتها.</li>
 </ul>
 <ul data-lang="en">
 <li>The database is kept in the app's private storage, encrypted with AES-256, with the encryption key protected by the Android Keystore where available.</li>
+<li>Since version 3.5.0 the store is a <b>SQLite</b> database built on standard <code>expo-sqlite</code>, with <code>WAL</code> journaling and foreign keys enabled, and <b>column-level</b> encryption (<code>AES-256-CTR</code> with <code>HMAC-SHA256</code> per sensitive value, plus a per-row MAC).</li>
+<li><b>SQLCipher is not used</b>, and no new native database or crypto library is added; the bundle stays compatible with 16 KB memory pages and <code>arm64-v8a</code>.</li>
+<li>The database keys live in the device's secure store (<code>…sqlite.enc</code> / <code>…sqlite.mac</code> / <code>…sqlite.keyid</code>), are never written into the database file and never transmitted; there is no cloud sync.</li>
 <li>Android automatic cloud backup is disabled for this app, so your data is not copied to your Google account automatically.</li>
 <li>The developer holds no master key and cannot open your data or recover your PIN.</li>
 <li>Readable exports such as PDF and CSV are not encrypted; once saved or shared, protecting them is your responsibility.</li>
@@ -325,11 +332,11 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 <th><span data-lang="ar">ما يُرسل</span><span data-lang="en">What is sent</span></th>
 </tr></thead>
 <tbody>
-<tr><td><code>sp-today.com</code></td><td><span data-lang="ar">عند تحديث أسعار الصرف</span><span data-lang="en">When refreshing exchange rates</span></td><td><span data-lang="ar">طلب قراءة صفحة الأسعار فقط</span><span data-lang="en">A request to read the rates page only</span></td></tr>
-<tr><td><code>github.com</code> / <code>api.github.com</code></td><td><span data-lang="ar">فحص التحديثات الاختياري</span><span data-lang="en">Optional update check</span></td><td><span data-lang="ar">طلب رقم أحدث إصدار منشور</span><span data-lang="en">A request for the latest published version</span></td></tr>
+<tr><td><code>sp-today.com</code></td><td><span data-lang="ar">عند تحديث أسعار الصرف</span><span data-lang="en">When refreshing exchange rates</span></td><td><span data-lang="ar">طلب <code>GET</code> لقراءة صفحة الأسعار فقط، بترويسة <code>User-Agent</code> ثابتة — بلا كوكي ولا رمز وصول ولا معرّف</span><span data-lang="en">A <code>GET</code> request to read the rates page only, with a fixed <code>User-Agent</code> — no cookie, no token, no identifier</span></td></tr>
+<tr><td><code>github.com</code> / <code>api.github.com</code></td><td><span data-lang="ar">فحص التحديثات الاختياري</span><span data-lang="en">Optional update check</span></td><td><span data-lang="ar">طلب <code>GET</code> لرقم أحدث إصدار منشور، بلا حساب ولا رمز وصول</span><span data-lang="en">A <code>GET</code> request for the latest published version, with no account and no access token</span></td></tr>
 </tbody></table></div>
-<p data-lang="ar">لا تتضمن هذه الطلبات أي بيانات مالية أو شخصية أو رمز PIN أو معرّف للجهاز. لكن، كأي اتصال بالإنترنت، يرى الموقع المستقبِل عنوان IP ومعلومات تقنية عادية مثل وقت الطلب ونوع العميل، وتخضع معالجته لها لسياسة خصوصيته الخاصة. يمكنك تجنب ذلك بعدم تحديث الأسعار وإيقاف فحص التحديثات، ويستمر التطبيق بالعمل بالكامل.</p>
-<p data-lang="en">These requests contain no financial or personal data, no PIN and no device identifier. As with any internet connection, the receiving site sees your IP address and ordinary technical details such as request time and client type, which it handles under its own privacy policy. You can avoid this by not refreshing rates and turning off update checks; the app keeps working fully.</p>
+<p data-lang="ar">لا تتضمن هذه الطلبات أي بيانات مالية أو شخصية أو رمز PIN أو معرّف للجهاز، ولا تحمل أي ترخيص ولا مفتاح API ولا كوكي — ترويسة عميل ثابتة فقط. وكل ما عدا هذين النطاقين محلي بالكامل على جهازك: لا خادم للمطور ولا مزامنة سحابية ولا تحليلات. لكن، كأي اتصال بالإنترنت، يرى الموقع المستقبِل عنوان IP ومعلومات تقنية عادية مثل وقت الطلب ونوع العميل، وتخضع معالجته لها لسياسة خصوصيته الخاصة. يمكنك تجنب ذلك بعدم تحديث الأسعار وإيقاف فحص التحديثات، ويستمر التطبيق بالعمل بالكامل.</p>
+<p data-lang="en">These requests contain no financial or personal data, no PIN and no device identifier, and they carry no authorization, no API key and no cookie — only a fixed client header. Everything outside these two scopes is fully local to your device: no developer server, no cloud sync, no analytics. As with any internet connection, the receiving site sees your IP address and ordinary technical details such as request time and client type, which it handles under its own privacy policy. You can avoid this by not refreshing rates and turning off update checks; the app keeps working fully.</p>
 </article>
 
 <article class="card">

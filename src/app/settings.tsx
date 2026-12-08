@@ -1994,9 +1994,10 @@ export default function SettingsScreen() {
                   variant="danger"
                   style={{ flex: 1 }}
                   onPress={async () => {
-                    await resetAll();
+                    // `resetAll` لا يرمي: يعيد نتيجة صريحة، فنعرض نجاحاً أو فشلاً بدل رسالة كاذبة
+                    const result = await resetAll();
                     setConfirmReset(false);
-                    setBackupMsg(t('danger.wiped'));
+                    setBackupMsg(t(result.ok ? 'danger.wiped' : 'danger.wipeFailed'));
                   }}
                 />
                 <Btn label={t('danger.cancel')} variant="soft" style={{ flex: 1 }} onPress={() => setConfirmReset(false)} />

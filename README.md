@@ -4,17 +4,18 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-3.4.0-D4AF37?style=flat-square&labelColor=0B0F17)
+![Version](https://img.shields.io/badge/version-3.5.0-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
 ![Encryption](https://img.shields.io/badge/AES--256-Keystore-D4AF37?style=flat-square&labelColor=0B0F17)
+![Storage](https://img.shields.io/badge/storage-encrypted_SQLite-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Tests](https://img.shields.io/badge/tests-369%2B_passing-3FCE7E?style=flat-square&labelColor=0B0F17)
 ![Privacy](https://img.shields.io/badge/data_collected-none-3FCE7E?style=flat-square&labelColor=0B0F17)
 ![License](https://img.shields.io/badge/license-MIT-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v3.4.0-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Release](https://img.shields.io/badge/release-v3.5.0-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 [![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
 
 <br/>
@@ -112,6 +113,23 @@
 | 🌍 | **عربية وإنجليزية** | واجهة كاملة باللغتين باتجاه صحيح RTL/LTR، وتسميات عملات وأشهر تتبع لغتك |
 
 
+### 🏛️ البنية والتخزين — قاعدة SQLite مشفّرة (3.5.0)
+
+منذ **3.5.0** (`versionCode` 8) لم يبقَ المخزون كتلة JSON واحدة داخل `AsyncStorage`، بل **قاعدة `SQLite` مشفّرة** داخل صندوق التطبيق الخاص:
+
+| البند | القرار |
+|---|---|
+| المحرّك | **`expo-sqlite` القياسي** — بلا SQLCipher وبلا أي مكتبة قاعدة بيانات أصلية إضافية |
+| وضع السجل | `PRAGMA journal_mode = WAL`، والمفاتيح الأجنبية مفعّلة على كل اتصال |
+| التشفير | **على مستوى الحقل (column-level)**: `AES-256-CTR` + `HMAC-SHA256` لكل قيمة حسّاسة (مبلغ، اسم، ملاحظة) |
+| حماية التلاعب | `row_mac` لكل صف، يُتحقق منه قبل إعادة أي قيمة |
+| المفاتيح | `mahfazati.profile.<spaceId>.sqlite.enc.v1` و`.mac.v1` و`.keyid.v1` في `SecureStore` — لا تغادر الجهاز ولا تُكتب داخل الملف |
+| المقايضة المعلنة | عمود `amount_sort_minor` يحمل قيمة قابلة للفرز، محمية بـ`row_mac` (تعديلها يُكتشف ويُرفض) |
+| الترحيل | معاملة واحدة ذرّية، تحقق أرصدة بـ`BigInt`، وJSON القديم يبقى **للقراءة فقط** في 3.5.0 |
+| الحزمة | `arm64-v8a` مع بقية المعماريات، ومتوافقة مع صفحات الذاكرة 16 كيلوبايت (CI يتحقق من الحزمة المبنية) |
+
+الشاشات لا تعرف المحرّك: الطبقة الجديدة تعيش تحت واجهات Repository، وكل المبالغ تبقى **وحدات صغرى صحيحة (integer minor units)** بلا حساب عائم. التفاصيل الكاملة في [`SECURITY.md`](SECURITY.md) القسمين ١١ و١٢، و[`docs/08-sqlite-architecture.md`](docs/08-sqlite-architecture.md).
+
 ### 🔨 البناء من المصدر
 
 المشروع يعتمد **الجيل المستمر الأصلي (CNG)**: مجلد `android/` غير مرفوع ويُولَّد عبر `expo prebuild`.
@@ -132,6 +150,7 @@ cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 ### 🔒 الخصوصية والأمان
 
 - **لا تجميع ولا مشاركة ولا تتبّع** — لا يوجد خادم أصلاً، ولا حزم تحليلات.
+- **إصدار 3.5.0 (`versionCode` 8)**: المخزون قاعدة `SQLite` مشفّرة على **`expo-sqlite` القياسي** بوضع `WAL`، بتشفير **على مستوى الحقل** (`AES-256-CTR` + `HMAC-SHA256` + `row_mac`) و**بلا SQLCipher**؛ المفاتيح في `SecureStore` **لا تغادر الجهاز**، وملف القاعدة يبقى في صندوق التطبيق الخاص بلا مزامنة سحابية ولا خادم.
 - **تشفير كامل قبل الكتابة** بمعيار AES-256 (وضع CTR مع مصادقة HMAC-SHA256)، والمفتاح داخل Android Keystore.
 - **قفل مزدوج**: رمز ٤–٦ أرقام (تجزئته فقط في SecureStore بـ`PBKDF2-HMAC-SHA256` و**100,000 دورة**) وبصمة/وجه اختيارية، وقفل **تصاعدي** ٣٠ ثانية ← دقيقتان ← ١٠ دقائق بعد ٥ محاولات — وبلا رمز يبقى القفل البصري كما كان.
 - **نسخ `.mfz` مشفّرة بعبارة مرور منفصلة عن الرمز** — ملف واحد لكل مستخدم، ترويسته مقروءة (`formatVersion: 2` و`kdfIterations: 150000`) وحمولته مشفّرة AES-256-CTR + HMAC-SHA256، ولا خادم ولا استعادة مفاتيح؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تبقى مقروءة.
@@ -195,6 +214,23 @@ An open-source Android personal-finance app built for the Syrian context: it wor
 | 🌍 | **Arabic & English** | Fully localized UI with correct RTL/LTR direction, and currency/month names that follow your language |
 
 
+### 🏛️ Architecture and storage — encrypted SQLite (3.5.0)
+
+Since **3.5.0** (`versionCode` 8) the store is no longer one JSON blob in `AsyncStorage`; it is an **encrypted `SQLite` database** inside the private app sandbox:
+
+| Item | Decision |
+|---|---|
+| Engine | **standard `expo-sqlite`** — no SQLCipher and no additional native database library |
+| Journal | `PRAGMA journal_mode = WAL`, with foreign keys enabled on every connection |
+| Encryption | **column-level**: `AES-256-CTR` + `HMAC-SHA256` for every sensitive value (amount, name, note) |
+| Tamper protection | a `row_mac` per row, verified before any value is returned |
+| Keys | `mahfazati.profile.<spaceId>.sqlite.enc.v1`, `.mac.v1` and `.keyid.v1` in `SecureStore` — never exported, never written inside the file |
+| Disclosed trade-off | `amount_sort_minor` keeps a sortable numeric value protected by `row_mac` (edits are detected and rejected) |
+| Migration | one atomic transaction, `BigInt` balance verification, and the legacy JSON kept **read-only** in 3.5.0 |
+| Bundle | `arm64-v8a` alongside the other ABIs, compatible with 16 KB memory pages (CI verifies the built artifact) |
+
+Screens never know the engine: the new layer sits **under** Repository interfaces, and every amount stays an **integer in minor units** with no floating-point balance math. Full detail in [`SECURITY.md`](SECURITY.md) sections 11 and 12, and in [`docs/08-sqlite-architecture.md`](docs/08-sqlite-architecture.md).
+
 ### 🔨 Building from source
 
 <details>
@@ -257,6 +293,7 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 ### 🔒 Privacy & Security
 
 - **No collection, no sharing, no tracking** — there is no server and no analytics SDK in the app.
+- **3.5.0 (`versionCode` 8)**: the store is an encrypted `SQLite` database on **standard `expo-sqlite`** (`WAL` journaling, **column-level** `AES-256-CTR` + `HMAC-SHA256` plus a per-row MAC, **no SQLCipher**); the keys live in `SecureStore` and **never leave the device**, and the database file stays in the private app sandbox with no cloud sync and no server.
 - **Everything is encrypted before it touches disk** with AES-256 (CTR + HMAC-SHA256 authentication), keyed from the Android Keystore.
 - **Dual lock**: a 4–6 digit PIN whose hash alone lives in SecureStore (`PBKDF2-HMAC-SHA256`, **100,000 rounds**), plus optional fingerprint/face, and an **escalating lockout** (30 s → 2 min → 10 min after 5 failures) — with no PIN set, the biometric lock behaves as before.
 - **`.mfz` backups are encrypted with a passphrase separate from the PIN** — one file per user (`formatVersion: 2`, `kdfIterations: 150000`), readable header, AES-256-CTR + HMAC-SHA256 payload, no server and no key recovery; 3.2.x / 3.3.0 files with 12000 iterations still restore.

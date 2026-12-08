@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Crypto from 'expo-crypto';
 import { decryptText, encryptText, isEncryptedPayload } from './crypt';
 import { parseImportedDB } from './storage';
 
@@ -89,12 +90,59 @@ function nowISO(): string {
   return new Date().toISOString();
 }
 
-function newProfileId(): string {
-  return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+/**
+ * شكل وحدة `expo-crypto` عند وجود `randomUUID` (موجود في الإنتاج، وغائب في
+ * الـ mock المستعمل بالاختبارات). نُعلنه بدل `any` كي يبقى الملف صارم الأنواع.
+ */
+type CryptoWithUuid = typeof Crypto & { randomUUID?: () => unknown };
+
+/** طول مقطع المعرّف بالبايت (16 بايت = 32 حرفاً hex) */
+const ID_RANDOM_BYTES = 16;
+/** صيغة مقطع المعرّف: hex صغير فقط بطول 32 (نفس شكل UUID v4 بلا فواصل) */
+const ID_SEGMENT_RE = /^[0-9a-f]{32}$/;
+
+/**
+ * مقطع معرّف عشوائي **آمن تشفيرياً** — لا `Math.random` في هذا الملف إطلاقاً.
+ *
+ * المسار الإنتاجي: `Crypto.randomUUID()` (UUID v4 من مولّد عشوائي أصلي آمن)، ثم
+ * نحذف الفواصل ونصغّر الحروف كي تتّحد صيغة المقطعين في كل المسارات.
+ * المسار الاحتياطي (بيئة لا تعرّف `randomUUID` — الـ mock في Jest مثلاً):
+ * ١٦ بايت من `Crypto.getRandomBytesAsync` ثم ترميزها hex. هذا احتياطي عشوائي
+ * تشفيرياً أيضاً، وليس مولّداً ضعيفاً: الاحتياط يخصّ توفّر الدالة لا جودة العشوائية.
+ */
+async function randomIdSegment(): Promise<string> {
+  const uuid = (Crypto as CryptoWithUuid).randomUUID;
+  if (typeof uuid === 'function') {
+    try {
+      const value = uuid.call(Crypto);
+      if (typeof value === 'string') {
+        const hex = value.replace(/-/g, '').toLowerCase();
+        // أي قيمة غير مطابقة للصيغة لا تُستعمل — نسقط للاحتياط بدل معرّف مشوّه
+        if (ID_SEGMENT_RE.test(hex)) return hex;
+      }
+    } catch {
+      // فشل المولّد الأصلي لا يُسقط العملية: الاحتياط أدناه آمن بنفس الدرجة
+    }
+  }
+  const bytes = await Crypto.getRandomBytesAsync(ID_RANDOM_BYTES);
+  let hex = '';
+  for (let i = 0; i < ID_RANDOM_BYTES; i += 1) {
+    hex += (bytes[i] ?? 0).toString(16).padStart(2, '0');
+  }
+  return hex;
 }
 
-function newUserId(): string {
-  return `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+/**
+ * معرّف مساحة جديد: بادئة مقروءة `p-` + ١٦ بايت عشوائية (32 hex).
+ * الصيغة ثابتة وقابلة للتشخيص في السجلات، والتصادم مستبعد عملياً (2^128).
+ */
+async function newProfileId(): Promise<string> {
+  return `p-${await randomIdSegment()}`;
+}
+
+/** معرّف مستخدم جديد: بادئة مقروءة `u-` + نفس شكل المقطع العشوائي */
+async function newUserId(): Promise<string> {
+  return `u-${await randomIdSegment()}`;
 }
 
 /** اسم عرض منظّف — بلا فواصل أسطر ولا أطوال خيالية */
@@ -295,7 +343,7 @@ export async function listUsers(): Promise<UserMeta[]> {
 export async function createUser(name: string): Promise<UserMeta> {
   const users = await readUsers();
   const user: UserMeta = {
-    id: newUserId(),
+    id: await newUserId(),
     name: boundedName(name, 'User'),
     createdAt: nowISO(),
     // أول مستخدم على الجهاز = مدير؛ كل من يُنشأ بعده ليس مديراً
@@ -478,7 +526,7 @@ export async function createSpace(name: string, userId?: string): Promise<Profil
   const owner = userId ?? (await ownerForNewSpace());
   const stamp = nowISO();
   const space: ProfileMeta = {
-    id: newProfileId(),
+    id: await newProfileId(),
     name: boundedName(name, 'Space'),
     createdAt: stamp,
     lastUsedAt: stamp,
@@ -672,7 +720,7 @@ export async function importUserBundle(
 
   const users = await readUsers();
   const wantedId = boundedId(bundle.user?.id);
-  const userId = wantedId ?? newUserId();
+  const userId = wantedId ?? (await newUserId());
   const userName = boundedName(bundle.user?.name, 'User');
   const existingUser = users.find((user) => user.id === userId);
   if (existingUser) {
@@ -693,7 +741,7 @@ export async function importUserBundle(
     try {
       if (!rawSpace || typeof rawSpace !== 'object') continue;
       let id = boundedId(rawSpace.id) ?? '';
-      if (!id || taken.has(id)) id = newProfileId();
+      if (!id || taken.has(id)) id = await newProfileId();
       taken.add(id);
 
       const clean = parseImportedDB(JSON.stringify(rawSpace.db));
