@@ -682,4 +682,14 @@
 - **الملفات غير المتتبَّعة أُبقيت ضمن المستودع** بطلب المالك: `docs/10-v3.6-v3.7-launch-kit.md` و`docs/store-assets/play-store-icon-512.png`، وأُضيفا إلى نفس التزام الإصدار.
 - **الفحوص النهائية بعد التعديلات**: `npx tsc --noEmit` نظيف · `npm test` **41 مجموعة / 573 اختباراً ناجحاً** · `npm run check:i18n` (**804/804**) · `npm run check:docs` (**11/11**) · **صفر BOM** · لا `I18nManager.forceRTL` · لا `MANAGE_EXTERNAL_STORAGE` · **لا بناء Android محلي**. ثم — بإذن المالك الصريح — الرفع إلى `main` مع وسم `v3.5.0`.
 
+### إصلاح CI الجذري بعد أول دفع (السبب الحقيقي لـ`foojay`)
+
+- **ما ظهر في السجل**: `Plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', version: '1.0.0'] was not found`. التشخيص الأول (أن `android/` ملتزم فلم يُعَد توليده) **كان خاطئاً**: `git ls-files android` يُرجع صفراً و`.gitignore` يستثني `/android` — المجلد غير متتبَّع، و`expo prebuild` في CI يولّده من جديد ويُطبّق الإضافات.
+- **المصدر الفعلي**: السطر يعيش في build **مُضمَّن** لا في `settings.gradle` الخاص بالتطبيق: `node_modules/@react-native/gradle-plugin/settings.gradle.kts` يملك `pluginManagement` خاصاً به ولا يرث مستودعات التطبيق، فيطلب مُحلّل الـtoolchain من `plugins.gradle.org` وحدها، وأي تعطّل شبكي هناك يُسقط البناء قبل الترجمة (ثلاث محاولات فاشلة في 66 ثانية).
+- **الإصلاح**: أُضيف إلى `plugins/withGradleMirrors.js` مود `withDangerousMod` يُنفّذ `patchIncludedBuildSettings(projectRoot)` فيُعلّق سطر foojay داخل ملف بناء RN المُضمَّن (idempotent بعلامة، ولا يرمي أبداً فـ`prebuild` لا يسقط). خصائص `org.gradle.java.installations.auto-download=false` وحقن `google()`/`mavenCentral()` في `pluginManagement` بقيت كما هي للتطبيق المحلي.
+- **فخّ موثَّق**: الملفان `android/settings.gradle` و`android/gradle.properties` **مستثنيان من Git**، فأي تعديل مباشر فيهما لا يصل إلى CI ولا يدخل الالتزام — أُصلحا محلياً للتوافق فقط، والحلّ الحقيقي هو الإضافة.
+- **GitHub Pages**: أُضيف `docs/.nojekyll` (ملف فارغ) لمنع معالجة Jekyll لمجلد `/docs`.
+- **الاختبار المحلي للإصلاح**: `patchIncludedBuildSettings` نُفِّذ مرتين على نسخة من ملف RN الحقيقي → «foojay-commented» ثم «skipped-marker»، والملف متطابق بايتاً بعد التشغيل الثاني، وسطر foojay النشط اختفى.
+
+
 
