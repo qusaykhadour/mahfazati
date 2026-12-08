@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Text, TextStyle, View } from 'react-native';
 import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
+import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { Btn, Card, Chip, Field, Screen, useTheme } from '../components/ui';
 import { Logo } from '../components/Logo';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import { initFolder, requestFolderPermission } from '../lib/mahfazati-folder';
 import {
   createSpace,
   createUser,
@@ -34,11 +36,50 @@ export default function OnboardingScreen() {
   const { db, updateSettings, switchProfile } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
-  const { align: alignText, row: dirRow } = useDir();
+  const { align: alignText, row: dirRow, isRTL } = useDir();
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [userName, setUserName] = useState(db.settings.userName ?? '');
   const [spaceName, setSpaceName] = useState('');
+
+  /**
+   * اتجاه النص من `useDir()` حصراً — لا كتابة صريحة لـ rtl/ltr في الشاشة،
+   * ولا textAlign يمين/يسار ثابت. يُستخدم كطبقة مشتركة فوق أنماط كل نص.
+   */
+  const dirText: TextStyle = {
+    textAlign: alignText,
+    writingDirection: isRTL ? 'rtl' : 'ltr',
+  };
+
+  /* ================= مجلد محفظتي (اختياري تماماً) ================= */
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderGranted, setFolderGranted] = useState(false);
+  const [folderMsg, setFolderMsg] = useState('');
+
+  // إن كان المجلد مصرَّحاً مسبقاً (ترحيل أو إعادة تشغيل) نعرضه مكتملاً بلا زر
+  useEffect(() => {
+    initFolder()
+      .then((perm) => {
+        if (perm) setFolderGranted(true);
+      })
+      .catch(() => {});
+  }, []);
+
+  /** تفعيل مجلد محفظتي بنقرة واحدة — لا يمنع إكمال الترحيب مهما فشل */
+  const enableFolder = async () => {
+    if (folderBusy) return;
+    setFolderBusy(true);
+    setFolderMsg('');
+    try {
+      const perm = await requestFolderPermission();
+      if (perm) setFolderGranted(true);
+      else setFolderMsg(t('folder.missing'));
+    } catch {
+      setFolderMsg(t('folder.missing'));
+    } finally {
+      setFolderBusy(false);
+    }
+  };
 
   /**
    * إنهاء الترحيب:
@@ -75,98 +116,147 @@ export default function OnboardingScreen() {
   };
 
   return (
-    <Screen>
-      <View style={{ alignItems: 'center', gap: 10, paddingVertical: 22 }}>
-        <Logo size={74} />
-        <Text style={{ color: theme.text, fontSize: 26, fontWeight: '900', textAlign: 'center' }}>
-          {step === 0 ? t('onboarding.welcome') : step === 1 ? t('onboarding.askName') : t('onboarding.ready')}
+    <Screen scroll={false} padded={false}>
+      {/*
+        بديل ScrollView: يرفع المحتوى فوق لوحة المفاتيح حتى لا يختفي حقل
+        الاسم خلفها. الحشو والاتجاه هنا فقط، والحقول تعتمد `dirText`.
+      */}
+      <KeyboardAwareScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 18, gap: 14 }}
+        extraBottom={44}
+      >
+        <View style={{ alignItems: 'center', gap: 10, paddingVertical: 22 }}>
+          <Logo size={74} />
+          <Text style={{ color: theme.text, fontSize: 26, fontWeight: '900', textAlign: 'center' }}>
+            {step === 0 ? t('onboarding.welcome') : step === 1 ? t('onboarding.askName') : t('onboarding.ready')}
+          </Text>
+        </View>
+
+        {step === 0 ? (
+          <>
+            <Card style={{ gap: 10 }}>
+              <Text style={[{ color: theme.text, fontSize: 14.5, lineHeight: 24 }, dirText]}>
+                {t('onboarding.intro')}
+              </Text>
+              <Text style={[{ color: theme.muted, fontSize: 12.5, lineHeight: 22 }, dirText]}>
+                {t('onboarding.features')}
+              </Text>
+              <Btn label={t('onboarding.next')} onPress={() => setStep(1)} />
+            </Card>
+
+            {/*
+              اختياري: تفعيل مجلد محفظتي بنقرة واحدة. التخطي متاح دائماً،
+              وفشل التصريح لا يمنع إكمال الترحيب — يُطلب لاحقاً من الإعدادات.
+            */}
+            <Card style={{ gap: 10 }}>
+              <Text style={[{ color: theme.text, fontWeight: '800', fontSize: 14 }, dirText]}>
+                📁 {t('folder.onboardTitle')}
+              </Text>
+              <Text style={[{ color: theme.muted, fontSize: 11.5, lineHeight: 20 }, dirText]}>
+                {t('folder.onboardBody')}
+              </Text>
+              {folderGranted ? (
+                <Text style={[{ color: theme.primary, fontWeight: '800', fontSize: 12.5 }, dirText]}>
+                  {t('folder.onboardDone')}
+                </Text>
+              ) : (
+                <>
+                  <Btn
+                    label={t('folder.onboardEnable')}
+                    icon="📁"
+                    variant="soft"
+                    disabled={folderBusy}
+                    onPress={() => void enableFolder()}
+                  />
+                  {folderMsg ? (
+                    <Text style={[{ color: theme.expense, fontSize: 11.5 }, dirText]}>{folderMsg}</Text>
+                  ) : null}
+                  <Btn
+                    label={t('folder.onboardSkip')}
+                    variant="ghost"
+                    small
+                    onPress={() => setStep(1)}
+                  />
+                </>
+              )}
+            </Card>
+          </>
+        ) : null}
+
+        {step === 1 ? (
+          <Card style={{ gap: 10 }}>
+            {/* المستخدم = الحساب، والمساحة = محفظة معزولة داخله */}
+            <Field
+              label={t('onboarding.userLabel')}
+              value={userName}
+              onChangeText={setUserName}
+              placeholder={t('onboarding.userPlaceholder')}
+            />
+            {/* تلميح فوق حقل المساحة: الاسم حر، والمقترحات اختيارية */}
+            <Text style={[{ color: theme.muted, fontSize: 11.5 }, dirText]}>
+              {t('onboarding.spaceHint')}
+            </Text>
+            <Field
+              label={t('onboarding.spaceLabel')}
+              value={spaceName}
+              onChangeText={setSpaceName}
+              placeholder={t('onboarding.spacePlaceholder')}
+            />
+            <Text style={[{ color: theme.muted, fontSize: 11.5 }, dirText]}>
+              {t('onboarding.nameNote')}
+            </Text>
+            {/* اقتراحات جاهزة تملأ حقل المساحة بنقرة — أسرع من الكتابة على الهاتف */}
+            <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 8 }}>
+              {QUICK_NAMES.map((key) => {
+                const hint = t(key);
+                return (
+                  <Chip
+                    key={key}
+                    label={hint}
+                    active={spaceName.trim() === hint}
+                    onPress={() => setSpaceName(hint)}
+                  />
+                );
+              })}
+            </View>
+            <View style={{ flexDirection: dirRow, gap: 8 }}>
+              <Btn label={t('common.back')} variant="soft" style={{ flex: 1 }} onPress={() => setStep(0)} />
+              <Btn label={t('onboarding.next')} style={{ flex: 1 }} onPress={() => setStep(2)} />
+            </View>
+          </Card>
+        ) : null}
+
+        {step === 2 ? (
+          <Card style={{ gap: 10 }}>
+            <Text style={[{ color: theme.text, fontSize: 14.5, lineHeight: 24 }, dirText]}>
+              {t('onboarding.firstStep')}
+            </Text>
+            <Text style={[{ color: theme.muted, fontSize: 12.5 }, dirText]}>
+              {t('onboarding.firstTx')}
+            </Text>
+            <Btn label={t('onboarding.start')} onPress={() => void finish()} />
+          </Card>
+        ) : null}
+
+        <View style={{ flexDirection: dirRow, justifyContent: 'center', gap: 6, paddingVertical: 10 }}>
+          {[0, 1, 2].map((i) => (
+            <View
+              key={i}
+              style={{
+                width: i === step ? 22 : 8,
+                height: 8,
+                borderRadius: 999,
+                backgroundColor: i === step ? theme.primary : theme.cardAlt,
+              }}
+            />
+          ))}
+        </View>
+
+        <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
+          {t('onboarding.footer')}
         </Text>
-      </View>
-
-      {step === 0 ? (
-        <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.text, fontSize: 14.5, textAlign: alignText, lineHeight: 24 }}>
-            {t('onboarding.intro')}
-          </Text>
-          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, lineHeight: 22 }}>
-            {t('onboarding.features')}
-          </Text>
-          <Btn label={t('onboarding.next')} onPress={() => setStep(1)} />
-        </Card>
-      ) : null}
-
-      {step === 1 ? (
-        <Card style={{ gap: 10 }}>
-          {/* المستخدم = الحساب، والمساحة = محفظة معزولة داخله */}
-          <Field
-            label={t('onboarding.userLabel')}
-            value={userName}
-            onChangeText={setUserName}
-            placeholder={t('onboarding.userPlaceholder')}
-          />
-          {/* تلميح فوق حقل المساحة: الاسم حر، والمقترحات اختيارية */}
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('onboarding.spaceHint')}
-          </Text>
-          <Field
-            label={t('onboarding.spaceLabel')}
-            value={spaceName}
-            onChangeText={setSpaceName}
-            placeholder={t('onboarding.spacePlaceholder')}
-          />
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('onboarding.nameNote')}
-          </Text>
-          {/* اقتراحات جاهزة تملأ حقل المساحة بنقرة — أسرع من الكتابة على الهاتف */}
-          <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 8 }}>
-            {QUICK_NAMES.map((key) => {
-              const hint = t(key);
-              return (
-                <Chip
-                  key={key}
-                  label={hint}
-                  active={spaceName.trim() === hint}
-                  onPress={() => setSpaceName(hint)}
-                />
-              );
-            })}
-          </View>
-          <View style={{ flexDirection: dirRow, gap: 8 }}>
-            <Btn label={t('common.back')} variant="soft" style={{ flex: 1 }} onPress={() => setStep(0)} />
-            <Btn label={t('onboarding.next')} style={{ flex: 1 }} onPress={() => setStep(2)} />
-          </View>
-        </Card>
-      ) : null}
-
-      {step === 2 ? (
-        <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.text, fontSize: 14.5, textAlign: alignText, lineHeight: 24 }}>
-            {t('onboarding.firstStep')}
-          </Text>
-          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>
-            {t('onboarding.firstTx')}
-          </Text>
-          <Btn label={t('onboarding.start')} onPress={() => void finish()} />
-        </Card>
-      ) : null}
-
-      <View style={{ flexDirection: dirRow, justifyContent: 'center', gap: 6, paddingVertical: 10 }}>
-        {[0, 1, 2].map((i) => (
-          <View
-            key={i}
-            style={{
-              width: i === step ? 22 : 8,
-              height: 8,
-              borderRadius: 999,
-              backgroundColor: i === step ? theme.primary : theme.cardAlt,
-            }}
-          />
-        ))}
-      </View>
-
-      <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
-        {t('onboarding.footer')}
-      </Text>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

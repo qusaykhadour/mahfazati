@@ -25,17 +25,14 @@ type GateState =
  * البيانات الوحيدة المعروضة هنا: الاسم، وهل هو مدير الجهاز، وعدد مساحاته —
  * لا شيء من محتوى أي مساحة، فلا تتسرّب بيانات مستخدم قبل التحقق منه.
  *
- * الفشل مفتوح (fail open): إن تعذّرت قراءة الفهرس أو كان فارغاً يظهر زر إعادة
- * المحاولة، وزر «المتابعة بالمستخدم الحالي» إن مرّر المستدعي `onCancel` —
- * فلا تتحول بوابة الاختيار إلى شاشة بيضاء دائمة.
+ * ⚠️ لا يوجد هنا أي زر تخطٍّ («المتابعة بالمستخدم الحالي») ولا مسار يدخل التطبيق
+ * بلا اختيار مستخدم: البوابة اختيار فقط. و`LockGate` لا يركّب هذه البوابة إطلاقاً
+ * قبل نجاح قفل الجهاز (بصمة/رمز الشاشة) إن كان الجهاز محمياً، فلا يُكشف اسم أحد.
+ *
+ * الفشل مفتوح (fail open) بمعناه الآمن: إن تعذّرت قراءة الفهرس أو كان فارغاً يظهر
+ * زر إعادة المحاولة فقط — لا شاشة بيضاء دائمة ولا تجاوز للتحقق.
  */
-export function UserGate({
-  onPicked,
-  onCancel,
-}: {
-  onPicked: (userId: string) => void;
-  onCancel?: () => void;
-}) {
+export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
   const theme = useTheme();
   const { t } = useI18n();
   const { row: dirRow, align: alignText } = useDir();
@@ -118,9 +115,6 @@ export function UserGate({
               {t('profiles.switchFailed')}
             </Text>
             <Btn label={t('errors.retry')} variant="soft" onPress={retry} />
-            {onCancel ? (
-              <Btn label={t('profiles.continue')} variant="ghost" onPress={onCancel} />
-            ) : null}
           </View>
         ) : null}
 
@@ -200,11 +194,6 @@ export function UserGate({
             </Pressable>
           );
         })}
-
-        {/* زر المتابعة بالمستخدم الحالي: احتياط دائم ضد أي حالة عالقة */}
-        {onCancel && state.status === 'ready' && rows.length > 0 ? (
-          <Btn label={t('profiles.continue')} variant="ghost" onPress={onCancel} />
-        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

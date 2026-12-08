@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
+import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
 import {
@@ -65,9 +66,22 @@ import { monthlyReportHtml, txsToCsv } from '../lib/export';
 import { forceExtension, saveCsvQuietly, savePdfQuietly, shareTextFile } from '../lib/share';
 import { refreshNotifications } from '../lib/notifications';
 import { todayMonthKey } from '../lib/selectors';
+import { runIntegrityCheck } from '../lib/analytics';
+import {
+  checkForUpdates,
+  openUpdatePage,
+  playStoreUrl,
+  savePreUpdateSnapshot,
+  type UpdateInfo,
+} from '../lib/updater';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /** العملات القابلة للتعديل (الليرة ثابتة ١/١) */
 const EDITABLE: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
+
+/** مفتاح الفحص التلقائي للتحديثات — مرة واحدة كل ٢٤ ساعة كحد أقصى */
+const UPDATE_CHECK_KEY = 'mahfazati.update.lastcheck.v1';
+const UPDATE_CHECK_MS = 24 * 60 * 60 * 1000;
 
 function formatDate(iso?: string, t?: (k: string) => string): string {
   if (!iso) return t ? t('settings.noRate') : '';
@@ -137,6 +151,85 @@ export default function SettingsScreen() {
 
   const [backupMsg, setBackupMsg] = useState('');
   const [exportMsg, setExportMsg] = useState('');
+
+  /* ================= التحقق من التحديثات + فحص السلامة ================= */
+  const [updBusy, setUpdBusy] = useState(false);
+  const [updInfo, setUpdInfo] = useState<UpdateInfo | null>(null);
+  const [updState, setUpdState] = useState<'idle' | 'current' | 'available' | 'failed'>('idle');
+
+  /** الإصدار الحالي من إعدادات التطبيق — يُعرض كبيانات لا كزر */
+  const currentVersion = Constants.expoConfig?.version ?? '';
+
+  /**
+   * فحص تلقائي صامت عند فتح الشاشة: مرة واحدة كل ٢٤ ساعة.
+   * نسجّل المحاولة قبل الطلب حتى لا يتكرر الفحص مع كل فتح للإعدادات،
+   * وأي فشل (بلا إنترنت مثلاً) لا يُظهر شيئاً ولا يعطّل الشاشة.
+   * ملاحظة: التلقائي لا يعلن «أنت على أحدث إصدار» — `checkForUpdates` ترجع
+   * null عند الفشل أيضاً، فلا ندّعي حالة لا نعرفها؛ نعرض التحديث المتاح فقط.
+   */
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const last = Number((await AsyncStorage.getItem(UPDATE_CHECK_KEY)) ?? 0);
+        if (Number.isFinite(last) && Date.now() - last < UPDATE_CHECK_MS) return;
+        await AsyncStorage.setItem(UPDATE_CHECK_KEY, String(Date.now()));
+        const info = await checkForUpdates();
+        if (!alive || !info) return;
+        setUpdInfo(info);
+        setUpdState('available');
+      } catch {
+        // صامت بالكامل: بلا رسالة ولا تغيير في الواجهة
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /** الفحص اليدوي: يعرض «جارٍ التحقق» ثم النتيجة أو رسالة الفشل */
+  const runUpdateCheck = async () => {
+    if (updBusy) return;
+    setUpdBusy(true);
+    setUpdState('idle');
+    setUpdInfo(null);
+    try {
+      const info = await checkForUpdates();
+      setUpdInfo(info);
+      setUpdState(info ? 'available' : 'current');
+      AsyncStorage.setItem(UPDATE_CHECK_KEY, String(Date.now())).catch(() => {});
+    } catch {
+      setUpdState('failed');
+    } finally {
+      setUpdBusy(false);
+    }
+  };
+
+  /**
+   * فتح صفحة التحديث: نسخة أمان مشفّرة أولاً ثم نافذة تأكيد.
+   * لا تنزيل ولا تثبيت من داخل التطبيق — الفتح في المتصفح/المتجر فقط.
+   */
+  const openUpdate = async (info: UpdateInfo) => {
+    let saved = false;
+    try {
+      saved = await savePreUpdateSnapshot(db);
+    } catch {
+      saved = false;
+    }
+    Alert.alert(t('update.title'), saved ? t('update.snapshot') : t('backup2.failed'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('update.open'), onPress: () => void openUpdatePage(info) },
+    ]);
+  };
+
+  /** فحص السلامة: قراءة فقط — لا يصلح ولا يحذف أي شيء */
+  const integrity = useMemo(() => {
+    try {
+      return runIntegrityCheck(db);
+    } catch {
+      return { ok: false, issues: ['check-failed'], accountsChecked: 0, txCount: 0 };
+    }
+  }, [db]);
 
   /** اسم تقرير PDF الشهري: ‏Mahfazati-Report-YYYY-MM.pdf — الامتداد مضمون دائماً */
   const monthlyPdfName = () => forceExtension(`Mahfazati-Report-${todayMonthKey()}`, '.pdf');
@@ -424,17 +517,15 @@ export default function SettingsScreen() {
   const [restoreMsg, setRestoreMsg] = useState('');
   const [restoreModalOpen, setRestoreModalOpen] = useState(false);
 
-  /** يفتح نافذة الاسترجاع — واختيار نسخة من القائمة يفتحها مباشرة على تلك النسخة */
+  /**
+   * نافذة الاسترجاع الوحيدة: تُفتح فارغة من زر «استرجاع نسخة»، أو مباشرة على
+   * النسخة المختارة من القائمة. اختيار جديد يفرّغ رمز النسخة السابق دائماً.
+   * (كان هنا مسارَان متكرران — دُمجا في دالة واحدة بلا تغيير في السلوك.)
+   */
   const openRestoreModal = (entry?: FolderEntry) => {
     if (entry) setPendingRestore(entry);
     setRestoreMsg('');
     setRestorePin('');
-    setRestoreModalOpen(true);
-  };
-
-  const startRestore = (entry: FolderEntry) => {
-    setPendingRestore(entry);
-    setRestoreMsg('');
     setRestoreModalOpen(true);
   };
 
@@ -794,885 +885,962 @@ export default function SettingsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Screen>
-        <Header title={t('settings.title')} subtitle={t('settings.subtitle')} showSettings={false} />
-        {migrationStatus === 'done' ? (
-          <Card>
-            <Text style={{ color: theme.income, fontSize: 12.5, textAlign: alignText }}>
-              {t('crypto.banner.done')}
+      {/*
+        تمرير واعٍ بلوحة المفاتيح بدل ScrollView العادي: حقول الرمز/الأسعار
+        تبقى ظاهرة فوق اللوحة. الإطار الآمن والخلفية من `Screen` بلا تمرير داخلي
+        (scroll={false}) حتى لا يتراكب تمريران.
+      */}
+      <Screen scroll={false} padded={false}>
+        <KeyboardAwareScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 18, gap: 14 }}
+          extraBottom={130}
+        >
+          <Header title={t('settings.title')} subtitle={t('settings.subtitle')} showSettings={false} />
+          {migrationStatus === 'done' ? (
+            <Card>
+              <Text style={{ color: theme.income, fontSize: 12.5, textAlign: alignText }}>
+                {t('crypto.banner.done')}
+              </Text>
+            </Card>
+          ) : migrationStatus === 'failed' ? (
+            <Card style={{ gap: 8 }}>
+              <Text style={{ color: theme.expense, fontSize: 12.5, textAlign: alignText }}>
+                {t('crypto.banner.failed')}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  setRetrying(true);
+                  migrateCryptoV1ToV2()
+                    .then((res) => setMigrationStatus(res.status === 'failed' ? 'failed' : 'done'))
+                    .catch(() => setMigrationStatus('failed'))
+                    .finally(() => setRetrying(false));
+                }}
+                disabled={retrying}
+                style={{ alignSelf: 'flex-start', marginTop: 2 }}
+              >
+                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 13 }}>
+                  {retrying ? t('crypto.retrying') : t('crypto.retry')}
+                </Text>
+              </Pressable>
+            </Card>
+          ) : null}
+
+          <SectionTitle>{t('settings.appearance')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <Segmented
+              value={db.settings.theme}
+              onChange={setTheme}
+              options={[
+                { value: 'light', label: t('settings.theme.light'), emoji: '☀️' },
+                { value: 'dark', label: t('settings.theme.dark'), emoji: '🌙' },
+              ]}
+            />
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              {t('settings.theme.note')}
             </Text>
           </Card>
-        ) : migrationStatus === 'failed' ? (
-          <Card style={{ gap: 8 }}>
-            <Text style={{ color: theme.expense, fontSize: 12.5, textAlign: alignText }}>
-              {t('crypto.banner.failed')}
+
+          <SectionTitle>{t('settings.language')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <LanguageSwitcher />
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              {t('settings.language.note')}
             </Text>
+          </Card>
+
+          <SectionTitle>{t('settings.rates.title')}</SectionTitle>
+          <Card style={{ gap: 12 }}>
+            {/* أكورديون: سطر ملخّص واحد، وكل عناصر التحكم موجودة داخل الطيّ */}
             <Pressable
-              onPress={() => {
-                setRetrying(true);
-                migrateCryptoV1ToV2()
-                  .then((res) => setMigrationStatus(res.status === 'failed' ? 'failed' : 'done'))
-                  .catch(() => setMigrationStatus('failed'))
-                  .finally(() => setRetrying(false));
-              }}
-              disabled={retrying}
-              style={{ alignSelf: 'flex-start', marginTop: 2 }}
+              onPress={() => setRatesOpen((open) => !open)}
+              style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
             >
-              <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 13 }}>
-                {retrying ? t('crypto.retrying') : t('crypto.retry')}
+              <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+                {ratesSummary}
+              </Text>
+              {stale ? (
+                <Text style={{ color: theme.expense, fontSize: 12, fontWeight: '900' }}>⚠️</Text>
+              ) : null}
+              <Text style={{ color: theme.muted, fontSize: 15, fontWeight: '900' }}>
+                {ratesOpen ? '▴' : '▾'}
               </Text>
             </Pressable>
-          </Card>
-        ) : null}
 
-        <SectionTitle>{t('settings.appearance')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          <Segmented
-            value={db.settings.theme}
-            onChange={setTheme}
-            options={[
-              { value: 'light', label: t('settings.theme.light'), emoji: '☀️' },
-              { value: 'dark', label: t('settings.theme.dark'), emoji: '🌙' },
-            ]}
-          />
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('settings.theme.note')}
-          </Text>
-        </Card>
-
-        <SectionTitle>{t('settings.language')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          <LanguageSwitcher />
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('settings.language.note')}
-          </Text>
-        </Card>
-
-        <SectionTitle>{t('settings.rates.title')}</SectionTitle>
-        <Card style={{ gap: 12 }}>
-          {/* أكورديون: سطر ملخّص واحد، وكل عناصر التحكم موجودة داخل الطيّ */}
-          <Pressable
-            onPress={() => setRatesOpen((open) => !open)}
-            style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
-          >
-            <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
-              {ratesSummary}
-            </Text>
-            {stale ? (
-              <Text style={{ color: theme.expense, fontSize: 12, fontWeight: '900' }}>⚠️</Text>
-            ) : null}
-            <Text style={{ color: theme.muted, fontSize: 15, fontWeight: '900' }}>
-              {ratesOpen ? '▴' : '▾'}
-            </Text>
-          </Pressable>
-
-          {ratesOpen ? (
-            <>
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-                {t('settings.rates.note')}
-              </Text>
-
-              <Btn
-                label={busy ? t('settings.rates.refreshing') : t('settings.rates.refreshBtn')}
-                icon="🔄"
-                variant="soft"
-                disabled={busy}
-                onPress={refreshRates}
-              />
-              {stale ? (
-                <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
-                  {t('settings.rates.stale')}
+            {ratesOpen ? (
+              <>
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  {t('settings.rates.note')}
                 </Text>
-              ) : null}
 
-              {EDITABLE.map((code) => {
-                const parallel = rateQuote(db.settings, code, 'parallel');
-                const official = rateQuote(db.settings, code, 'official');
-                const isEditing = editing === code;
-                return (
-                  <View
-                    key={code}
-                    style={{
-                      gap: 8,
-                      padding: 10,
-                      borderRadius: 14,
-                      backgroundColor: theme.cardAlt,
-                      borderWidth: 1,
-                      borderColor: isEditing ? theme.primary : theme.border,
-                    }}
-                  >
-                    <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
-                      <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14, flex: 1, textAlign: alignText }}>
-                        {CURRENCIES[code].flag ?? ''} {CURRENCIES[code].label}
-                      </Text>
-                      {isEditing ? (
-                        <Text onPress={() => setEditing(null)} style={{ color: theme.primary, fontWeight: '800' }}>
-                          {t('settings.rates.cancel')}
-                        </Text>
-                      ) : (
-                        <Text onPress={() => startEdit(code)} style={{ color: theme.primary, fontWeight: '800', fontSize: 12 }}>
-                          {t('settings.rates.editManual')}
-                        </Text>
-                      )}
-                    </View>
-
-                    <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
-                      <Text style={{ color: theme.muted, fontSize: 11.5 }}>
-                        {t('settings.rates.market')}: {parallel.buy ? t('settings.rates.buySell', { buy: parallel.buy, sell: parallel.sell }) : t('settings.rates.na')}
-                      </Text>
-                      <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(parallel.updatedAt, t)}</Text>
-                    </View>
-                    <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
-                      <Text style={{ color: theme.muted, fontSize: 11.5 }}>
-                        {t('settings.rates.official')}: {official.buy ? t('settings.rates.buySell', { buy: official.buy, sell: official.sell }) : t('settings.rates.naEntered')}
-                      </Text>
-                      <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(official.updatedAt, t)}</Text>
-                    </View>
-
-                    {isEditing ? (
-                      <View style={{ gap: 8, marginTop: 4 }}>
-                        <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
-                          {t('settings.rates.keepAuto')}
-                        </Text>
-                        <View style={{ flexDirection: dirRow, gap: 8 }}>
-                          <Field
-                            label={t('settings.rates.marketBuy')}
-                            value={editParallelBuy}
-                            onChangeText={setEditParallelBuy}
-                            keyboardType="decimal-pad"
-                            style={{ flex: 1 }}
-                          />
-                          <Field
-                            label={t('settings.rates.marketSell')}
-                            value={editParallelSell}
-                            onChangeText={setEditParallelSell}
-                            keyboardType="decimal-pad"
-                            style={{ flex: 1 }}
-                          />
-                        </View>
-                        <View style={{ flexDirection: dirRow, gap: 8 }}>
-                          <Field
-                            label={t('settings.rates.officialBuy')}
-                            value={editOfficialBuy}
-                            onChangeText={setEditOfficialBuy}
-                            keyboardType="decimal-pad"
-                            style={{ flex: 1 }}
-                          />
-                          <Field
-                            label={t('settings.rates.officialSell')}
-                            value={editOfficialSell}
-                            onChangeText={setEditOfficialSell}
-                            keyboardType="decimal-pad"
-                            style={{ flex: 1 }}
-                          />
-                        </View>
-                        <Btn label={t('settings.rates.save')} onPress={saveManual} />
-                      </View>
-                    ) : null}
-                  </View>
-                );
-              })}
-
-              {rateMsg ? (
-                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{rateMsg}</Text>
-              ) : null}
-            </>
-          ) : null}
-        </Card>
-
-        <SectionTitle>{t('security.title')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('security.lock')}</Text>
-          <Segmented
-            value={canLock ? String(db.settings.lockEnabled === true) : 'off'}
-            onChange={(value) => {
-              const wantsLock = value === 'true';
-              // القفل مزدوج: يكفي رمز القفل لتفعيله حتى لو لا توجد بصمة على الجهاز
-              if (wantsLock && !canLock) {
-                setSecurityMsg(
-                  biometric.available
-                    ? t('security.enrollFirst', { label: biometric.label })
-                    : t('security.notAvailable')
-                );
-                return;
-              }
-              updateSettings({ lockEnabled: wantsLock });
-              setSecurityMsg(
-                wantsLock
-                  ? biometric.enrolled
-                    ? t('security.on', { label: biometric.label })
-                    : t('security.pin.enabled')
-                  : t('security.off')
-              );
-            }}
-            options={
-              canLock
-                ? [
-                    { value: 'false', label: t('security.lockDisable'), emoji: '🔓' },
-                    { value: 'true', label: t('security.lockEnable'), emoji: '🔒' },
-                  ]
-                : [{ value: 'off', label: t('security.unavailable'), emoji: '⚠️' }]
-            }
-          />
-
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('security.hideAmounts')}</Text>
-          <Segmented
-            value={String(db.settings.hideAmounts === true)}
-            onChange={(value) => updateSettings({ hideAmounts: value === 'true' })}
-            options={[
-              { value: 'false', label: t('security.visible'), emoji: '👁️' },
-              { value: 'true', label: t('security.hidden'), emoji: '🙈' },
-            ]}
-          />
-          <Divider />
-          <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
-            {t('security.pin.title')}
-          </Text>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('security.pin.note')}
-          </Text>
-          <Text style={{ color: pinSet ? theme.primary : theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {pinSet === null
-              ? '…'
-              : pinSet
-                ? t('security.pin.enabled')
-                : t('security.pin.disabled')}
-          </Text>
-          {pinMode === 'idle' ? (
-            <View style={{ flexDirection: dirRow, gap: 8 }}>
-              <Btn
-                label={pinSet ? t('security.pin.change') : t('security.pin.set')}
-                variant="soft"
-                style={{ flex: 1 }}
-                disabled={pinBusy}
-                onPress={() => {
-                  setPinMsg('');
-                  setPinMode(pinSet ? 'change' : 'set');
-                }}
-              />
-              {pinSet ? (
                 <Btn
-                  label={t('security.pin.remove')}
-                  variant="ghost"
+                  label={busy ? t('settings.rates.refreshing') : t('settings.rates.refreshBtn')}
+                  icon="🔄"
+                  variant="soft"
+                  disabled={busy}
+                  onPress={refreshRates}
+                />
+                {stale ? (
+                  <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
+                    {t('settings.rates.stale')}
+                  </Text>
+                ) : null}
+
+                {EDITABLE.map((code) => {
+                  const parallel = rateQuote(db.settings, code, 'parallel');
+                  const official = rateQuote(db.settings, code, 'official');
+                  const isEditing = editing === code;
+                  return (
+                    <View
+                      key={code}
+                      style={{
+                        gap: 8,
+                        padding: 10,
+                        borderRadius: 14,
+                        backgroundColor: theme.cardAlt,
+                        borderWidth: 1,
+                        borderColor: isEditing ? theme.primary : theme.border,
+                      }}
+                    >
+                      <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
+                        <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14, flex: 1, textAlign: alignText }}>
+                          {CURRENCIES[code].flag ?? ''} {CURRENCIES[code].label}
+                        </Text>
+                        {isEditing ? (
+                          <Text onPress={() => setEditing(null)} style={{ color: theme.primary, fontWeight: '800' }}>
+                            {t('settings.rates.cancel')}
+                          </Text>
+                        ) : (
+                          <Text onPress={() => startEdit(code)} style={{ color: theme.primary, fontWeight: '800', fontSize: 12 }}>
+                            {t('settings.rates.editManual')}
+                          </Text>
+                        )}
+                      </View>
+
+                      <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
+                        <Text style={{ color: theme.muted, fontSize: 11.5 }}>
+                          {t('settings.rates.market')}: {parallel.buy ? t('settings.rates.buySell', { buy: parallel.buy, sell: parallel.sell }) : t('settings.rates.na')}
+                        </Text>
+                        <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(parallel.updatedAt, t)}</Text>
+                      </View>
+                      <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
+                        <Text style={{ color: theme.muted, fontSize: 11.5 }}>
+                          {t('settings.rates.official')}: {official.buy ? t('settings.rates.buySell', { buy: official.buy, sell: official.sell }) : t('settings.rates.naEntered')}
+                        </Text>
+                        <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(official.updatedAt, t)}</Text>
+                      </View>
+
+                      {isEditing ? (
+                        <View style={{ gap: 8, marginTop: 4 }}>
+                          <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+                            {t('settings.rates.keepAuto')}
+                          </Text>
+                          <View style={{ flexDirection: dirRow, gap: 8 }}>
+                            <Field
+                              label={t('settings.rates.marketBuy')}
+                              value={editParallelBuy}
+                              onChangeText={setEditParallelBuy}
+                              keyboardType="decimal-pad"
+                              style={{ flex: 1 }}
+                            />
+                            <Field
+                              label={t('settings.rates.marketSell')}
+                              value={editParallelSell}
+                              onChangeText={setEditParallelSell}
+                              keyboardType="decimal-pad"
+                              style={{ flex: 1 }}
+                            />
+                          </View>
+                          <View style={{ flexDirection: dirRow, gap: 8 }}>
+                            <Field
+                              label={t('settings.rates.officialBuy')}
+                              value={editOfficialBuy}
+                              onChangeText={setEditOfficialBuy}
+                              keyboardType="decimal-pad"
+                              style={{ flex: 1 }}
+                            />
+                            <Field
+                              label={t('settings.rates.officialSell')}
+                              value={editOfficialSell}
+                              onChangeText={setEditOfficialSell}
+                              keyboardType="decimal-pad"
+                              style={{ flex: 1 }}
+                            />
+                          </View>
+                          <Btn label={t('settings.rates.save')} onPress={saveManual} />
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+
+                {rateMsg ? (
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{rateMsg}</Text>
+                ) : null}
+              </>
+            ) : null}
+          </Card>
+
+          <SectionTitle>{t('security.title')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('security.lock')}</Text>
+            <Segmented
+              value={canLock ? String(db.settings.lockEnabled === true) : 'off'}
+              onChange={(value) => {
+                const wantsLock = value === 'true';
+                // القفل مزدوج: يكفي رمز القفل لتفعيله حتى لو لا توجد بصمة على الجهاز
+                if (wantsLock && !canLock) {
+                  setSecurityMsg(
+                    biometric.available
+                      ? t('security.enrollFirst', { label: biometric.label })
+                      : t('security.notAvailable')
+                  );
+                  return;
+                }
+                updateSettings({ lockEnabled: wantsLock });
+                setSecurityMsg(
+                  wantsLock
+                    ? biometric.enrolled
+                      ? t('security.on', { label: biometric.label })
+                      : t('security.pin.enabled')
+                    : t('security.off')
+                );
+              }}
+              options={
+                canLock
+                  ? [
+                      { value: 'false', label: t('security.lockDisable'), emoji: '🔓' },
+                      { value: 'true', label: t('security.lockEnable'), emoji: '🔒' },
+                    ]
+                  : [{ value: 'off', label: t('security.unavailable'), emoji: '⚠️' }]
+              }
+            />
+
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('security.hideAmounts')}</Text>
+            <Segmented
+              value={String(db.settings.hideAmounts === true)}
+              onChange={(value) => updateSettings({ hideAmounts: value === 'true' })}
+              options={[
+                { value: 'false', label: t('security.visible'), emoji: '👁️' },
+                { value: 'true', label: t('security.hidden'), emoji: '🙈' },
+              ]}
+            />
+            <Divider />
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+              {t('security.pin.title')}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              {t('security.pin.note')}
+            </Text>
+            <Text style={{ color: pinSet ? theme.primary : theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              {pinSet === null
+                ? '…'
+                : pinSet
+                  ? t('security.pin.enabled')
+                  : t('security.pin.disabled')}
+            </Text>
+            {pinMode === 'idle' ? (
+              <View style={{ flexDirection: dirRow, gap: 8 }}>
+                <Btn
+                  label={pinSet ? t('security.pin.change') : t('security.pin.set')}
+                  variant="soft"
                   style={{ flex: 1 }}
                   disabled={pinBusy}
                   onPress={() => {
                     setPinMsg('');
-                    setPinMode('remove');
+                    setPinMode(pinSet ? 'change' : 'set');
                   }}
                 />
-              ) : null}
+                {pinSet ? (
+                  <Btn
+                    label={t('security.pin.remove')}
+                    variant="ghost"
+                    style={{ flex: 1 }}
+                    disabled={pinBusy}
+                    onPress={() => {
+                      setPinMsg('');
+                      setPinMode('remove');
+                    }}
+                  />
+                ) : null}
+              </View>
+            ) : (
+              <View style={{ gap: 8 }}>
+                {pinMode !== 'set' ? (
+                  <Field
+                    label={t('security.pin.current')}
+                    value={pinCurrent}
+                    onChangeText={setPinCurrent}
+                    keyboardType="number-pad"
+                    secureTextEntry
+                    maxLength={6}
+                  />
+                ) : null}
+                {pinMode !== 'remove' ? (
+                  <View style={{ gap: 8 }}>
+                    <Field
+                      label={t('security.pin.new')}
+                      value={pinNext}
+                      onChangeText={setPinNext}
+                      keyboardType="number-pad"
+                      secureTextEntry
+                      maxLength={6}
+                      placeholder={t('lock.pinHint')}
+                    />
+                    <Field
+                      label={t('security.pin.confirm')}
+                      value={pinConfirm}
+                      onChangeText={setPinConfirm}
+                      keyboardType="number-pad"
+                      secureTextEntry
+                      maxLength={6}
+                    />
+                  </View>
+                ) : null}
+                <View style={{ flexDirection: dirRow, gap: 8 }}>
+                  <Btn label={t('security.pin.save')} style={{ flex: 1 }} disabled={pinBusy} onPress={submitPin} />
+                  <Btn
+                    label={t('common.cancel')}
+                    variant="soft"
+                    style={{ flex: 1 }}
+                    onPress={resetPinForm}
+                  />
+                </View>
+              </View>
+            )}
+            {pinMsg ? (
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{pinMsg}</Text>
+            ) : null}
+
+            {securityMsg ? (
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{securityMsg}</Text>
+            ) : null}
+          </Card>
+
+          <SectionTitle>{t('cats.title')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            {/* صف واحد مطوي — يفتح الأكورديون عند الضغط */}
+            <Pressable
+              onPress={() => setCatsOpen((open) => !open)}
+              style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
+            >
+              <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+                {t('cats.summary', { n: db.categories.length })}
+              </Text>
+              <Text style={{ color: theme.muted, fontSize: 15, fontWeight: '900' }}>
+                {catsOpen ? '▴' : '▾'}
+              </Text>
+            </Pressable>
+
+            {catsOpen ? (
+              <>
+                <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+                  {t('cats.expenseCount', { n: expenseCats.length })}
+                </Text>
+                {renderCategoryChips(expenseCats)}
+
+                <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+                  {t('cats.incomeCount', { n: incomeCats.length })}
+                </Text>
+                {renderCategoryChips(incomeCats)}
+
+                <Segmented
+                  value={catKind}
+                  onChange={setCatKind}
+                  options={[
+                    { value: 'expense', label: t('cats.kindExpense') },
+                    { value: 'income', label: t('cats.kindIncome') },
+                  ]}
+                />
+                <Field label={t('cats.newName')} value={catName} onChangeText={setCatName} placeholder={t('cats.namePh')} />
+                <Field label={t('cats.emoji')} value={catEmoji} onChangeText={setCatEmoji} placeholder="☕" />
+                <Btn label={t('cats.add')} variant="soft" onPress={submitCategory} />
+                {catMsg ? (
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{catMsg}</Text>
+                ) : null}
+              </>
+            ) : null}
+          </Card>
+
+          <SectionTitle>{t('backup2.title')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              {t('backup2.note')}
+            </Text>
+
+            {/* مجلد محفظتي — التصريح والحالة */}
+            <Text
+              style={{
+                color: folderPerm ? theme.primary : theme.muted,
+                fontSize: 12,
+                fontWeight: '800',
+                textAlign: alignText,
+              }}
+            >
+              {folderPerm ? t('folder.granted') : t('folder.missing')}
+            </Text>
+            <View style={{ flexDirection: dirRow, gap: 8 }}>
+              <Btn
+                label={folderPerm ? t('folder.change') : t('folder.choose')}
+                variant="soft"
+                style={{ flex: 1 }}
+                disabled={folderBusy}
+                onPress={chooseFolder}
+              />
             </View>
-          ) : (
-            <View style={{ gap: 8 }}>
-              {pinMode !== 'set' ? (
+            {spacesCount !== null ? (
+              <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+                {t('backup2.spacesIncluded', { n: spacesCount })}
+              </Text>
+            ) : null}
+            {folderMsg ? (
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{folderMsg}</Text>
+            ) : null}
+
+            <Divider />
+
+            {/* إنشاء نسخة مشفّرة */}
+            <Btn
+              label={t('backup2.now')}
+              icon="🔐"
+              disabled={backupBusy || restoreBusy}
+              onPress={() => startBackup('save')}
+            />
+            <Btn
+              label={t('backup2.share')}
+              icon="📤"
+              variant="soft"
+              disabled={backupBusy || restoreBusy}
+              onPress={() => void shareLastOrStart()}
+            />
+
+            {pinPanel !== 'none' ? (
+              <View
+                style={{
+                  gap: 8,
+                  padding: 10,
+                  borderRadius: 14,
+                  backgroundColor: theme.cardAlt,
+                  borderWidth: 1,
+                  borderColor: theme.border,
+                }}
+              >
+                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+                  {t('backup2.pinTitle')}
+                </Text>
+                <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+                  {t('backup2.pinBody')}
+                </Text>
                 <Field
-                  label={t('security.pin.current')}
-                  value={pinCurrent}
-                  onChangeText={setPinCurrent}
+                  label={t('backup2.pinField')}
+                  value={backupPin}
+                  onChangeText={setBackupPin}
                   keyboardType="number-pad"
                   secureTextEntry
                   maxLength={6}
+                  placeholder={t('lock.pinHint')}
                 />
-              ) : null}
-              {pinMode !== 'remove' ? (
-                <View style={{ gap: 8 }}>
-                  <Field
-                    label={t('security.pin.new')}
-                    value={pinNext}
-                    onChangeText={setPinNext}
-                    keyboardType="number-pad"
-                    secureTextEntry
-                    maxLength={6}
-                    placeholder={t('lock.pinHint')}
+                <View style={{ flexDirection: dirRow, gap: 8 }}>
+                  <Btn
+                    label={backupBusy ? t('backup2.working') : t('backup2.encrypt')}
+                    style={{ flex: 1 }}
+                    disabled={backupBusy}
+                    onPress={() => void runBackup()}
                   />
-                  <Field
-                    label={t('security.pin.confirm')}
-                    value={pinConfirm}
-                    onChangeText={setPinConfirm}
-                    keyboardType="number-pad"
-                    secureTextEntry
-                    maxLength={6}
+                  <Btn
+                    label={t('common.cancel')}
+                    variant="soft"
+                    style={{ flex: 1 }}
+                    disabled={backupBusy}
+                    onPress={() => {
+                      setPinPanel('none');
+                      setBackupPin('');
+                      setPinError('');
+                    }}
                   />
                 </View>
-              ) : null}
-              <View style={{ flexDirection: dirRow, gap: 8 }}>
-                <Btn label={t('security.pin.save')} style={{ flex: 1 }} disabled={pinBusy} onPress={submitPin} />
-                <Btn
-                  label={t('common.cancel')}
-                  variant="soft"
-                  style={{ flex: 1 }}
-                  onPress={resetPinForm}
-                />
+                {pinError ? (
+                  <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{pinError}</Text>
+                ) : null}
               </View>
-            </View>
-          )}
-          {pinMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{pinMsg}</Text>
-          ) : null}
+            ) : null}
 
-          {securityMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{securityMsg}</Text>
-          ) : null}
-        </Card>
-
-        <SectionTitle>{t('cats.title')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          {/* صف واحد مطوي — يفتح الأكورديون عند الضغط */}
-          <Pressable
-            onPress={() => setCatsOpen((open) => !open)}
-            style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
-          >
-            <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
-              {t('cats.summary', { n: db.categories.length })}
-            </Text>
-            <Text style={{ color: theme.muted, fontSize: 15, fontWeight: '900' }}>
-              {catsOpen ? '▴' : '▾'}
-            </Text>
-          </Pressable>
-
-          {catsOpen ? (
-            <>
-              <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
-                {t('cats.expenseCount', { n: expenseCats.length })}
-              </Text>
-              {renderCategoryChips(expenseCats)}
-
-              <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
-                {t('cats.incomeCount', { n: incomeCats.length })}
-              </Text>
-              {renderCategoryChips(incomeCats)}
-
-              <Segmented
-                value={catKind}
-                onChange={setCatKind}
-                options={[
-                  { value: 'expense', label: t('cats.kindExpense') },
-                  { value: 'income', label: t('cats.kindIncome') },
-                ]}
-              />
-              <Field label={t('cats.newName')} value={catName} onChangeText={setCatName} placeholder={t('cats.namePh')} />
-              <Field label={t('cats.emoji')} value={catEmoji} onChangeText={setCatEmoji} placeholder="☕" />
-              <Btn label={t('cats.add')} variant="soft" onPress={submitCategory} />
-              {catMsg ? (
-                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{catMsg}</Text>
-              ) : null}
-            </>
-          ) : null}
-        </Card>
-
-        <SectionTitle>{t('backup2.title')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('backup2.note')}
-          </Text>
-
-          {/* مجلد محفظتي — التصريح والحالة */}
-          <Text
-            style={{
-              color: folderPerm ? theme.primary : theme.muted,
-              fontSize: 12,
-              fontWeight: '800',
-              textAlign: alignText,
-            }}
-          >
-            {folderPerm ? t('folder.granted') : t('folder.missing')}
-          </Text>
-          <View style={{ flexDirection: dirRow, gap: 8 }}>
-            <Btn
-              label={folderPerm ? t('folder.change') : t('folder.choose')}
-              variant="soft"
-              style={{ flex: 1 }}
-              disabled={folderBusy}
-              onPress={chooseFolder}
-            />
-          </View>
-          {spacesCount !== null ? (
-            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
-              {t('backup2.spacesIncluded', { n: spacesCount })}
-            </Text>
-          ) : null}
-          {folderMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{folderMsg}</Text>
-          ) : null}
-
-          <Divider />
-
-          {/* إنشاء نسخة مشفّرة */}
-          <Btn
-            label={t('backup2.now')}
-            icon="🔐"
-            disabled={backupBusy || restoreBusy}
-            onPress={() => startBackup('save')}
-          />
-          <Btn
-            label={t('backup2.share')}
-            icon="📤"
-            variant="soft"
-            disabled={backupBusy || restoreBusy}
-            onPress={() => void shareLastOrStart()}
-          />
-
-          {pinPanel !== 'none' ? (
-            <View
-              style={{
-                gap: 8,
-                padding: 10,
-                borderRadius: 14,
-                backgroundColor: theme.cardAlt,
-                borderWidth: 1,
-                borderColor: theme.border,
-              }}
-            >
-              <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
-                {t('backup2.pinTitle')}
-              </Text>
-              <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
-                {t('backup2.pinBody')}
-              </Text>
-              <Field
-                label={t('backup2.pinField')}
-                value={backupPin}
-                onChangeText={setBackupPin}
-                keyboardType="number-pad"
-                secureTextEntry
-                maxLength={6}
-                placeholder={t('lock.pinHint')}
-              />
-              <View style={{ flexDirection: dirRow, gap: 8 }}>
-                <Btn
-                  label={backupBusy ? t('backup2.working') : t('backup2.encrypt')}
-                  style={{ flex: 1 }}
-                  disabled={backupBusy}
-                  onPress={() => void runBackup()}
-                />
-                <Btn
-                  label={t('common.cancel')}
-                  variant="soft"
-                  style={{ flex: 1 }}
-                  disabled={backupBusy}
-                  onPress={() => {
-                    setPinPanel('none');
-                    setBackupPin('');
-                    setPinError('');
-                  }}
-                />
+            {backupBusy ? (
+              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+                <ActivityIndicator color={theme.primary} />
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  {t('backup2.working')}
+                </Text>
               </View>
-              {pinError ? (
-                <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{pinError}</Text>
-              ) : null}
-            </View>
-          ) : null}
+            ) : null}
+            {backupMsg ? (
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{backupMsg}</Text>
+            ) : null}
 
-          {backupBusy ? (
-            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-              <ActivityIndicator color={theme.primary} />
+            <Divider />
+
+            {/* قائمة النسخ: الداخلية + مجلد محفظتي */}
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+              {t('folder.importFolder')}
+            </Text>
+            {folderFiles.length === 0 ? (
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-                {t('backup2.working')}
+                {t('backup2.noBackups')}
               </Text>
-            </View>
-          ) : null}
-          {backupMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{backupMsg}</Text>
-          ) : null}
-
-          <Divider />
-
-          {/* قائمة النسخ: الداخلية + مجلد محفظتي */}
-          <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
-            {t('folder.importFolder')}
-          </Text>
-          {folderFiles.length === 0 ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-              {t('backup2.noBackups')}
-            </Text>
-          ) : (
-            folderFiles.map((entry) => {
-              const selected = pendingRestore?.uri === entry.uri;
-              return (
-                <Pressable
-                  key={entry.uri}
-                  onPress={() => {
-                    if (!restoreBusy) startRestore(entry);
-                  }}
-                  style={{
-                    paddingVertical: 6,
-                    paddingHorizontal: 8,
-                    borderRadius: 10,
-                    backgroundColor: selected ? theme.cardAlt : 'transparent',
-                    borderWidth: selected ? 1 : 0,
-                    borderColor: theme.primary,
-                  }}
-                >
-                  <Text
+            ) : (
+              folderFiles.map((entry) => {
+                const selected = pendingRestore?.uri === entry.uri;
+                return (
+                  <Pressable
+                    key={entry.uri}
+                    onPress={() => {
+                      if (!restoreBusy) openRestoreModal(entry);
+                    }}
                     style={{
-                      color: selected ? theme.primary : theme.text,
-                      fontSize: 12.5,
-                      fontWeight: selected ? '900' : '700',
-                      textAlign: alignText,
+                      paddingVertical: 6,
+                      paddingHorizontal: 8,
+                      borderRadius: 10,
+                      backgroundColor: selected ? theme.cardAlt : 'transparent',
+                      borderWidth: selected ? 1 : 0,
+                      borderColor: theme.primary,
                     }}
                   >
-                    📄 {entry.name}
-                  </Text>
-                </Pressable>
-              );
-            })
-          )}
-          <Btn
-            label={t('backup2.refresh')}
-            variant="ghost"
-            small
-            disabled={folderBusy || restoreBusy}
-            onPress={() => {
-              setFolderMsg('');
-              void refreshFolderList();
-            }}
-          />
-
-          <Divider />
-
-          {/*
-            استرجاع نسخة مشفّرة — نموذج الاسترجاع كله (حقل الرمز + الاسترجاع من
-            ملف خارجي + استيراد النسخة القديمة) انتقل إلى نافذة منبثقة تُفتح من هنا،
-            فلم يبقَ حقل PIN ظاهر دائماً يأخذ مساحة في القائمة.
-          */}
-          <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
-            {t('backup2.restoreTitle')}
-          </Text>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('backup2.restoreNote')}
-          </Text>
-          {pendingRestore ? (
-            <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: '800', textAlign: alignText }}>
-              📄 {pendingRestore.name}
-            </Text>
-          ) : null}
-          <Btn
-            label={t('backup2.restoreTitle')}
-            icon="📥"
-            variant="soft"
-            disabled={restoreBusy || folderBusy}
-            onPress={() => openRestoreModal()}
-          />
-          {restoreMsg ? (
-            <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{restoreMsg}</Text>
-          ) : null}
-
-          <Divider />
-
-          {/* النسخ الداخلية اليومية — مدمجة ومصغّرة */}
-          <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
-            {t('backup2.daily')}
-          </Text>
-          {backups.length === 0 ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-              {t('backups.empty')}
-            </Text>
-          ) : (
-            backups.map((item) => (
-              <View
-                key={item.day}
-                style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
-              >
-                <Text style={{ color: theme.text, fontSize: 11.5, flex: 1, textAlign: alignText }}>
-                  {backupLabel(item)}
-                </Text>
-                {restoreArmed === item.day ? (
-                  <View style={{ flexDirection: dirRow, gap: 6 }}>
                     <Text
-                      onPress={() => restoreBackup(item)}
-                      style={{ color: theme.expense, fontWeight: '900', fontSize: 11.5 }}
-                    >
-                      {t('backups.confirmRestore')}
-                    </Text>
-                    <Text
-                      onPress={() => setRestoreArmed(null)}
-                      style={{ color: theme.muted, fontWeight: '800', fontSize: 11.5 }}
-                    >
-                      {t('settings.rates.cancel')}
-                    </Text>
-                  </View>
-                ) : (
-                  <Text
-                    onPress={() => setRestoreArmed(item.day)}
-                    style={{ color: theme.primary, fontWeight: '800', fontSize: 11.5 }}
-                  >
-                    {t('backups.restore')}
-                  </Text>
-                )}
-              </View>
-            ))
-          )}
-          {preRestore ? (
-            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-              <Text style={{ color: theme.muted, fontSize: 11, flex: 1, textAlign: alignText }}>
-                {t('backups.safetyCopy')}
-              </Text>
-              <Text
-                onPress={undoRestore}
-                style={{ color: theme.primary, fontWeight: '800', fontSize: 11.5 }}
-              >
-                {t('backups.undo')}
-              </Text>
-            </View>
-          ) : null}
-        </Card>
-
-        <SectionTitle>{t('export.title')}</SectionTitle>
-        <Card>
-          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8, textAlign: alignText }}>
-            {t('export.note')}
-          </Text>
-          <Btn label={t('export.pdfMonth')} onPress={() => void exportMonthlyPdfQuietly()} />
-          <Btn
-            label={t('export.csvAll')}
-            variant="soft"
-            onPress={() => void exportCsvQuietly()}
-            style={{ marginTop: 8 }}
-          />
-          {exportMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, marginTop: 8, textAlign: alignText }}>
-              {exportMsg}
-            </Text>
-          ) : null}
-        </Card>
-
-        <SectionTitle>{t('csv.title')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{t('csv.hint')}</Text>
-          <Btn
-            label={t('settings.importCsv')}
-            icon="📥"
-            variant="soft"
-            onPress={() => router.push('/import-csv')}
-          />
-        </Card>
-
-        <SectionTitle>{t('settings.notifyTitle')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('settings.notifyHint')}
-          </Text>
-          <Btn
-            label={t('settings.notifyRefresh')}
-            icon="🔔"
-            variant="soft"
-            onPress={rescheduleNotifications}
-          />
-          {notifyMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{notifyMsg}</Text>
-          ) : null}
-        </Card>
-
-        <SectionTitle>{t('profiles.switch')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          <Btn label={t('profiles.switchHint')} variant="soft" onPress={() => router.push('/profiles')} />
-        </Card>
-
-        {/* مستخدمو الجهاز: بطاقة إدارة للمدير، وزر خروج فقط لبقية المستخدمين */}
-        <SectionTitle>{t('users.title')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          {usersAdmin ? (
-            <>
-              <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
-                {t('users.adminCardTitle')}
-              </Text>
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-                {t('users.adminCardNote')}
-              </Text>
-              <Field
-                label={t('users.newName')}
-                value={newUserName}
-                onChangeText={setNewUserName}
-                placeholder={t('profiles.namePlaceholder')}
-                maxLength={40}
-              />
-              <Btn
-                label={t('users.add')}
-                icon="➕"
-                variant="soft"
-                disabled={usersBusy || !newUserName.trim()}
-                onPress={() => void addDeviceUser()}
-              />
-              <Divider />
-              {deviceUsers.length === 0 ? (
-                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-                  {t('users.adminOnly')}
-                </Text>
-              ) : (
-                deviceUsers.map((user) => {
-                  const isActive = user.id === activeUserId;
-                  // شارة «مدير» للعلم الصريح؛ وإن غاب العلم فالمستخدم النشِط مدير بالضرورة هنا
-                  const isAdminUser = user.isAdmin === true || isActive;
-                  return (
-                    <Pressable
-                      key={user.id}
-                      onPress={() => void switchDeviceUser(user)}
-                      disabled={usersBusy || isActive}
                       style={{
-                        flexDirection: dirRow,
-                        alignItems: 'center',
-                        gap: 8,
-                        paddingVertical: 6,
-                        paddingHorizontal: 8,
-                        borderRadius: 10,
-                        backgroundColor: isActive ? theme.cardAlt : 'transparent',
-                        borderWidth: isActive ? 1 : 0,
-                        borderColor: theme.primary,
+                        color: selected ? theme.primary : theme.text,
+                        fontSize: 12.5,
+                        fontWeight: selected ? '900' : '700',
+                        textAlign: alignText,
                       }}
                     >
+                      📄 {entry.name}
+                    </Text>
+                  </Pressable>
+                );
+              })
+            )}
+            <Btn
+              label={t('backup2.refresh')}
+              variant="ghost"
+              small
+              disabled={folderBusy || restoreBusy}
+              onPress={() => {
+                setFolderMsg('');
+                void refreshFolderList();
+              }}
+            />
+
+            <Divider />
+
+            {/*
+              استرجاع نسخة مشفّرة — الرمز والاختيار والاستيراد الخارجي والنسخة
+              القديمة كلها داخل النافذة المنبثقة، فلا نكرّر الشرح هنا (كان
+              العنوان والشرح ومعاينة الملف مكرّرة في البطاقة وفي النافذة معاً).
+            */}
+            <Btn
+              label={t('backup2.restoreTitle')}
+              icon="📥"
+              variant="soft"
+              disabled={restoreBusy || folderBusy}
+              onPress={() => openRestoreModal()}
+            />
+            {restoreMsg ? (
+              <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{restoreMsg}</Text>
+            ) : null}
+
+            <Divider />
+
+            {/* النسخ الداخلية اليومية — مدمجة ومصغّرة */}
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+              {t('backup2.daily')}
+            </Text>
+            {backups.length === 0 ? (
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                {t('backups.empty')}
+              </Text>
+            ) : (
+              backups.map((item) => (
+                <View
+                  key={item.day}
+                  style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
+                >
+                  <Text style={{ color: theme.text, fontSize: 11.5, flex: 1, textAlign: alignText }}>
+                    {backupLabel(item)}
+                  </Text>
+                  {restoreArmed === item.day ? (
+                    <View style={{ flexDirection: dirRow, gap: 6 }}>
                       <Text
+                        onPress={() => restoreBackup(item)}
+                        style={{ color: theme.expense, fontWeight: '900', fontSize: 11.5 }}
+                      >
+                        {t('backups.confirmRestore')}
+                      </Text>
+                      <Text
+                        onPress={() => setRestoreArmed(null)}
+                        style={{ color: theme.muted, fontWeight: '800', fontSize: 11.5 }}
+                      >
+                        {t('settings.rates.cancel')}
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text
+                      onPress={() => setRestoreArmed(item.day)}
+                      style={{ color: theme.primary, fontWeight: '800', fontSize: 11.5 }}
+                    >
+                      {t('backups.restore')}
+                    </Text>
+                  )}
+                </View>
+              ))
+            )}
+            {preRestore ? (
+              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+                <Text style={{ color: theme.muted, fontSize: 11, flex: 1, textAlign: alignText }}>
+                  {t('backups.safetyCopy')}
+                </Text>
+                <Text
+                  onPress={undoRestore}
+                  style={{ color: theme.primary, fontWeight: '800', fontSize: 11.5 }}
+                >
+                  {t('backups.undo')}
+                </Text>
+              </View>
+            ) : null}
+          </Card>
+
+          <SectionTitle>{t('export.title')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+              {t('export.note')}
+            </Text>
+            <Btn label={t('export.pdfMonth')} onPress={() => void exportMonthlyPdfQuietly()} />
+            <Btn
+              label={t('export.csvAll')}
+              variant="soft"
+              onPress={() => void exportCsvQuietly()}
+            />
+            {exportMsg ? (
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                {exportMsg}
+              </Text>
+            ) : null}
+          </Card>
+
+          <SectionTitle>{t('csv.title')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{t('csv.hint')}</Text>
+            <Btn
+              label={t('settings.importCsv')}
+              icon="📥"
+              variant="soft"
+              onPress={() => router.push('/import-csv')}
+            />
+          </Card>
+
+          <SectionTitle>{t('settings.notifyTitle')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              {t('settings.notifyHint')}
+            </Text>
+            <Btn
+              label={t('settings.notifyRefresh')}
+              icon="🔔"
+              variant="soft"
+              onPress={rescheduleNotifications}
+            />
+            {notifyMsg ? (
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{notifyMsg}</Text>
+            ) : null}
+          </Card>
+
+          {/* التحقق من التحديثات: عرض فقط — لا تنزيل ولا تثبيت من داخل التطبيق */}
+          <SectionTitle>{t('update.title')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+                {t('update.title')}
+              </Text>
+              {/* الإصدار الحالي قيمة تقنية لاتينية — تُعرض كبيانات لا كنص مترجم */}
+              {currentVersion ? (
+                <Tag label={`v${currentVersion}`} color={theme.muted} bg={theme.cardAlt} />
+              ) : null}
+            </View>
+
+            {updState === 'available' && updInfo ? (
+              <Text style={{ color: theme.primary, fontSize: 12.5, fontWeight: '800', textAlign: alignText }}>
+                {t('update.available', { v: updInfo.version })}
+              </Text>
+            ) : updState === 'current' ? (
+              <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+                {t('update.upToDate', { v: currentVersion })}
+              </Text>
+            ) : updState === 'failed' ? (
+              <Text style={{ color: theme.expense, fontSize: 12, textAlign: alignText }}>
+                {t('update.failed')}
+              </Text>
+            ) : null}
+
+            {updState === 'available' && updInfo && updInfo.notes.trim() ? (
+              <>
+                <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: '800', textAlign: alignText }}>
+                  {t('update.notes')}
+                </Text>
+                <Text style={{ color: theme.text, fontSize: 11.5, lineHeight: 19, textAlign: alignText }}>
+                  {updInfo.notes}
+                </Text>
+              </>
+            ) : null}
+
+            <Btn
+              label={updBusy ? t('update.checking') : t('update.check')}
+              icon="🔄"
+              variant="soft"
+              disabled={updBusy}
+              onPress={() => void runUpdateCheck()}
+            />
+
+            {updState === 'available' && updInfo ? (
+              // نسخة أمان مشفّرة أولاً، ثم نافذة تأكيد — ثم فتح صفحة الإصدار فقط
+              <Btn label={t('update.open')} icon="🌐" onPress={() => void openUpdate(updInfo)} />
+            ) : null}
+
+            <Btn
+              label={t('update.playStore')}
+              icon="🛍️"
+              variant="ghost"
+              small
+              onPress={() => {
+                // رابط المتجر فقط: التنزيل والتثبيت يبقيان بيد نظام الجهاز
+                Linking.openURL(playStoreUrl()).catch(() => {});
+              }}
+            />
+
+            <Divider />
+
+            {/* فحص السلامة: قراءة فقط، بلا «إصلاح» تلقائي وبلا أي إجراء تدميري */}
+            <Text
+              style={{
+                color: integrity.ok ? theme.primary : theme.expense,
+                fontSize: 11.5,
+                textAlign: alignText,
+              }}
+            >
+              {integrity.ok
+                ? t('settings.integrityOk')
+                : t('settings.integrityWarn', { n: integrity.issues.length })}
+            </Text>
+          </Card>
+
+          <SectionTitle>{t('profiles.switch')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <Btn label={t('profiles.switchHint')} variant="soft" onPress={() => router.push('/profiles')} />
+          </Card>
+
+          {/* مستخدمو الجهاز: بطاقة إدارة للمدير، وزر خروج فقط لبقية المستخدمين */}
+          <SectionTitle>{t('users.title')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            {usersAdmin ? (
+              <>
+                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+                  {t('users.adminCardTitle')}
+                </Text>
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  {t('users.adminCardNote')}
+                </Text>
+                <Field
+                  label={t('users.newName')}
+                  value={newUserName}
+                  onChangeText={setNewUserName}
+                  placeholder={t('profiles.namePlaceholder')}
+                  maxLength={40}
+                />
+                <Btn
+                  label={t('users.add')}
+                  icon="➕"
+                  variant="soft"
+                  disabled={usersBusy || !newUserName.trim()}
+                  onPress={() => void addDeviceUser()}
+                />
+                <Divider />
+                {deviceUsers.length === 0 ? (
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                    {t('users.adminOnly')}
+                  </Text>
+                ) : (
+                  deviceUsers.map((user) => {
+                    const isActive = user.id === activeUserId;
+                    // شارة «مدير» للعلم الصريح؛ وإن غاب العلم فالمستخدم النشِط مدير بالضرورة هنا
+                    const isAdminUser = user.isAdmin === true || isActive;
+                    return (
+                      <Pressable
+                        key={user.id}
+                        onPress={() => void switchDeviceUser(user)}
+                        disabled={usersBusy || isActive}
                         style={{
-                          flex: 1,
-                          color: isActive ? theme.primary : theme.text,
-                          fontSize: 12.5,
-                          fontWeight: isActive ? '900' : '700',
-                          textAlign: alignText,
+                          flexDirection: dirRow,
+                          alignItems: 'center',
+                          gap: 8,
+                          paddingVertical: 6,
+                          paddingHorizontal: 8,
+                          borderRadius: 10,
+                          backgroundColor: isActive ? theme.cardAlt : 'transparent',
+                          borderWidth: isActive ? 1 : 0,
+                          borderColor: theme.primary,
                         }}
                       >
-                        👤 {user.name}
-                      </Text>
-                      {isActive ? (
-                        <Tag label={t('users.current')} color={theme.primary} bg={theme.cardAlt} />
-                      ) : null}
-                      {isAdminUser ? (
-                        <Tag label={t('users.adminBadge')} color={theme.muted} bg={theme.cardAlt} />
-                      ) : null}
-                    </Pressable>
-                  );
-                })
-              )}
-            </>
-          ) : null}
+                        <Text
+                          style={{
+                            flex: 1,
+                            color: isActive ? theme.primary : theme.text,
+                            fontSize: 12.5,
+                            fontWeight: isActive ? '900' : '700',
+                            textAlign: alignText,
+                          }}
+                        >
+                          👤 {user.name}
+                        </Text>
+                        {isActive ? (
+                          <Tag label={t('users.current')} color={theme.primary} bg={theme.cardAlt} />
+                        ) : null}
+                        {isAdminUser ? (
+                          <Tag label={t('users.adminBadge')} color={theme.muted} bg={theme.cardAlt} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })
+                )}
+              </>
+            ) : null}
 
-          <Btn
-            label={t('users.logout')}
-            icon="🚪"
-            variant={usersAdmin ? 'ghost' : 'soft'}
-            disabled={usersBusy}
-            onPress={() => void logoutDeviceUser()}
-          />
-          {usersMsg ? (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{usersMsg}</Text>
-          ) : null}
-        </Card>
-
-        <SectionTitle>{t('danger.title')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          {/* نطاق المسح صريح: المساحة الحالية فقط، لا بقية مساحات المستخدم */}
-          <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
-            {t('danger.scopeNote')}
-          </Text>
-          {confirmReset ? (
-            <View style={{ flexDirection: dirRow, gap: 8 }}>
-              <Btn
-                label={t('danger.confirmWipe')}
-                variant="danger"
-                style={{ flex: 1 }}
-                onPress={async () => {
-                  await resetAll();
-                  setConfirmReset(false);
-                  setBackupMsg(t('danger.wiped'));
-                }}
-              />
-              <Btn label={t('danger.cancel')} variant="soft" style={{ flex: 1 }} onPress={() => setConfirmReset(false)} />
-            </View>
-          ) : (
             <Btn
-              label={t('danger.wipeAll')}
-              icon="🗑️"
-              variant="danger"
-              onPress={() => setConfirmReset(true)}
+              label={t('users.logout')}
+              icon="🚪"
+              variant={usersAdmin ? 'ghost' : 'soft'}
+              disabled={usersBusy}
+              onPress={() => void logoutDeviceUser()}
             />
-          )}
-          <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
-            {t('settings.footer', { ver: Constants.expoConfig?.version ?? '' })}
-          </Text>
-        </Card>
+            {usersMsg ? (
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{usersMsg}</Text>
+            ) : null}
+          </Card>
 
-        {/*
-          نافذة الاسترجاع: حقل رمز النسخة + الاسترجاع + الاسترجاع من ملف خارجي
-          + استيراد النسخة القديمة .json — كلها هنا حتى لا يأخذ النموذج مساحة ثابتة.
-        */}
-        <KeyboardAwareModal
-          visible={restoreModalOpen}
-          onClose={() => {
-            if (restoreBusy) return;
-            setRestoreModalOpen(false);
-          }}
-          title={t('backup2.restoreTitle')}
-          footer={
-            <View style={{ flexDirection: dirRow, gap: 8 }}>
-              <Btn
-                label={restoreBusy ? t('settings.workingDecrypt') : t('backups.restore')}
-                style={{ flex: 1 }}
-                disabled={restoreBusy || !pendingRestore}
-                onPress={() => void runRestore()}
-              />
-              <Btn
-                label={t('common.close')}
-                variant="soft"
-                style={{ flex: 1 }}
-                disabled={restoreBusy}
-                onPress={() => setRestoreModalOpen(false)}
-              />
-            </View>
-          }
-        >
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-            {t('backup2.restoreNote')}
-          </Text>
-          {pendingRestore ? (
-            <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800', textAlign: alignText }}>
-              📄 {pendingRestore.name}
+          <SectionTitle>{t('danger.title')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            {/* نطاق المسح صريح: المساحة الحالية فقط، لا بقية مساحات المستخدم */}
+            <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
+              {t('danger.scopeNote')}
             </Text>
-          ) : (
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-              {t('backup2.noBackups')}
+            {confirmReset ? (
+              <View style={{ flexDirection: dirRow, gap: 8 }}>
+                <Btn
+                  label={t('danger.confirmWipe')}
+                  variant="danger"
+                  style={{ flex: 1 }}
+                  onPress={async () => {
+                    await resetAll();
+                    setConfirmReset(false);
+                    setBackupMsg(t('danger.wiped'));
+                  }}
+                />
+                <Btn label={t('danger.cancel')} variant="soft" style={{ flex: 1 }} onPress={() => setConfirmReset(false)} />
+              </View>
+            ) : (
+              <Btn
+                label={t('danger.wipeAll')}
+                icon="🗑️"
+                variant="danger"
+                onPress={() => setConfirmReset(true)}
+              />
+            )}
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+              {t('settings.footer', { ver: Constants.expoConfig?.version ?? '' })}
             </Text>
-          )}
-          <Field
-            label={t('backup2.pinField')}
-            value={restorePin}
-            onChangeText={setRestorePin}
-            keyboardType="number-pad"
-            secureTextEntry
-            maxLength={6}
-            placeholder={t('lock.pinHint')}
-          />
-          <Btn
-            label={t('folder.importExternal')}
-            variant="soft"
-            disabled={restoreBusy || folderBusy}
-            onPress={() => void pickExternalBackup()}
-          />
-          {restoreBusy ? (
-            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-              <ActivityIndicator color={theme.primary} />
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
-                {t('settings.workingDecrypt')}
-              </Text>
-            </View>
-          ) : null}
-          {restoreMsg ? (
-            <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{restoreMsg}</Text>
-          ) : null}
+          </Card>
 
-          <Divider />
-          {/* توافق خلفي: نسخة .json القديمة */}
-          <Btn
-            label={t('backup2.legacyImport')}
-            variant="ghost"
-            small
-            onPress={() => {
+          {/*
+            نافذة الاسترجاع: حقل رمز النسخة + الاسترجاع + الاسترجاع من ملف خارجي
+            + استيراد النسخة القديمة .json — كلها هنا حتى لا يأخذ النموذج مساحة ثابتة.
+          */}
+          <KeyboardAwareModal
+            visible={restoreModalOpen}
+            onClose={() => {
+              if (restoreBusy) return;
               setRestoreModalOpen(false);
-              void legacyImport();
             }}
-          />
-          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
-            {t('backup2.legacyNote')}
-          </Text>
-        </KeyboardAwareModal>
+            title={t('backup2.restoreTitle')}
+            footer={
+              <View style={{ flexDirection: dirRow, gap: 8 }}>
+                <Btn
+                  label={restoreBusy ? t('settings.workingDecrypt') : t('backups.restore')}
+                  style={{ flex: 1 }}
+                  disabled={restoreBusy || !pendingRestore}
+                  onPress={() => void runRestore()}
+                />
+                <Btn
+                  label={t('common.close')}
+                  variant="soft"
+                  style={{ flex: 1 }}
+                  disabled={restoreBusy}
+                  onPress={() => setRestoreModalOpen(false)}
+                />
+              </View>
+            }
+          >
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              {t('backup2.restoreNote')}
+            </Text>
+            {pendingRestore ? (
+              <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800', textAlign: alignText }}>
+                📄 {pendingRestore.name}
+              </Text>
+            ) : (
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                {t('backup2.noBackups')}
+              </Text>
+            )}
+            <Field
+              label={t('backup2.pinField')}
+              value={restorePin}
+              onChangeText={setRestorePin}
+              keyboardType="number-pad"
+              secureTextEntry
+              maxLength={6}
+              placeholder={t('lock.pinHint')}
+            />
+            <Btn
+              label={t('folder.importExternal')}
+              variant="soft"
+              disabled={restoreBusy || folderBusy}
+              onPress={() => void pickExternalBackup()}
+            />
+            {restoreBusy ? (
+              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+                <ActivityIndicator color={theme.primary} />
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  {t('settings.workingDecrypt')}
+                </Text>
+              </View>
+            ) : null}
+            {restoreMsg ? (
+              <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{restoreMsg}</Text>
+            ) : null}
+
+            <Divider />
+            {/* توافق خلفي: نسخة .json القديمة */}
+            <Btn
+              label={t('backup2.legacyImport')}
+              variant="ghost"
+              small
+              onPress={() => {
+                setRestoreModalOpen(false);
+                void legacyImport();
+              }}
+            />
+            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
+              {t('backup2.legacyNote')}
+            </Text>
+          </KeyboardAwareModal>
+        </KeyboardAwareScrollView>
       </Screen>
       <TabBar />
     </View>

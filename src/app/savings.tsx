@@ -18,11 +18,17 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
 export default function SavingsScreen() {
-  const { align: alignText, row: dirRow } = useDir();
+  const { align: alignText, row: dirRow, isRTL } = useDir();
   const { t } = useI18n();
   const { db, theme } = useStore();
   const router = useRouter();
   const hide = db.settings.hideAmounts === true;
+
+  /**
+   * اتجاه الكتابة الصريح لكل نص: «المدفوع/الهدف» والفواصل الرقمية تُعاد ترتيبها
+   * بصرياً في الـ bidi إن لم يُثبَّت اتجاه السطر — فنثبّته من لغة الواجهة.
+   */
+  const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
 
   const totalSyp = db.goals.reduce((s, g) => s + toSypMinor(g.saved, g.currency, db.settings), 0);
   const totalUsd = fromSypMinor(totalSyp, 'USD', db.settings);
@@ -53,16 +59,50 @@ export default function SavingsScreen() {
         />
 
         <Card tone="primary" style={{ gap: 6 }}>
-          <Text style={{ color: theme.onPrimary, opacity: 0.82, fontSize: 12.5, textAlign: alignText }}>
+          <Text
+            style={{
+              color: theme.onPrimary,
+              opacity: 0.82,
+              fontSize: 12.5,
+              textAlign: alignText,
+              writingDirection: writingDir,
+            }}
+          >
             {t('savings.total')}
           </Text>
-          <Text style={{ color: theme.onPrimary, fontSize: 25, fontWeight: '900', textAlign: alignText }}>
+          <Text
+            style={{
+              color: theme.onPrimary,
+              fontSize: 25,
+              fontWeight: '900',
+              textAlign: alignText,
+              writingDirection: writingDir,
+            }}
+          >
             {formatMoney(totalSyp, 'SYP', { hidden: hide })}
           </Text>
-          <Text style={{ color: theme.onPrimary, opacity: 0.9, fontSize: 15, fontWeight: '700', textAlign: alignText }}>
+          <Text
+            style={{
+              color: theme.onPrimary,
+              opacity: 0.9,
+              fontSize: 15,
+              fontWeight: '700',
+              textAlign: alignText,
+              writingDirection: writingDir,
+            }}
+          >
             {formatMoney(totalUsd, 'USD', { hidden: hide })}
           </Text>
-          <Text style={{ color: theme.onPrimary, opacity: 0.72, fontSize: 11.5, textAlign: alignText, marginTop: 2 }}>
+          <Text
+            style={{
+              color: theme.onPrimary,
+              opacity: 0.72,
+              fontSize: 11.5,
+              textAlign: alignText,
+              writingDirection: writingDir,
+              marginTop: 2,
+            }}
+          >
             {t('savings.ofGoals', {
               syp: formatMoney(targetSyp, 'SYP', { hidden: hide }),
               usd: formatMoney(targetUsd, 'USD', { hidden: hide }),
@@ -93,24 +133,60 @@ export default function SavingsScreen() {
                   <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 18 }}>{done ? '🏆' : '🎯'}</Text>
                     <Text
-                      style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: alignText }}
+                      style={{
+                        color: theme.text,
+                        fontWeight: '800',
+                        fontSize: 15.5,
+                        flex: 1,
+                        textAlign: alignText,
+                        writingDirection: writingDir,
+                      }}
                     >
                       {goal.name}
                     </Text>
-                    <Text style={{ color: done ? theme.income : theme.primary, fontWeight: '800', fontSize: 14 }}>
+                    {/* النسبة رقم لاتيني: تثبيت اتجاه الكتابة يمنع انقلاب علامة % حوله */}
+                    <Text
+                      style={{
+                        color: done ? theme.income : theme.primary,
+                        fontWeight: '800',
+                        fontSize: 14,
+                        writingDirection: writingDir,
+                      }}
+                    >
                       {percent(goal.saved, goal.target)}%
-                    </Text>                  </View>
+                    </Text>
+                  </View>
                   <ProgressBar value={ratio} color={done ? theme.income : theme.primary} />
+                  {/* المدفوع أولاً ثم الهدف: منطقياً واحد، والانعكاس البصري يتولاه الجذر */}
                   <View style={{ flexDirection: dirRow, justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <Text style={{ color: theme.text, fontSize: 12.5, fontWeight: '700' }} numberOfLines={1}>
+                    <Text
+                      style={{
+                        color: theme.text,
+                        fontSize: 12.5,
+                        fontWeight: '700',
+                        writingDirection: writingDir,
+                      }}
+                      numberOfLines={1}
+                    >
                       {formatMoney(goal.saved, goal.currency, { hidden: hide })}
                     </Text>
-                    <Text style={{ color: theme.muted, fontSize: 12 }} numberOfLines={1} ellipsizeMode="middle">
+                    <Text
+                      style={{ color: theme.muted, fontSize: 12, writingDirection: writingDir }}
+                      numberOfLines={1}
+                      ellipsizeMode="middle"
+                    >
                       {t('savings.goalTarget', { target: formatMoney(goal.target, goal.currency, { hidden: hide }) })}
                     </Text>
                   </View>
                   {goal.note ? (
-                    <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                    <Text
+                      style={{
+                        color: theme.muted,
+                        fontSize: 11.5,
+                        textAlign: alignText,
+                        writingDirection: writingDir,
+                      }}
+                    >
                       {goal.note}
                     </Text>
                   ) : null}

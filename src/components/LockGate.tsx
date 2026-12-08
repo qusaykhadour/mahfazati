@@ -8,6 +8,7 @@ import {
   authenticate,
   checkBiometric,
   getProfileLockEnabled,
+  type BiometricStatus,
 } from '../lib/security';
 import {
   clearUserGate,
@@ -55,6 +56,8 @@ const PAD_ROWS: readonly (readonly string[])[] = [
 
 /** أقصى انتظار لقراءة بوابة المستخدمين قبل الفتح الاحتياطي (فشل مفتوح) */
 const USER_GATE_TIMEOUT_MS = 2500;
+/** أقصى انتظار لقراءة قفل الجهاز (بصمة/رمز الشاشة) قبل تجاوز الطبقة الإضافية */
+const DEVICE_LOCK_TIMEOUT_MS = 2500;
 
 /**
  * تنفيذ وعد بمهلة: إن تجاوزت المهلة (تخزين معلّق) نُعيد القيمة الاحتياطية.
@@ -73,6 +76,20 @@ function withTimeout<T>(task: Promise<T>, ms: number, fallback: T): Promise<T> {
     timer = setTimeout(() => finish(fallback), ms);
     task.then((value) => finish(value)).catch(() => finish(fallback));
   });
+}
+
+/**
+ * هل الجهاز محمي بقفل نظامي (بصمة/وجه/رمز شاشة)؟ يُستعمل لقفل الجهاز **قبل** بوابة
+ * المستخدمين كي لا تظهر أسماء المستخدمين على جهاز مقفول.
+ * فشل الاستدعاء = لا قفل جهاز: البوابة العادية تبقى قائمة، ولا نُحبس المستخدم أبداً.
+ */
+async function readDeviceLock(): Promise<BiometricStatus | null> {
+  try {
+    const status = await checkBiometric();
+    return status.available && status.enrolled ? status : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -105,6 +122,16 @@ function withTimeout<T>(task: Promise<T>, ms: number, fallback: T): Promise<T> {
  * المستخدم المختار؛ وإن كان القفل مطفأً في تلك المساحة يدخل مباشرة. مع مستخدم واحد
  * لا تظهر البوابة إطلاقاً (السلوك القديم). تسجيل الخروج من أي شاشة يرفع علم البوابة
  * ويُطلق مستمع الوحدة، فتعود البوابة فوراً بلا أي حذف للبيانات.
+ *
+ * 🔒 قفل الجهاز **قبل** بوابة المستخدمين (ترتيب إلزامي): إن كان الجهاز محمياً بقفل
+ * نظامي (بصمة/وجه/رمز شاشة — `checkBiometric().available && enrolled`) وكان على
+ * الجهاز أكثر من مستخدم، فلا تُعرض أسماء المستخدمين إطلاقاً قبل نجاح
+ * `authenticate(t('lock.deviceFirst'))`. الشاشة المعروضة حينها هي شاشة القفل العادية
+ * (بلا لوحة رمز — رمز المستخدم لا معنى له قبل اختيار المستخدم)، والمحتوى يبقى
+ * مركّباً تحتها. أي إلغاء أو فشل = بقاء الأسماء مخفية مع زر محاولة يدوي (بلا أي
+ * محاولة تلقائية مكرّرة: نفس حراس `isAuthenticatingRef` وقاطع التيار والعاصفة).
+ * النجاح لا يفتح التطبيق: يُنزع الغطاء فقط فتُعرض بوابة الاختيار، ثم يأتي قفل
+ * المساحة المختارة كالمعتاد. جهاز بلا قفل نظامي = لا طبقة إضافية إطلاقاً.
  */
 export function LockGate({ children }: { children: React.ReactNode }) {
   const { db, reloadActiveProfile } = useStore();
@@ -143,9 +170,21 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const [gateChecked, setGateChecked] = useState(false);
   /** هل البوابة مطلوبة الآن؟ (مستخدمان فأكثر + علم/لا جلسة) */
   const [gateNeeded, setGateNeeded] = useState(false);
+  /**
+   * 🔒 هل ما زال قفل الجهاز مطلوباً قبل عرض أسماء المستخدمين؟
+   * true = شاشة قفل الجهاز وحدها معروضة، ولا تُركّب `UserGate` إطلاقاً (فلا اسم يُكشف).
+   */
+  const [deviceGatePending, setDeviceGatePending] = useState(false);
+  /**
+   * قراءة قفل الجهاز جارية: يبقى الغطاء المعتم (الشعار) مكان الأسماء حتى نعرف.
+   * لازم عند تسجيل الخروج (لا سياق إقلاع) كي لا تُركّب البوابة ولو للحظة قبل القرار.
+   */
+  const [deviceGateChecking, setDeviceGateChecking] = useState(false);
   /** عملية اختيار مستخدم جارية — نقرة واحدة فقط */
   const [gateBusy, setGateBusy] = useState(false);
   const gateBusyRef = useRef(false);
+  /** نسخة مرجعية من `gateNeeded` لمستمع AppState (لا يُعاد إنشاؤه عند كل تغيير) */
+  const gateNeededRef = useRef(false);
 
   /** ١) حارس التزامن: مصادقة واحدة فقط في أي لحظة */
   const isAuthenticatingRef = useRef(false);
@@ -189,6 +228,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     tRef.current = t;
   }, [t]);
 
+  // مزامنة المرجع: مستمع AppState يحتاج «هل البوابة مطلوبة» بلا إعادة اشتراك
+  useEffect(() => {
+    gateNeededRef.current = gateNeeded;
+  }, [gateNeeded]);
+
   useEffect(() => {
     mountedRef.current = true;
     // تشخيص فقط: إعادة تركيب بعد فتح القفل تعني أن النظام أعاد بناء الشجرة
@@ -210,17 +254,42 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         false
       );
       if (!alive || !mountedRef.current) return;
+
+      // 🔒 قراءة قفل الجهاز قبل أي قرار: الأسماء لا تُعرض على جهاز مقفول.
+      // مهلة قصيرة كحال البوابة: تعليق استدعاء النظام لا يحوّل شاشة البداية إلى غطاء دائم
+      // (فشل مفتوح = تظهر البوابة بلا طبقة إضافية، ولا يُحبس المستخدم أبداً).
+      const deviceLock = await withTimeout(readDeviceLock(), DEVICE_LOCK_TIMEOUT_MS, null);
+      if (!alive || !mountedRef.current) return;
+      if (deviceLock) {
+        labelRef.current = deviceLock.label;
+        setLabel(deviceLock.label);
+        setBioReady(true);
+      }
+
       setGateChecked(true);
       if (needGate) {
         // لا استئناف فتح ولا بصمة تلقائية قبل اختيار المستخدم
         trace('USER_GATE');
         markSessionLocked();
         void clearPersistedUnlock();
+        // الترتيب: قفل الجهاز ← بوابة المستخدمين ← قفل المساحة
+        if (deviceLock) {
+          trace('DEVICE_GATE');
+          // محاولة تلقائية واحدة فقط، بنفس حراس البصمة العادية
+          autoTriggeredRef.current = false;
+          armAutoAttempt();
+          setDeviceGatePending(true);
+        } else {
+          setDeviceGatePending(false);
+        }
         setGateNeeded(true);
         setLocked(true);
         setBootChecked(true);
         return;
       }
+
+      // لا بوابة: قفل الجهاز لا معنى له هنا (المستخدم واحد ومساحته هي المقفولة)
+      setDeviceGatePending(false);
 
       if (boot?.unlockedRecently) {
         // بصمة ناجحة قبل لحظات: النظام أعاد إنشاء النشاط فقط — افتح بلا بصمة
@@ -258,14 +327,34 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       setFailedOnce(false);
       setLocked(true);
       setGateChecked(true);
-      // مع مستخدم واحد لا بوابة: يبقى القفل العادي فقط
-      void isUserGateRequired()
-        .then((needed) => {
-          if (mountedRef.current) setGateNeeded(needed);
-        })
-        .catch(() => {
-          if (mountedRef.current) setGateNeeded(false);
-        });
+      // مع مستخدم واحد لا بوابة: يبقى القفل العادي فقط.
+      // ومع مستخدمين: يبقى الترتيب نفسه — قفل الجهاز قبل كشف الأسماء إن كان الجهاز مقفولاً.
+      // البوابة تُطلب فوراً، لكن الغطاء المعتم يبقى حتى تنتهي قراءة قفل الجهاز:
+      // لا اسم يُركَّب ولو للحظة قبل القرار.
+      void (async () => {
+        const needed = await isUserGateRequired().catch(() => false);
+        if (!mountedRef.current) return;
+        if (!needed) {
+          setGateNeeded(false);
+          setDeviceGatePending(false);
+          setDeviceGateChecking(false);
+          return;
+        }
+        setDeviceGateChecking(true);
+        const deviceLock = await withTimeout(readDeviceLock(), DEVICE_LOCK_TIMEOUT_MS, null);
+        if (!mountedRef.current) return;
+        if (deviceLock) {
+          // جلسة فتح سابقة أُنهيت للتو (تسجيل خروج): محاولة تلقائية واحدة مسموحة
+          autoTriggeredRef.current = false;
+          armAutoAttempt();
+          trace('DEVICE_GATE');
+          setDeviceGatePending(true);
+        } else {
+          setDeviceGatePending(false);
+        }
+        setDeviceGateChecking(false);
+        setGateNeeded(true);
+      })();
     });
     return () => {
       unsubscribe();
@@ -374,6 +463,41 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       if (mountedRef.current) setChecking(false);
     }
   }, [handleUnlocked]);
+
+  /**
+   * 🔒 فتح **الجهاز** (بصمة/وجه/رمز الشاشة) قبل عرض أسماء المستخدمين.
+   * ليس فتحاً للتطبيق: لا جلسة مفتوحة ولا فتح مستمر في التخزين — بعد النجاح يُنزع
+   * الغطاء فقط فتُعرض بوابة الاختيار، ثم يأتي قفل المساحة المختارة كالمعتاد.
+   * يشارك نفس حراس البصمة العادية: `isAuthenticatingRef` (لا نافذتين)، وفترة السماح
+   * `authEndedAtRef` (أحداث AppState الانتقالية لا تُقفل شيئاً)، وقاطع التيار.
+   */
+  const attemptDeviceUnlock = useCallback(async () => {
+    if (isAuthenticatingRef.current) return; // لا استدعاء متداخل أبداً
+    isAuthenticatingRef.current = true;
+    trace('DEVICE_AUTH_START');
+    if (mountedRef.current) setChecking(true);
+    try {
+      const ok = await authenticate(tRef.current('lock.deviceFirst'));
+      if (!mountedRef.current) return;
+      if (ok) {
+        backgroundedAtRef.current = null;
+        trace('DEVICE_AUTH_OK');
+        setFailedOnce(false);
+        // النجاح يزيل الغطاء فقط — لا شيء من بيانات أي مستخدم يُفتح هنا
+        setDeviceGatePending(false);
+      } else {
+        trace('DEVICE_AUTH_FAIL');
+        setFailedOnce(true);
+      }
+    } catch {
+      trace('DEVICE_AUTH_FAIL');
+      if (mountedRef.current) setFailedOnce(true);
+    } finally {
+      isAuthenticatingRef.current = false;
+      authEndedAtRef.current = Date.now();
+      if (mountedRef.current) setChecking(false);
+    }
+  }, []);
 
   /** محاولة الفتح بالرمز: تحقق ثم عدّاد فشل/قفل ثم نفس مسار النجاح */
   const submitPin = useCallback(async () => {
@@ -490,11 +614,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     [attemptUnlock, bioReady, manualOnly, reloadActiveProfile, stormTripped]
   );
 
-  /** فشل مفتوح: متابعة بالمستخدم النشِط الحالي بدل البوابة (لا يمسح العلم المحفوظ) */
-  const cancelGate = useCallback(() => {
-    setGateNeeded(false);
-    setLocked(enabled);
-  }, [enabled]);
+  // ملاحظة تصميمية: لا يوجد أي زر «متابعة بالمستخدم الحالي» (تخطٍّ للبوابة) — البوابة
+  // اختيار مستخدم فقط. مسار الفشل الوحيد هو إعادة المحاولة داخل `UserGate` نفسها.
 
   // مؤقّت القفل المؤقت: يحدّث العد التنازلي ثم يُعيد قراءة الحالة عند الانتهاء
   useEffect(() => {
@@ -545,6 +666,15 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         setPin('');
         setPinMsg(null);
         setLocked(true);
+        // لو كانت بوابة المستخدمين هي الظاهرة: أعد قفل الجهاز قبل إعادة كشف الأسماء
+        // (هذه ليست حلقة: لا تدخل هنا إلا بعد خمول فعلي تجاوز ربع ساعة)
+        if (gateNeededRef.current) {
+          void readDeviceLock().then((deviceLock) => {
+            if (!deviceLock || !mountedRef.current) return;
+            trace('DEVICE_GATE');
+            setDeviceGatePending(true);
+          });
+        }
       }
     });
     return () => sub.remove();
@@ -553,7 +683,17 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   // المصادقة التلقائية: مرة واحدة فقط في هذه العملية (حتى لو أُعيد تركيب المكوّن)
   useEffect(() => {
     if (!bootChecked || !gateChecked) return;
-    // البوابة ظاهرة: لا نافذة بصمة تحتها إطلاقاً (نوافذ متداخلة = حلقة MIUI)
+    // 🔒 قفل الجهاز قبل البوابة: نافذة واحدة تلقائية فقط، والزر اليدوي بديل دائم
+    if (gateNeeded && deviceGatePending) {
+      if (manualOnly || stormTripped) return; // حالة طوارئ: الزر اليدوي فقط
+      const nowDevice = Date.now();
+      if (!canAutoPromptNow(autoTriggeredRef.current, nowDevice)) return;
+      autoTriggeredRef.current = true;
+      noteAutoTrigger(nowDevice);
+      void attemptDeviceUnlock();
+      return;
+    }
+    // بوابة المستخدمين ظاهرة: لا نافذة بصمة تحتها إطلاقاً (نوافذ متداخلة = حلقة MIUI)
     if (gateNeeded) return;
     if (!locked) return;
     // الرمز أولاً: متى كان هناك رمز (أو لم تُقرأ حالته بعد) لا نافذة بصمة تلقائية
@@ -567,15 +707,31 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     autoTriggeredRef.current = true;
     noteAutoTrigger(now);
     void attemptUnlock();
-  }, [locked, bootChecked, gateChecked, gateNeeded, manualOnly, stormTripped, pinSet, attemptUnlock]);
+  }, [
+    locked,
+    bootChecked,
+    gateChecked,
+    gateNeeded,
+    deviceGatePending,
+    manualOnly,
+    stormTripped,
+    pinSet,
+    attemptUnlock,
+    attemptDeviceUnlock,
+  ]);
 
   // البوابة لا تُفكّك شجرة التطبيق أبداً: تُركّب المحتوى مرة واحدة وتبقى شاشة القفل
   // طبقةً مطلقة فوقه. السبب: تفكيك المحتوى وإعادة تركيبه عند كل قفل/فتح كان يُعيد
   // تشغيل شاشة البداية والحركات وآثار الإقلاع فتتحول أي حلقة حالة إلى عاصفة تصيير.
-  const showGate = gateChecked && gateNeeded;
-  const showLock = enabled && locked && !showGate;
-  /** قبل معرفة شرط البوابة: طبقة معتمة قصيرة (تحت شاشة البداية) فلا يظهر محتوى أحد */
-  const showBootCover = !gateChecked;
+  /** 🔒 غطاء قفل الجهاز معلَّق: تُعرض شاشة القفل وحدها، و`UserGate` لا تُركّب إطلاقاً */
+  const deviceGate = gateChecked && gateNeeded && deviceGatePending;
+  // قراءة قفل الجهاز جارية (بعد تسجيل خروج): الغطاء المعتم فقط، بلا أسماء
+  const gateCounterCover = deviceGateChecking && !deviceGatePending;
+  const showGate = gateChecked && gateNeeded && !deviceGatePending && !gateCounterCover;
+  // قفل الجهاز يظهر حتى لو كان قفل المساحة مطفأً (أسماء المستخدمين محمية بقفل النظام)
+  const showLock = deviceGate || (enabled && locked && !showGate && !gateCounterCover);
+  /** قبل معرفة شرط البوابة (أو أثناء قراءة قفل الجهاز): غطاء معتم قصير فلا يظهر محتوى أحد */
+  const showBootCover = !gateChecked || gateCounterCover;
 
   /* ---------- حالة لوحة الرمز ---------- */
 
@@ -631,7 +787,6 @@ export function LockGate({ children }: { children: React.ReactNode }) {
               if (gateBusy) return;
               void pickUser(userId);
             }}
-            onCancel={cancelGate}
           />
         </View>
       ) : null}
@@ -675,10 +830,29 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         >
           <Logo size={56} />
           <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: 'center' }}>
-            {pinSet === true ? t('lock.pinTitle') : t('lock.title')}
+            {/* 🔒 قفل الجهاز: عنوان القفل العام — رمز المستخدم لا معنى له قبل اختياره */}
+            {deviceGate ? t('lock.title') : pinSet === true ? t('lock.pinTitle') : t('lock.title')}
           </Text>
 
-          {pinSet === true ? (
+          {deviceGate ? (
+            /* 🔒 فتح الجهاز قبل كشف أي اسم: بصمة/وجه/رمز شاشة فقط، بلا لوحة رمز
+               (رمز التطبيق يخصّ مستخدماً لم يُختر بعد). لا يوجد زر تخطٍّ إطلاقاً. */
+            <>
+              <Text style={{ color: theme.muted, fontSize: 13, textAlign: 'center' }}>
+                {checking
+                  ? t('lock.waiting', { label })
+                  : failedOnce
+                    ? t('lock.failed', { label })
+                    : t('lock.deviceFirst')}
+              </Text>
+              <Btn
+                label={t('lock.unlockBtn', { label })}
+                icon="🔐"
+                onPress={() => void attemptDeviceUnlock()}
+                disabled={checking}
+              />
+            </>
+          ) : pinSet === true ? (
             <View style={{ alignItems: 'center', gap: 12, alignSelf: 'stretch' }}>
               {/* نقاط الرمز: ستّ نقاط، الممتلئ منها = عدد الأرقام المُدخلة */}
               <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>

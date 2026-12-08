@@ -12,11 +12,16 @@ import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { EMPTY_FILTER, activeFilterCount, filterTxs, type TxFilter, type TxKindFilter } from '../lib/tx-filter';
+import { paginateTxs } from '../lib/analytics';
 import type { Currency, Tx } from '../lib/types';
+
+/** حجم الدفعة الواحدة في قائمة الحركات — عرض تدريجي بدل تصيير كل التاريخ مرة واحدة */
+const PAGE_SIZE = 50;
 
 /**
  * شاشة المعاملات الكاملة: بحث نصي فوري + مرشِّحات (الحساب، التصنيف، العملة، النوع، نطاق التاريخ).
  * كل التصفية في الذاكرة على بيانات محلية مشفّرة — بلا أي شبكة.
+ * العرض تدريجي: 50 حركة أولاً وزر «تحميل المزيد» يكشف ما بعدها.
  */
 function TxRow({
   tx,
@@ -32,7 +37,7 @@ function TxRow({
   selected?: boolean;
 }) {
   const theme = useTheme();
-  const { align, row: dirRow } = useDir();
+  const { align, row: dirRow, isRTL } = useDir();
   const { t } = useI18n();
   const db = useStore().db;
   const hidden = db.settings.hideAmounts === true;
@@ -46,10 +51,16 @@ function TxRow({
   const soft =
     tx.kind === 'income' ? theme.incomeSoft : tx.kind === 'expense' ? theme.expenseSoft : theme.primarySoft;
   const sign = tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : '';
+
+  /** سهم اتجاه التحويل يتبع اتجاه القراءة: «من ← إلى» بالعربية و«from → to» بالإنجليزية */
+  const flowArrow = isRTL ? '←' : '→';
   const subtitle =
     tx.kind === 'transfer'
-      ? `${accountName(db, tx.accountId)} ← ${accountName(db, tx.toAccountId)}`
+      ? `${accountName(db, tx.accountId)} ${flowArrow} ${accountName(db, tx.toAccountId)}`
       : accountName(db, tx.accountId);
+
+  /** اتجاه الكتابة الصريح: يمنع bidi من قلب التاريخ والأرقام داخل السطر العربي */
+  const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
 
   return (
     <Pressable
@@ -79,20 +90,29 @@ function TxRow({
         <Text style={{ fontSize: 17 }}>{emoji}</Text>
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14, textAlign: align }} numberOfLines={1}>
+        <Text
+          style={{ color: theme.text, fontWeight: '800', fontSize: 14, textAlign: align, writingDirection: writingDir }}
+          numberOfLines={1}
+        >
           {title}
         </Text>
-        <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: align }} numberOfLines={1}>
+        <Text
+          style={{ color: theme.muted, fontSize: 11.5, textAlign: align, writingDirection: writingDir }}
+          numberOfLines={1}
+        >
           {subtitle}
           {tx.note ? ` · ${tx.note}` : ''}
         </Text>
       </View>
+      {/* عمود المبلغ على الحدّ التابع (trailing) — flex-end منطقي يتبع اتجاه الجذر، لا 'right' مكتوب */}
       <View style={{ alignItems: 'flex-end', gap: 2 }}>
-        <Text style={{ color: accent, fontWeight: '900', fontSize: 14 }}>
+        <Text style={{ color: accent, fontWeight: '900', fontSize: 14, writingDirection: writingDir }}>
           {sign}
           {formatMoney(tx.amount, tx.currency, { hidden })}
         </Text>
-        <Text style={{ color: theme.muted, fontSize: 10 }}>{tx.date.slice(0, 10)}</Text>
+        <Text style={{ color: theme.muted, fontSize: 10, writingDirection: writingDir }}>
+          {tx.date.slice(0, 10)}
+        </Text>
       </View>
     </Pressable>
   );
@@ -101,23 +121,41 @@ function TxRow({
 export default function TransactionsScreen() {
   const router = useRouter();
   const theme = useTheme();
-  const { align, row } = useDir();
+  const { align, row, isRTL } = useDir();
   const { t, categoryName, locale, currencyLabel } = useI18n();
   const { db } = useStore();
 
   const [filter, setFilter] = useState<TxFilter>(EMPTY_FILTER);
   const [showFilters, setShowFilters] = useState(false);
 
+  // نافذة العرض التدريجي: كل ضغطة على «تحميل المزيد» تضيف دفعة، وأي تغيير مرشِّح يعيدها 50
+  const [limit, setLimit] = useState(PAGE_SIZE);
+
   // التحديد المتعدد لتصدير PDF مجمّع — بسقف MAX_MULTI_TX حركة
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
 
+  /** اتجاه الكتابة الصريح للنصوص الثابتة في الشاشة */
+  const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
+
   const ctx = useMemo(() => ({ accounts: db.accounts, categories: db.categories }), [db.accounts, db.categories]);
   const results = useMemo(() => filterTxs(db.txs, filter, ctx), [db.txs, filter, ctx]);
-  const groups = useMemo(() => groupByDay(results, locale), [results, locale]);
+  /** نافذة العرض: نتائج التصفية مقصوصة على limit — مصدر واحد للحقيقة للتجميع والعدّ */
+  const page = useMemo(() => paginateTxs(results, 0, limit), [results, limit]);
+  const groups = useMemo(() => groupByDay(page.items, locale), [page.items, locale]);
   const active = activeFilterCount(filter);
 
-  const patch = (next: Partial<TxFilter>) => setFilter((current) => ({ ...current, ...next }));
+  /** أي تغيير مرشِّح يصفّر النافذة إلى 50 — كي لا تبقى قائمة طويلة بعد تضييق النتائج */
+  const patch = (next: Partial<TxFilter>) => {
+    setFilter((current) => ({ ...current, ...next }));
+    setLimit(PAGE_SIZE);
+  };
+
+  /** تصفير كل المرشِّحات + إعادة النافذة لأول دفعة */
+  const clearFilters = () => {
+    setFilter(EMPTY_FILTER);
+    setLimit(PAGE_SIZE);
+  };
 
   const enterSelect = (id: string) => {
     setSelectMode(true);
@@ -132,8 +170,9 @@ export default function TransactionsScreen() {
     });
   };
 
+  /** «تحديد الكل» يقتصر على المعروض حالياً — بلا تحميل باقي التاريخ في الذاكرة */
   const selectAllVisible = () => {
-    setSelected(results.slice(0, MAX_MULTI_TX).map((tx) => tx.id));
+    setSelected(page.items.slice(0, MAX_MULTI_TX).map((tx) => tx.id));
   };
 
   /** تصدير الحركات المحددة في ملف PDF واحد — عبر sharePdf (مجمد + مجلد محفظتي + تنظيف الكاش) */
@@ -187,12 +226,12 @@ export default function TransactionsScreen() {
       <View style={{ flexDirection: row, gap: 8, flexWrap: 'wrap' }}>
         {kindOptions.map((option) => {
           const isAll = option.value === 'all';
-          const selected = isAll ? !filter.kind : filter.kind === option.value;
+          const selectedKind = isAll ? !filter.kind : filter.kind === option.value;
           return (
             <Chip
               key={option.value}
               label={`${option.emoji ? `${option.emoji} ` : ''}${option.label}`}
-              active={selected}
+              active={selectedKind}
               onPress={() => patch({ kind: option.value === 'all' ? null : option.value })}
             />
           );
@@ -204,10 +243,10 @@ export default function TransactionsScreen() {
           <View style={{ flexDirection: row, alignItems: 'center', gap: 8 }}>
             <Text style={{ fontSize: 16 }}>🎛️</Text>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: align }}>
+              <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: align, writingDirection: writingDir }}>
                 {t('txList.filters')}
               </Text>
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: align }}>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: align, writingDirection: writingDir }}>
                 {active > 0 ? t('txList.activeFilters', { n: `${active}` }) : t('txList.clear')}
               </Text>
             </View>
@@ -220,7 +259,9 @@ export default function TransactionsScreen() {
 
       {showFilters ? (
         <Card style={{ gap: 12 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: align }}>{t('tx.account')}</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: align, writingDirection: writingDir }}>
+            {t('tx.account')}
+          </Text>
           <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
             <Chip
               label={t('txList.allAccounts')}
@@ -237,7 +278,9 @@ export default function TransactionsScreen() {
             ))}
           </View>
 
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: align }}>{t('tx.category')}</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: align, writingDirection: writingDir }}>
+            {t('tx.category')}
+          </Text>
           <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
             <Chip
               label={t('txList.allCategories')}
@@ -255,7 +298,9 @@ export default function TransactionsScreen() {
             ))}
           </View>
 
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: align }}>{t('accounts.form.currency')}</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: align, writingDirection: writingDir }}>
+            {t('accounts.form.currency')}
+          </Text>
           <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
             <Chip
               label={t('txList.allCurrencies')}
@@ -293,8 +338,11 @@ export default function TransactionsScreen() {
             </View>
           </View>
 
-          <Pressable onPress={() => setFilter(EMPTY_FILTER)}>
-            <Text style={{ color: theme.expense, fontSize: 12.5, fontWeight: '800', textAlign: 'center' }}>
+          <Pressable onPress={clearFilters}>
+            {/* textAlign: 'center' مقصود: هذا رابط في وسط البطاقة لا نص محاذى لجهة */}
+            <Text
+              style={{ color: theme.expense, fontSize: 12.5, fontWeight: '800', textAlign: 'center', writingDirection: writingDir }}
+            >
               {t('txList.clear')}
             </Text>
           </Pressable>
@@ -302,13 +350,13 @@ export default function TransactionsScreen() {
       ) : null}
 
       <View style={{ flexDirection: row, alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
-        <Text style={{ color: theme.muted, fontSize: 12, textAlign: align, flex: 1 }}>
-          {t('txList.count', { n: `${results.length}` })}
+        <Text style={{ color: theme.muted, fontSize: 12, textAlign: align, flex: 1, writingDirection: writingDir }}>
+          {t('tx.loadedCount', { n: page.items.length, total: results.length })}
         </Text>
         {!selectMode ? (
           <Text
             onPress={() => setSelectMode(true)}
-            style={{ color: theme.primary, fontWeight: '800', fontSize: 12 }}
+            style={{ color: theme.primary, fontWeight: '800', fontSize: 12, writingDirection: writingDir }}
           >
             ☑️ {t('pdf.select')}
           </Text>
@@ -317,7 +365,7 @@ export default function TransactionsScreen() {
 
       {selectMode ? (
         <Card style={{ gap: 8 }}>
-          <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: align }}>
+          <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: align, writingDirection: writingDir }}>
             {t('pdf.selectedCount', { n: selected.length })}
           </Text>
           <View style={{ flexDirection: row, gap: 8 }}>
@@ -337,7 +385,7 @@ export default function TransactionsScreen() {
               setSelected([]);
             }}
           />
-          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: align }}>
+          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: align, writingDirection: writingDir }}>
             {t('pdf.maxNote', { n: MAX_MULTI_TX })}
           </Text>
         </Card>
@@ -356,6 +404,7 @@ export default function TransactionsScreen() {
                 fontSize: 11.5,
                 fontWeight: '800',
                 textAlign: align,
+                writingDirection: writingDir,
                 paddingVertical: 4,
               }}
             >
@@ -379,6 +428,16 @@ export default function TransactionsScreen() {
           </Card>
         ))
       )}
+
+      {/* زر التحميل التدريجي: يظهر فقط إذا بقي في التصفية أكثر من المعروض */}
+      {page.hasMore ? (
+        <Btn
+          label={t('tx.loadMore')}
+          icon="⌄"
+          variant="soft"
+          onPress={() => setLimit((current) => current + PAGE_SIZE)}
+        />
+      ) : null}
     </Screen>
   );
 }

@@ -22,6 +22,7 @@ import {
   PROFILES_KEY,
 } from './profiles';
 import { loadBackups, saveDailyBackup, setBackupProfileScope } from './backups';
+import { runIntegrityCheck, type IntegrityReport } from './analytics';
 
 /** مفتاح البيانات القديم (مستخدم واحد) — يبقى مصدر ترحيل أول شخصية */
 export const LEGACY_KEY = 'mahfazati.db.v1';
@@ -463,7 +464,85 @@ function scheduleBootCacheCleanup(): void {
   void cleanupCacheDir();
 }
 
+/* ==================== فحص سلامة قاعدة البيانات (أفضل جهد) ==================== */
+
+/** آخر تقرير سلامة في هذه الجلسة — تقرأه لوحة التشخيص/الاختبارات */
+let lastIntegrityReport: IntegrityReport | null = null;
+/** الفحص يُجدول مرة واحدة لكل جلسة، فلا يتكرر مع كل تحميل */
+let bootIntegrityChecked = false;
+
+export function getLastIntegrityReport(): IntegrityReport | null {
+  return lastIntegrityReport;
+}
+
+/**
+ * فحص سلامة **مؤجَّل** على البيانات المحمَّلة أصلاً — لا قراءة ثانية ولا تعديل.
+ *
+ * قواعد التصميم:
+ *  - يُجدول مرة واحدة فقط (علم `bootIntegrityChecked`) فلا تكلفة متكررة عند تبديل الشاشات.
+ *  - يعمل داخل وعد مؤجل، فلا يؤخر أول رسم ولا يحجب `loadDB`.
+ *  - مغلَّف بـtry/catch كاملاً: فشل الفحص (بيانات غريبة، ذاكرة) لا يمنع الإقلاع ولا يرمي.
+ *  - لا يُشغَّل على مخزون استُعيد من نسخة تالفة (`ok === false`): أرقامه غير موثوقة
+ *    أصلاً، والمستخدم بحاجة لرسالة الاستعادة لا لإنذار سلامة إضافي.
+ *  - لا يعدّل شيئاً: التقرير يُخزَّن للعرض فقط، والبيانات تبقى كما هي.
+ */
+function scheduleBootIntegrityCheck(db: DB, ok: boolean): void {
+  if (!ok || bootIntegrityChecked) return;
+  bootIntegrityChecked = true;
+  void Promise.resolve()
+    .then(() => {
+      try {
+        const report = runIntegrityCheck(db);
+        lastIntegrityReport = report;
+        if (!report.ok) {
+          // تشخيص فقط — لا شيء يُصلَح تلقائياً ولا يُحذف
+          console.warn(`[mahfazati] integrity: ${report.issues.length} issue(s)`, report.issues[0]);
+        }
+      } catch {
+        // الفحص لا يعطّل التطبيق أبداً
+      }
+    })
+    .catch(() => {});
+}
+
+/**
+ * فحص سلامة عند الطلب: يقرأ المخزون عبر `loadDB` نفسها (بلا أي أثر جانبي على نطاق
+ * الشخصية — لا `setProfileScope` ولا كتابة) ثم يفحص النتيجة بمحرّك `analytics`.
+ *
+ * يُستعمل من لوحة التشخيص/الاختبارات، وليس على مسار الواجهة الحرج.
+ * لا يرمي أبداً: أي فشل قراءة يتحول إلى تقرير `ok: false` واحد.
+ */
+export async function runDatabaseIntegrityCheck(): Promise<IntegrityReport> {
+  try {
+    const { db, ok } = await loadDB();
+    const report = runIntegrityCheck(db);
+    if (!ok) {
+      report.issues.unshift(
+        'storage: the database could not be read and a fallback was loaded (corrupt or unreadable payload)'
+      );
+      report.ok = false;
+    }
+    lastIntegrityReport = report;
+    return report;
+  } catch {
+    const report: IntegrityReport = {
+      ok: false,
+      issues: ['storage: the integrity check could not read the database'],
+      accountsChecked: 0,
+      txCount: 0,
+    };
+    lastIntegrityReport = report;
+    return report;
+  }
+}
+
 export async function loadDB(): Promise<LoadResult> {
+  const result = await loadDBInner();
+  scheduleBootIntegrityCheck(result.db, result.ok);
+  return result;
+}
+
+async function loadDBInner(): Promise<LoadResult> {
   scheduleBootCacheCleanup();
   try {
     const raw = await AsyncStorage.getItem(activeKey);

@@ -98,6 +98,15 @@ export function SettingsButton({ onPress }: { onPress: () => void }) {
  * ترويسة الشاشة: العنوان على جهة اللغة (يمين في العربية) وأيقونة الترس على الجهة
  * المقابلة. الترس موجود افتراضياً في كل شاشة لأن تبويب «الإعدادات» أُزيل من
  * الشريط السفلي — بدونه لا تصل شاشات الحسابات/الديون/المدخرات/التقارير للإعدادات.
+ *
+ * لماذا `flexDirection` صريح من اللغة وليس `row` معتمداً على الجذر:
+ * منصّة أندرويد لا تعكس `row` عندما `I18nManager.isRTL === false`، و`direction`
+ * على الجذر لا يكفي وحده. لذلك الصف هنا يُبنى من لغة التطبيق: `row-reverse` في
+ * العربية فيصبح العنوان وأيقونة العودة أقصى اليمين والترس أقصى اليسار.
+ *
+ * و`direction: 'ltr'` على هذا الصف وحده مقصودة: تثبيت الترتيب الفيزيائي حتى لا
+ * ينقلب مرّتين إن كان الجذر يفرض `direction: 'rtl'` (Yoga) بينما الويب يتجاهله.
+ * أي أن النتيجة المرئية واحدة على أندرويد وiOS والويب.
  */
 export function Header({
   title,
@@ -113,16 +122,43 @@ export function Header({
   onSettings?: () => void;
 }) {
   const theme = useTheme();
-  const { row, align } = useDir();
+  const { isRTL, align, writingDirection } = useDir();
   const router = useRouter();
   return (
-    <View style={[styles.headerRow, { flexDirection: row, marginBottom: 2 }]}>
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={{ color: theme.text, fontSize: 26, fontWeight: '900', textAlign: align }}>
+    <View
+      style={[
+        styles.headerRow,
+        {
+          direction: 'ltr',
+          flexDirection: isRTL ? 'row-reverse' : 'row',
+          justifyContent: 'space-between',
+          marginBottom: 2,
+        },
+      ]}
+    >
+      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <Text
+          style={{
+            color: theme.text,
+            fontSize: 26,
+            fontWeight: '900',
+            textAlign: align,
+            writingDirection,
+          }}
+        >
           {title}
         </Text>
         {subtitle ? (
-          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: align }}>{subtitle}</Text>
+          <Text
+            style={{
+              color: theme.muted,
+              fontSize: 12.5,
+              textAlign: align,
+              writingDirection,
+            }}
+          >
+            {subtitle}
+          </Text>
         ) : null}
       </View>
       {right}
@@ -135,12 +171,21 @@ export function Header({
 
 export function BackBar({ title, onBack }: { title: string; onBack: () => void }) {
   const theme = useTheme();
-  const { isRTL, row, align } = useDir();
+  const { isRTL, align, writingDirection } = useDir();
+  // زرّ الرجوع أول العناصر في الشجرة: مع row-reverse يصبح أقصى اليمين في العربية
+  // (جهة العودة في RTL) وأقصى اليسار في الإنجليزية — بلا أي شرط على المنصّة.
   return (
-    <View style={[styles.headerRow, { flexDirection: row, marginBottom: 6 }]}>
-      <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: align, flex: 1 }}>
-        {title}
-      </Text>
+    <View
+      style={[
+        styles.headerRow,
+        {
+          direction: 'ltr',
+          flexDirection: isRTL ? 'row-reverse' : 'row',
+          justifyContent: 'space-between',
+          marginBottom: 6,
+        },
+      ]}
+    >
       <Pressable
         onPress={onBack}
         hitSlop={12}
@@ -157,6 +202,18 @@ export function BackBar({ title, onBack }: { title: string; onBack: () => void }
       >
         <Text style={{ color: theme.text, fontSize: 18, fontWeight: '800', transform: [{ scaleX: isRTL ? 1 : -1 }] }}>›</Text>
       </Pressable>
+      <Text
+        style={{
+          color: theme.text,
+          fontSize: 20,
+          fontWeight: '900',
+          textAlign: align,
+          writingDirection,
+          flex: 1,
+        }}
+      >
+        {title}
+      </Text>
     </View>
   );
 }
@@ -190,10 +247,30 @@ export function Card({
 
 export function SectionTitle({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   const theme = useTheme();
-  const { align: alignText, row } = useDir();
+  const { isRTL, align: alignText, writingDirection } = useDir();
   return (
-    <View style={[styles.headerRow, { flexDirection: row, marginTop: 8, marginBottom: -2 }]}>
-      <Text style={{ color: theme.text, fontWeight: '900', fontSize: 16.5, textAlign: alignText, flex: 1 }}>
+    <View
+      style={[
+        styles.headerRow,
+        {
+          direction: 'ltr',
+          flexDirection: isRTL ? 'row-reverse' : 'row',
+          justifyContent: 'space-between',
+          marginTop: 8,
+          marginBottom: -2,
+        },
+      ]}
+    >
+      <Text
+        style={{
+          color: theme.text,
+          fontWeight: '900',
+          fontSize: 16.5,
+          textAlign: alignText,
+          writingDirection,
+          flex: 1,
+        }}
+      >
         {children}
       </Text>
       {right}
@@ -221,7 +298,7 @@ export function Btn({
   small?: boolean;
 }) {
   const theme = useTheme();
-  const { row } = useDir();
+  const { isRTL, writingDirection } = useDir();
   const bg =
     variant === 'primary'
       ? theme.primary
@@ -243,7 +320,8 @@ export function Btn({
       disabled={disabled}
       style={({ pressed }) => [
         styles.btn,
-        { flexDirection: row },
+        // ترتيب الأيقونة/النص يتبع اللغة: في العربية الأيقونة يمين النص
+        { direction: 'ltr', flexDirection: isRTL ? 'row-reverse' : 'row' },
         small && { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 12 },
         variant === 'primary' && cardShadow(theme),
         {
@@ -261,6 +339,7 @@ export function Btn({
           fontWeight: '800',
           fontSize: small ? 13 : 15,
           textAlign: 'center',
+          writingDirection,
         }}
       >
         {label}
@@ -276,11 +355,13 @@ export function Field({
   ...props
 }: TextInputProps & { label?: string; style?: StyleProp<ViewStyle>; inputStyle?: StyleProp<TextStyle> }) {
   const theme = useTheme();
-  const { align: alignText, isRTL } = useDir();
+  const { align: alignText, writingDirection } = useDir();
   return (
     <View style={[{ gap: 6 }, style]}>
       {label ? (
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{label}</Text>
+        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
+          {label}
+        </Text>
       ) : null}
       <TextInput
         placeholderTextColor={theme.muted}
@@ -296,7 +377,7 @@ export function Field({
             paddingVertical: 12,
             fontSize: 15.5,
             textAlign: alignText,
-            writingDirection: isRTL ? 'rtl' : 'ltr',
+            writingDirection,
           },
           inputStyle,
         ]}
@@ -321,11 +402,13 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   const theme = useTheme();
-  const { row } = useDir();
+  const { isRTL, writingDirection } = useDir();
   return (
     <View
       style={{
-        flexDirection: row,
+        // ترتيب الخيارات يتبع اللغة: أول خيار على اليمين في العربية
+        direction: 'ltr',
+        flexDirection: isRTL ? 'row-reverse' : 'row',
         backgroundColor: theme.cardAlt,
         borderRadius: 15,
         padding: 4,
@@ -354,6 +437,8 @@ export function Segmented<T extends string>({
                 color: active ? theme.text : theme.muted,
                 fontWeight: active ? '800' : '600',
                 fontSize: 13.5,
+                textAlign: 'center',
+                writingDirection,
               }}
             >
               {option.emoji ? `${option.emoji} ` : ''}
@@ -378,7 +463,7 @@ export function Chip({
   color?: string;
 }) {
   const theme = useTheme();
-  const { row } = useDir();
+  const { writingDirection } = useDir();
   const accent = color ?? theme.primary;
   return (
     <Pressable
@@ -392,7 +477,15 @@ export function Chip({
         backgroundColor: active ? accent + '1F' : theme.card,
       }}
     >
-      <Text style={{ color: active ? accent : theme.muted, fontWeight: '700', fontSize: 12.5 }}>
+      <Text
+        style={{
+          color: active ? accent : theme.muted,
+          fontWeight: '700',
+          fontSize: 12.5,
+          textAlign: 'center',
+          writingDirection,
+        }}
+      >
         {label}
       </Text>
     </Pressable>
@@ -401,6 +494,7 @@ export function Chip({
 
 export function Empty({ emoji, text, hint }: { emoji: string; text: string; hint?: string }) {
   const theme = useTheme();
+  const { writingDirection } = useDir();
   return (
     <View style={{ alignItems: 'center', paddingVertical: 26, gap: 7 }}>
       <View
@@ -416,11 +510,21 @@ export function Empty({ emoji, text, hint }: { emoji: string; text: string; hint
       >
         <Text style={{ fontSize: 26 }}>{emoji}</Text>
       </View>
-      <Text style={{ color: theme.text, fontWeight: '800', textAlign: 'center', fontSize: 15 }}>
+      <Text
+        style={{ color: theme.text, fontWeight: '800', textAlign: 'center', fontSize: 15, writingDirection }}
+      >
         {text}
       </Text>
       {hint ? (
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'center', lineHeight: 19 }}>
+        <Text
+          style={{
+            color: theme.muted,
+            fontSize: 12.5,
+            textAlign: 'center',
+            lineHeight: 19,
+            writingDirection,
+          }}
+        >
           {hint}
         </Text>
       ) : null}
@@ -430,7 +534,7 @@ export function Empty({ emoji, text, hint }: { emoji: string; text: string; hint
 
 export function ProgressBar({ value, color }: { value: number; color?: string }) {
   const theme = useTheme();
-  const { row } = useDir();
+  const { isRTL } = useDir();
   const clamped = Math.max(0, Math.min(1, value));
   return (
     <View
@@ -439,7 +543,9 @@ export function ProgressBar({ value, color }: { value: number; color?: string })
         borderRadius: 999,
         backgroundColor: theme.cardAlt,
         overflow: 'hidden',
-        flexDirection: row,
+        // الشريط يمتلئ من جهة اللغة: يمين في العربية
+        direction: 'ltr',
+        flexDirection: isRTL ? 'row-reverse' : 'row',
       }}
     >
       <View
@@ -459,6 +565,7 @@ export function Divider() {
 }
 
 export function Tag({ label, color, bg }: { label: string; color: string; bg: string }) {
+  const { writingDirection } = useDir();
   return (
     <View
       style={{
@@ -468,7 +575,7 @@ export function Tag({ label, color, bg }: { label: string; color: string; bg: st
         backgroundColor: bg,
       }}
     >
-      <Text style={{ color, fontSize: 10.5, fontWeight: '800' }}>{label}</Text>
+      <Text style={{ color, fontSize: 10.5, fontWeight: '800', writingDirection }}>{label}</Text>
     </View>
   );
 }

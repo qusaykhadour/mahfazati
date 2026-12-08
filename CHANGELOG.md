@@ -1,5 +1,28 @@
 # Changelog
 
+## [3.2.1-post] — 2026-12-08
+
+### Added
+- **Unified RTL layer**: `src/lib/rtl.ts` now derives `direction`, `textAlign` and `writingDirection` from the chosen app language only (never from the phone language or launch count). `useDir()` exposes the same shape plus `writingDirection`; `Header`/`BackBar` place the title block at the far right and the settings gear at the far left in Arabic (mirrored in English). `I18nManager.forceRTL` remains removed.
+- **`KeyboardAwareScrollView`**: a shared scroll container that listens to `keyboardDidShow`/`keyboardDidHide`, adds a dynamic bottom padding (keyboard height + 32px) and scrolls to the end ~120ms after the keyboard opens. Used by settings, onboarding and spaces.
+- **Smart entry**: with exactly one space the spaces screen runs a visible 3-second countdown and enters automatically, with a stop button; two or more spaces never auto-enter. The delete button now reads “Delete” in English (`spaces.delete`) and the last space can never be deleted.
+- **Device-lock-first gate**: when the device biometric/credential lock is enabled and more than one user exists, unlocking the device is required *before* the user list is shown, so user names are never revealed on a locked device. The chosen user then unlocks with their own PIN/biometric.
+- **Optional folder setup in onboarding**: a one-tap card enables the external `Mahfazati` folder via `StorageAccessFramework`.
+- **Silent PDF receipt**: the receipt button on a saved transaction saves `Mahfazati-Receipt-<date>.pdf` into the `Mahfazati` folder silently and confirms with an alert; a secondary button still offers the explicit share sheet.
+- **Safe update checker** (`src/lib/updater.ts`): reads the public GitHub Releases API, compares versions, shows release notes and opens the release page or Google Play with `Linking.openURL`. It never downloads or installs an APK, and it writes an encrypted pre-update snapshot before opening the link. Auto-check runs at most once per 24h and fails silently offline.
+- **Multi-year analytics**: a “Year by year” card in reports (income/expense/net per year, delta vs the previous year, top 3 categories) backed by a pure `src/lib/analytics.ts`.
+- **Integrity check**: `runIntegrityCheck(db)` recomputes every account balance from transactions and reports mismatches without ever mutating or deleting data; surfaced in settings as a single status line.
+- **Cursor pagination**: the transactions screen renders 50 items at a time with “Load more” (`tx.loadMore`) and a “showing N of M” counter, instead of materialising the whole history.
+- **100k stress benchmark**: `src/__tests__/stress-100k.test.ts` generates 100,000 transactions across 10 years and asserts yearly sums, top categories, 50-item paging over the full set (no duplicates/skips), integrity detection and account-balance speed (~36 ms for 5 accounts). Whole suite runs in ~8–10 s.
+
+### Changed
+- Repository hygiene: the temporary `docs/planning/` set (brief, map, spec, state, tasks) was removed; the durable decisions now live only in this changelog and `docs/03-decisions.md`.
+- Default account labels (“Cash” / “Cash USD”) follow the app language until the user renames them; the accounts totals read “Total in SYP” / “Total in USD”.
+
+### Notes
+- **No SQLite**: the app deliberately stores one encrypted JSON database per space in AsyncStorage. There is no SQL, so `journal_mode=WAL`, composite indexes and `PRAGMA integrity_check` do not apply; the equivalent guarantees are integer minor units (no floating drift), the pure pagination helper, the balance-recomputation integrity check and the 100k benchmark above. Introducing SQLite would be a storage migration and is not part of this release.
+- The ABI check in CI uses `grep -q` (single-bracket glob comparisons compare literally in some shells).
+
 ## [3.2.1] — 2026-12-08
 
 ### Added

@@ -16,7 +16,7 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 export default function AccountsScreen() {
-  const { align: alignText, row: dirRow } = useDir();
+  const { align: alignText, row: dirRow, isRTL } = useDir();
   const { db, theme } = useStore();
   const { t, currencyLabel } = useI18n();
   const router = useRouter();
@@ -24,6 +24,13 @@ export default function AccountsScreen() {
   const totalSyp = sumAccountsIn(db, 'SYP');
   const totalUsd = sumAccountsIn(db, 'USD');
   const activeAccounts = db.accounts.filter((account) => !account.archived);
+
+  /**
+   * اتجاه الكتابة الصريح لكل نص في الشاشة.
+   * لازم بجانب المحاذاة: `textAlign` وحدها لا تمنع خوارزمية bidi من إعادة ترتيب
+   * الأرقام والمصطلحات اللاتينية داخل السطر العربي (مثل «12,500 ل.س · SYP»).
+   */
+  const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
 
   return (
     <View style={{ flex: 1 }}>
@@ -48,16 +55,37 @@ export default function AccountsScreen() {
           }
         />
 
+        {/* صف البطاقتين يتبع اتجاه الواجهة عبر useDir — لا 'row-reverse' مكتوب يدوياً */}
         <View style={{ flexDirection: dirRow, gap: 10 }}>
           <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('accounts.totalSyp')}</Text>
-            <Text style={{ color: theme.text, fontSize: 17, fontWeight: '800', textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
+              {t('accounts.totalSyp')}
+            </Text>
+            <Text
+              style={{
+                color: theme.text,
+                fontSize: 17,
+                fontWeight: '800',
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
               {formatMoney(totalSyp, 'SYP', { hidden: hide })}
             </Text>
           </Card>
           <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('accounts.totalUsd')}</Text>
-            <Text style={{ color: theme.text, fontSize: 17, fontWeight: '800', textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
+              {t('accounts.totalUsd')}
+            </Text>
+            <Text
+              style={{
+                color: theme.text,
+                fontSize: 17,
+                fontWeight: '800',
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
               {formatMoney(totalUsd, 'USD', { hidden: hide })}
             </Text>
           </Card>
@@ -65,7 +93,9 @@ export default function AccountsScreen() {
 
         <SectionTitle
           right={
-            <Text style={{ color: theme.muted, fontSize: 12 }}>{t('accounts.count', { n: activeAccounts.length })}</Text>
+            <Text style={{ color: theme.muted, fontSize: 12, writingDirection: writingDir }}>
+              {t('accounts.count', { n: activeAccounts.length })}
+            </Text>
           }
         >
           {t('accounts.section')}
@@ -87,12 +117,20 @@ export default function AccountsScreen() {
                 onPress={() => router.push({ pathname: '/account-form', params: { id: account.id } })}
               >
                 <Card style={{ gap: 8 }}>
+                  {/* الأيقونة أولاً ثم الاسم ثم الرصيد: الترتيب المنطقي كافٍ — Yoga يعكسه مع الجذر */}
                   <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 18 }}>
                       {account.kind === 'bank' ? '🏦' : account.kind === 'wallet' ? '📱' : '💵'}
                     </Text>
                     <Text
-                      style={{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, textAlign: alignText }}
+                      style={{
+                        color: theme.text,
+                        fontWeight: '800',
+                        fontSize: 15.5,
+                        flex: 1,
+                        textAlign: alignText,
+                        writingDirection: writingDir,
+                      }}
                     >
                       {account.name}
                     </Text>
@@ -101,12 +139,20 @@ export default function AccountsScreen() {
                         color: balance < 0 ? theme.expense : theme.text,
                         fontWeight: '800',
                         fontSize: 15,
+                        writingDirection: writingDir,
                       }}
                     >
                       {formatMoney(balance, account.currency, { hidden: hide })}
                     </Text>
                   </View>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  <Text
+                    style={{
+                      color: theme.muted,
+                      fontSize: 11.5,
+                      textAlign: alignText,
+                      writingDirection: writingDir,
+                    }}
+                  >
                     {t(KIND_LABEL[account.kind])} · {currencyLabel(account.currency)} ·{' '}
                     {t('accounts.txs', { n: txs })}
                   </Text>
