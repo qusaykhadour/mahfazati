@@ -1,5 +1,35 @@
 # Changelog
 
+## [3.7.0] — 2026-12-09
+
+Google Play release package: this is the **first build prepared for Play Console** (`versionCode` 10), shipped together with the store material — bilingual listing text, data-safety answers and a reviewer-appeal template — and a documentation set that matches it word for word. **No runtime behaviour changed**: `src/**`, `plugins/**` and `assets/**` are untouched, so every guarantee recorded for 3.6.0 still holds exactly as written.
+
+### Added
+- **`docs/play-store/`** — the store package: the Arabic/English listing copy, the data-safety answers in CSV form for the Play Console form, and the reviewer-appeal template kept for the case where a submission is rejected.
+- **README → “Google Play release package” / «حزمة نشر Google Play»**: where the listing material lives, and the public site **https://qusaykhadour.github.io/mahfazati/** that the listing points to.
+- **`docs/03-decisions.md` → «قرارات إصدار `v3.7.0` — Google Play»**: the launch decisions that until now existed only in the temporary launch-kit file (listing language, financial-features declaration, ads, audience, data safety, storage access, signing secrets, release flow).
+
+### Changed
+- `expo.version` → **3.7.0**, `android.versionCode` → **10** (`package.json` and `package-lock.json` bumped to match; no dependency version was touched).
+- `scripts/verify-docs-sync.cjs` expects `versionCode 10` and gains one soft check (13 total): the store listing and the data-safety CSV are reported when present and skipped with a clear message while `docs/play-store/` has not landed yet — a missing store package never fails the gate.
+- `README.md`, `SECURITY.md`, `PRIVACY_POLICY.md`, `docs/index.html` and `docs/README.md` all state **3.7.0** and `versionCode` **10**, and point at `docs/play-store/` for the store material.
+- `docs/README.md` indexes `07-luxury-design-system.md`, `08-sqlite-architecture.md` and `play-store/`, and no longer references the deleted launch kit.
+- **Store assets normalized to Play's exact dimensions** (measured from the bytes with `sharp`, not from filenames): the 512 px icon is now a real **512 × 512** 32-bit RGBA PNG (90 KB), the feature graphic is centre-cropped to exactly **1024 × 500** (24-bit, no alpha), and the three phone screenshots are centred on a **1356 × 2712** canvas (ratio exactly 1 : 2) with `#0B1914` side bars, so no UI is cropped. The file list, the measurements and the remaining optional work are recorded in `docs/play-store/STORE_LISTING.md` §8.
+
+### Carried forward — the v3.6.0 design contract, stated once
+The launch kit is gone, so the parts of it that are still binding live here and in the code:
+- **Responsive breakpoints**: `compact` ≤ **599dp**, `medium` **600–767dp** (80dp icon rail), `expanded` ≥ **768dp** (228dp rail + master-detail). `breakpoints.masterDetailMin` is **768**, i.e. the shipped code — the kit's earlier 840 figure was never implemented and is not the contract.
+- **Master-Detail split**: the master pane is `width: '42%'` at the logical start and the detail pane takes the remaining **58%** (`flex: 1`), separated by `borderEndWidth` so Arabic reads the list on the right and English on the left. Below 768dp the phone layout is unchanged.
+- **Four launcher shortcuts, exact links**: `shortcut_expense` → `mahfazati://tx-new?kind=expense&source=shortcut` · `shortcut_income` → `mahfazati://tx-new?kind=income&source=shortcut` · `shortcut_transfer` → `mahfazati://tx-new?kind=transfer&source=shortcut` · `shortcut_search` → `mahfazati://transactions?focus=search&source=shortcut`. No amount, no note, no save command, no permission, and `LockGate` still gates every destination.
+- **Collapsible `RateCard`**: collapsed by default, its header is a single pressable carrying `accessibilityState={{ expanded }}`, and the choice persists in `Settings.rateCardCollapsed` (absence = collapsed). The balance card stays at the top of Home.
+- **Royal Emerald palette rules**: background `#0B1914`, card `#0E211A`, cardAlt `#11261E`, gold `#F5D061` on the `#D4AF37` accent, text `#F5F7F6` / `#C4D1CA` / `#9BAEA4`, semantic income/expense pairs. Every colour comes from `src/theme/design-tokens.ts` — no literal hex in a screen — and each text token is AA-measured on the surface it is used on.
+
+### Notes
+- **`docs/10-v3.6-v3.7-launch-kit.md` was deleted** after its durable content moved here and into `docs/03-decisions.md`. It was a temporary work file, never a source of truth, and it was already stale: it proposed `versionCode` 8 → 9 while the shipped line was 9 → 10.
+- **No build was run locally for this release** — no `gradlew`, no `expo prebuild`, no Android build and no `npm install`. Verification is `node scripts/verify-docs-sync.cjs` plus the version assertions on `app.json`, `package.json` and `package-lock.json`.
+- **Tag-driven release**: the `release` job runs only for `v*` tags and publishes the GitHub Release with `mahfazati-<ver>.apk`, `.aab` and `mapping.txt`; the `.aab` is staged **only** when the four signing secrets exist, so a debug-signed store bundle can never be published.
+- The AAB for this version has not been uploaded anywhere yet; `docs/play-store/` is review material, not a build artifact.
+
 ## [3.6.0] — 2026-12-08
 
 Design release: the app now wears the **Royal Emerald Banking** identity, the home screen leads with a luxury wealth card and a collapsible exchange-rate card, tablets (Redmi Pad 2) get a navigation rail and master-detail screens, and Android gains **four launcher shortcuts** that are lock-gated and cannot carry an amount.

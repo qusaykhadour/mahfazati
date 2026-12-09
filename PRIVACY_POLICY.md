@@ -1,11 +1,12 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.6.0 (`versionCode` 9)
-**تاريخ السريان · Effective date:** 2026-12-08
+**الإصدار · Version:** 3.7.0 (`versionCode` 10)
+**تاريخ السريان · Effective date:** 2026-12-09
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
 > هذه الوثيقة هي النصّ الرسمي المعتمد لسياسة الخصوصية في صفحة Google Play. النسخة العربية والإنجليزية متطابقتان في المعنى، وأي تعارض يُحسم بالنصّ العربي.
+> حزمة نشر المتجر — نص الصفحة وإجابات «أمان البيانات» ونموذج الاستئناف — موجودة في `docs/play-store/`، وهي ملخّص لهذه السياسة لا مصدر يوسّعها.
 
 ---
 
@@ -198,6 +199,16 @@ profileId / profileName / exportedAt
 - **لا صلاحيات جديدة**: مانيفست التطبيق كما هو؛ الاختصارات لا تحتاج أي صلاحية، وقائمة الاختصارات يعرضها نظام أندرويد نفسه لا التطبيق.
 - الإصدار المعلن في `app.json` و`package.json`: **3.6.0**، و`versionCode` **9**.
 
+### ١٨. ما تغيّر في 3.7.0 — ولا بيانات جديدة
+
+هذا الإصدار **إصدار متجر فقط**: لا كود جديد، ولا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد يُجمع أو يُشارَك.
+
+- **حزمة Google Play**: نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات» بصيغة `CSV`، ونموذج استئناف للمراجعة — كلها في `docs/play-store/`، وكلها تعيد قول ما في هذه السياسة ولا تضيف إليه.
+- **إفصاحات المتجر**: لا إعلانات ولا شراء داخل التطبيق، ولا ميزات مالية (لا منتج مالي ولا دفع ولا تحويل حقيقي)، والجمهور المعلن **١٨ سنة فأكثر** مع استبعاد التطبيق من برنامج العائلات.
+- **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**، والحذف من داخل التطبيق أو من إعدادات أندرويد.
+- **الوصول إلى الملفات** يبقى عبر SAF وحده لكل ما يخرج من صندوق التطبيق (نسخ `.mfz` وملفات PDF)، و`MANAGE_EXTERNAL_STORAGE` غير مطلوبة إطلاقاً.
+- الإصدار المعلن في `app.json` و`package.json`: **3.7.0**، و`versionCode` **10**.
+
 ---
 
 <!-- ENGLISH -->
@@ -386,6 +397,16 @@ This release **collects no new data**, adds no SDK, widens no permission and add
 - **The lock still gates every screen**: the destination coming from a shortcut is held **in the app's memory only** (never `AsyncStorage`, never `SecureStore`), is consumed once after a successful PIN/biometric check or user selection, and is never executed while the app is locked.
 - **No new permissions**: the app manifest is unchanged; shortcuts need no permission at all, and the shortcut list itself is drawn by Android, not by the app.
 - Declared version in `app.json` and `package.json`: **3.6.0**, `versionCode` **9**.
+
+### 17. What changed in 3.7.0 — and no new data collected
+
+This is a **store-only release**: no new code, no new permission, no new network scope and no new data type collected or shared.
+
+- **The Google Play package**: the bilingual listing text, the data-safety answers as a CSV and the reviewer-appeal template all live in `docs/play-store/`; each of them restates this policy and adds nothing to it.
+- **Store declarations**: no ads and no in-app purchases, no financial features (no financial product, no real payment and no real transfer), and a declared **18+ audience** with the app excluded from the Families programme.
+- **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**, with deletion from inside the app or from Android settings.
+- **File access** stays SAF-only for anything that leaves the app sandbox (`.mfz` backups and PDF files), and `MANAGE_EXTERNAL_STORAGE` is never requested.
+- Declared version in `app.json` and `package.json`: **3.7.0**, `versionCode` **10**.
 
 ---
 

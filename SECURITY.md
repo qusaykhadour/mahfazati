@@ -1,9 +1,12 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.6.0 (`versionCode` 9)
+**Version · الإصدار:** 3.7.0 (`versionCode` 10)
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**Last updated · آخر تحديث:** 2026-12-08
+**Last updated · آخر تحديث:** 2026-12-09
+
+> The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
+> حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
 
 ---
 
@@ -184,8 +187,9 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 3.6.x | ✅ Active — security fixes land here (Royal Emerald identity, tablet layout, launcher shortcuts) |
-| 3.5.x | ⚠️ Critical fixes only — upgrade to 3.6.0 |
+| 3.7.x | ✅ Active — security fixes land here (Play release package, `versionCode` 10; no code change over 3.6.0) |
+| 3.6.x | ⚠️ Critical fixes only — upgrade to 3.7.0 (Royal Emerald identity, tablet layout, launcher shortcuts) |
+| 3.5.x | ⚠️ Critical fixes only — upgrade to 3.7.0 |
 | 3.4.x | ⚠️ Critical fixes only — upgrade for the encrypted SQLite engine |
 | 3.3.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
 | 3.2.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
@@ -288,13 +292,13 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (3.6.0)
+## 10. Security standard · معيار الأمان (3.7.0)
 
-Everything below is what `3.6.0` (`versionCode` 9) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently.
+Everything below is what `3.7.0` (`versionCode` 10) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.7.0` adds no runtime change — it carries the 3.6.0 behaviour unchanged and only packs the store material.
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 
-| Record | 3.6.0 standard (unchanged since 3.5.0) | Legacy path still supported |
+| Record | 3.7.0 standard (unchanged since 3.5.0) | Legacy path still supported |
 |---|---|---|
 | `.mfz` backup (new files) | PBKDF2-HMAC-SHA256, **150,000** iterations, written as `kdfIterations` with `formatVersion: 2` | 12,000-iteration files written by 3.2.x / 3.3.0 restore unchanged |
 | App PIN record | PBKDF2-HMAC-SHA256, **100,000** rounds | a 4,000-round record is accepted, then transparently rewritten at 100,000 |

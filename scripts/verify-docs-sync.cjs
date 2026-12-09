@@ -27,8 +27,9 @@ const squashNumbers = (text) =>
 const statesNumber = (text, value) => squashNumbers(text).includes(String(value));
 const toNumber = (raw) => Number(String(raw).replace(/[,_\s]/g, ''));
 
-/* one ✓/✗ line per check */
+/* one ✓/✗ line per check; `skipped` holds soft checks that cannot run yet */
 const results = [];
+const skipped = [];
 function check(title, run) {
   const problems = [];
   try {
@@ -83,12 +84,12 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
   }
 });
 
-/* 3 — versionCode 9 is configured and documented outside the changelog */
-check('android.versionCode is 9 and a non-CHANGELOG doc states it', (problems) => {
-  if (versionCode !== 9) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 9`);
-  const mention = /versionCode[^0-9]{0,12}9\b/;
+/* 3 — versionCode 10 is configured and documented outside the changelog */
+check('android.versionCode is 10 and a non-CHANGELOG doc states it', (problems) => {
+  if (versionCode !== 10) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 10`);
+  const mention = /versionCode[^0-9]{0,12}10\b/;
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
-    problems.push('neither SECURITY.md nor README.md states `versionCode` 9');
+    problems.push('neither SECURITY.md nor README.md states `versionCode` 10');
   }
 });
 
@@ -344,6 +345,39 @@ check('launcher shortcuts documented: 4 deep links, no amount/save, LockGate, me
 });
 
 
+/* 13 — the v3.7.0 Google Play package is present.
+ * Soft on purpose: `docs/play-store/` is written by a parallel task, so a file that
+ * has not landed yet is reported as a skip note and never fails the gate. Once the
+ * listing and the CSV both exist, their content is checked for real. */
+const STORE_DIR = 'docs/play-store';
+const storeFiles = () => {
+  const dir = path.join(ROOT, STORE_DIR);
+  if (!exists(STORE_DIR)) return { names: [], listing: null, csv: null };
+  const names = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name);
+  const listing = names.find((name) => /listing[^/]*\.md$/i.test(name)) || null;
+  const csv = names.find((name) => /data[-_ ]?safety.*\.csv$/i.test(name)) || names.find((name) => /\.csv$/i.test(name)) || null;
+  return { names, listing, csv };
+};
+const store = storeFiles();
+if (!store.listing || !store.csv) {
+  const missing = [!store.listing && 'store listing markdown (STORE_LISTING.md)', !store.csv && 'data-safety CSV'].filter(Boolean);
+  skipped.push(
+    `${STORE_DIR}/ is missing ${missing.join(' + ')} — the Google Play package check is skipped for now` +
+      ` (present: ${store.names.join(', ') || 'nothing'})`,
+  );
+} else {
+  check('Google Play package present and non-empty: store listing + data-safety CSV', (problems) => {
+    for (const name of [store.listing, store.csv]) {
+      const bytes = fs.readFileSync(path.join(ROOT, STORE_DIR, name));
+      if (bytes.length < 64) problems.push(`${STORE_DIR}/${name} exists but is empty or a stub (${bytes.length} bytes)`);
+    }
+  });
+}
+
+
 /* report */
 let failed = 0;
 results.forEach((result, index) => {
@@ -356,6 +390,10 @@ results.forEach((result, index) => {
   }
 });
 console.log('');
+if (skipped.length > 0) {
+  for (const note of skipped) console.log(`· ${note}`);
+  console.log('');
+}
 console.log(
   failed === 0
     ? `Docs sync OK — ${results.length}/${results.length} checks passed (version ${version}, versionCode ${versionCode}).`
