@@ -1,10 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
-import { useDir } from '../components/rtl';
+import { Alert, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import { PieChart } from '../components/PieChart';
-import { Btn, Card, Chip, Divider, Empty, Header, Screen, SectionTitle, useTheme } from '../components/ui';
+import {
+  Btn,
+  Card,
+  Chip,
+  Divider,
+  Empty,
+  Header,
+  Screen,
+  SectionTitle,
+  useAppLayout,
+  useTheme,
+} from '../components/ui';
 import { CURRENCIES, formatMoney, percent } from '../lib/money';
 import { LineChart } from '../components/LineChart';
 import { RateChart } from '../components/RateChart';
@@ -27,6 +37,7 @@ import { topCategoriesForYear, yearSummaries } from '../lib/analytics';
 import type { YearSummary } from '../lib/analytics';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import { getContentMaxWidth } from '../theme/design-tokens';
 
 /** صف سنة في «مقارنة السنوات»: ملخّص السنة + أعلى تصنيفاتها + الفرق عن السنة السابقة */
 interface YearRow extends YearSummary {
@@ -36,19 +47,23 @@ interface YearRow extends YearSummary {
 }
 
 export default function ReportsScreen() {
-  const { align: alignText, row: dirRow, isRTL } = useDir();
+  const { isRTL, rowStyle, textStyle } = useAppLayout();
+  const alignText = textStyle.textAlign;
+  const writingDir = textStyle.writingDirection;
   const { t, categoryName, currencyLabel, locale } = useI18n();
   const { db, theme } = useStore();
+  const { width } = useWindowDimensions();
+  const contentMaxWidth = getContentMaxWidth(width);
+  const twoColumns = width >= 768;
   const [month, setMonth] = useState(monthKey(new Date()));
   const [rateCurrency, setRateCurrency] = useState<Currency>('USD');
   const hide = db.settings.hideAmounts === true;
 
   /**
-   * اتجاه الكتابة الصريح لكل نص في الشاشة.
+   * اتجاه الكتابة الصريح لكل نص يأتي من `textStyle` (لغة التطبيق).
    * `textAlign` وحدها لا تكفي: الأرقام والتواريخ في سطر عربي يعيد bidi ترتيبها
    * إذا لم يُثبَّت `writingDirection` على نفس النص.
    */
-  const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
 
   const totals = monthTotals(db, month);
   const slices = useMemo(() => categoryBreakdown(db, 'expense', month), [db, month]);
@@ -105,6 +120,9 @@ export default function ReportsScreen() {
   const prevMonthButton = (
     <Pressable
       onPress={() => setMonth(shiftMonth(month, -1))}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={t('reports.changeMonth')}
       style={{
         width: 38,
         height: 38,
@@ -126,6 +144,9 @@ export default function ReportsScreen() {
   const nextMonthButton = (
     <Pressable
       onPress={() => setMonth(shiftMonth(month, 1))}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={t('reports.changeMonth')}
       style={{
         width: 38,
         height: 38,
@@ -167,12 +188,20 @@ export default function ReportsScreen() {
 
   return (
     <ResponsiveNavigation>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <Screen>
+        <View
+          style={{
+            width: '100%',
+            maxWidth: contentMaxWidth > 0 ? contentMaxWidth : undefined,
+            alignSelf: 'center',
+            gap: 14,
+          }}
+        >
         <Header title={t('reports.title')} subtitle={monthLabel(month, locale)} />
 
         {/* «الشهر السابق» يميناً في العربية (أول ابن في صف rtl يظهر يميناً) وبالعكس بالإنجليزية */}
-        <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+        <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
           {prevMonthButton}
           <View style={{ flex: 1, alignItems: 'center', gap: 1 }}>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15, textAlign: 'center', writingDirection: writingDir }}>
@@ -199,7 +228,7 @@ export default function ReportsScreen() {
           {t('reports.allSyp')}
         </Text>
 
-        <View style={{ flexDirection: dirRow, gap: 8 }}>
+        <View style={{ ...rowStyle, gap: 8 }}>
           <Card style={{ flex: 1, gap: 3 }}>
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('reports.income')}
@@ -247,7 +276,7 @@ export default function ReportsScreen() {
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
             {t('reports.compareSub')}
           </Text>
-          <View style={{ flexDirection: dirRow, gap: 8 }}>
+          <View style={{ ...rowStyle, gap: 8 }}>
             {[
               {
                 key: 'income',
@@ -329,7 +358,7 @@ export default function ReportsScreen() {
                 return (
                   <View
                     key={row.categoryId}
-                    style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}
+                    style={{ ...rowStyle, alignItems: 'center', gap: 8 }}
                   >
                     <Text style={{ fontSize: 14 }}>{row.emoji}</Text>
                     <Text
@@ -364,7 +393,7 @@ export default function ReportsScreen() {
           {hasData ? (
             <>
               <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-                <PieChart slices={chartSlices} />
+                <PieChart slices={chartSlices} size={twoColumns ? 208 : 176} />
                 <View style={{ position: 'absolute', alignItems: 'center' }}>
                   <Text style={{ color: theme.muted, fontSize: 11, textAlign: 'center', writingDirection: writingDir }}>
                     {t('reports.expenseTotal')}
@@ -412,7 +441,7 @@ export default function ReportsScreen() {
                   {index > 0 ? <Divider /> : null}
 
                   {/* عنوان السنة + عدد الحركات + تغيّر الصافي عن السنة السابقة */}
-                  <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+                  <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                     <Text
                       style={{
                         color: theme.text,
@@ -443,7 +472,7 @@ export default function ReportsScreen() {
                   </View>
 
                   {/* دخل / مصروف / صافي السنة بالليرة — يحترم وضع إخفاء المبالغ */}
-                  <View style={{ flexDirection: dirRow, gap: 6 }}>
+                  <View style={{ ...rowStyle, gap: 6 }}>
                     {[
                       { key: 'income', label: t('reports.income'), value: row.incomeSypMinor, tone: theme.income },
                       { key: 'expense', label: t('reports.expense'), value: row.expenseSypMinor, tone: theme.expense },
@@ -488,7 +517,7 @@ export default function ReportsScreen() {
                   </View>
 
                   {/* شريط بسيط: طول الصافي مقابل أكبر صافي بين السنوات (أخضر موجب/أحمر سالب) */}
-                  <View style={{ height: 6, borderRadius: 999, backgroundColor: theme.cardAlt, flexDirection: dirRow }}>
+                  <View style={{ height: 6, borderRadius: 999, backgroundColor: theme.cardAlt, ...rowStyle }}>
                     <View
                       style={{
                         width: `${barPercent}%`,
@@ -504,7 +533,7 @@ export default function ReportsScreen() {
                       {row.top.map((category) => (
                         <View
                           key={`${row.year}-${category.id}`}
-                          style={{ flexDirection: dirRow, alignItems: 'center', gap: 6 }}
+                          style={{ ...rowStyle, alignItems: 'center', gap: 6 }}
                         >
                           <View
                             style={{
@@ -541,7 +570,7 @@ export default function ReportsScreen() {
 
         <SectionTitle>{t('reports.ratesTitle')}</SectionTitle>
         <Card style={{ gap: 10 }}>
-          <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
             {(['USD', 'EUR', 'TRY', 'CNY'] as Currency[]).map((code) => (
               <Chip
                 key={code}
@@ -565,7 +594,7 @@ export default function ReportsScreen() {
             <Card style={{ gap: 10 }}>
               {slices.map((slice) => (
                 <View key={slice.categoryId} style={{ gap: 5 }}>
-                  <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+                  <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                     <Text style={{ fontSize: 15 }}>{slice.emoji}</Text>
                     <Text
                       style={{
@@ -586,7 +615,7 @@ export default function ReportsScreen() {
                       {formatMoney(slice.total, 'SYP', { hidden: hide })}
                     </Text>
                   </View>
-                  <View style={{ height: 6, borderRadius: 999, backgroundColor: theme.cardAlt, flexDirection: dirRow }}>
+                  <View style={{ height: 6, borderRadius: 999, backgroundColor: theme.cardAlt, ...rowStyle }}>
                     <View
                       style={{
                         width: `${Math.max(2, percent(slice.total, expense))}%`,
@@ -608,7 +637,7 @@ export default function ReportsScreen() {
               {incomeSlices.map((slice) => (
                 <View
                   key={slice.categoryId}
-                  style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}
+                  style={{ ...rowStyle, alignItems: 'center', gap: 8 }}
                 >
                   <Text style={{ fontSize: 15 }}>{slice.emoji}</Text>
                   <Text
@@ -624,6 +653,7 @@ export default function ReportsScreen() {
             </Card>
           </>
         ) : null}
+        </View>
       </Screen>
       <TabBar />
       </View>

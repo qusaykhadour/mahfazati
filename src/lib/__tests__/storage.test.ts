@@ -1,4 +1,16 @@
-import { parseImportedDB, defaultDB, isValidDueDate } from '../storage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { __reset as resetAsyncStorage } from '../../__mocks__/async-storage';
+import * as SecureStoreMock from '../../__mocks__/expo-secure-store';
+import { __resetCryptStateForTests } from '../crypt';
+import {
+  parseImportedDB,
+  defaultDB,
+  isValidDueDate,
+  loadDB,
+  saveDB,
+  setProfileScope,
+  LEGACY_KEY,
+} from '../storage';
 
 describe('storage import sanitization', () => {
   it('round-trips archived records, valid due dates, and transfer endpoints', () => {
@@ -77,3 +89,104 @@ describe('storage import sanitization', () => {
     expect(isValidDueDate('2026-12-31T23:59:00')).toBe(false);
   });
 });
+
+/**
+ * 🈯 نافذة اختيار اللغة عند أول تشغيل — العقد:
+ *  - تثبيت جديد (`defaultDB()` أو إعدادات محفوظة فارغة): `hasChosenLanguage === false`
+ *    فتظهر النافذة مرة واحدة قبل أي تنقّل.
+ *  - مستخدم قديم: إعدادات محفوظة **موجودة** بلا الحقل تُرقّى إلى `true`، فلا تُقفل
+ *    عليه شاشة جديدة عند التحديث — هذا أهم ضمان في العقد.
+ *  - القيمة الصريحة (`true`/`false`) تُحترم كما هي، حتى لو كانت `false` وسط إعدادات قديمة.
+ *
+ * نمرّ عبر مسار التحميل/التطبيع الحقيقي لا عبر دالة داخلية:
+ *  - `loadDB()` هو مسار الإقلاع الفعلي (يستدعي `sanitize` ← `migrateSettings`).
+ *  - `parseImportedDB()` يستدعي نفس `sanitize`، فنستعمله لبقية الحالات.
+ */
+describe('hasChosenLanguage — language gate on first launch', () => {
+  beforeEach(async () => {
+    resetAsyncStorage();
+    await SecureStoreMock.__reset();
+    __resetCryptStateForTests();
+    setProfileScope(null);
+  });
+
+  /** قاعدة قديمة كما كانت تُحفظ قبل v3.7.1 (بلا hasChosenLanguage إطلاقاً) */
+  const legacyPayload = () => ({
+    version: 2,
+    accounts: [{ id: 'acc-cash', name: 'نقداً', kind: 'cash', currency: 'SYP', opening: 0 }],
+    txs: [],
+    debts: [],
+    goals: [],
+    budgets: [],
+    recurring: [],
+    rateHistory: [],
+    categories: [],
+    settings: {
+      theme: 'dark',
+      baseCurrency: 'SYP',
+      preferredMarket: 'parallel',
+      rates: {},
+      lockEnabled: true,
+      welcomed: true,
+      userName: 'قديم',
+    },
+  });
+
+  it('a fresh install starts with hasChosenLanguage = false', () => {
+    expect(defaultDB().settings.hasChosenLanguage).toBe(false);
+  });
+
+  it('loadDB on empty storage (fresh install) keeps hasChosenLanguage = false', async () => {
+    const { db, ok } = await loadDB();
+    expect(ok).toBe(true);
+    expect(db.settings.hasChosenLanguage).toBe(false);
+  });
+
+  it('legacy settings saved without the field are upgraded to true (no re-prompt)', async () => {
+    await AsyncStorage.setItem(LEGACY_KEY, JSON.stringify(legacyPayload()));
+
+    const { db, ok } = await loadDB();
+    expect(ok).toBe(true);
+    // المستخدم القديم عمل بالتطبيق فعلاً: لا نافذة لغة جديدة فوقه
+    expect(db.settings.hasChosenLanguage).toBe(true);
+    // ولا يمسّ الترقيم بقية إعداداته
+    expect(db.settings.welcomed).toBe(true);
+    expect(db.settings.userName).toBe('قديم');
+  });
+
+  it('empty raw settings object counts as a fresh install', () => {
+    const imported = parseImportedDB(JSON.stringify({ version: 2, accounts: [], txs: [], settings: {} }));
+    expect(imported.settings.hasChosenLanguage).toBe(false);
+  });
+
+  it('an explicit false is respected even next to legacy-looking settings', () => {
+    const payload = legacyPayload();
+    const imported = parseImportedDB(
+      JSON.stringify({
+        ...payload,
+        settings: { ...payload.settings, hasChosenLanguage: false },
+      })
+    );
+    expect(imported.settings.hasChosenLanguage).toBe(false);
+  });
+
+  it('an explicit true survives a real save/load round-trip (encrypted store)', async () => {
+    const db = defaultDB();
+    db.settings.hasChosenLanguage = true;
+    await saveDB(db);
+
+    const { db: loaded, ok } = await loadDB();
+    expect(ok).toBe(true);
+    expect(loaded.settings.hasChosenLanguage).toBe(true);
+  });
+
+  it('an explicit false round-trips too (chooser must reappear)', async () => {
+    const db = defaultDB();
+    db.settings.hasChosenLanguage = false;
+    await saveDB(db);
+
+    const { db: loaded } = await loadDB();
+    expect(loaded.settings.hasChosenLanguage).toBe(false);
+  });
+});
+

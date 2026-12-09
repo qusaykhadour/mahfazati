@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { useDir } from './rtl';
-import { Card, cardShadow, useTheme } from './ui';
+import { Card, cardShadow, useAppLayout, useTheme } from './ui';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { formatMoney } from '../lib/money';
@@ -22,7 +21,7 @@ export function QuickTemplatesBar() {
   const { db, addTx } = useStore();
   const { t, categoryName } = useI18n();
   const theme = useTheme();
-  const { isRTL, align: alignText, row } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
   const hideAmounts = db.settings.hideAmounts === true;
 
   const [items, setItems] = useState<Template[]>([]);
@@ -86,12 +85,12 @@ export function QuickTemplatesBar() {
 
   return (
     <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: row, alignItems: 'center', gap: 8 }}>
-        <Text style={{ color: theme.text, fontWeight: '900', fontSize: 13.5, textAlign: alignText, flex: 1 }}>
+      <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
+        <Text style={{ color: theme.text, fontWeight: '900', fontSize: 13.5, flex: 1, ...textStyle }}>
           ⚡ {t('templates.title')}
         </Text>
         {flash ? (
-          <Text style={{ color: theme.income, fontSize: 11, fontWeight: '800', textAlign: alignText }}>
+          <Text style={{ color: theme.income, fontSize: 11, fontWeight: '800', ...textStyle }}>
             {flash}
           </Text>
         ) : null}
@@ -99,7 +98,7 @@ export function QuickTemplatesBar() {
 
       {visible.length === 0 ? (
         <Card style={{ paddingVertical: 12 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+          <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>
             {t('templates.empty')}
           </Text>
         </Card>
@@ -107,7 +106,7 @@ export function QuickTemplatesBar() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ flexDirection: isRTL ? 'row-reverse' : 'row', gap: 8, paddingVertical: 2 }}
+          contentContainerStyle={{ ...rowStyle, gap: 8, paddingVertical: 2 }}
         >
           {visible.map((template) => {
             const category = template.categoryId ? categoryById(db, template.categoryId) : undefined;
@@ -142,7 +141,7 @@ export function QuickTemplatesBar() {
                 <Text style={{ fontSize: 17 }}>{template.emoji}</Text>
                 <Text
                   numberOfLines={1}
-                  style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}
+                  style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, ...textStyle }}
                 >
                   {template.name}
                 </Text>
@@ -152,14 +151,14 @@ export function QuickTemplatesBar() {
                     color: template.kind === 'income' ? theme.income : theme.expense,
                     fontWeight: '800',
                     fontSize: 12,
-                    textAlign: alignText,
+                    ...textStyle,
                   }}
                 >
                   {amountText}
                 </Text>
                 <Text
                   numberOfLines={1}
-                  style={{ color: theme.muted, fontSize: 10, textAlign: alignText }}
+                  style={{ color: theme.muted, fontSize: 10, ...textStyle }}
                 >
                   {category ? `${category.emoji} ${categoryName(category)}` : t('templates.use')}
                 </Text>

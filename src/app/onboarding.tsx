@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Text, TextStyle, View } from 'react-native';
-import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
-import { Btn, Card, Chip, Field, Screen, useTheme } from '../components/ui';
-import { Logo } from '../components/Logo';
+import { Btn, Card, Chip, Field, Screen, useAppLayout, useTheme } from '../components/ui';
+import { BrandLogo } from '../components/BrandLogo';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { initFolder, requestFolderPermission } from '../lib/mahfazati-folder';
@@ -36,20 +35,18 @@ export default function OnboardingScreen() {
   const { db, updateSettings, switchProfile } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
-  const { align: alignText, row: dirRow, isRTL } = useDir();
+  const layout = useAppLayout();
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [userName, setUserName] = useState(db.settings.userName ?? '');
   const [spaceName, setSpaceName] = useState('');
 
   /**
-   * اتجاه النص من `useDir()` حصراً — لا كتابة صريحة لـ rtl/ltr في الشاشة،
+   * اتجاه النص من `useAppLayout()` حصراً — لا كتابة صريحة لـ rtl/ltr في الشاشة،
    * ولا textAlign يمين/يسار ثابت. يُستخدم كطبقة مشتركة فوق أنماط كل نص.
+   * (نفس العقد في كل الشاشات: `textStyle` لكل نص، `rowStyle` لكل صف.)
    */
-  const dirText: TextStyle = {
-    textAlign: alignText,
-    writingDirection: isRTL ? 'rtl' : 'ltr',
-  };
+  const dirText: TextStyle = layout.textStyle;
 
   /* ================= مجلد محفظتي (اختياري تماماً) ================= */
   const [folderBusy, setFolderBusy] = useState(false);
@@ -127,8 +124,13 @@ export default function OnboardingScreen() {
         extraBottom={44}
       >
         <View style={{ alignItems: 'center', gap: 10, paddingVertical: 22 }}>
-          <Logo size={74} />
-          <Text style={{ color: theme.text, fontSize: 26, fontWeight: '900', textAlign: 'center' }}>
+          <BrandLogo size={74} />
+          <Text
+            style={[
+              dirText,
+              { color: theme.text, fontSize: 26, fontWeight: '900', textAlign: 'center' },
+            ]}
+          >
             {step === 0 ? t('onboarding.welcome') : step === 1 ? t('onboarding.askName') : t('onboarding.ready')}
           </Text>
         </View>
@@ -207,7 +209,7 @@ export default function OnboardingScreen() {
               {t('onboarding.nameNote')}
             </Text>
             {/* اقتراحات جاهزة تملأ حقل المساحة بنقرة — أسرع من الكتابة على الهاتف */}
-            <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 8 }}>
+            <View style={{ ...layout.rowStyle, flexWrap: 'wrap', gap: 8 }}>
               {QUICK_NAMES.map((key) => {
                 const hint = t(key);
                 return (
@@ -220,7 +222,7 @@ export default function OnboardingScreen() {
                 );
               })}
             </View>
-            <View style={{ flexDirection: dirRow, gap: 8 }}>
+            <View style={{ ...layout.rowStyle, gap: 8 }}>
               <Btn label={t('common.back')} variant="soft" style={{ flex: 1 }} onPress={() => setStep(0)} />
               <Btn label={t('onboarding.next')} style={{ flex: 1 }} onPress={() => setStep(2)} />
             </View>
@@ -239,7 +241,14 @@ export default function OnboardingScreen() {
           </Card>
         ) : null}
 
-        <View style={{ flexDirection: dirRow, justifyContent: 'center', gap: 6, paddingVertical: 10 }}>
+        <View
+          style={{
+            ...layout.rowStyle,
+            justifyContent: 'center',
+            gap: 6,
+            paddingVertical: 10,
+          }}
+        >
           {[0, 1, 2].map((i) => (
             <View
               key={i}
@@ -253,7 +262,7 @@ export default function OnboardingScreen() {
           ))}
         </View>
 
-        <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
+        <Text style={[dirText, { color: theme.muted, fontSize: 10.5, textAlign: 'center' }]}>
           {t('onboarding.footer')}
         </Text>
       </KeyboardAwareScrollView>

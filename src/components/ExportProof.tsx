@@ -10,7 +10,7 @@ import {
   verifyPin,
 } from '../lib/pin-crypto';
 import { useI18n } from '../lib/i18n';
-import { Btn, useTheme } from './ui';
+import { Btn, useAppLayout, useTheme } from './ui';
 
 /**
  * إثبات حضور قبل تصدير ملف غير مشفّر (PDF / CSV).
@@ -21,6 +21,10 @@ import { Btn, useTheme } from './ui';
  * فلا تُكرَّر نافذة الرمز في كل شاشة، ولا يعرف الحارس شيئاً عن React.
  *
  * قاعدة الفشل الآمن: لا واجهة مركّبة ⇒ `false` فوراً. لا تصدير بلا إثبات أبداً.
+ *
+ * الاتجاه: النافذة تُصيَّر في شجرة Modal منفصلة عن جذر `_layout.tsx`، فتأخذ
+ * `dir` من `useAppLayout()` صراحةً على حاويتها الجذرية. الترويسة صف فيزيائي
+ * (`rowStyle`) فيه العنوان على جهة البداية وزر الإغلاق ✕ على الجهة المقابلة.
  */
 
 export type ExportProofKind = 'pdf' | 'csv';
@@ -82,7 +86,8 @@ function lockWaitText(
 
 export function ExportProofHost(): React.ReactElement | null {
   const theme = useTheme();
-  const { t, isRTL } = useI18n();
+  const layout = useAppLayout();
+  const { t } = useI18n();
   const [req, setReq] = useState<PendingRequest | null>(pending);
   const [pin, setPin] = useState('');
   const [message, setMessage] = useState('');
@@ -194,15 +199,45 @@ export function ExportProofHost(): React.ReactElement | null {
       onRequestClose={() => settle(false)}
       statusBarTranslucent
     >
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { direction: layout.dir }]}>
         <View
           style={[
             styles.sheet,
-            { backgroundColor: theme.card, borderColor: theme.border, direction: isRTL ? 'rtl' : 'ltr' },
+            { backgroundColor: theme.card, borderColor: theme.border, direction: layout.dir },
           ]}
         >
-          <Text style={[styles.title, { color: theme.text }]}>{t('export.guardPinPrompt')}</Text>
-          <Text style={[styles.body, { color: theme.muted }]}>
+          {/* الترويسة: العنوان على جهة البداية، زر الإغلاق ✕ على الجهة المقابلة */}
+          <View style={{ ...layout.rowStyle, alignItems: 'center', gap: 10 }}>
+            <Text
+              style={[
+                styles.title,
+                { flex: 1, color: theme.text },
+                layout.textStyle,
+              ]}
+            >
+              {t('export.guardPinPrompt')}
+            </Text>
+            <Pressable
+              onPress={() => settle(false)}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.close')}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 999,
+                backgroundColor: theme.cardAlt,
+                borderWidth: 1,
+                borderColor: theme.border,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: theme.text, fontSize: 14, fontWeight: '800' }}>✕</Text>
+            </Pressable>
+          </View>
+
+          <Text style={[styles.body, { color: theme.muted }, layout.textStyle]}>
             {t('export.guardConfirmNote')}
           </Text>
 
@@ -222,12 +257,22 @@ export function ExportProofHost(): React.ReactElement | null {
               placeholderTextColor={theme.muted}
               style={[
                 styles.input,
-                { color: theme.text, borderColor: theme.border, backgroundColor: theme.bg },
+                {
+                  color: theme.text,
+                  borderColor: theme.border,
+                  backgroundColor: theme.cardAlt,
+                  // رمز PIN: أرقام دائماً LTR، والمحاذاة وسط الحقل
+                  writingDirection: 'ltr',
+                },
               ]}
             />
           ) : null}
 
-          {message ? <Text style={[styles.message, { color: theme.expense }]}>{message}</Text> : null}
+          {message ? (
+            <Text style={[styles.message, { color: theme.expense }, layout.textStyle]}>
+              {message}
+            </Text>
+          ) : null}
 
           <View style={styles.actions}>
             {pinSet ? (

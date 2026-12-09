@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { useDir } from '../components/rtl';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { BackBar, Btn, Card, Field, ProgressBar, Screen, Segmented, useTheme } from '../components/ui';
+import { BackBar, Btn, Card, Field, ProgressBar, Screen, Segmented, useAppLayout, useTheme } from '../components/ui';
 import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, percent, parseAmount } from '../lib/money';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
@@ -12,7 +11,7 @@ export default function GoalFormScreen() {
   const { db, addGoal, updateGoal, removeGoal } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
-  const { align: alignText, row: dirRow } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = db.goals.find((g) => g.id === id);
@@ -56,7 +55,7 @@ export default function GoalFormScreen() {
 
       <Card style={{ gap: 12 }}>
         <Field label={t('goals.form.name')} value={name} onChangeText={setName} placeholder={t('goals.form.namePh')} />
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('accounts.form.currency')}</Text>
+        <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('accounts.form.currency')}</Text>
         <Segmented
           value={currency}
           onChange={setCurrency}
@@ -85,14 +84,14 @@ export default function GoalFormScreen() {
 
       {targetMinor > 0 ? (
         <Card style={{ gap: 8 }}>
-          <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
+          <View style={{ ...rowStyle, justifyContent: 'space-between' }}>
             <Text style={{ color: theme.muted, fontSize: 12 }}>{t('goals.form.progress')}</Text>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>
               {formatMoney(savedMinor, currency)} / {formatMoney(targetMinor, currency)}
             </Text>
           </View>
           <ProgressBar value={targetMinor > 0 ? Math.min(1, savedMinor / targetMinor) : 0} />
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
             {t('goals.form.remainingPct', {
               pct: percent(savedMinor, targetMinor),
               rem: formatMoney(Math.max(0, targetMinor - savedMinor), currency),
@@ -103,7 +102,7 @@ export default function GoalFormScreen() {
 
       {error ? (
         <Card style={{ backgroundColor: theme.expenseSoft, borderColor: theme.expense }}>
-          <Text style={{ color: theme.expense, fontSize: 13, textAlign: alignText, fontWeight: '700' }}>
+          <Text style={{ color: theme.expense, fontSize: 13, ...textStyle, fontWeight: '700' }}>
             {error}
           </Text>
         </Card>
@@ -113,7 +112,7 @@ export default function GoalFormScreen() {
 
       {existing ? (
         confirmDelete ? (
-          <View style={{ flexDirection: dirRow, gap: 8 }}>
+          <View style={{ ...rowStyle, gap: 8 }}>
             <Btn
               label={t('goals.form.confirmDelete')}
               variant="danger"

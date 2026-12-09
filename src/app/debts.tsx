@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { useDir } from '../components/rtl';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
 import {
@@ -12,6 +11,7 @@ import {
   Screen,
   SectionTitle,
   Segmented,
+  useAppLayout,
   useTheme,
 } from '../components/ui';
 import {
@@ -50,7 +50,9 @@ import { useI18n } from '../lib/i18n';
  * نفس البطاقات ونفس الإجراءات ونفس الانتقال إلى `debt-form`.
  */
 export default function DebtsScreen() {
-  const { align: alignText, row: dirRow, isRTL } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
+  const alignText = textStyle.textAlign;
+  const writingDir = textStyle.writingDirection;
   const { db, theme, setDebtArchived, updateDebt } = useStore();
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -166,10 +168,9 @@ export default function DebtsScreen() {
   };
 
   /**
-   * اتجاه الكتابة الصريح للنصوص: يمنع bidi من إعادة ترتيب المبالغ والأرقام
-   * والتواريخ داخل الجملة العربية، ويتبع لغة الواجهة المختارة لا لغة الهاتف.
+   * اتجاه الكتابة الصريح للنصوص يأتي من `textStyle` في الأعلى (لغة التطبيق):
+   * يمنع bidi من إعادة ترتيب المبالغ والأرقام والتواريخ داخل الجملة العربية.
    */
-  const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
 
   /** كشف ديون شخص واحد PDF — بسعر اليوم مع تاريخ ومصدر السعر في تذييل الكشف */
   const exportPersonPdf = (person: string) => {
@@ -228,7 +229,7 @@ export default function DebtsScreen() {
     return (
       <Pressable key={debt.id} onPress={() => pressDebt(debt)}>
         <Card style={{ gap: 8, borderColor: highlighted ? theme.primary : theme.border }}>
-          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+          <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
             <Text style={{ fontSize: 18 }}>{isOwed ? '📥' : '📤'}</Text>
             <Text
               style={{
@@ -255,7 +256,7 @@ export default function DebtsScreen() {
             </Text>
           </View>
           {debt.dueDate && status !== 'none' ? (
-            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <View style={{ ...rowStyle, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <Text
                 style={{
                   color: theme.muted,
@@ -377,7 +378,7 @@ export default function DebtsScreen() {
     const busy = reminderBusyId === debt.id;
     return (
       <Card style={{ gap: 10 }}>
-        <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+        <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
           <Text style={{ fontSize: 20 }}>{isOwed ? '📥' : '📤'}</Text>
           <Text
             style={{
@@ -423,7 +424,7 @@ export default function DebtsScreen() {
         </Text>
 
         {debt.dueDate && status !== 'none' ? (
-          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <View style={{ ...rowStyle, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Text
               style={{
                 color: theme.muted,
@@ -469,7 +470,7 @@ export default function DebtsScreen() {
           onPress={() => router.push({ pathname: '/debt-form', params: { id: debt.id } })}
         />
 
-        <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+        <View style={{ ...rowStyle, alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           {!settled ? (
             <Pressable onPress={() => setDebtReminder(debt)} disabled={busy} hitSlop={8}>
               <Text
@@ -525,11 +526,15 @@ export default function DebtsScreen() {
       right={
         <Pressable
           onPress={() => router.push({ pathname: '/debt-form', params: { direction } })}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.add')}
           style={{
-            width: 38,
-            height: 38,
+            width: 48,
+            height: 48,
             borderRadius: 999,
             backgroundColor: theme.primary,
+            borderWidth: 1,
+            borderColor: theme.cardBorder ?? theme.border,
             alignItems: 'center',
             justifyContent: 'center',
           }}
@@ -624,7 +629,7 @@ export default function DebtsScreen() {
         <SectionTitle>{t('debts.archivedTitle')}</SectionTitle>
         {archivedList.map((debt) => (
           <Card key={debt.id}>
-            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+            <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
               <Text
                 style={{
                   color: theme.muted,

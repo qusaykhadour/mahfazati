@@ -1,8 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useDir } from '../components/rtl';
-import { BackBar, Btn, Card, Chip, Divider, Empty, Field, Screen, useTheme } from '../components/ui';
+import {
+  BackBar,
+  Btn,
+  Card,
+  Chip,
+  Divider,
+  Empty,
+  Field,
+  Screen,
+  useAppLayout,
+  useTheme,
+} from '../components/ui';
 import {
   MasterDetailPlaceholder,
   MasterDetailView,
@@ -52,7 +62,8 @@ function TxRow({
   highlighted?: boolean;
 }) {
   const theme = useTheme();
-  const { align, row: dirRow, isRTL } = useDir();
+  const { isRTL, rowStyle, textStyle } = useAppLayout();
+  const align = textStyle.textAlign;
   const { t } = useI18n();
   const db = useStore().db;
   const hidden = db.settings.hideAmounts === true;
@@ -75,14 +86,14 @@ function TxRow({
       : accountName(db, tx.accountId);
 
   /** اتجاه الكتابة الصريح: يمنع bidi من قلب التاريخ والأرقام داخل السطر العربي */
-  const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
+  const writingDir = textStyle.writingDirection;
 
   return (
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
       style={({ pressed }) => ({
-        flexDirection: dirRow,
+        ...rowStyle,
         alignItems: 'center',
         gap: 11,
         paddingVertical: 9,
@@ -136,9 +147,11 @@ function TxRow({
 /** صفّ «عنوان/قيمة» في عمود التفاصيل — محاذاة واتجاه كتابة صريحان من اللغة */
 function DetailRow({ label, value }: { label: string; value: string }) {
   const theme = useTheme();
-  const { align, row, writingDirection } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
+  const align = textStyle.textAlign;
+  const writingDirection = textStyle.writingDirection;
   return (
-    <View style={{ flexDirection: row, alignItems: 'flex-start', gap: 10 }}>
+    <View style={[rowStyle, { alignItems: 'flex-start', gap: 10 }]}>
       <Text
         style={{ color: theme.muted, fontSize: 12, minWidth: 76, textAlign: align, writingDirection }}
       >
@@ -167,12 +180,13 @@ function DetailRow({ label, value }: { label: string; value: string }) {
  */
 function TxDetail({ tx, onEdit }: { tx: Tx; onEdit: () => void }) {
   const theme = useTheme();
-  const { align, row, isRTL } = useDir();
+  const { isRTL, rowStyle, textStyle } = useAppLayout();
+  const align = textStyle.textAlign;
   const { t, categoryName } = useI18n();
   const db = useStore().db;
   const hidden = db.settings.hideAmounts === true;
   const category = tx.kind === 'transfer' ? undefined : categoryById(db, tx.categoryId);
-  const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
+  const writingDir = textStyle.writingDirection;
   const title =
     tx.kind === 'transfer'
       ? t('home.kind.transfer')
@@ -193,7 +207,7 @@ function TxDetail({ tx, onEdit }: { tx: Tx; onEdit: () => void }) {
 
   return (
     <Card style={{ gap: 12 }}>
-      <View style={{ flexDirection: row, alignItems: 'center', gap: 10 }}>
+      <View style={{ ...rowStyle, alignItems: 'center', gap: 10 }}>
         <View
           style={{
             width: 44,
@@ -247,7 +261,8 @@ export default function TransactionsScreen() {
   const params = useLocalSearchParams<{ focus?: string }>();
   const focusSearch = params.focus === 'search';
   const theme = useTheme();
-  const { align, row, isRTL } = useDir();
+  const { isRTL, rowStyle, textStyle } = useAppLayout();
+  const align = textStyle.textAlign;
   const { t, categoryName, locale, currencyLabel } = useI18n();
   const { db } = useStore();
   const { isMasterDetail } = useResponsiveLayout();
@@ -265,7 +280,7 @@ export default function TransactionsScreen() {
   const [selected, setSelected] = useState<string[]>([]);
 
   /** اتجاه الكتابة الصريح للنصوص الثابتة في الشاشة */
-  const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
+  const writingDir = textStyle.writingDirection;
 
   const ctx = useMemo(() => ({ accounts: db.accounts, categories: db.categories }), [db.accounts, db.categories]);
   const results = useMemo(() => filterTxs(db.txs, filter, ctx), [db.txs, filter, ctx]);
@@ -384,7 +399,7 @@ export default function TransactionsScreen() {
         returnKeyType="search"
       />
 
-      <View style={{ flexDirection: row, gap: 8, flexWrap: 'wrap' }}>
+      <View style={{ ...rowStyle, gap: 8, flexWrap: 'wrap' }}>
         {kindOptions.map((option) => {
           const isAll = option.value === 'all';
           const selectedKind = isAll ? !filter.kind : filter.kind === option.value;
@@ -401,7 +416,7 @@ export default function TransactionsScreen() {
 
       <Pressable onPress={() => setShowFilters((value) => !value)}>
         <Card style={{ paddingVertical: 12 }}>
-          <View style={{ flexDirection: row, alignItems: 'center', gap: 8 }}>
+          <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
             <Text style={{ fontSize: 16 }}>🎛️</Text>
             <View style={{ flex: 1 }}>
               <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: align, writingDirection: writingDir }}>
@@ -423,7 +438,7 @@ export default function TransactionsScreen() {
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: align, writingDirection: writingDir }}>
             {t('tx.account')}
           </Text>
-          <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
             <Chip
               label={t('txList.allAccounts')}
               active={!filter.accountId}
@@ -442,7 +457,7 @@ export default function TransactionsScreen() {
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: align, writingDirection: writingDir }}>
             {t('tx.category')}
           </Text>
-          <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
             <Chip
               label={t('txList.allCategories')}
               active={!filter.categoryId}
@@ -462,7 +477,7 @@ export default function TransactionsScreen() {
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: align, writingDirection: writingDir }}>
             {t('accounts.form.currency')}
           </Text>
-          <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
             <Chip
               label={t('txList.allCurrencies')}
               active={!filter.currency}
@@ -478,7 +493,7 @@ export default function TransactionsScreen() {
             ))}
           </View>
 
-          <View style={{ flexDirection: row, gap: 10 }}>
+          <View style={{ ...rowStyle, gap: 10 }}>
             <View style={{ flex: 1 }}>
               <Field
                 label={t('txList.dateFrom')}
@@ -510,7 +525,7 @@ export default function TransactionsScreen() {
         </Card>
       ) : null}
 
-      <View style={{ flexDirection: row, alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
+      <View style={{ ...rowStyle, alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
         <Text style={{ color: theme.muted, fontSize: 12, textAlign: align, flex: 1, writingDirection: writingDir }}>
           {t('tx.loadedCount', { n: page.items.length, total: results.length })}
         </Text>
@@ -529,7 +544,7 @@ export default function TransactionsScreen() {
           <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: align, writingDirection: writingDir }}>
             {t('pdf.selectedCount', { n: selected.length })}
           </Text>
-          <View style={{ flexDirection: row, gap: 8 }}>
+          <View style={{ ...rowStyle, gap: 8 }}>
             <Btn label={t('pdf.selectAll')} variant="soft" style={{ flex: 1 }} onPress={selectAllVisible} />
             <Btn
               label={t('pdf.multi')}

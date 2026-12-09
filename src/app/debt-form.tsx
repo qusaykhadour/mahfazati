@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { useDir } from '../components/rtl';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { BackBar, Btn, Card, Field, ProgressBar, Screen, Segmented, useTheme } from '../components/ui';
+import { BackBar, Btn, Card, Field, ProgressBar, Screen, Segmented, useAppLayout, useTheme } from '../components/ui';
 import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount, percent } from '../lib/money';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
@@ -13,7 +12,7 @@ export default function DebtFormScreen() {
   const { db, addDebt, updateDebt, removeDebt } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
-  const { align: alignText, row: dirRow } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; direction?: string }>();
   const existing = db.debts.find((d) => d.id === params.id);
@@ -80,7 +79,7 @@ export default function DebtFormScreen() {
           ]}
         />
         <Field label={t("debts.form.person")} value={person} onChangeText={setPerson} placeholder={t("debts.form.personPh")} />
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('accounts.form.currency')}</Text>
+        <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('accounts.form.currency')}</Text>
         <Segmented
           value={currency}
           onChange={setCurrency}
@@ -116,7 +115,7 @@ export default function DebtFormScreen() {
 
       {totalMinor > 0 ? (
         <Card style={{ gap: 8 }}>
-          <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
+          <View style={{ ...rowStyle, justifyContent: 'space-between' }}>
             <Text style={{ color: theme.muted, fontSize: 12 }}>{t('debts.form.remaining')}</Text>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>
               {formatMoney(Math.max(0, totalMinor - paidMinor), currency)}
@@ -126,7 +125,7 @@ export default function DebtFormScreen() {
             value={totalMinor > 0 ? Math.min(1, paidMinor / totalMinor) : 0}
             color={direction === 'owed' ? theme.income : theme.expense}
           />
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
             {t('debts.form.paidPct', { pct: percent(paidMinor, totalMinor) })}
           </Text>
         </Card>
@@ -134,7 +133,7 @@ export default function DebtFormScreen() {
 
       {error ? (
         <Card style={{ backgroundColor: theme.expenseSoft, borderColor: theme.expense }}>
-          <Text style={{ color: theme.expense, fontSize: 13, textAlign: alignText, fontWeight: '700' }}>
+          <Text style={{ color: theme.expense, fontSize: 13, ...textStyle, fontWeight: '700' }}>
             {error}
           </Text>
         </Card>
@@ -144,7 +143,7 @@ export default function DebtFormScreen() {
 
       {existing ? (
         confirmDelete ? (
-          <View style={{ flexDirection: dirRow, gap: 8 }}>
+          <View style={{ ...rowStyle, gap: 8 }}>
             <Btn
               label={t("accounts.form.confirmDelete")}
               variant="danger"

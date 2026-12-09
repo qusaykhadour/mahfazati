@@ -142,3 +142,38 @@ describe('preservePrivacySettings — بقية الإعدادات من المس�
     expect(out.hideAmounts).toBe(true);
   });
 });
+
+/**
+ * نافذة اختيار اللغة تظهر مرة واحدة في عمر التثبيت (v3.7.1).
+ * القاعدة: لا تراجع — استرجاع ملف قديم بلا الحقل لا يُعيد النافذة.
+ */
+describe('preservePrivacySettings — اختيار اللغة (hasChosenLanguage)', () => {
+  it('اختيار الجهاز يبقى محفوظاً حتى لو جاء الملف المستورد بلا الحقل', () => {
+    const out = preservePrivacySettings(
+      settings({ hasChosenLanguage: true }),
+      settings({ theme: 'light' })
+    );
+    expect(out.hasChosenLanguage).toBe(true);
+  });
+
+  it('ملف فيه الاختيار مفعّل يُقبل على تثبيت لم يختر بعد', () => {
+    const out = preservePrivacySettings(
+      settings({ hasChosenLanguage: false }),
+      settings({ hasChosenLanguage: true })
+    );
+    expect(out.hasChosenLanguage).toBe(true);
+  });
+
+  it('لا يُخترع اختيار من العدم: طرفان بلا الحقل يبقيان بلا اختيار', () => {
+    const out = preservePrivacySettings(settings(), settings());
+    expect(out.hasChosenLanguage).toBe(false);
+  });
+
+  it('قيمة false صريحة في الملف لا تلغي اختيار الجهاز', () => {
+    const out = preservePrivacySettings(
+      settings({ hasChosenLanguage: true }),
+      settings({ hasChosenLanguage: false })
+    );
+    expect(out.hasChosenLanguage).toBe(true);
+  });
+});

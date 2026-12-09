@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useDir } from '../components/rtl';
 import { useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
 import {
@@ -12,6 +11,7 @@ import {
   Screen,
   SectionTitle,
   Tag,
+  useAppLayout,
   useTheme,
 } from '../components/ui';
 import {
@@ -51,7 +51,9 @@ const KIND_EMOJI = (kind: string): string =>
  * كي لا تُضغط داخل عمود القائمة الضيّق. تحت 768dp الشاشة كما هي حرفياً.
  */
 export default function AccountsScreen() {
-  const { align: alignText, row: dirRow, isRTL } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
+  const alignText = textStyle.textAlign;
+  const writingDir = textStyle.writingDirection;
   const { db, theme, replaceDB } = useStore();
   const { t, currencyLabel } = useI18n();
   const router = useRouter();
@@ -85,11 +87,10 @@ export default function AccountsScreen() {
     : [];
 
   /**
-   * اتجاه الكتابة الصريح لكل نص في الشاشة.
-   * لازم بجانب المحاذاة: `textAlign` وحدها لا تمنع خوارزمية bidi من إعادة ترتيب
-   * الأرقام والمصطلحات اللاتينية داخل السطر العربي (مثل «12,500 ل.س · SYP»).
+   * اتجاه الكتابة الصريح لكل نص في الشاشة يأتي من `textStyle` في `useAppLayout()`
+   * (لغة التطبيق) — لازم بجانب المحاذاة: `textAlign` وحدها لا تمنع خوارزمية bidi
+   * من إعادة ترتيب الأرقام والمصطلحات اللاتينية داخل السطر العربي (مثل «12,500 ل.س · SYP»).
    */
-  const writingDir = isRTL ? ('rtl' as const) : ('ltr' as const);
 
   /** الحساب المختار — مشتقّ من القائمة المحمّلة (O(n) مرة واحدة، بلا قراءة جديدة) */
   const selectedAccount = selectedId
@@ -155,7 +156,7 @@ export default function AccountsScreen() {
       <Pressable key={account.id} onPress={() => pressAccount(account)}>
         <Card style={{ gap: 8, borderColor: highlighted ? theme.primary : theme.border }}>
           {/* الأيقونة أولاً ثم الاسم ثم الرصيد: الترتيب المنطقي كافٍ — Yoga يعكسه مع الجذر */}
-          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+          <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
             <Text style={{ fontSize: 18 }}>{KIND_EMOJI(account.kind)}</Text>
             <Text
               style={{
@@ -192,7 +193,7 @@ export default function AccountsScreen() {
             {t('accounts.txs', { n: txs })}
           </Text>
           {/* إجراءات لكل حساب: أرشفة (إخفاء بلا حذف) أو دمج داخل حساب آخر */}
-          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 16 }}>
+          <View style={{ ...rowStyle, alignItems: 'center', gap: 16 }}>
             <Pressable
               onPress={() => {
                 closeMerge();
@@ -259,7 +260,7 @@ export default function AccountsScreen() {
           {t('accounts.mergeNoTarget')}
         </Text>
       ) : (
-        <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 8 }}>
+        <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
           {mergeTargets.map((candidate) => (
             <Chip
               key={candidate.id}
@@ -305,7 +306,7 @@ export default function AccountsScreen() {
         </Text>
       ) : null}
 
-      <View style={{ flexDirection: dirRow, gap: 8 }}>
+      <View style={{ ...rowStyle, gap: 8 }}>
         <Btn
           small
           label={t('accounts.merge')}
@@ -337,7 +338,7 @@ export default function AccountsScreen() {
     return (
       <>
         <Card style={{ gap: 10 }}>
-          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+          <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
             <Text style={{ fontSize: 22 }}>{KIND_EMOJI(account.kind)}</Text>
             <Text
               style={{
@@ -395,7 +396,7 @@ export default function AccountsScreen() {
             onPress={() => router.push({ pathname: '/account-form', params: { id: account.id } })}
           />
 
-          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <View style={{ ...rowStyle, alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
             {account.archived === true ? (
               <Pressable onPress={() => replaceDB(unarchiveAccount(db, account.id))} hitSlop={8}>
                 <Text
@@ -462,11 +463,15 @@ export default function AccountsScreen() {
       right={
         <Pressable
           onPress={() => router.push('/account-form')}
+          accessibilityRole="button"
+          accessibilityLabel={t('accounts.add')}
           style={{
-            width: 38,
-            height: 38,
+            width: 48,
+            height: 48,
             borderRadius: 999,
             backgroundColor: theme.primary,
+            borderWidth: 1,
+            borderColor: theme.cardBorder ?? theme.border,
             alignItems: 'center',
             justifyContent: 'center',
           }}
@@ -477,9 +482,9 @@ export default function AccountsScreen() {
     />
   );
 
-  /** صف البطاقتين يتبع اتجاه الواجهة عبر useDir — لا 'row-reverse' مكتوب يدوياً */
+  /** صف البطاقتين يتبع اتجاه الواجهة عبر rowStyle من useAppLayout — لا 'row-reverse' يدوياً */
   const totalsRow = (
-    <View style={{ flexDirection: dirRow, gap: 10 }}>
+    <View style={{ ...rowStyle, gap: 10 }}>
       <Card style={{ flex: 1, gap: 3 }}>
         <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
           {t('accounts.totalSyp')}
@@ -599,7 +604,7 @@ export default function AccountsScreen() {
         {archivedOpen
           ? archivedAccounts.map((account) => (
               <Card key={account.id} style={{ gap: 8 }}>
-                <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+                <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                   <Text style={{ fontSize: 16 }}>{KIND_EMOJI(account.kind)}</Text>
                   <Text
                     style={{
@@ -626,7 +631,7 @@ export default function AccountsScreen() {
                     })}
                   </Text>
                 </View>
-                <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 14 }}>
+                <View style={{ ...rowStyle, alignItems: 'center', gap: 14 }}>
                   <Tag
                     label={t('accounts.archived')}
                     color={theme.muted}

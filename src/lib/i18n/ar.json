@@ -814,5 +814,15 @@
   "masterDetail.txEmpty": "اختر حركة من القائمة",
   "masterDetail.debtEmpty": "اختر ديناً من القائمة",
   "masterDetail.accountEmpty": "اختر حساباً من القائمة",
-  "masterDetail.emptyHint": "تفاصيل العنصر المختار تظهر هنا."
+  "masterDetail.emptyHint": "تفاصيل العنصر المختار تظهر هنا.",
+  "firstRun.title": "مرحباً بك في محفظتي",
+  "firstRun.subtitle": "سجلّك المالي الخاص، كله على جهازك. اختر لغة التطبيق للمتابعة.",
+  "firstRun.arabicName": "العربية",
+  "firstRun.arabicNote": "واجهة من اليمين إلى اليسار",
+  "firstRun.englishName": "English",
+  "firstRun.englishNote": "واجهة من اليسار إلى اليمين",
+  "firstRun.offline": "يعمل بلا إنترنت: لا حساب ولا سحابة، وبياناتك لا تغادر جهازك.",
+  "firstRun.encrypted": "كل بياناتك مشفّرة بالكامل قبل حفظها.",
+  "firstRun.continue": "متابعة",
+  "firstRun.changeLater": "يمكنك تغيير اللغة لاحقاً من الإعدادات."
 }

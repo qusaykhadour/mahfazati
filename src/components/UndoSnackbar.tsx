@@ -13,7 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { isSessionUnlocked } from '../lib/lock-guard';
-import { useDir } from './rtl';
+import { lightColors } from '../theme/design-tokens';
+import { useAppLayout } from './ui';
 import { UNDO_WINDOW_MS, useUndo } from '../context/UndoContext';
 
 /**
@@ -27,31 +28,45 @@ import { UNDO_WINDOW_MS, useUndo } from '../context/UndoContext';
  *    لا يحمل ارتفاعاً ثابتاً: paddingTop ٩ + الشرائح + التسمية ≈ ٥٤–٦٢).
  *  - لوحة المفاتيح: عند ارتفاعها نُضيف ارتفاعها بدل مساحة شريط التبويبات (الشريط
  *    مغطّى بها أصلاً)، فيبقى الشريط مرئياً دائماً فوق الحقول.
- *  - الاتجاه: كل شيء من `useDir()` — صف واحد يبدأ من جهة اللغة، ونص بمحاذاة
- *    واتجاه كتابة صريحين، وشريط تقدّم يبدأ من طرف القراءة.
+ *  - الاتجاه: كل شيء من `useAppLayout()` — صف فيزيائي (`rowStyle`) يبدأ من جهة
+ *    اللغة، ونص بمحاذاة واتجاه كتابة صريحين، وشريط تقدّم يبدأ من طرف القراءة.
  *  - `zIndex/elevation` أقل من طبقات القفل (40/60/70) وأقل من شاشة البداية (100).
  *    فوق شريط التبويبات (12) وتحتها الطبقات فقط.
  *  - تقليل الحركة: عند تفعيل «تقليل الحركة» في النظام لا نحرّك شريط التقدّم
  *    إطلاقاً (نافذة الخمس ثوانٍ تعمل كما هي — النص وحده يكفي).
+ *
+ * اللون في `v3.7.1`: سطح **ذهبي صلب** ونصّ **`onGold`** (`theme.onGold ?? '#0B1914'`)
+ * — ينهي اللون السداسي المثبّت سابقاً. في الداكن السطح `theme.gold` (#D4AF37) وفي
+ * الفاتح `lightColors.goldSurface` (#D4AF37) لأن ذهب الفاتح العميق (#856419) يقيس
+ * 3.30:1 فقط مع `onGold` بينما goldSurface يقيس 8.58:1. زر التراجع مخطّط
+ * (إطار ونصّ `onGold`) فلا يختفي على السطح الذهبي في أي وضع.
  */
 
 /** مساحة شريط التبويبات فوق منطقة الأمان (بلا inset) */
 const TAB_BAR_CLEARANCE = 62;
 /** هامش جانبي/سفلي */
 const EDGE = 12;
-/** خلفية البطاقة: داكنة في الثيمين — تباين واضح فوق أي شاشة */
-const CARD_BG = '#151A22';
-const CARD_TEXT = '#F5EFE0';
-const CARD_BORDER = 'rgba(212, 175, 55, 0.35)';
-/** نص زر التراجع فوق الذهبي */
-const ON_GOLD = '#171204';
+/** النص فوق الذهبي: من الثيم إن توفّر، وإلا القيمة الإجبارية */
+const FORCED_ON_GOLD = '#0B1914';
 
 export function UndoSnackbar(): React.JSX.Element | null {
   const { current, undo } = useUndo();
   const { t } = useI18n();
   const { theme, db } = useStore();
-  const { row, align, writingDirection, direction } = useDir();
+  const layout = useAppLayout();
   const insets = useSafeAreaInsets();
+
+  /**
+   * `onGold` من الثيم إن توفّر (`Theme.onGold` اختياري)، وإلا `#0B1914` إجباراً.
+   *
+   * السطح الذهبي الصلب: في الداكن `theme.gold` هو الذهب الساطع (#D4AF37) بنسبة
+   * 8.58:1 مع `onGold`. أما في الفاتح فـ`theme.gold` ذهب عميق (#856419) يقيس
+   * 3.30:1 مع `onGold`، بينما `lightColors.goldSurface` (#D4AF37) يقيس 8.58:1 —
+   * فالسطح في الفاتح يأخذ `goldSurface` من الـtokens (لا hex محلي)، على قاعدة
+   * `design-tokens` نفسها: «أي مساحة ذهبية صلبة تستخدم goldSurface».
+   */
+  const onGold: string = theme.onGold ?? FORCED_ON_GOLD;
+  const goldSurface: string = theme.name === 'light' ? lightColors.goldSurface : theme.gold;
 
   /** ارتفاع لوحة المفاتيح الحالي (0 = مغلقة) */
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -150,16 +165,15 @@ export function UndoSnackbar(): React.JSX.Element | null {
     >
       <View
         style={{
-          direction,
-          flexDirection: row,
+          ...layout.rowStyle,
           alignItems: 'center',
           gap: 12,
           paddingHorizontal: 14,
           paddingVertical: 12,
           borderRadius: 16,
           borderWidth: 1,
-          borderColor: CARD_BORDER,
-          backgroundColor: CARD_BG,
+          borderColor: theme.gold,
+          backgroundColor: goldSurface,
           overflow: 'hidden',
           shadowColor: '#000000',
           shadowOffset: { width: 0, height: 8 },
@@ -171,11 +185,10 @@ export function UndoSnackbar(): React.JSX.Element | null {
           numberOfLines={2}
           style={{
             flex: 1,
-            color: CARD_TEXT,
+            color: onGold,
             fontSize: 13.5,
-            fontWeight: '700',
-            textAlign: align,
-            writingDirection,
+            fontWeight: '800',
+            ...layout.textStyle,
           }}
         >
           {t('undo.deleted', { name: current.label })}
@@ -187,14 +200,19 @@ export function UndoSnackbar(): React.JSX.Element | null {
           accessibilityRole="button"
           accessibilityLabel={t('undo.button')}
           style={({ pressed }) => ({
-            backgroundColor: theme.gold,
+            // زر مخطّط على السطح الذهبي: إطار ونص `onGold` — لا زر بلا إطار
+            backgroundColor: pressed ? 'rgba(11, 25, 20, 0.14)' : 'transparent',
+            borderWidth: 1.5,
+            borderColor: onGold,
             borderRadius: 10,
             paddingHorizontal: 14,
             paddingVertical: 8,
-            opacity: pressed ? 0.82 : 1,
+            minHeight: 40,
+            justifyContent: 'center',
+            opacity: pressed ? 0.92 : 1,
           })}
         >
-          <Text style={{ color: ON_GOLD, fontSize: 13, fontWeight: '900' }}>
+          <Text style={{ color: onGold, fontSize: 13, fontWeight: '900' }}>
             {t('undo.button')}
           </Text>
         </Pressable>
@@ -208,7 +226,7 @@ export function UndoSnackbar(): React.JSX.Element | null {
             right: 0,
             bottom: 0,
             height: 3,
-            backgroundColor: 'rgba(212, 175, 55, 0.18)',
+            backgroundColor: 'rgba(11, 25, 20, 0.22)',
           }}
         >
           <Animated.View
@@ -216,7 +234,7 @@ export function UndoSnackbar(): React.JSX.Element | null {
               alignSelf: 'flex-start',
               height: 3,
               width: barWidth,
-              backgroundColor: theme.gold,
+              backgroundColor: onGold,
             }}
           />
         </View>

@@ -14,9 +14,9 @@
 //    يظهر قناع `••••`، والقيمة الحقيقية **لا تدخل شجرة الوصول إطلاقاً**
 //    (`importantForAccessibility="no-hide-descendants"` + `accessibilityElementsHidden`)،
 //    وقارئ الشاشة يقرأ تسمية الإجراء فقط («إظهار المبالغ»/«إخفاء المبالغ»).
-//  - RTL/LTR من `useDir()` وحده: `flexDirection` + `textAlign` + `writingDirection`،
-//    وكل جزء رقمي/لاتيني مغلّف بـ`isolateBidi` كي لا يعيد bidi ترتيبه. لا فرض اتجاه
-//    على مستوى مدير الاتجاهات (`I18nManager`) في أي مكان.
+//  - RTL/LTR من `useAppLayout()` وحده (لغة التطبيق): `rowStyle` للصفوف و`textStyle`
+//    للنصوص، وكل جزء رقمي/لاتيني مغلّف بـ`isolateBidi` كي لا يعيد bidi ترتيبه. لا فرض
+//    اتجاه على مستوى مدير الاتجاهات (`I18nManager`) في أي مكان.
 //  - تابلت: العرض محدود بـ`contentMaxWidth` من رموز التصميم، والخط من مقياس
 //    `getTypeScale(width)` مع سقف تكبير `maxFontSizeMultiplier` وأرقام جدولية.
 // ============================================================
@@ -26,8 +26,7 @@ import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
-import { useDir } from './rtl';
-import { cardShadow, useTheme } from './ui';
+import { useAppLayout, cardShadow, useTheme } from './ui';
 import { accountBalance, monthKey, monthTotals } from '../lib/selectors';
 import { CURRENCIES, formatMoney, minorFactor, rateQuote } from '../lib/money';
 import { isolateBidi } from '../lib/rtl';
@@ -39,6 +38,7 @@ import {
   getContentMaxWidth,
   getTypeScale,
   gradients,
+  palette,
   radius,
   spacing,
   touch,
@@ -239,7 +239,10 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
   const { db, updateSettings } = useStore();
   const label = useFallbackLabel();
   const theme = useTheme();
-  const { align: alignText, row: dirRow, direction, writingDirection } = useDir();
+  const { dir: direction, rowStyle, textStyle } = useAppLayout();
+  // المحاذاة واتجاه الكتابة من `textStyle` (لغة التطبيق) — لا حرف اتجاه ثابت
+  const alignText = textStyle.textAlign;
+  const writingDirection = textStyle.writingDirection;
   const { width } = useWindowDimensions();
 
   const isTablet = width >= breakpoints.mediumMin;
@@ -296,8 +299,9 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
             justifyContent: 'center',
             overflow: 'hidden',
             borderWidth: components.balanceCard.borderWidth,
-            // الإطار الذهبي الوحيد في الشاشة — نظام التصميم يسمح به لبطاقة الرصيد وحدها
-            borderColor: colors.goldBorder,
+            // الإطار الذهبي الوحيد في الشاشة — موحّد مع بطاقة المدّخرات الملكية:
+            // #D4AF37 بسماكة 1dp في الوضعين الفاتح والداكن
+            borderColor: palette.gold[500],
           },
           cardShadow(theme),
         ]}
@@ -318,7 +322,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
         />
 
         {/* الترويسة: العنوان + عدد الحسابات + زر العين */}
-        <View style={{ flexDirection: dirRow, alignItems: 'center', gap: spacing[2] }}>
+        <View style={{ ...rowStyle, alignItems: 'center', gap: spacing[2] }}>
           <Text
             style={{
               color: colors.onHeaderMuted,
@@ -429,7 +433,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
         </View>
 
         {/* صافي الشهر: الرمز + اللون + التسمية (لا يُنقل المعنى باللون وحده) */}
-        <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <View style={{ ...rowStyle, alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <Text
             style={{
               color: colors.onHeaderMuted,
@@ -464,7 +468,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
         {wealth.rows.length > 0 ? (
           <View
             style={{
-              flexDirection: dirRow,
+              ...rowStyle,
               gap: spacing[2],
               marginTop: spacing[2],
               flexWrap: 'wrap',
@@ -479,7 +483,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
                   accessibilityElementsHidden={hidden}
                   importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
                   style={{
-                    flexDirection: dirRow,
+                    ...rowStyle,
                     alignItems: 'center',
                     gap: 6,
                     paddingHorizontal: spacing[2],
@@ -539,7 +543,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
           سطرا السوق: أسعار صرف عامة لا أرصدة شخصية، لذا تبقى ظاهرة عند الإخفاء
           (نفس سلوك البطاقة السابقة). معزولة اتجاهياً كي لا ينقلب ترتيبها.
         */}
-        <View style={{ flexDirection: dirRow, gap: spacing[2], marginTop: spacing[2], flexWrap: 'wrap' }}>
+        <View style={{ ...rowStyle, gap: spacing[2], marginTop: spacing[2], flexWrap: 'wrap' }}>
           {(() => {
             const market = rateQuote(db.settings, 'USD');
             return (

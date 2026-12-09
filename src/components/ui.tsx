@@ -10,9 +10,11 @@ import {
   TextStyle,
   View,
   ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDir } from './rtl';
+import { useI18n } from '../lib/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
 import { themeOf, type Theme } from '../lib/theme';
@@ -28,7 +30,10 @@ import {
   components,
   contrastRatio,
   contrastRules,
+  contrastRulesLight,
   contrastSurfaces,
+  contrastSurfacesLight,
+  contrastViolations,
   getContentMaxWidth,
   getLayoutClass,
   getLayoutTokens,
@@ -39,6 +44,8 @@ import {
   isMasterDetailWidth,
   isTabletWidth,
   layout,
+  layoutForLocale,
+  lightColors,
   meetsAA,
   motion,
   opacity,
@@ -46,14 +53,23 @@ import {
   radius,
   shadows,
   spacing,
+  surfaceSchemes,
   touch,
   typography,
   zIndex,
 } from '../theme/design-tokens';
 
+/**
+ * نوع عقد التخطيط الاتجاهي — معرّف في design-tokens وأُعيد تصديره هنا
+ * حتى يستورد الوكيل/الشاشة كل ما تحتاجه من ui.tsx وحده.
+ */
+import type { AppLayout } from '../theme/design-tokens';
+export type { AppLayout };
+
 // جسر التوافق: الشاشات تستطيع تبنّي الرموز تدريجياً دون تغيير أي استيراد
 // قائم — تُستورد من ui.tsx كما هي، وبدون إعادة تسمية أو حذف أي صدْرة قديمة.
-// ملاحظة: `tokens` هو الاسم المختصر لـ`colors` — نفس القيم تماماً.
+// ملاحظة: `tokens` هو الاسم المختصر لـ`colors` (الداكن) — نفس القيم تماماً.
+// من يحتاج الفاتح يستعمل `lightColors` هنا أو `useTheme()` (يحترم اختيار المستخدم).
 export {
   AA,
   OPAQUE_BLACK,
@@ -66,7 +82,10 @@ export {
   components,
   contrastRatio,
   contrastRules,
+  contrastRulesLight,
   contrastSurfaces,
+  contrastSurfacesLight,
+  contrastViolations,
   getContentMaxWidth,
   getLayoutClass,
   getLayoutTokens,
@@ -77,6 +96,8 @@ export {
   isMasterDetailWidth,
   isTabletWidth,
   layout,
+  layoutForLocale,
+  lightColors,
   meetsAA,
   motion,
   opacity,
@@ -84,6 +105,7 @@ export {
   radius,
   shadows,
   spacing,
+  surfaceSchemes,
   touch,
   typography,
   zIndex,
@@ -100,6 +122,47 @@ export function useTheme(): Theme {
   return themeOf(stored?.name === 'light' ? 'light' : 'dark');
 }
 
+/**
+ * عقد التخطيط الاتجاهي الموحّد — المصدر الوحيد: `layoutForLocale()` في
+ * `src/theme/design-tokens.ts`، والمدخل الوحيد: `useI18n().locale`.
+ *
+ * لا `I18nManager` ولا لغة جهاز ولا `forceRTL`: لغة التطبيق وحدها.
+ * الكائنان `rowStyle`/`textStyle` جاهزان (كانا كذلك في الذاكرة) ومرجعهما
+ * ثابت ما دامت اللغة لم تتغيّر — فاستخدامهما في dependencies آمن.
+ *
+ * `rowStyle.direction` مثبّت على 'ltr' بقصد: الجذر يفرض `direction` من اللغة،
+ * ولو ورث الصفّ `rtl` لانقلب `row-reverse` مرّتين فرجع لليسار.
+ */
+export function useAppLayout(): AppLayout {
+  const { locale } = useI18n();
+  return React.useMemo(() => layoutForLocale(locale), [locale]);
+}
+
+/**
+ * حاوية صفّية تفرض الاتجاه من اللغة تلقائياً.
+ * بديل `View` + `flexDirection` يدوي في كل شاشة — ومن هنا لا ينقلب صفّ مرّتين.
+ */
+export function Row({
+  children,
+  style,
+  gap,
+  align = 'center',
+  justify,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  gap?: number;
+  align?: ViewStyle['alignItems'];
+  justify?: ViewStyle['justifyContent'];
+}) {
+  const layout = useAppLayout();
+  return (
+    <View style={[layout.rowStyle, { alignItems: align, justifyContent: justify, gap }, style]}>
+      {children}
+    </View>
+  );
+}
+
 export function Screen({
   children,
   scroll = true,
@@ -113,7 +176,26 @@ export function Screen({
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const inner = padded ? <View style={[{ padding: 18, gap: 14 }, style]}>{children}</View> : children;
+  // سقف المحتوى على التابلت: 0 على الهاتف تعني «بلا سقف» فلا يتغيّر شيء هناك
+  const { width } = useWindowDimensions();
+  const cap = getContentMaxWidth(width);
+  const capped = cap > 0;
+  // إطاران: داخل ScrollView يقتصر على العرض، وخارجه يأخذ flex:1 أيضاً
+  // حتى لا ينهار أي محتوى يعتمد على flex:1 (شاشات splash/settings بلا تمرير).
+  const contentFrame: ViewStyle | null = capped
+    ? { width: '100%', maxWidth: cap, alignSelf: 'center' }
+    : null;
+  const fixedFrame: ViewStyle | null = capped
+    ? { width: '100%', maxWidth: cap, alignSelf: 'center', flex: 1 }
+    : null;
+  const frame = scroll ? contentFrame : fixedFrame;
+  const inner = padded ? (
+    <View style={[{ padding: 18, gap: 14 }, frame, style]}>{children}</View>
+  ) : frame ? (
+    <View style={frame}>{children}</View>
+  ) : (
+    <>{children}</>
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
@@ -133,21 +215,28 @@ export function Screen({
   );
 }
 
+/**
+ * ظلّ البطاقة — أقرب ما يكون للواقع في كل وضع:
+ * - الفاتح (Royal Ivory): ظلّ خفيف موحّد `elevation: 2` + إطار 1px، لأن
+ *   البطاقة البيضاء على عاجي #F2F5F3 تحتاج حدّاً وظلاً معاً لتفصل.
+ * - الداكن: كما كان (بلا elevation، offset أعمق وradius أقل).
+ * `theme.cardElevation` يسمح للثيم بتجاوز الرقم بلا تعديل المكوّن.
+ */
 export function cardShadow(theme: Theme): ViewStyle {
   return theme.name === 'light'
     ? {
         shadowColor: theme.shadow,
-        shadowOffset: { width: 0, height: 8 },
+        shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 1,
-        shadowRadius: 18,
-        elevation: 3,
+        shadowRadius: 8,
+        elevation: theme.cardElevation ?? 2,
       }
     : {
         shadowColor: theme.shadow,
         shadowOffset: { width: 0, height: 6 },
         shadowOpacity: 1,
         shadowRadius: 14,
-        elevation: 0,
+        elevation: theme.cardElevation ?? 0,
       };
 }
 
@@ -298,6 +387,11 @@ export function BackBar({ title, onBack }: { title: string; onBack: () => void }
   );
 }
 
+/**
+ * بطاقة المحتوى — حاوية عمودية لا تفرض صفّاً.
+ * في الوضع الفاتح: خلفية #FFFFFF من الثيم + إطار 1px (`cardBorder` = #C8D5CE)
+ * + ظلّ خفيف elevation 2 (انظر `cardShadow`). في الداكن: كما كان بلا تغيير.
+ */
 export function Card({
   children,
   style,
@@ -315,7 +409,8 @@ export function Card({
         cardShadow(theme),
         {
           backgroundColor: tone === 'primary' ? theme.primary : theme.card,
-          borderColor: tone === 'primary' ? theme.primary : theme.border,
+          borderColor: tone === 'primary' ? theme.primary : (theme.cardBorder ?? theme.border),
+          borderWidth: components.card.borderWidth,
         },
         style,
       ]}
@@ -378,7 +473,10 @@ export function Btn({
   small?: boolean;
 }) {
   const theme = useTheme();
-  const { isRTL, writingDirection } = useDir();
+  const layout = useAppLayout();
+  const writingDirection = layout.writingDirection;
+  /** ghost: خلفية شفافة + إطار رفيع — قبل v3.7.1 كان بلا خلفية ولا إطار (غير مرئي) */
+  const ghost = variant === 'ghost';
   const bg =
     variant === 'primary'
       ? theme.primary
@@ -401,12 +499,18 @@ export function Btn({
       style={({ pressed }) => [
         styles.btn,
         // ترتيب الأيقونة/النص يتبع اللغة: في العربية الأيقونة يمين النص
-        { direction: 'ltr', flexDirection: isRTL ? 'row-reverse' : 'row' },
-        small && { paddingVertical: 9, paddingHorizontal: 14, borderRadius: radius.input },
+        layout.rowStyle,
+        small && {
+          paddingVertical: 10,
+          paddingHorizontal: 14,
+          borderRadius: radius.input,
+          minHeight: touch.min,
+        },
         variant === 'primary' && cardShadow(theme),
         {
           backgroundColor: bg,
-          borderColor: variant === 'soft' ? theme.border : bg,
+          // soft وghost يحتاجان إطاراً مرئياً — ghost بلا خلفية ولا إطار = زرّ خفيّ
+          borderColor: variant === 'soft' || ghost ? theme.border : bg,
           opacity: disabled ? 0.45 : pressed ? 0.78 : 1,
         },
         style,
@@ -428,6 +532,13 @@ export function Btn({
   );
 }
 
+/**
+ * حقل إدخال موحّد (يُصدَّر أيضاً باسم `Input`).
+ * - `textAlign` و`writingDirection` من `useAppLayout()` — لا من المنصّة.
+ * - الفاتح: خلفية بيضاء `theme.card` وإطار `theme.cardBorder` (#C8D5CE) فوق
+ *   خلفية الصفحة العاجية، فيظهر الحقل كحقل بنكي واضح لا كمساحة رمادية.
+ * - الداكن: كما كان (`theme.cardAlt` + `theme.border`).
+ */
 export function Field({
   label,
   style,
@@ -435,7 +546,8 @@ export function Field({
   ...props
 }: TextInputProps & { label?: string; style?: StyleProp<ViewStyle>; inputStyle?: StyleProp<TextStyle> }) {
   const theme = useTheme();
-  const { align: alignText, writingDirection } = useDir();
+  const { textAlign: alignText, writingDirection } = useAppLayout();
+  const light = theme.name === 'light';
   return (
     <View style={[{ gap: 6 }, style]}>
       {label ? (
@@ -448,13 +560,14 @@ export function Field({
         {...props}
         style={[
           {
-            backgroundColor: theme.cardAlt,
-            borderColor: theme.border,
+            backgroundColor: light ? theme.card : theme.cardAlt,
+            borderColor: theme.cardBorder ?? theme.border,
             color: theme.text,
             borderWidth: borderWidth.default,
             borderRadius: radius.input,
             paddingHorizontal: 14,
             paddingVertical: spacing[3],
+            minHeight: components.input.minimumHeight,
             fontSize: 15.5,
             textAlign: alignText,
             writingDirection,
@@ -644,21 +757,49 @@ export function Divider() {
   return <View style={{ height: 1, backgroundColor: theme.border }} />;
 }
 
-export function Tag({ label, color, bg }: { label: string; color: string; bg: string }) {
+/**
+ * وسم/شريحة صغيرة (يُصدَّر أيضاً باسم `Badge`).
+ * `borderColor` اختياري: حين يُمرَّر يُرسم إطار 1px — استخدم `theme.badgeBorder`
+ * (ذهبي في الثيمين) لوسم يحتاج تعريفاً على خلفية بلون قريب منه.
+ * الارتفاع الأدنى 28dp من `components.badge` — لا هدف لمس هنا.
+ */
+export function Tag({
+  label,
+  color,
+  bg,
+  borderColor,
+}: {
+  label: string;
+  color: string;
+  bg: string;
+  borderColor?: string;
+}) {
   const { writingDirection } = useDir();
   return (
     <View
       style={{
-        paddingHorizontal: 9,
+        paddingHorizontal: components.badge.horizontalPadding,
         paddingVertical: 4,
-        borderRadius: radius.pill,
+        minHeight: components.badge.minimumHeight,
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderRadius: components.badge.radius,
         backgroundColor: bg,
+        ...(borderColor ? { borderWidth: borderWidth.default, borderColor } : null),
       }}
     >
       <Text style={{ color, fontSize: 10.5, fontWeight: '800', writingDirection }}>{label}</Text>
     </View>
   );
 }
+
+// ── أسماء موحّدة (aliases بلا حذف أي اسم قديم) ────────────────
+// الشاشات الجديدة تستعمل Button/Input/SectionHeader/Badge، والشاشات القديمة
+// تبقى على Btn/Field/SectionTitle/Tag — نفس المكوّن، مرجع واحد.
+export const Button = Btn;
+export const Input = Field;
+export const SectionHeader = SectionTitle;
+export const Badge = Tag;
 
 const styles = StyleSheet.create({
   headerRow: { alignItems: 'center', gap: spacing[3] },
@@ -667,6 +808,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
+    // كل زر هدف لمس >= 48dp (touch.min)؛ الافتراضي 52dp (comfortable)
+    minHeight: touch.comfortable,
     paddingVertical: 13,
     paddingHorizontal: components.button.horizontalPadding.md,
     borderRadius: radius.button,

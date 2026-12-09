@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { useDir } from '../components/rtl';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   BackBar,
@@ -9,6 +8,7 @@ import {
   Field,
   Screen,
   Segmented,
+  useAppLayout,
   useTheme,
 } from '../components/ui';
 import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount } from '../lib/money';
@@ -21,7 +21,7 @@ export default function AccountFormScreen() {
   const { db, addAccount, updateAccount, removeAccount, setAccountArchived } = useStore();
   const { t, currencyLabel } = useI18n();
   const theme = useTheme();
-  const { align: alignText, row: dirRow } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = db.accounts.find((a) => a.id === id);
@@ -66,7 +66,7 @@ export default function AccountFormScreen() {
       <Card style={{ gap: 12 }}>
         <Field label={t("accounts.form.name")} value={name} onChangeText={setName} placeholder={t("accounts.form.namePh")} />
 
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('accounts.form.kind')}</Text>
+        <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('accounts.form.kind')}</Text>
         <Segmented
           value={kind}
           onChange={setKind}
@@ -77,9 +77,9 @@ export default function AccountFormScreen() {
           ]}
         />
 
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('accounts.form.currency')}</Text>
+        <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('accounts.form.currency')}</Text>
         {usedByTxs ? (
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
             {t('accounts.form.currencyLocked', { cur: currencyLabel(currency) })}
           </Text>
         ) : (
@@ -100,15 +100,15 @@ export default function AccountFormScreen() {
           placeholder="0"
           keyboardType="decimal-pad"
         />
-        <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+        <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
           {t('accounts.form.openingNote')}
         </Text>
       </Card>
 
       {existing ? (
         <Card style={{ gap: 4 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('accounts.form.current')}</Text>
-          <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: alignText }}>
+          <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>{t('accounts.form.current')}</Text>
+          <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', ...textStyle }}>
             {formatMoney(accountBalance(db, existing.id), existing.currency)}
           </Text>
         </Card>
@@ -116,7 +116,7 @@ export default function AccountFormScreen() {
 
       {error ? (
         <Card style={{ backgroundColor: theme.expenseSoft, borderColor: theme.expense }}>
-          <Text style={{ color: theme.expense, fontSize: 13, textAlign: alignText, fontWeight: '700' }}>
+          <Text style={{ color: theme.expense, fontSize: 13, ...textStyle, fontWeight: '700' }}>
             {error}
           </Text>
         </Card>
@@ -126,7 +126,7 @@ export default function AccountFormScreen() {
 
       {existing ? (
         confirmDelete ? (
-          <View style={{ flexDirection: dirRow, gap: 8 }}>
+          <View style={{ ...rowStyle, gap: 8 }}>
             <Btn
               label={t("accounts.form.confirmDelete")}
               variant="danger"

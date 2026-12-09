@@ -111,6 +111,8 @@ export function defaultDB(): DB {
       baseCurrency: 'SYP',
       preferredMarket: 'parallel',
       rates: defaultRates(),
+      // تثبيت جديد = لم يختر لغته بعد → نافذة أول تشغيل تظهر مرة واحدة
+      hasChosenLanguage: false,
     },
   };
 }
@@ -410,6 +412,28 @@ function migrateSettings(rawSettings: Record<string, unknown>, base: Settings): 
   next.rateCardCollapsed = next.rateCardCollapsed !== false;
   next.welcomed = next.welcomed === true;
   if (typeof next.userName !== 'string' || next.userName.length > 80) next.userName = undefined;
+
+  /**
+   * 🈯 لغة أول تشغيل — `hasChosenLanguage` (نافذة الاختيار تظهر **مرة واحدة** في عمر التثبيت).
+   *
+   * ⚠️ نقرأ القيمة من `rawSettings` الخام لا من `next` المدموج: `base` (من `defaultDB()`)
+   * يحمل أصلاً `false` لأن التثبيت الجديد يحتاج النافذة، فلو قرأنا `next` لظهر الحقل
+   * منطقياً `false` دائماً — بما في ذلك للمستخدم القديم، فيُقفل عليه التطبيق بنافذة
+   * لم يرها في حياته. الحقل الصريح في المخزون المحفوظ هو الحقيقة الوحيدة.
+   *
+   * ثلاث حالات:
+   *  - قيمة صريحة `true`/`false` محفوظة → تُحترم كما هي (اختيار المستخدم واختياره فقط).
+   *  - إعدادات محفوظة موجودة (وليست فارغة) بلا الحقل = نسخة قديمة سبق له العمل بالتطبيق
+   *    → `true` فلا يُسأل عن لغة كان يعمل بها ضمناً، ولا يُحبَس أمام شاشة جديدة.
+   *  - إعدادات فارغة تماماً = تثبيت جديد → `false` فتظهر النافذة قبل أي تنقّل.
+   */
+  const freshInstall = Object.keys(rawSettings ?? {}).length === 0;
+  const rawHasChosenLanguage = (rawSettings as { hasChosenLanguage?: unknown })?.hasChosenLanguage;
+  if (typeof rawHasChosenLanguage === 'boolean') {
+    next.hasChosenLanguage = rawHasChosenLanguage; // احترام القيمة الصريحة
+  } else {
+    next.hasChosenLanguage = !freshInstall;
+  }
   return next;
 }
 

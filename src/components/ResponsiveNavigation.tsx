@@ -5,8 +5,8 @@ import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
-import { useRtlLayout } from '../lib/rtl';
-import { useDir } from './rtl';
+import { BrandLogo } from './BrandLogo';
+import { useAppLayout } from './ui';
 import { TAB_ITEMS, type TabItem } from '../lib/tabs';
 import {
   breakpoints,
@@ -21,7 +21,7 @@ import {
 } from '../theme/design-tokens';
 
 /**
- * التنقّل المتجاوب للهاتف واللوحي — `v3.6.0`.
+ * التنقّل المتجاوب للهاتف واللوحي — `v3.6.0`، مراجَع في `v3.7.1`.
  *
  * القاعدة الواحدة:
  * - `< 600dp` (compact): شريط سفلي فقط (`TabBar`) — لا Rail ولا حاوية إضافية،
@@ -31,12 +31,14 @@ import {
  * - `>= 768dp` (expanded): Rail موسّع بعرض 228dp + تخطيط Master-Detail في الشاشات
  *   (القائمة 42% والتفاصيل 58%) + سقف عرض للمحتوى حتى لا تتمدد البطاقات.
  *
- * الاتجاه (RTL/LTR): لا `I18nManager.forceRTL` هنا أبداً. الحاوية تحمل
- * `direction` صريحاً مشتقاً من لغة التطبيق (`useRtlLayout`)، و`flexDirection: 'row'`
- * عادية: أول عنصر (الـ Rail) يقع تلقائياً على حدّ **البداية** المنطقي — يمين في
- * العربية ويسار في الإنجليزية — بلا `row-reverse` مكتوب يدوياً وبلا انعكاس مزدوج.
- * لذلك أيضاً موضع المحتوى يبقى صحيحاً: الـ Rail عنصر في التدفّق (ليس `absolute`)،
- * فالمحتوى يُزاح بعرضه ولا يُخفي شيئاً.
+ * الاتجاه (RTL/LTR) — **موضع فيزيائي صريح، لا اعتماد على Yoga**:
+ * الحاوية تحمل `direction: 'ltr'` ثابتة (من `rowStyle` في `useAppLayout`)، والترتيب
+ * الفيزيائي يأتي من `flexDirection: 'row-reverse'` في العربية و`'row'` في
+ * الإنجليزية. أول عنصر في التدفّق هو الـ Rail، فيقع **يمين الشاشة في العربية
+ * ويسارها في الإنجليزية** حتى لو تغيّرت لغة الجهاز أو أوقف النظام انعكاس الواجهة.
+ * حدود الـ Rail وظلّه صريحة فيزيائياً أيضاً (`borderLeft/borderRight`) لا منطقية.
+ *
+ * لا `I18nManager.forceRTL` مطلقاً: اللغة قرار داخلي للتطبيق، والتخطيط يتبعه.
  */
 
 // ── الخطّاف الموحّد ───────────────────────────────────────────
@@ -62,11 +64,12 @@ export interface ResponsiveLayoutState {
 /**
  * القراءة الوحيدة المطلوبة من أي شاشة: كل قيم التخطيط مشتقّة من عرض النافذة
  * الحقيقي (`useWindowDimensions`) لا من ثابت محسوب مرة واحدة، فيتفاعل التخطيط
- * مع الدوران وتغيير حجم النافذة فوراً.
+ * مع الدوران وتغيير حجم النافذة فوراً. الاتجاه من `useAppLayout()` أي من لغة
+ * التطبيق وحدها.
  */
 export function useResponsiveLayout(): ResponsiveLayoutState {
   const { width, height } = useWindowDimensions();
-  const { isRTL } = useRtlLayout();
+  const { isRTL } = useAppLayout();
   return useMemo(() => {
     const layoutClass = getLayoutClass(width);
     const tokens = layout[layoutClass];
@@ -92,6 +95,9 @@ export function useResponsiveLayout(): ResponsiveLayoutState {
  * و`accessibilityRole="tab"` مع `accessibilityState.selected` كي يعلن TalkBack
  * التبويب الحالي. في الوضع المطوي يظهر الرمز وحده، والاسم الكامل يبقى متاحاً
  * عبر `accessibilityLabel` (بديل التلميح/tooltip على أندرويد).
+ *
+ * الصف صريح الاتجاه (`rowStyle`): المؤشّر الذهبي ثم الأيقونة ثم التسمية — فيكون
+ * المؤشّر على حدّ البداية (يمين في العربية) في الحالتين.
  */
 export function RailItem({
   item,
@@ -106,7 +112,7 @@ export function RailItem({
 }) {
   const theme = useStore().theme;
   const { t } = useI18n();
-  const { direction, align, writingDirection } = useDir();
+  const layout = useAppLayout();
   const label = t(item.key);
 
   return (
@@ -116,8 +122,7 @@ export function RailItem({
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
       style={({ pressed }) => ({
-        direction,
-        flexDirection: 'row',
+        ...layout.rowStyle,
         alignItems: 'center',
         justifyContent: expanded ? 'flex-start' : 'center',
         gap: spacing[2],
@@ -144,8 +149,7 @@ export function RailItem({
             color: active ? theme.gold : theme.muted,
             fontWeight: active ? '900' : '600',
             fontSize: 13.5,
-            textAlign: align,
-            writingDirection,
+            ...layout.textStyle,
           }}
         >
           {label}
@@ -158,8 +162,10 @@ export function RailItem({
 // ── شريط التنقّل الجانبي ─────────────────────────────────────
 
 /**
- * الـ Rail نفسه: عمود على حدّ البداية، سطح زمردي من الثيم، وحافّته عند جهة
- * المحتوى فقط عبر الخصائص المنطقية (`borderEndWidth`) — تنقلب وحدها مع الاتجاه.
+ * الـ Rail نفسه: عمود على **حدّ فيزيائي صريح** (يمين في العربية، يسار في
+ * الإنجليزية)، سطح من الثيم، وشعار `BrandLogo` في أعلاه، وحافّة مرئية عند جهة
+ * المحتوى فقط عبر خصائص فيزيائية محسوبة من `isRTL` — لا `borderEndWidth` حتى لا
+ * يعتمد الموضع على انعكاس Yoga.
  */
 export function NavigationRail() {
   const router = useRouter();
@@ -167,9 +173,10 @@ export function NavigationRail() {
   const insets = useSafeAreaInsets();
   const theme = useStore().theme;
   const { t } = useI18n();
-  const { isRTL, direction, align, writingDirection } = useDir();
+  const layout = useAppLayout();
   const { railWidth, layoutClass } = useResponsiveLayout();
   const expanded = layoutClass === 'expanded';
+  const { isRTL } = layout;
 
   return (
     <View
@@ -177,14 +184,17 @@ export function NavigationRail() {
       accessibilityLabel={t('nav.primary')}
       style={{
         width: railWidth,
+        flexShrink: 0,
         backgroundColor: theme.card,
         borderColor: theme.border,
-        borderEndWidth: 1,
+        // الحافّة عند جهة المحتوى: يسار الشريط في العربية ويمينه في الإنجليزية
+        borderLeftWidth: isRTL ? 1 : 0,
+        borderRightWidth: isRTL ? 0 : 1,
         paddingTop: Math.max(insets.top, spacing[6]),
         paddingBottom: Math.max(insets.bottom, spacing[4]),
         paddingHorizontal: spacing[3],
         gap: spacing[1],
-        direction,
+        direction: layout.dir,
         shadowColor: theme.shadow,
         // ظلّ فيزيائي نحو المحتوى: يمين→يسار في العربية ويسار→يمين في الإنجليزية
         shadowOffset: { width: isRTL ? -2 : 2, height: 0 },
@@ -194,17 +204,25 @@ export function NavigationRail() {
         zIndex: 10,
       }}
     >
-      {/* رأس الـ Rail: الشعار + اسم المساحة في الوضع الموسّع فقط */}
+      {/* رأس الـ Rail: الشعار الموحّد + اسم المساحة في الوضع الموسّع فقط */}
       <View
         style={{
-          alignItems: expanded ? 'flex-start' : 'center',
+          alignItems: 'flex-start',
           paddingHorizontal: expanded ? spacing[2] : 0,
           paddingVertical: spacing[2],
           marginBottom: spacing[2],
           gap: spacing[1],
         }}
       >
-        <Text style={{ fontSize: 22 }}>💰</Text>
+        <View
+          style={{
+            width: '100%',
+            alignItems: expanded ? 'flex-start' : 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <BrandLogo size={expanded ? 52 : 36} />
+        </View>
         {expanded ? (
           <Text
             numberOfLines={1}
@@ -212,8 +230,7 @@ export function NavigationRail() {
               color: theme.gold,
               fontWeight: '900',
               fontSize: 15,
-              textAlign: align,
-              writingDirection,
+              ...layout.textStyle,
             }}
           >
             {t('home.title')}
@@ -242,6 +259,9 @@ export function NavigationRail() {
  * على الهاتف تُرجع الأبناء كما هم (fragment) — صفر غلاف وصفر تغيير في الشريط
  * السفلي. على اللوحي فقط تُبنى الحاوية، ويُقيَّد عمود المحتوى بـ`contentMaxWidth`
  * مع `alignSelf: 'center'` حتى لا تتمدد البطاقات على شاشة 1280dp.
+ *
+ * الترتيب الفيزيائي: `rowStyle` = `direction: 'ltr'` + `row-reverse` في العربية،
+ * فالـ Rail أول عنصر في التدفّق ويقع يميناً؛ وفي الإنجليزية `row` فيقع يساراً.
  */
 export function ResponsiveNavigation({
   children,
@@ -250,19 +270,19 @@ export function ResponsiveNavigation({
   children: React.ReactNode;
   contentStyle?: StyleProp<ViewStyle>;
 }) {
-  const { isRail, contentMaxWidth, isRTL } = useResponsiveLayout();
+  const { isRail, contentMaxWidth } = useResponsiveLayout();
+  const layout = useAppLayout();
   const theme = useStore().theme;
 
   if (!isRail) return <>{children}</>;
 
-  const direction = isRTL ? 'rtl' : 'ltr';
   return (
-    <View style={{ flex: 1, backgroundColor: theme.bg, direction, flexDirection: 'row' }}>
+    <View style={{ flex: 1, backgroundColor: theme.bg, ...layout.rowStyle }}>
       <NavigationRail />
       <View style={{ flex: 1, minWidth: 0, backgroundColor: theme.bg, alignItems: 'center' }}>
         <View
           style={[
-            { flex: 1, width: '100%', alignSelf: 'center' },
+            { flex: 1, width: '100%', alignSelf: 'center', direction: layout.dir },
             contentMaxWidth > 0 ? { maxWidth: contentMaxWidth } : null,
             contentStyle,
           ]}
@@ -277,11 +297,11 @@ export function ResponsiveNavigation({
 // ── Master-Detail ────────────────────────────────────────────
 
 /**
- * عمودان على اللوحي: القائمة 42% في جهة البداية والتفاصيل 58% بعدها.
+ * عمودان على اللوحي: القائمة 42% على جهة البداية والتفاصيل 58% بعدها.
  *
- * الفصل بـ`borderEndWidth` على عمود القائمة (حدّ منطقي) لا بـ`borderRight`،
- * وترتيب العمودين يأتي من `direction` + `flexDirection: 'row'` — لذلك يقرأ
- * العربي القائمة على اليمين والإنجليزي على اليسار تلقائياً، بلا قلب يدوي.
+ * الترتيب فيزيائي صريح (`rowStyle`): القائمة أول عنصر في التدفّق ⇒ يمين في
+ * العربية ويسار في الإنجليزية، والفاصل بينهما `borderLeft` في العربية و
+ * `borderRight` في الإنجليزية (لا `borderEndWidth` حتى لا يتغيّر مع Yoga).
  */
 export function MasterDetailView({
   master,
@@ -293,23 +313,35 @@ export function MasterDetailView({
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useStore().theme;
-  const { isRTL } = useResponsiveLayout();
-  const direction = isRTL ? 'rtl' : 'ltr';
+  const layout = useAppLayout();
+  const { isRTL } = layout;
 
   return (
-    <View style={[{ flex: 1, direction, flexDirection: 'row' }, style]}>
+    <View style={[{ flex: 1, ...layout.rowStyle }, style]}>
       <View
         style={{
           width: '42%',
           flexShrink: 0,
           backgroundColor: theme.bg,
+          // كل عمود يعيد إعلان اتجاهه: الحاوية صفّ فيزيائي بـ`direction: 'ltr'`
+          direction: layout.dir,
           borderColor: theme.border,
-          borderEndWidth: 1,
+          borderLeftWidth: isRTL ? 1 : 0,
+          borderRightWidth: isRTL ? 0 : 1,
         }}
       >
         {master}
       </View>
-      <View style={{ flex: 1, minWidth: 0, backgroundColor: theme.bg }}>{detail}</View>
+      <View
+        style={{
+          flex: 1,
+          minWidth: 0,
+          backgroundColor: theme.bg,
+          direction: layout.dir,
+        }}
+      >
+        {detail}
+      </View>
     </View>
   );
 }
@@ -328,12 +360,14 @@ export function PaneScroll({
   contentStyle?: StyleProp<ViewStyle>;
 }) {
   const theme = useStore().theme;
+  const layout = useAppLayout();
   const insets = useSafeAreaInsets();
   return (
     <ScrollView
       style={[{ flex: 1, backgroundColor: theme.bg }, style]}
       contentContainerStyle={[
         {
+          direction: layout.dir,
           paddingHorizontal: spacing[5],
           paddingTop: Math.max(insets.top, spacing[4]) + spacing[1],
           paddingBottom: Math.max(insets.bottom, spacing[4]) + spacing[6],
@@ -364,15 +398,25 @@ export function MasterDetailPlaceholder({
   hint?: string;
 }) {
   const theme = useStore().theme;
-  const { writingDirection } = useDir();
+  const layout = useAppLayout();
   return (
-    <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: spacing[10], gap: spacing[2] }}>
+    <View
+      style={{
+        direction: layout.dir,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: spacing[10],
+        gap: spacing[2],
+      }}
+    >
       <View
         style={{
           width: 64,
           height: 64,
           borderRadius: radius.modal,
           backgroundColor: theme.cardAlt,
+          borderWidth: 1,
+          borderColor: theme.border,
           alignItems: 'center',
           justifyContent: 'center',
         }}
@@ -385,7 +429,7 @@ export function MasterDetailPlaceholder({
           fontWeight: '800',
           fontSize: 15,
           textAlign: 'center',
-          writingDirection,
+          writingDirection: layout.writingDirection,
         }}
       >
         {text}
@@ -397,7 +441,7 @@ export function MasterDetailPlaceholder({
             fontSize: 12.5,
             lineHeight: 19,
             textAlign: 'center',
-            writingDirection,
+            writingDirection: layout.writingDirection,
           }}
         >
           {hint}

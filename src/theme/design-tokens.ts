@@ -1,18 +1,30 @@
 // src/theme/design-tokens.ts
 // ============================================================
-// Mahfazati Luxury Design System — v3.6.0 "Royal Emerald Banking"
-// المصدر الوحيد للحقيقة: ألوان، مساحات، radii، طباعة، تخطيط، breakpoints.
+// Mahfazati Luxury Design System — v3.7.1
+// الوضعان: "Royal Emerald Banking" (داكن) + "Royal Ivory & Emerald Light" (فاتح).
+// المصدر الوحيد للحقيقة: ألوان، مساحات، radii، طباعة، تخطيط، breakpoints، اتجاه.
 //
 // قواعد التعاون (اقرأها قبل التعديل):
 // 1. الملف نقيّ تماماً: لا آثار جانبية، لا قراءة تخزين، لا I18nManager.
-//    الاتجاه RTL/LTR يأتي من أنماط التخطيط عبر useDir()/getRtl() فقط.
+//    الاتجاه RTL/LTR يأتي من `layoutForLocale()` هنا ومنه وحده، ومستهلكه
+//    الوحيد هو `useAppLayout()` في ui.tsx. لا اعتماد على لغة الجهاز إطلاقاً.
 // 2. كل صدْرة موجودة في العقد المبدئي (المنسّق) بقيت باسمها ومعناها نفسه؛
-//    التغييرات هنا إضافات + ضبط تباين موثّق.
+//    التغييرات هنا إضافات + ضبط تباين موثّق. `colors` (الداكن) لم يُحذف منه
+//    ولا أُعيد تسمية أي مفتاح — الفاتح lives في `lightColors` بجانبه.
 // 3. كل لون نصّي معروض في هذا الملف موثّق بنسبة تباينه المقاسة مقابل
 //    surfaces (bg / card / cardAlt / modal) حسب WCAG 2.2 AA:
 //    نص عادي >= 4.5:1، نص كبير (>= 24px أو >= 18.66px عريض) >= 3:1،
 //    عنصر غير نصّي (أيقونة/حد/حالة) >= 3:1.
+//    منذ v3.7.1 صار التوثيق يخدم الوضعين معاً: `contrastRules` للداكن
+//    و`contrastRulesLight` للفاتح، على أن لكل وضع أسطُحه (`contrastSurfaces`
+//    و`contrastSurfacesLight`)، والدالة `contrastViolations()` تمرّ على
+//    المخططين وتُعيد كل تجاوز — هي ما تستخدمه الاختبارات.
 // 4. الذهب Accent فقط (6%–12% من الشاشة)، ولا يُستخدم لتغطية مساحات كبيرة.
+//    في الوضع الفاتح الذهب `#856419` عامل **نصّ/حد**، وأي مساحة ذهبية صلبة
+//    تستخدم `goldSurface` لأن نصّ `onGold` فوق `gold` مباشرةً يقيس 3.30:1 فقط.
+// 5. الحدود الشعرية (border/borderStrong) فاصلات زخرفية لا حدود عناصر تحكّم،
+//    ولذلك تُقاس بقاعدة الرؤية لا 3:1 (WCAG 1.4.11 يستثني العناصر غير النشطة).
+//    حدود عناصر التحكّم الحقيقية هي `focus` و`controlBorder` وتُختبر عند 3:1.
 // ============================================================
 
 import { Platform, PixelRatio } from 'react-native';
@@ -221,6 +233,186 @@ export type TextToken = keyof typeof contrastRules;
 export const contrastSurfaces = ['bg', 'card', 'cardAlt', 'modal'] as const;
 
 export type ContrastSurface = (typeof contrastSurfaces)[number];
+
+// ── Light scheme: Royal Ivory & Emerald Light ─────────────────
+/**
+ * نفس بنية `colors` (نفس المفاتيح حرفياً، شاملةً `chart` و`gradient` و`goldButton`)
+ * لكن بقيم نصّية قابلة للتغيير بدل الأنواع الحرفية التي يفرضها `as const`.
+ * الأنواع هنا للتحقق وقت الترجمة فقط: أي مفتاح ناقص = خطأ tsc.
+ */
+type WidenTheme<T> = {
+  readonly [K in keyof T]: T[K] extends string
+    ? string
+    : T[K] extends readonly string[]
+      ? readonly string[]
+      : WidenTheme<T[K]>;
+};
+
+/** خريطة ألوان كاملة بنفس مفاتيح `colors` */
+export type ColorScheme = WidenTheme<typeof colors>;
+
+/**
+ * إضافات الوضع الفاتح التي لا مقابل لها في الداكن:
+ * - `primary` / `primarySoft` / `onPrimary`: الزر الرئيسي زمردي فاتح الوضع
+ *   (في الداكن الذهب هو primary، لذلك لا يوجد مفتاح `primary` في `colors`).
+ * - `onGold` / `onPrimaryGold` / `goldSurface`: المساحات الذهبية الصلبة.
+ * - `cardBorder` / `controlBorder`: حدود البطاقات وحدود عناصر التحكّم.
+ * - `transfer`: ذهبي عميق لأرقام التحويل (أغمق من `gold` ليُقرأ كنصّ).
+ */
+export type ColorSchemeLight = ColorScheme & {
+  readonly primary: string;
+  readonly primarySoft: string;
+  readonly onPrimaryGold: string;
+  readonly onGold: string;
+  readonly goldSurface: string;
+  readonly cardBorder: string;
+  readonly controlBorder: string;
+  readonly transfer: string;
+};
+
+// نسب التباين المقاسة للوضع الفاتح
+// (bg #F2F5F3 / card #FFFFFF / cardAlt #E6EEEA / modal #FFFFFF):
+//   text        16.44 / 18.05 / 15.29 / 18.05
+//   textSub      8.16 /  8.96 /  7.59 /  8.96
+//   muted        6.10 /  6.69 /  5.67 /  6.69
+//   disabled     3.25 /  3.57 /  3.02 /  3.57  ← قاعدة non-text (3:1) لا 4.5
+//   gold         4.99 /  5.48 /  4.64 /  5.48  ← الذهب كنصّ
+//   goldAccent   3.55 /  3.90 /  3.30 /  3.90  ← نص كبير/أيقونات (3:1) لا نص صغير
+//   goldPressed  6.50 /  7.14 /  6.04 /  7.14
+//   income       4.90 /  5.38 /  4.56 /  5.38
+//   expense      5.99 /  6.57 /  5.57 /  6.57
+//   warning      5.40 /  5.93 /  5.02 /  5.93
+//   info         6.61 /  7.25 /  6.14 /  7.25
+//   primary     11.08 / 12.16 / 10.30 / 12.16  ← وonPrimary (#FFFFFF) عليه 12.16
+//   onGold (#0B1914) على goldSurface (#D4AF37) 8.58 — وعلى goldButton#1 10.57
+//   onGold (#0B1914) على gold (#856419) مباشرةً 3.30 ← لذلك الزر الذهبي لا يُملأ بـ`gold`
+//   focus (#0F3D2E) 11.08 / 12.16 / 10.30 / 12.16 ← حدّ عنصر تحكّم يمرّ 3:1 بفارق
+//   controlBorder (#7C8B84) 3.25 / 3.57 / 3.02 / 3.57 ← حدّ عنصر تحكّم عند 3:1
+//   border #C8D5CE 1.38/1.51/1.28/1.51 وborderStrong #A8BFB4 1.78/1.95/1.65/1.95
+//     → فاصلات زخرفية (راجع القاعدة 5 في رأس الملف) لا تُستخدم حدّاً لعنصر تحكّم.
+export const lightColors: ColorSchemeLight = {
+  // الخلفيات
+  canvas: '#EDF1EE',
+  bg: '#F2F5F3',
+  card: '#FFFFFF',
+  cardAlt: '#E6EEEA',
+  cardElevated: '#F7FAF8',
+  cardPressed: '#DCE7E1',
+  modal: '#FFFFFF',
+  navigation: 'rgba(255,255,255,0.97)',
+  scrim: 'rgba(11,25,20,0.55)',
+  shadow: 'rgba(11,25,20,0.12)',
+
+  // النصوص
+  text: '#0B1914',
+  textSub: '#384E45',
+  muted: '#4A6157',
+  /** موثّق كعنصر غير نصّي (3:1): يُستخدم لأيقونة/حدّ/حالة معطّلة لا لنصّ يُقرأ */
+  disabled: '#7C8B84',
+  textInverse: '#FFFFFF',
+
+  // الحدود
+  borderSubtle: 'rgba(11,25,20,0.08)',
+  border: '#C8D5CE',
+  borderStrong: '#A8BFB4',
+  goldSubtle: 'rgba(133,100,25,0.18)',
+  goldBorder: '#856419',
+  focus: '#0F3D2E',
+  /** حدّ البطاقات في الفاتح: نفس `border` لكن باسم صريح يقرأه `Card` */
+  cardBorder: '#C8D5CE',
+  /** حدّ عنصر تحكّم (Input/Checkbox) حين يلزم حدّ يمرّ 3:1 لا مجرّد فاصل */
+  controlBorder: '#7C8B84',
+
+  // الذهب
+  gold: '#856419',
+  goldAccent: '#9D7D1D',
+  goldPressed: '#6E5415',
+  goldSoft: '#FAF4E4',
+  goldSurface: '#D4AF37',
+  onGold: '#0B1914',
+  onPrimaryGold: '#0B1914',
+
+  // الزر الرئيسي (زمردي فاتح الوضع)
+  primary: '#0F3D2E',
+  primarySoft: '#DDEBE4',
+  onPrimary: '#FFFFFF',
+
+  // الدلالات المالية
+  income: '#0F7A49',
+  incomeBase: '#12A05F',
+  incomeSoft: '#E3F7EC',
+  incomeSurface: '#DFF6EA',
+  expense: '#B42318',
+  expenseBase: '#CE3B2E',
+  expenseSoft: '#FBE7E7',
+  expenseSurface: '#FBE4E4',
+  warning: '#8A5A00',
+  warningSoft: 'rgba(138,90,0,0.12)',
+  info: '#0B5C87',
+  infoSoft: 'rgba(11,92,135,0.10)',
+  success: '#0F7A49',
+  danger: '#B42318',
+  /** ذهبي عميق لرقم التحويل: 7.14 على الأبيض و6.04 على cardAlt */
+  transfer: '#6E5415',
+
+  // الترويسة فوق التدرّج الزمردي (يبقى داكناً في الوضع الفاتح أيضاً)
+  onHeader: '#FFFFFF',
+  headerCard: 'rgba(212,175,55,0.14)',
+  headerCardAlt: 'rgba(212,175,55,0.09)',
+  onHeaderMuted: 'rgba(255,255,255,0.82)',
+
+  // الرسوم البيانية: ألوان تعمل على أبيض
+  chart: {
+    gold: '#8A6A1A',
+    income: '#0F7A49',
+    expense: '#B42318',
+    cyan: '#0E7490',
+    violet: '#6D28D9',
+    orange: '#B45309',
+    rose: '#BE123C',
+    grid: 'rgba(11,25,20,0.10)',
+  },
+
+  // تدرّج الترويسة/الرصيد: زمردي عميق يُقرأ عليه النصّ الأبيض (12.16 و8.68)
+  gradient: ['#0F3D2E', '#1B5540', '#24513F'] as const,
+  // زر ذهبي متدرّج: كل محطاته تُقرأ بـonGold (12.10 / 8.58 / 6.22)
+  goldButton: ['#F5D061', '#D4AF37', '#B89326'] as const,
+};
+
+/**
+ * قواعد تباين الوضع الفاتح — نفس منطق `contrastRules` لكن على أسطح الفاتح.
+ * لا يحتوي `onPrimary`/`onGold` لأن مكانهما ليس هذه الأسطح بل `primary`
+ * و`goldSurface`، ويُختبران في أزواج صريحة.
+ */
+export const contrastRulesLight = {
+  text: 'normal',
+  textSub: 'normal',
+  muted: 'normal',
+  /** عنصر غير نصّي (3:1) — لا يُستخدم لنصّ يُقرأ */
+  disabled: 'non-text',
+  gold: 'normal',
+  /** نص كبير/أيقونة فقط: 3.90 على الأبيض (< 4.5) فلذلك قاعدته 3:1 */
+  goldAccent: 'large',
+  income: 'normal',
+  expense: 'normal',
+  warning: 'normal',
+  info: 'normal',
+} as const;
+
+export type TextTokenLight = keyof typeof contrastRulesLight;
+
+/** أسطح الوضع الفاتح التي يُقاس عليها التباين */
+export const contrastSurfacesLight = ['bg', 'card', 'cardAlt', 'modal'] as const;
+
+export type ContrastSurfaceLight = (typeof contrastSurfacesLight)[number];
+
+/** المخططان معاً — نقطة واحدة يقرأ منها `useTheme()` والاختبارات */
+export const surfaceSchemes = {
+  dark: colors,
+  light: lightColors,
+} as const;
+
+export type SurfaceSchemeName = keyof typeof surfaceSchemes;
 
 // ── Spacing & Radius ─────────────────────────────────────────
 export const spacing = {
@@ -517,6 +709,44 @@ export function accessibleFontSize(base: number, maxScale: number = MONEY_MAX_SC
   return Math.round(base * clamped);
 }
 
+/**
+ * عقد التخطيط الاتجاهي الذي يستهلكه كل مكوّن (تفرضه `useAppLayout()` في ui.tsx).
+ *
+ * `rowStyle` يحمل `direction: 'ltr'` إجباراً لأن جذر التطبيق يفرض `direction`
+ * من اللغة؛ لو ورث الصفّ `rtl` لانقلب `row-reverse` مرّتين فرجع لليسار.
+ * تثبيت الاتجاه على الصف نفسه يجعل الترتيب الفيزيائي واحداً على أندرويد
+ * وiOS والويب، والانعكاس يحدث في `flexDirection` وحده.
+ */
+export interface AppLayout {
+  isRTL: boolean;
+  dir: 'rtl' | 'ltr';
+  row: 'row' | 'row-reverse';
+  textAlign: 'right' | 'left';
+  writingDirection: 'rtl' | 'ltr';
+  rowStyle: { direction: 'ltr'; flexDirection: 'row' | 'row-reverse' };
+  textStyle: { textAlign: 'right' | 'left'; writingDirection: 'rtl' | 'ltr' };
+}
+
+/**
+ * الاشتقاق النقيّ الوحيد للاتجاه في التطبيق — بلا React وبلا I18nManager
+ * وبلا لغة جهاز. كل ما عدا 'en' عربي (RTL) لأن العربية هي لغة التطبيق الافتراضية.
+ */
+export function layoutForLocale(locale: string): AppLayout {
+  const isRTL = locale !== 'en';
+  const dir: 'rtl' | 'ltr' = isRTL ? 'rtl' : 'ltr';
+  const textAlign: 'right' | 'left' = isRTL ? 'right' : 'left';
+  const flexDirection: 'row' | 'row-reverse' = isRTL ? 'row-reverse' : 'row';
+  return {
+    isRTL,
+    dir,
+    row: flexDirection,
+    textAlign,
+    writingDirection: dir,
+    rowStyle: { direction: 'ltr', flexDirection },
+    textStyle: { textAlign, writingDirection: dir },
+  };
+}
+
 // ── Contrast ─────────────────────────────────────────────────
 interface Rgba {
   r: number;
@@ -621,6 +851,44 @@ export function contrastRatio(fg: string, bg: string): number {
 /** هل يمرّ الزوج بحد WCAG AA المطلوب لنوع الاستخدام؟ */
 export function meetsAA(fg: string, bg: string, rule: ContrastRule = 'normal'): boolean {
   return contrastRatio(fg, bg) >= AA[rule];
+}
+
+/** تجاوز واحد موثّق: رمز على سطح بنسبة أقل من المطلوب */
+export interface ContrastViolation {
+  scheme: SurfaceSchemeName;
+  token: string;
+  surface: string;
+  ratio: number;
+  required: number;
+  rule: ContrastRule;
+}
+
+/**
+ * يمرّ على قواعد التباين الموثّقة لِمخطط كامل (`dark` أو `light`) مقابل
+ * أسطحه الأربعة، ويُعيد كل تجاوز بدل throw — فتعرض الاختبارات تقريراً مفيداً
+ * وتصلح لتشغيله في أي فحص تصميم مستقبلي.
+ * دالة نقية: بلا React وبلا أثر جانبي.
+ */
+export function contrastViolations(scheme: SurfaceSchemeName): ContrastViolation[] {
+  const rules = scheme === 'dark' ? contrastRules : contrastRulesLight;
+  const surfaces: readonly string[] = scheme === 'dark' ? contrastSurfaces : contrastSurfacesLight;
+  const values = surfaceSchemes[scheme] as unknown as Record<string, string>;
+
+  const violations: ContrastViolation[] = [];
+  for (const [token, rule] of Object.entries(rules as Record<string, ContrastRule>)) {
+    const fg = values[token];
+    if (typeof fg !== 'string') continue;
+    for (const surface of surfaces) {
+      const bg = values[surface];
+      if (typeof bg !== 'string') continue;
+      const ratio = contrastRatio(fg, bg);
+      const required = AA[rule];
+      if (ratio < required) {
+        violations.push({ scheme, token, surface, ratio, required, rule });
+      }
+    }
+  }
+  return violations;
 }
 
 /** أسود معتم بصيغة hex — مفيد للاختبارات ولحساب الحدود القصوى */

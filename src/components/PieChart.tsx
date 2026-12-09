@@ -62,7 +62,7 @@ export function PieChart({
           cx={center}
           cy={center}
           r={radius}
-          stroke={theme.cardAlt}
+          stroke={theme.cardBorder ?? theme.border}
           strokeWidth={thickness}
           fill="none"
         />

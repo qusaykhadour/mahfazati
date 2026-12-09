@@ -9,8 +9,8 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useTheme } from './ui';
-import { useDir } from './rtl';
+import { useAppLayout, useTheme } from './ui';
+import { useI18n } from '../lib/i18n';
 
 /**
  * نافذة منبثقة آمنة مع لوحة المفاتيح.
@@ -22,8 +22,16 @@ import { useDir } from './rtl';
  *   زر لا تُستهلك لإغلاق اللوحة) و`automaticallyAdjustKeyboardInsets` (iOS).
  * - التذييل مثبّت تحت منطقة التمرير فلا يُدفع خارج الشاشة.
  *
- * الجذر هنا يفرض `direction` من لغة التطبيق: نافذة Modal تُصيَّر في شجرة أصلية
- * منفصلة عن جذر `_layout.tsx`، فلا ترث اتجاهه تلقائياً.
+ * الاتجاه: كل شيء من `useAppLayout()` وحدها (لغة التطبيق لا لغة الجهاز):
+ * - الجذر هنا يفرض `dir` صريحاً: نافذة Modal تُصيَّر في شجرة أصلية منفصلة عن
+ *   جذر `_layout.tsx`، فلا ترث اتجاهه تلقائياً.
+ * - الترويسة تستخدم `rowStyle` (صف فيزيائي من `direction: 'ltr'`) فيقع العنوان
+ *   على جهة البداية وزر الإغلاق ✕ على الجهة المقابلة: يمين/يسار في العربية
+ *   ويسار/يمين في الإنجليزية، بلا اعتماد على انعكاس Yoga.
+ * - `textStyle` على كل نص (محاذاة + اتجاه كتابة صريحان).
+ *
+ * الوضع الفاتح: خلفية `theme.card` وإطار `theme.border` مرئي، وزر الإغلاق له
+ * خلفية `theme.cardAlt` وإطار — لا زر بلا خلفية على سطح أبيض.
  */
 
 export interface KeyboardAwareModalProps {
@@ -34,6 +42,32 @@ export interface KeyboardAwareModalProps {
   footer?: React.ReactNode;
 }
 
+/** زر الإغلاق: هدف لمس >= 48dp عبر hitSlop مع الحفاظ على الحجم البصري الصغير */
+export function ModalCloseButton({ onClose }: { onClose: () => void }): React.JSX.Element {
+  const theme = useTheme();
+  const { t } = useI18n();
+  return (
+    <Pressable
+      onPress={onClose}
+      hitSlop={12}
+      accessibilityRole="button"
+      accessibilityLabel={t('common.close')}
+      style={{
+        width: 34,
+        height: 34,
+        borderRadius: 999,
+        backgroundColor: theme.cardAlt,
+        borderWidth: 1,
+        borderColor: theme.border,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Text style={{ color: theme.text, fontSize: 14, fontWeight: '800' }}>✕</Text>
+    </Pressable>
+  );
+}
+
 export function KeyboardAwareModal({
   visible,
   onClose,
@@ -42,7 +76,7 @@ export function KeyboardAwareModal({
   footer,
 }: KeyboardAwareModalProps): React.JSX.Element | null {
   const theme = useTheme();
-  const { row, align, direction } = useDir();
+  const layout = useAppLayout();
   const { height } = useWindowDimensions();
 
   if (!visible) return null;
@@ -55,7 +89,7 @@ export function KeyboardAwareModal({
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <View style={{ flex: 1, direction, backgroundColor: 'rgba(0, 0, 0, 0.55)' }}>
+      <View style={{ flex: 1, direction: layout.dir, backgroundColor: 'rgba(0, 0, 0, 0.55)' }}>
         {/* خلفية معتمة: نقرة واحدة خارج البطاقة تُغلق */}
         <Pressable
           style={{ flex: 1 }}
@@ -79,7 +113,7 @@ export function KeyboardAwareModal({
         >
           <View
             style={{
-              direction,
+              direction: layout.dir,
               maxHeight: height * 0.9,
               backgroundColor: theme.card,
               borderRadius: 22,
@@ -93,40 +127,32 @@ export function KeyboardAwareModal({
               elevation: 8,
             }}
           >
-            {/* الترويسة: العنوان على جهة اللغة + زر إغلاق ✕ على الجهة المقابلة */}
+            {/* الترويسة: العنوان على جهة البداية + زر إغلاق ✕ على الجهة المقابلة */}
             <View
               style={{
-                flexDirection: row,
+                ...layout.rowStyle,
                 alignItems: 'center',
                 gap: 10,
                 paddingHorizontal: 16,
                 paddingVertical: 14,
                 borderBottomWidth: 1,
                 borderBottomColor: theme.border,
+                backgroundColor: theme.card,
               }}
             >
               <Text
                 numberOfLines={2}
-                style={{ flex: 1, color: theme.text, fontSize: 16.5, fontWeight: '900', textAlign: align }}
+                style={{
+                  flex: 1,
+                  color: theme.text,
+                  fontSize: 16.5,
+                  fontWeight: '900',
+                  ...layout.textStyle,
+                }}
               >
                 {title ?? ''}
               </Text>
-              <Pressable
-                onPress={onClose}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="close"
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 999,
-                  backgroundColor: theme.cardAlt,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text style={{ color: theme.text, fontSize: 14, fontWeight: '800' }}>✕</Text>
-              </Pressable>
+              <ModalCloseButton onClose={onClose} />
             </View>
 
             <ScrollView
@@ -142,6 +168,9 @@ export function KeyboardAwareModal({
             {footer ? (
               <View
                 style={{
+                  ...layout.rowStyle,
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
                   paddingHorizontal: 16,
                   paddingVertical: 12,
                   gap: 8,

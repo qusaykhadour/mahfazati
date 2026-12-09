@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
-import { Btn, Card, Field, Segmented, useTheme } from './ui';
-import { useDir } from './rtl';
+import { Btn, Card, Field, Segmented, useAppLayout, useTheme } from './ui';
 import { isolateBidi } from '../lib/rtl';
 import { CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount } from '../lib/money';
 import {
@@ -91,7 +90,10 @@ export function RateCard() {
   const { t } = useI18n();
   const label = useFallbackLabel();
   const theme = useTheme();
-  const { align: alignText, row: dirRow, writingDirection } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
+  // كل الاتجاه من useAppLayout (لغة التطبيق) — لا حرف ثابت هنا
+  const alignText = textStyle.textAlign;
+  const writingDirection = textStyle.writingDirection;
   const router = useRouter();
   const hide = db.settings.hideAmounts === true;
 
@@ -209,7 +211,7 @@ export function RateCard() {
     <Card style={{ gap: 8 }}>
       {/* الترويسة: كلها زر طيّ واحد (العنوان + الشارة + آخر تحديث + السهم)،
           وزر التحديث اليدوي 48dp مستقل بجانبها كي لا يتضارب الإجراءان. */}
-      <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+      <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
         <Pressable
           onPress={() => updateSettings({ rateCardCollapsed: !collapsed })}
           accessibilityRole="button"
@@ -223,7 +225,7 @@ export function RateCard() {
             opacity: pressed ? 0.7 : 1,
           })}
         >
-          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+          <View style={[rowStyle, { alignItems: 'center', gap: 8 }]}>
             <Text
               style={{
                 color: theme.text,
@@ -250,7 +252,7 @@ export function RateCard() {
             </Text>
           </View>
 
-          <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+          <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
             <View
               style={{
                 paddingHorizontal: 7,
@@ -271,7 +273,7 @@ export function RateCard() {
               </Text>
             </View>
             <Text
-              style={{ color: theme.muted, fontSize: 10.5, writingDirection }}
+              style={[{ color: theme.muted, fontSize: 10.5, flexShrink: 1 }, textStyle]}
               numberOfLines={1}
             >
               {lastText}
@@ -291,6 +293,10 @@ export function RateCard() {
             borderRadius: radius.pill,
             alignItems: 'center',
             justifyContent: 'center',
+            // حد مرئي + خلفية: ممنوع زر شفاف بلا إطار في الوضع الفاتح
+            backgroundColor: theme.cardAlt,
+            borderWidth: 1,
+            borderColor: theme.cardBorder ?? theme.border,
             opacity: busy ? 0.45 : 1,
           }}
         >
@@ -348,14 +354,14 @@ export function RateCard() {
           ) : null}
 
           {/* زر طيّ الحاسبة — مطويّة افتراضياً */}
-          <View style={{ flexDirection: dirRow }}>
+          <View style={{ ...rowStyle }}>
             <Pressable
               onPress={() => setCalcOpen((open) => !open)}
               hitSlop={6}
               accessibilityRole="button"
               accessibilityState={{ expanded: calcOpen }}
               style={({ pressed }) => ({
-                flexDirection: dirRow,
+                ...rowStyle,
                 alignItems: 'center',
                 gap: 6,
                 paddingHorizontal: 10,
@@ -383,7 +389,7 @@ export function RateCard() {
                 gap: 8,
               }}
             >
-              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                 <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: '800' }}>
                   {t('rates.from')}
                 </Text>
@@ -396,7 +402,7 @@ export function RateCard() {
                 </View>
               </View>
 
-              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                 <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: '800' }}>
                   {t('rates.to')}
                 </Text>
@@ -417,7 +423,7 @@ export function RateCard() {
                 keyboardType="decimal-pad"
               />
 
-              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                 <Text style={{ color: theme.muted, fontSize: 11 }}>
                   {ratio > 0
                     ? isolateBidi(`${from} → ${to} × ${ratio.toFixed(4)}`)

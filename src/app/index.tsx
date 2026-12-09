@@ -1,14 +1,23 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { useDir } from '../components/rtl';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
-import { Logo } from '../components/Logo';
-import { Card, Empty, Screen, SectionTitle, Divider, useTheme, cardShadow } from '../components/ui';
+import { BrandLogo } from '../components/BrandLogo';
+import {
+  Card,
+  Divider,
+  Empty,
+  Screen,
+  SectionTitle,
+  cardShadow,
+  useAppLayout,
+  useTheme,
+} from '../components/ui';
 import { RateCard } from '../components/RateCard';
 import { RoyalBalanceCard } from '../components/RoyalBalanceCard';
 import { QuickTemplatesBar } from '../components/QuickTemplatesBar';
+import { getContentMaxWidth } from '../theme/design-tokens';
 import { budgetRows } from '../lib/selectors';
 import { recurringDue } from '../lib/recurring';
 import { debtsDueSoon, nettingPairs } from '../lib/netting';
@@ -31,7 +40,9 @@ import { listProfiles, getActiveProfileId, getActiveUser } from '../lib/profiles
 
 function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
   const theme = useTheme();
-  const { align: alignText, row: dirRow } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
+  const alignText = textStyle.textAlign;
+  const writingDirection = textStyle.writingDirection;
   const db = useStore().db;
   const { t, locale } = useI18n();
   const txHidden = db.settings.hideAmounts === true;
@@ -59,7 +70,7 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
     <Pressable
       onPress={onPress}
       style={({ pressed }) => ({
-        flexDirection: dirRow,
+        ...rowStyle,
         alignItems: 'center',
         gap: 11,
         paddingVertical: 9,
@@ -78,16 +89,31 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
       >
         <Text style={{ fontSize: 18 }}>{emoji}</Text>
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14.5, textAlign: alignText }}>
+      <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+        <Text
+          style={[
+            { color: theme.text, fontWeight: '800', fontSize: 14.5 },
+            { textAlign: alignText, writingDirection },
+          ]}
+          numberOfLines={1}
+        >
           {title}
         </Text>
-        <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }} numberOfLines={1}>
+        <Text
+          style={[
+            { color: theme.muted, fontSize: 11.5 },
+            { textAlign: alignText, writingDirection },
+          ]}
+          numberOfLines={1}
+        >
           {subtitle}
           {tx.note ? ` · ${tx.note}` : ''}
         </Text>
       </View>
-      <Text style={{ color: accent, fontWeight: '900', fontSize: 14.5 }}>
+      <Text
+        style={{ color: accent, fontWeight: '900', fontSize: 14.5, writingDirection }}
+        numberOfLines={1}
+      >
         {sign}
         {formatMoney(tx.amount, tx.currency, { hidden: txHidden })}
       </Text>
@@ -109,7 +135,7 @@ function QuickAction({
   onPress: () => void;
 }) {
   const theme = useTheme();
-  const { align: alignText } = useDir();
+  const { textStyle } = useAppLayout();
   return (
     <Pressable
       onPress={onPress}
@@ -140,7 +166,9 @@ function QuickAction({
       >
         <Text style={{ fontSize: 17, color: tint }}>{emoji}</Text>
       </View>
-      <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5 }}>{label}</Text>
+      <Text style={[textStyle, { color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: 'center' }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -154,10 +182,14 @@ function QuickAction({
 let selectorShownThisSession = false;
 
 export default function HomeScreen() {
-  const { align: alignText, row: dirRow } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
+  const alignText = textStyle.textAlign;
+  const writingDirection = textStyle.writingDirection;
   const { t, locale } = useI18n();
   const { db, theme, ready, profileCount } = useStore();
+  const { width } = useWindowDimensions();
   const hide = db.settings.hideAmounts === true;
+  const contentMaxWidth = getContentMaxWidth(width);
 
   // أول استعمال: توجيه مبكر لشاشة الترحيب — فقط بعد اكتمال التحميل من القرص.
   // نُبعّد فقط عن الرئيسية (onboarding/profiles) ولا نعيد التوجيه إلى '/' أبداً —
@@ -167,12 +199,19 @@ export default function HomeScreen() {
     if (target === '/profiles' && selectorShownThisSession) return '/';
     return target;
   }, [db, profileCount]);
+  /**
+   * 🈯 بوابة أول تشغيل (`v3.7.1`): لا تنقّل قبل اختيار اللغة، تماماً كما في
+   * `_layout.tsx`. بدون هذا الشرط يوجّه هذا الأثر خلف نافذة اللغة (غير مرئي
+   * اليوم لأن النافذة تغطيه) — ومع `languageChosen` في التبعيات يحدث التوجيه
+   * مرة واحدة، بعد الاختيار، إلى نفس وجهة `bootTarget`.
+   */
+  const languageChosen = db.settings.hasChosenLanguage === true;
   React.useEffect(() => {
-    if (!ready || redirectTarget === '/') return;
+    if (!ready || !languageChosen || redirectTarget === '/') return;
     if (redirectTarget === '/profiles') selectorShownThisSession = true;
     router.replace(redirectTarget);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, redirectTarget]);
+  }, [ready, redirectTarget, languageChosen]);
 
   /**
    * شارة «المستخدم · المساحة» النشِطة — قراءة محلية فقط (بلا أي تعديل على المتجر).
@@ -217,22 +256,33 @@ export default function HomeScreen() {
 
   return (
     <ResponsiveNavigation>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <Screen>
-        <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 11 }}>
+        <View
+          style={{
+            width: '100%',
+            maxWidth: contentMaxWidth > 0 ? contentMaxWidth : undefined,
+            alignSelf: 'center',
+            gap: 14,
+          }}
+        >
+        <View style={[rowStyle, { alignItems: 'center', gap: 11 }]}>
           <View style={{ borderRadius: 15, overflow: 'hidden' }}>
-            <Logo size={42} />
+            <BrandLogo size={42} />
           </View>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ color: theme.text, fontSize: 22, fontWeight: '900', textAlign: alignText }}>
+            <Text style={{ color: theme.text, fontSize: 22, fontWeight: '900', textAlign: alignText, writingDirection }}>
               {t('home.title')}
             </Text>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
               {t('home.tagline')}
             </Text>
           </View>
           <Pressable
             onPress={() => router.push('/settings')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t('settings.title')}
             style={{
               width: 40,
               height: 40,
@@ -249,14 +299,14 @@ export default function HomeScreen() {
         </View>
 
         {/* شارة «المستخدم · المساحة» — نقرة واحدة تفتح مدير المستخدمين والمساحات (القفل بالبصمة هناك) */}
-        <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
+        <View style={{ ...rowStyle, alignItems: 'center' }}>
           <Pressable
             onPress={() => router.push('/profiles')}
             accessibilityRole="button"
             accessibilityLabel={t('home.manageUsers')}
             hitSlop={8}
             style={({ pressed }) => ({
-              flexDirection: dirRow,
+              ...rowStyle,
               alignItems: 'center',
               gap: 7,
               paddingVertical: 7,
@@ -287,7 +337,7 @@ export default function HomeScreen() {
             كل الحساب والجمع بـBigInt داخل المكوّن، وزر العين يقلب hideAmounts. */}
         <RoyalBalanceCard />
 
-        <View style={{ flexDirection: dirRow, gap: 10 }}>
+        <View style={{ ...rowStyle, gap: 10 }}>
           <QuickAction
             emoji="➖"
             label={t('home.expense')}
@@ -315,27 +365,27 @@ export default function HomeScreen() {
         <QuickTemplatesBar />
 
         <Card style={{ paddingVertical: 14 }}>
-          <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
+          <View style={{ ...rowStyle, alignItems: 'center' }}>
             <View style={{ flex: 1, gap: 3 }}>
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
                 {t('home.monthIncome')}
               </Text>
-              <Text style={{ color: theme.income, fontWeight: '900', fontSize: 15, textAlign: alignText }}>
+              <Text style={{ color: theme.income, fontWeight: '900', fontSize: 15, textAlign: alignText, writingDirection }}>
                 {formatMoney(totals.income, 'SYP', { hidden: hide })}
               </Text>
-              <Text style={{ color: theme.income, fontWeight: '700', fontSize: 12, textAlign: alignText }}>
+              <Text style={{ color: theme.income, fontWeight: '700', fontSize: 12, textAlign: alignText, writingDirection }}>
                 {formatMoney(fromSypMinor(totals.income, 'USD', db.settings), 'USD', { hidden: hide })}
               </Text>
             </View>
             <View style={{ width: 1, height: 52, backgroundColor: theme.border }} />
             <View style={{ flex: 1, gap: 3 }}>
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
                 {t('home.monthExpense')}
               </Text>
-              <Text style={{ color: theme.expense, fontWeight: '900', fontSize: 15, textAlign: alignText }}>
+              <Text style={{ color: theme.expense, fontWeight: '900', fontSize: 15, textAlign: alignText, writingDirection }}>
                 {formatMoney(totals.expense, 'SYP', { hidden: hide })}
               </Text>
-              <Text style={{ color: theme.expense, fontWeight: '700', fontSize: 12, textAlign: alignText }}>
+              <Text style={{ color: theme.expense, fontWeight: '700', fontSize: 12, textAlign: alignText, writingDirection }}>
                 {formatMoney(fromSypMinor(totals.expense, 'USD', db.settings), 'USD', { hidden: hide })}
               </Text>
             </View>
@@ -356,13 +406,13 @@ export default function HomeScreen() {
                     : theme.border,
               }}
             >
-              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>🧮</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection }}>
                     {t('budgets.strip')}
                   </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
                     {t('budgets.stripSummary', {
                       over: budgetRows(db).filter((r) => r.level === 'over').length,
                       warn: budgetRows(db).filter((r) => r.level === 'warn').length,
@@ -377,7 +427,7 @@ export default function HomeScreen() {
 
         {currencyExposure(db).rows.length > 0 ? (
           <Card style={{ marginTop: 10 }}>
-            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13.5, textAlign: alignText }}>
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13.5, textAlign: alignText, writingDirection }}>
               {t('exposure.title')}
             </Text>
             {currencyExposure(db).rows
@@ -400,7 +450,7 @@ export default function HomeScreen() {
                 });
                 return (
                   <View key={r.currency} style={{ marginTop: 8 }}>
-                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection }}>
                       {shareText} · {impactText}
                     </Text>
                     <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.cardAlt, marginTop: 4, overflow: 'hidden' }}>
@@ -409,7 +459,7 @@ export default function HomeScreen() {
                   </View>
                 );
               })}
-            <Text style={{ color: theme.muted, fontSize: 11, marginTop: 8, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11, marginTop: 8, textAlign: alignText, writingDirection }}>
               {t('exposure.total', {
                 amt: isolateBidi(
                   formatMoney(currencyExposure(db).totalSypMinor, 'SYP', {
@@ -424,13 +474,13 @@ export default function HomeScreen() {
         {debtsDueSoon(db).length > 0 ? (
           <Pressable onPress={() => router.push('/debts')}>
             <Card style={{ paddingVertical: 12, marginTop: 10, borderWidth: 1, borderColor: theme.expense }}>
-              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>🤝</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection }}>
                     {t('debts.dueTitle')}
                   </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
                     {debtsDueSoon(db)
                       .map(({ debt, daysLeft }) => (daysLeft < 0 ? t('debts.overdue', { person: debt.person }) : `${debt.person} · ${t('debts.inDays', { n: daysLeft })}`))
                       .join(' · ')}
@@ -445,13 +495,13 @@ export default function HomeScreen() {
         {nettingPairs(db).length > 0 ? (
           <Pressable onPress={() => router.push('/debts')}>
             <Card style={{ paddingVertical: 12, marginTop: 10 }}>
-              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>⚖️</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection }}>
                     {t('netting.title')}
                   </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
                     {nettingPairs(db)
                       .slice(0, 3)
                       .map(({ person, netSypMinor }) =>
@@ -477,13 +527,13 @@ export default function HomeScreen() {
                 borderColor: theme.transfer,
               }}
             >
-              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 16 }}>🔁</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection }}>
                     {recurringDue(db).length > 0 ? t('recurring.dueTitle') : t('recurring.title')}
                   </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
                     {recurringDue(db).length > 0
                       ? recurringDue(db)
                           .map((r) => r.name)
@@ -498,7 +548,7 @@ export default function HomeScreen() {
 
         <SectionTitle
           right={
-            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 12 }}>
+            <View style={{ ...rowStyle, alignItems: 'center', gap: 12 }}>
               <Pressable onPress={() => router.push('/transactions')}>
                 <Text style={{ color: theme.text, fontSize: 12, fontWeight: '800' }}>{t('txList.open')}</Text>
               </Pressable>
@@ -527,7 +577,7 @@ export default function HomeScreen() {
                   color: theme.muted,
                   fontSize: 11.5,
                   fontWeight: '800',
-                  textAlign: alignText,
+                  textAlign: alignText, writingDirection,
                   paddingVertical: 4,
                 }}
               >
@@ -551,8 +601,11 @@ export default function HomeScreen() {
         <RateCard />
 
         <View style={{ alignItems: 'center', gap: 4, marginTop: 6 }}>
-          <Logo size={22} withBackground={false} />
-          <Text style={{ color: theme.muted, fontSize: 10.5 }}>{t('home.footer')}</Text>
+          <BrandLogo size={22} />
+          <Text style={[textStyle, { color: theme.muted, fontSize: 10.5, textAlign: 'center' }]}>
+            {t('home.footer')}
+          </Text>
+        </View>
         </View>
       </Screen>
       <TabBar />

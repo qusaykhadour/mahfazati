@@ -1,5 +1,31 @@
 # Changelog
 
+## [3.7.1] — 2026-12-09
+
+Design + first-run release: the app gains a real **light** identity (**Royal Ivory & Emerald Light**) that matches the dark Royal Emerald one, a single **`BrandLogo`** everywhere, a **first-run language chooser**, and a complete **RTL/LTR** pass over every screen, modal, form and navigation surface. `versionCode` **11**. No data logic, no validation rule and no storage format changed.
+
+### Added
+- **Light theme rebuilt as `Royal Ivory & Emerald Light`** (`src/theme/design-tokens.ts` → `lightColors`, surfaced through `src/lib/theme.ts`): ivory `#F2F5F3` background, `#FFFFFF` cards with a visible `#C8D5CE` 1dp border and `#E6EEEA` alt surface, emerald primary `#0F3D2E`, gold `#856419` with the forced **`onGold` `#0B1914`** text token. Every light text token is AA-measured on bg/card/cardAlt/modal; the dark Royal Emerald palette is unchanged apart from the same `onGold` token.
+- **`useAppLayout()`** (`src/components/ui.tsx`): one hook that returns the layout the app language asks for — `isRTL`, `dir`, `row`, `textAlign`, `writingDirection` plus ready-made `rowStyle` / `textStyle` objects. Every screen, modal and form now reads direction from it, so Arabic is RTL and English is LTR **independently of the device locale**.
+- **`BrandLogo`** (`src/components/BrandLogo.tsx`): the emerald shield + gold frame + gold wallet from `assets/icon.png`, drawn once. The splash screen, the privacy cover, the onboarding/gate screens and the tablet navigation rail all use **`<BrandLogo size={...} />`**; `Logo.tsx` stays as a compatibility re-export so nothing that still imports it breaks.
+- **`LanguageFirstRunModal`** (new, `src/components/LanguageFirstRunModal.tsx`) + 10 new keys `firstRun.*`: shown once on a fresh install — Arabic / English choice, the offline and fully-encrypted notes, a continue button, and the "you can change the language later in Settings" line. Persisted with the new **`Settings.hasChosenLanguage`**.
+
+### Changed
+- **`Settings.hasChosenLanguage` migration** (`src/lib/types.ts`, `src/lib/storage.ts`): absence of the field on a **fresh** database means "not chosen yet", while a **legacy** database (settings already exist, field missing) is normalised to **`true`** — an existing user is never shown the chooser again and can never be locked out of the app by the update.
+- **Navigation rail is now physically placed, not Yoga-derived** (`src/components/ResponsiveNavigation.tsx`): the rail is the **right** edge in Arabic and the **left** edge in English through an explicit `row-reverse` / `row` pair on a `direction: 'ltr'` container, so the position cannot drift with a platform locale change. The rail header carries `<BrandLogo />`, and the active item keeps its gold border + gold soft surface in both themes.
+- **Bottom `TabBar` in Arabic is physically reversed**: the first tab (Home) sits at the far right, every tab keeps a `>= 48dp` target, and the selected pill/label contrast was re-checked in light and dark.
+- **Every modal and form screen swept for direction and light mode**: `KeyboardAwareModal`, `ExportProof`, `TxForm` (with the income/expense/transfer segmented control, the account and category chip pickers, the split editor and the receipt block), `account-form`, `debt-form`, `goal-form` and `import-csv` all take title alignment, close-button side, field alignment, row order, helper text and error banners from `useAppLayout()`. Keyboard avoidance (`KeyboardAvoidingView` / `KeyboardAwareScrollView`), safe areas, focus order and all validation rules are byte-for-byte preserved.
+- **Modal sheets mount their own `direction`**: a React Native `Modal` renders in a separate native tree and cannot inherit the `_layout.tsx` root, so `KeyboardAwareModal` and `ExportProofHost` set it on their own root container.
+- **Card frames unified in light mode**: every card now carries the `#C8D5CE` 1dp border with elevation 2, and no button ships without a background or a border — the "invisible button on white" case is gone.
+- **`UndoSnackbar`** now paints a solid gold surface with the forced `onGold` `#0B1914` label (`theme.onGold ?? '#0B1914'`) instead of a hardcoded hex. The light build takes `lightColors.goldSurface` (`#D4AF37`) rather than the deep `gold` (`#856419`), so the pair measures **8.58:1** instead of the 3.41:1 recorded under 3.6.0; its direction still comes from `useAppLayout()`.
+- **Tablet/mobile balance**: compact 360dp, medium 600–767dp, expanded 1280dp re-checked for the rail, the modals, the forms and the bottom bar — no dead gaps, no double scroll, content still capped by `contentMaxWidth`.
+- `expo.version` → **3.7.1**, `android.versionCode` → **11** (`package.json` and `package-lock.json` bumped to match; **no dependency version was touched**, no `npm install` run).
+- **i18n**: `ar.json` and `en.json` are both at **826 keys** (816 + the 10 `firstRun.*` keys), identical key sets, UTF-8 without BOM; `node scripts/check-i18n.js` prints `i18n OK`.
+
+### Notes
+- **No build was run locally** — no `gradlew`, no `expo prebuild`, no Android build. Verification is `npx tsc --noEmit`, `node scripts/check-i18n.js` and the version assertions on `app.json`, `package.json` and `package-lock.json`.
+- Nothing was verified on a physical device in this release either; the RTL/LTR and light-mode passes are validated by types and by the pure direction/token helpers, and a Redmi Pad 2 pass at 360/600/800/1280dp with 200 % font scale is still recommended.
+
 ## [3.7.0] — 2026-12-09
 
 Google Play release package: this is the **first build prepared for Play Console** (`versionCode` 10), shipped together with the store material — bilingual listing text, data-safety answers and a reviewer-appeal template — and a documentation set that matches it word for word. **No runtime behaviour changed**: `src/**`, `plugins/**` and `assets/**` are untouched, so every guarantee recorded for 3.6.0 still holds exactly as written.

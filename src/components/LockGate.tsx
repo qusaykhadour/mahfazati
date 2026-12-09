@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePathname } from 'expo-router';
-import { Btn, useTheme } from './ui';
-import { Logo } from './Logo';
+import { Btn, useAppLayout, useTheme } from './ui';
+import { BrandLogo } from './BrandLogo';
 import { UserGate } from './UserGate';
 import { UndoSnackbar } from './UndoSnackbar';
 import {
@@ -157,6 +157,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const { db, ready, profileCount, reloadActiveProfile } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
+  // اتجاه الأقصوصة/النصوص/الأزرار من لغة التطبيق وحدها — لا من لغة الجهاز.
+  // (تغييرات بصرية فقط: منطق القفل وحارساته لم يُمَس.)
+  const layout = useAppLayout();
   const enabled = db.settings.lockEnabled === true;
 
   // القفل يبدأ من الجلسة لا من دورة حياة المكوّن (إعادة التركيب لا تُقفل بعد الفتح)
@@ -891,7 +894,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             elevation: 70,
           }}
         >
-          <Logo size={56} />
+          <BrandLogo size={56} />
         </View>
       ) : null}
 
@@ -912,8 +915,13 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             elevation: 40,
           }}
         >
-          <Logo size={56} />
-          <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', textAlign: 'center' }}>
+          <BrandLogo size={56} />
+          <Text
+            style={[
+              layout.textStyle,
+              { color: theme.text, fontSize: 20, fontWeight: '900', textAlign: 'center' },
+            ]}
+          >
             {/* 🔒 قفل الجهاز: عنوان القفل العام — رمز المستخدم لا معنى له قبل اختياره */}
             {deviceGate ? t('lock.title') : pinSet === true ? t('lock.pinTitle') : t('lock.title')}
           </Text>
@@ -922,7 +930,12 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             /* 🔒 فتح الجهاز قبل كشف أي اسم: بصمة/وجه/رمز شاشة فقط، بلا لوحة رمز
                (رمز التطبيق يخصّ مستخدماً لم يُختر بعد). لا يوجد زر تخطٍّ إطلاقاً. */
             <>
-              <Text style={{ color: theme.muted, fontSize: 13, textAlign: 'center' }}>
+              <Text
+                style={[
+                  layout.textStyle,
+                  { color: theme.muted, fontSize: 13, textAlign: 'center' },
+                ]}
+              >
                 {checking
                   ? t('lock.waiting', { label })
                   : failedOnce
@@ -938,8 +951,16 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             </>
           ) : pinSet === true ? (
             <View style={{ alignItems: 'center', gap: 12, alignSelf: 'stretch' }}>
-              {/* نقاط الرمز: ستّ نقاط، الممتلئ منها = عدد الأرقام المُدخلة */}
-              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              {/* نقاط الرمز: ستّ نقاط، الممتلئ منها = عدد الأرقام المُدخلة.
+                  ترتيب النقاط ثابت LTR فيزيائياً مثل صفوف الأرقام أدناه. */}
+              <View
+                style={{
+                  direction: 'ltr',
+                  flexDirection: 'row',
+                  gap: 10,
+                  alignItems: 'center',
+                }}
+              >
                 {Array.from({ length: PIN_MAX_LENGTH }).map((_, index) => (
                   <View
                     key={`dot-${index}`}
@@ -956,19 +977,29 @@ export function LockGate({ children }: { children: React.ReactNode }) {
               </View>
 
               <Text
-                style={{
-                  color: lockSeconds > 0 || pinMsg?.kind === 'wrong' ? theme.expense : theme.muted,
-                  fontSize: 13,
-                  textAlign: 'center',
-                }}
+                style={[
+                  layout.textStyle,
+                  {
+                    color: lockSeconds > 0 || pinMsg?.kind === 'wrong' ? theme.expense : theme.muted,
+                    fontSize: 13,
+                    textAlign: 'center',
+                  },
+                ]}
               >
                 {pinHintText}
               </Text>
 
-              {/* لوحة الأرقام: ١–٩ ثم ٠ ثم المسح */}
+              {/* لوحة الأرقام: ١–٩ ثم ٠ ثم المسح.
+                  ⚠️ الصفوف تبقى LTR **فيزيائياً** (`direction: 'ltr'`) مهما كانت لغة
+                  التطبيق: لا يجوز أن يصير ترتيب الأرقام ٣-٢-١ لأن مستخدم العربية يقرأ
+                  لوحة الأرقام من اليسار كما في كل لوحة مفاتيح. `rowStyle` تخصّ صفوف
+                  النصوص والأزرار، لا لوحة الأرقام. */}
               <View style={{ gap: 10, alignItems: 'center' }}>
                 {PAD_ROWS.map((row) => (
-                  <View key={`pad-${row.join('')}`} style={{ flexDirection: 'row', gap: 12 }}>
+                  <View
+                    key={`pad-${row.join('')}`}
+                    style={{ direction: 'ltr', flexDirection: 'row', gap: 12 }}
+                  >
                     {row.map((key) => {
                       const blank = key === '';
                       const isBackspace = key === BACKSPACE;
@@ -989,16 +1020,21 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                             justifyContent: 'center',
                             backgroundColor: blank ? 'transparent' : theme.card,
                             borderWidth: blank ? 0 : 1,
-                            borderColor: theme.border,
+                            // مفاتيح اللوحة بإطار مرئي في الوضعين (الفاتح بخاصة)
+                            borderColor: theme.cardBorder ?? theme.border,
                             opacity: blank ? 0 : padDisabled ? 0.45 : 1,
                           }}
                         >
                           <Text
-                            style={{
-                              color: theme.text,
-                              fontSize: isBackspace ? 19 : 22,
-                              fontWeight: '800',
-                            }}
+                            style={[
+                              layout.textStyle,
+                              {
+                                color: theme.text,
+                                fontSize: isBackspace ? 19 : 22,
+                                fontWeight: '800',
+                                textAlign: 'center',
+                              },
+                            ]}
                           >
                             {isBackspace ? backspaceLabel : key}
                           </Text>
@@ -1031,7 +1067,12 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             </View>
           ) : (
             <>
-              <Text style={{ color: theme.muted, fontSize: 13, textAlign: 'center' }}>
+              <Text
+                style={[
+                  layout.textStyle,
+                  { color: theme.muted, fontSize: 13, textAlign: 'center' },
+                ]}
+              >
                 {checking
                   ? t('lock.waiting', { label })
                   : manualOnly
@@ -1050,7 +1091,12 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             </>
           )}
 
-          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
+          <Text
+            style={[
+              layout.textStyle,
+              { color: theme.muted, fontSize: 10.5, textAlign: 'center' },
+            ]}
+          >
             {t('lock.note')}
           </Text>
         </View>

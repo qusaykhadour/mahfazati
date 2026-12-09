@@ -26,7 +26,10 @@ import {
   colors,
   contrastRatio,
   contrastRules,
+  contrastRulesLight,
   contrastSurfaces,
+  contrastSurfacesLight,
+  contrastViolations,
   getContentMaxWidth,
   getLayoutClass,
   getLayoutTokens,
@@ -35,9 +38,12 @@ import {
   isMasterDetailWidth,
   isTabletWidth,
   layout,
+  layoutForLocale,
+  lightColors,
   meetsAA,
   radius,
   spacing,
+  surfaceSchemes,
   touch,
   typography,
 } from '../design-tokens';
@@ -330,5 +336,279 @@ describe('مزامنة الثيم مع الرموز (src/lib/theme.ts)', () => {
       [light.expense, light.card],
     ];
     expect(pairs.filter(([fg, bg]) => contrastRatio(fg, bg) < AA.normal)).toEqual([]);
+  });
+});
+
+// ============================================================
+// v3.7.1 — الوضع الفاتح «Royal Ivory & Emerald Light»
+// الفحوص أعلاه بقيت كما هي (الداكن لا يتغيّر) وهذه إضافات فقط.
+// ============================================================
+
+/** قراءة لون من مخطط فاتح بالاسم */
+const hexLight = (token: string): string => (lightColors as unknown as Record<string, string>)[token];
+
+describe('الوضع الفاتح — مخطط lightColors', () => {
+  it('يحمل كل مفاتيح colors الداكن حرفياً (بلا حذف ولا إعادة تسمية)', () => {
+    const missing = Object.keys(colors).filter((key) => !(key in lightColors));
+    expect(missing).toEqual([]);
+    expect(Object.keys(lightColors.chart).sort()).toEqual(Object.keys(colors.chart).sort());
+    expect(lightColors.gradient.length).toBe(colors.gradient.length);
+    expect(lightColors.goldButton.length).toBe(colors.goldButton.length);
+  });
+
+  it('surfaceSchemes يطابق colors/lightColors تماماً (مرجع واحد لا نسخة)', () => {
+    expect({
+      dark: surfaceSchemes.dark === colors,
+      light: surfaceSchemes.light === lightColors,
+      darkBg: surfaceSchemes.dark.bg,
+      lightBg: surfaceSchemes.light.bg,
+    }).toEqual({ dark: true, light: true, darkBg: colors.bg, lightBg: '#F2F5F3' });
+  });
+
+  it('كل رمز نصّي في الفاتح يمرّ قاعدته على bg/card/cardAlt/modal', () => {
+    // التقرير نفسه من الدالة النقية contrastViolations (تُعيد تفاصيل كل تجاوز)
+    expect(contrastViolations('light')).toEqual([]);
+    expect(Object.keys(contrastRulesLight).sort()).toEqual(
+      ['disabled', 'expense', 'gold', 'goldAccent', 'income', 'info', 'muted', 'text', 'textSub', 'warning'].sort()
+    );
+    // فأي رمز نصّي «عادي» (غير disabled/goldAccent) يمرّ 4.5:1 فعلياً على الأسطح الأربعة
+    for (const token of Object.keys(contrastRulesLight) as (keyof typeof contrastRulesLight)[]) {
+      if (contrastRulesLight[token] !== 'normal') continue;
+      for (const surface of contrastSurfacesLight) {
+        const ratio = contrastRatio(hexLight(token), hexLight(surface));
+        expect({ token, surface, pass: ratio >= AA.normal }).toEqual({ token, surface, pass: true });
+      }
+    }
+  });
+
+  it('الوضع الداكن لم يتغيّر: لا تجاوز تباين بعد إضافة مخطط الفاتح', () => {
+    expect(contrastViolations('dark')).toEqual([]);
+    expect(contrastRules.disabled).toBe('non-text');
+    expect(colors.text).toBe('#F5F7F6');
+    expect(colors.gold).toBe('#F5D061');
+    expect(colors.bg).toBe('#0B1914');
+  });
+
+  it('نسب التباين المقاسة للفاتح مطابقة للموثّق في الرموز (±0.1)', () => {
+    const measured: [string, string, number][] = [
+      ['text', 'bg', 16.44],
+      ['text', 'card', 18.05],
+      ['text', 'cardAlt', 15.29],
+      ['textSub', 'card', 8.96],
+      ['muted', 'card', 6.69],
+      ['disabled', 'cardAlt', 3.02],
+      ['gold', 'card', 5.48],
+      ['gold', 'cardAlt', 4.64],
+      ['goldAccent', 'card', 3.9],
+      ['income', 'cardAlt', 4.56],
+      ['expense', 'card', 6.57],
+      ['warning', 'card', 5.93],
+      ['info', 'card', 7.25],
+      ['primary', 'card', 12.16],
+    ];
+    for (const [fg, bg, expected] of measured) {
+      expect({ fg, bg, ratio: Number(contrastRatio(hexLight(fg), hexLight(bg)).toFixed(2)) }).toEqual({
+        fg,
+        bg,
+        ratio: expected,
+      });
+    }
+  });
+});
+
+describe('الذهب والزر الرئيسي في الوضعين', () => {
+  it('primary/onPrimary يمرّ AA في الوضعين', () => {
+    expect({
+      light: contrastRatio(lightColors.onPrimary, lightColors.primary) >= AA.normal,
+      dark: contrastRatio(colors.onPrimary, colors.gold) >= AA.normal,
+    }).toEqual({ light: true, dark: true });
+  });
+
+  it('onGold يقع على goldSurface لا على gold (توثيق قرار التصميم)', () => {
+    const onGoldOverSurface = contrastRatio(lightColors.onGold, lightColors.goldSurface);
+    expect(onGoldOverSurface).toBeGreaterThanOrEqual(AA.normal);
+    // كل محطات goldButton تمرّ مع onGold
+    const failingStops = lightColors.goldButton.filter(
+      (stop) => contrastRatio(lightColors.onGold, stop) < AA.normal
+    );
+    expect(failingStops).toEqual([]);
+    // توثيق سبب عدم ملء زر بـgold مباشرةً: النصّ الداكن عليه 3.30:1 فقط
+    expect(contrastRatio(lightColors.onGold, lightColors.gold)).toBeLessThan(AA.normal);
+    // وفي الداكن الذهب فاتح فالنصّ عليه داكن بتباين عالٍ
+    expect(contrastRatio(colors.onPrimary, colors.gold)).toBeGreaterThanOrEqual(AA.normal);
+  });
+
+  it('الذهب كنصّ يمرّ 4.5:1 على أسطح الفاتح الثلاثة المطلوبة', () => {
+    const failing = ['bg', 'card', 'cardAlt'].filter(
+      (surface) => contrastRatio(lightColors.gold, hexLight(surface)) < AA.normal
+    );
+    expect(failing).toEqual([]);
+  });
+});
+
+describe('الحدود — عناصر التحكّم مقابل الفواصل الزخرفية', () => {
+  // WCAG 1.4.11 يطلب 3:1 لحدود عناصر التحكّم النشطة، ويستثني الفواصل الزخرفية.
+  // لذا: focus/controlBorder تُختبر عند 3:1، وborder/borderStrong عند الرؤية فقط.
+  it('focus (وcontrolBorder في الفاتح) يمرّان 3:1 على كل أسطح وضعهما', () => {
+    const lightFailing = contrastSurfacesLight.filter(
+      (surface) =>
+        contrastRatio(lightColors.controlBorder, hexLight(surface)) < AA['non-text'] ||
+        contrastRatio(lightColors.focus, hexLight(surface)) < AA['non-text']
+    );
+    const darkValues = colors as unknown as Record<string, string>;
+    const darkFailing = contrastSurfaces.filter(
+      (surface) => contrastRatio(colors.focus, darkValues[surface]) < AA['non-text']
+    );
+    expect({ lightFailing, darkFailing }).toEqual({ lightFailing: [], darkFailing: [] });
+  });
+
+  it('الفحص نفسه أعلاه يغطّي أسطح الداكن الأربعة (مساعد قراءة موثّق)', () => {
+    for (const surface of contrastSurfaces) {
+      const ratio = contrastRatio(colors.focus, (colors as unknown as Record<string, string>)[surface]);
+      expect({ surface, pass: ratio >= AA['non-text'] }).toEqual({ surface, pass: true });
+    }
+  });
+
+  it('الحدود الشعرية الزخرفية مرئية (>= 1.2) لكنها لا تصلح حدّاً لعنصر تحكّم (< 3)', () => {
+    const lightBorder = contrastRatio(lightColors.border, lightColors.card);
+    const darkBorder = contrastRatio(colors.border, colors.card);
+    expect({
+      lightVisible: lightBorder >= 1.2,
+      darkVisible: darkBorder >= 1.2,
+      lightNotControl: lightBorder < AA['non-text'],
+      darkNotControl: darkBorder < AA['non-text'],
+    }).toEqual({ lightVisible: true, darkVisible: true, lightNotControl: true, darkNotControl: true });
+    // والبديل الصحيح لحدود الحقول/العناصر هو focus أو controlBorder
+    expect(contrastRatio(lightColors.controlBorder, lightColors.card)).toBeGreaterThanOrEqual(AA['non-text']);
+  });
+});
+
+describe('layoutForLocale — الاتجاه من اللغة وحدها (بلا React)', () => {
+  it('ar ⇒ rtl/right/row-reverse وen ⇒ ltr/left/row', () => {
+    expect(layoutForLocale('ar')).toEqual({
+      isRTL: true,
+      dir: 'rtl',
+      row: 'row-reverse',
+      textAlign: 'right',
+      writingDirection: 'rtl',
+      rowStyle: { direction: 'ltr', flexDirection: 'row-reverse' },
+      textStyle: { textAlign: 'right', writingDirection: 'rtl' },
+    });
+    expect(layoutForLocale('en')).toEqual({
+      isRTL: false,
+      dir: 'ltr',
+      row: 'row',
+      textAlign: 'left',
+      writingDirection: 'ltr',
+      rowStyle: { direction: 'ltr', flexDirection: 'row' },
+      textStyle: { textAlign: 'left', writingDirection: 'ltr' },
+    });
+  });
+
+  it('rowStyle.direction مثبّت على ltr دائماً (منع الانقلاب المزدوج)', () => {
+    expect([layoutForLocale('ar').rowStyle.direction, layoutForLocale('en').rowStyle.direction]).toEqual([
+      'ltr',
+      'ltr',
+    ]);
+  });
+
+  it('لغة غير مدعومة تعامل كالعربية (افتراضي التطبيق) ولا تعتمد على لغة الجهاز', () => {
+    expect({ fr: layoutForLocale('fr').isRTL, arSA: layoutForLocale('ar-SA').isRTL, empty: layoutForLocale('').isRTL }).toEqual({
+      fr: true,
+      arSA: true,
+      empty: true,
+    });
+  });
+});
+
+describe('الثيم الفاتح — v3.7.1 من lightColors', () => {
+  const lightTheme = themeOf('light');
+
+  it('مبنيّ من الرموز حرفياً (لا رقم لون يدوي)', () => {
+    expect({
+      bg: lightTheme.bg,
+      card: lightTheme.card,
+      cardAlt: lightTheme.cardAlt,
+      text: lightTheme.text,
+      muted: lightTheme.muted,
+      border: lightTheme.border,
+      primary: lightTheme.primary,
+      primarySoft: lightTheme.primarySoft,
+      onPrimary: lightTheme.onPrimary,
+      gold: lightTheme.gold,
+      goldSoft: lightTheme.goldSoft,
+      income: lightTheme.income,
+      expense: lightTheme.expense,
+      transfer: lightTheme.transfer,
+      danger: lightTheme.danger,
+      incomeSoft: lightTheme.incomeSoft,
+      expenseSoft: lightTheme.expenseSoft,
+      onGold: lightTheme.onGold,
+      cardBorder: lightTheme.cardBorder,
+      cardElevation: lightTheme.cardElevation,
+      badgeBorder: lightTheme.badgeBorder,
+      gradientStops: lightTheme.gradient.length,
+    }).toEqual({
+      bg: lightColors.bg,
+      card: lightColors.card,
+      cardAlt: lightColors.cardAlt,
+      text: lightColors.text,
+      muted: lightColors.textSub,
+      border: lightColors.border,
+      primary: lightColors.primary,
+      primarySoft: lightColors.primarySoft,
+      onPrimary: lightColors.onPrimary,
+      gold: lightColors.gold,
+      goldSoft: lightColors.goldSoft,
+      income: lightColors.income,
+      expense: lightColors.expense,
+      transfer: lightColors.transfer,
+      danger: lightColors.danger,
+      incomeSoft: lightColors.incomeSoft,
+      expenseSoft: lightColors.expenseSoft,
+      onGold: lightColors.onGold,
+      cardBorder: lightColors.cardBorder,
+      cardElevation: 2,
+      badgeBorder: lightColors.goldBorder,
+      gradientStops: 2,
+    });
+  });
+
+  it('لا زوج نصّي في الثيم الفاتح يرسب AA (زرّ، ذهب، دخل، مصروف، ترويسة)', () => {
+    const onHeaderMutedOverGradient = lightTheme.onHeaderMuted;
+    const pairs: [string, string][] = [
+      [lightTheme.onPrimary, lightTheme.primary],
+      [lightTheme.gold, lightTheme.goldSoft],
+      [lightTheme.text, lightTheme.bg],
+      [lightTheme.muted, lightTheme.card],
+      [lightTheme.muted, lightTheme.cardAlt],
+      [lightTheme.income, lightTheme.card],
+      [lightTheme.income, lightTheme.incomeSoft],
+      [lightTheme.expense, lightTheme.card],
+      [lightTheme.expense, lightTheme.expenseSoft],
+      [lightTheme.primary, lightTheme.primarySoft],
+      [lightTheme.transfer, lightTheme.card],
+      [lightTheme.danger, lightTheme.card],
+      [lightTheme.onHeader, lightTheme.gradient[0]],
+      [lightTheme.onHeader, lightTheme.gradient[1]],
+      [onHeaderMutedOverGradient, lightTheme.gradient[0]],
+    ];
+    const failing = pairs.filter(([fg, bg]) => contrastRatio(fg, bg) < AA.normal);
+    expect(failing).toEqual([]);
+  });
+
+  it('الوضع الداكن حصل على الحقول الاختيارية الجديدة بلا تغيير سلوكي', () => {
+    const darkTheme = themeOf('dark');
+    expect({
+      cardBorder: darkTheme.cardBorder,
+      cardElevation: darkTheme.cardElevation,
+      onGold: darkTheme.onGold,
+      badgeBorder: darkTheme.badgeBorder,
+    }).toEqual({
+      cardBorder: colors.border,
+      cardElevation: 0,
+      onGold: colors.onPrimary,
+      badgeBorder: colors.goldBorder,
+    });
   });
 });

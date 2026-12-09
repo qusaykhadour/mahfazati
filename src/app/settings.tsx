@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
-import { useDir } from '../components/rtl';
 import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import {
@@ -16,8 +15,10 @@ import {
   SectionTitle,
   Segmented,
   Tag,
+  useAppLayout,
 } from '../components/ui';
 import { CURRENCIES, rateQuote, MAX_RATE } from '../lib/money';
+import { getContentMaxWidth } from '../theme/design-tokens';
 import Constants from 'expo-constants';
 import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, type StoredBackup } from '../lib/backups';
 import { checkBiometric, type BiometricStatus } from '../lib/security';
@@ -145,7 +146,11 @@ function LanguageSwitcher() {
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { align: alignText, row: dirRow } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
+  const alignText = textStyle.textAlign;
+  const writingDir = textStyle.writingDirection;
+  const { width } = useWindowDimensions();
+  const contentMaxWidth = getContentMaxWidth(width);
   const {
     db,
     theme,
@@ -986,12 +991,12 @@ export default function SettingsScreen() {
 
   /** شرائح التصنيفات القابلة للحذف — نفس الشكل للمصروف والدخل */
   const renderCategoryChips = (categories: typeof db.categories) => (
-    <View style={{ flexDirection: dirRow, flexWrap: 'wrap', gap: 6 }}>
+    <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 6 }}>
       {categories.map((category) => (
         <View
           key={category.id}
           style={{
-            flexDirection: dirRow,
+            ...rowStyle,
             alignItems: 'center',
             gap: 6,
             paddingVertical: 6,
@@ -1025,19 +1030,26 @@ export default function SettingsScreen() {
       <Screen scroll={false} padded={false}>
         <KeyboardAwareScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ padding: 18, gap: 14 }}
+          contentContainerStyle={{
+            padding: 18,
+            gap: 14,
+            width: '100%',
+            // حدّ عرض المحتوى على التابلت (0 = بلا سقف على الهاتف) — لا فراغ ميت
+            maxWidth: contentMaxWidth > 0 ? contentMaxWidth : undefined,
+            alignSelf: 'center',
+          }}
           extraBottom={130}
         >
           <Header title={t('settings.title')} subtitle={t('settings.subtitle')} showSettings={false} />
           {migrationStatus === 'done' ? (
             <Card>
-              <Text style={{ color: theme.income, fontSize: 12.5, textAlign: alignText }}>
+              <Text style={{ color: theme.income, fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
                 {t('crypto.banner.done')}
               </Text>
             </Card>
           ) : migrationStatus === 'failed' ? (
             <Card style={{ gap: 8 }}>
-              <Text style={{ color: theme.expense, fontSize: 12.5, textAlign: alignText }}>
+              <Text style={{ color: theme.expense, fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
                 {t('crypto.banner.failed')}
               </Text>
               <Pressable
@@ -1068,7 +1080,7 @@ export default function SettingsScreen() {
                 { value: 'dark', label: t('settings.theme.dark'), emoji: '🌙' },
               ]}
             />
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('settings.theme.note')}
             </Text>
           </Card>
@@ -1076,7 +1088,7 @@ export default function SettingsScreen() {
           <SectionTitle>{t('settings.language')}</SectionTitle>
           <Card style={{ gap: 10 }}>
             <LanguageSwitcher />
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('settings.language.note')}
             </Text>
           </Card>
@@ -1086,9 +1098,9 @@ export default function SettingsScreen() {
             {/* أكورديون: سطر ملخّص واحد، وكل عناصر التحكم موجودة داخل الطيّ */}
             <Pressable
               onPress={() => setRatesOpen((open) => !open)}
-              style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
+              style={{ ...rowStyle, alignItems: 'center', gap: 8, paddingVertical: 2 }}
             >
-              <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+              <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
                 {ratesSummary}
               </Text>
               {stale ? (
@@ -1101,7 +1113,7 @@ export default function SettingsScreen() {
 
             {ratesOpen ? (
               <>
-                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                   {t('settings.rates.note')}
                 </Text>
 
@@ -1113,7 +1125,7 @@ export default function SettingsScreen() {
                   onPress={refreshRates}
                 />
                 {stale ? (
-                  <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
+                  <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                     {t('settings.rates.stale')}
                   </Text>
                 ) : null}
@@ -1134,8 +1146,8 @@ export default function SettingsScreen() {
                         borderColor: isEditing ? theme.primary : theme.border,
                       }}
                     >
-                      <View style={{ flexDirection: dirRow, alignItems: 'center' }}>
-                        <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14, flex: 1, textAlign: alignText }}>
+                      <View style={{ ...rowStyle, alignItems: 'center' }}>
+                        <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14, flex: 1, textAlign: alignText, writingDirection: writingDir }}>
                           {CURRENCIES[code].flag ?? ''} {CURRENCIES[code].label}
                         </Text>
                         {isEditing ? (
@@ -1149,13 +1161,13 @@ export default function SettingsScreen() {
                         )}
                       </View>
 
-                      <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
+                      <View style={{ ...rowStyle, justifyContent: 'space-between' }}>
                         <Text style={{ color: theme.muted, fontSize: 11.5 }}>
                           {t('settings.rates.market')}: {parallel.buy ? t('settings.rates.buySell', { buy: parallel.buy, sell: parallel.sell }) : t('settings.rates.na')}
                         </Text>
                         <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(parallel.updatedAt, t)}</Text>
                       </View>
-                      <View style={{ flexDirection: dirRow, justifyContent: 'space-between' }}>
+                      <View style={{ ...rowStyle, justifyContent: 'space-between' }}>
                         <Text style={{ color: theme.muted, fontSize: 11.5 }}>
                           {t('settings.rates.official')}: {official.buy ? t('settings.rates.buySell', { buy: official.buy, sell: official.sell }) : t('settings.rates.naEntered')}
                         </Text>
@@ -1164,10 +1176,10 @@ export default function SettingsScreen() {
 
                       {isEditing ? (
                         <View style={{ gap: 8, marginTop: 4 }}>
-                          <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+                          <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
                             {t('settings.rates.keepAuto')}
                           </Text>
-                          <View style={{ flexDirection: dirRow, gap: 8 }}>
+                          <View style={{ ...rowStyle, gap: 8 }}>
                             <Field
                               label={t('settings.rates.marketBuy')}
                               value={editParallelBuy}
@@ -1183,7 +1195,7 @@ export default function SettingsScreen() {
                               style={{ flex: 1 }}
                             />
                           </View>
-                          <View style={{ flexDirection: dirRow, gap: 8 }}>
+                          <View style={{ ...rowStyle, gap: 8 }}>
                             <Field
                               label={t('settings.rates.officialBuy')}
                               value={editOfficialBuy}
@@ -1207,7 +1219,7 @@ export default function SettingsScreen() {
                 })}
 
                 {rateMsg ? (
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{rateMsg}</Text>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{rateMsg}</Text>
                 ) : null}
               </>
             ) : null}
@@ -1215,7 +1227,7 @@ export default function SettingsScreen() {
 
           <SectionTitle>{t('security.title')}</SectionTitle>
           <Card style={{ gap: 10 }}>
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('security.lock')}</Text>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>{t('security.lock')}</Text>
             <Segmented
               value={canLock ? String(db.settings.lockEnabled === true) : 'off'}
               onChange={(value) => {
@@ -1248,7 +1260,7 @@ export default function SettingsScreen() {
               }
             />
 
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>{t('security.hideAmounts')}</Text>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>{t('security.hideAmounts')}</Text>
             <Segmented
               value={String(db.settings.hideAmounts === true)}
               onChange={(value) => updateSettings({ hideAmounts: value === 'true' })}
@@ -1258,13 +1270,13 @@ export default function SettingsScreen() {
               ]}
             />
             <Divider />
-            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
               {t('security.pin.title')}
             </Text>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('security.pin.note')}
             </Text>
-            <Text style={{ color: pinSet ? theme.primary : theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            <Text style={{ color: pinSet ? theme.primary : theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {pinSet === null
                 ? '…'
                 : pinSet
@@ -1272,7 +1284,7 @@ export default function SettingsScreen() {
                   : t('security.pin.disabled')}
             </Text>
             {pinMode === 'idle' ? (
-              <View style={{ flexDirection: dirRow, gap: 8 }}>
+              <View style={{ ...rowStyle, gap: 8 }}>
                 <Btn
                   label={pinSet ? t('security.pin.change') : t('security.pin.set')}
                   variant="soft"
@@ -1329,7 +1341,7 @@ export default function SettingsScreen() {
                     />
                   </View>
                 ) : null}
-                <View style={{ flexDirection: dirRow, gap: 8 }}>
+                <View style={{ ...rowStyle, gap: 8 }}>
                   <Btn label={t('security.pin.save')} style={{ flex: 1 }} disabled={pinBusy} onPress={submitPin} />
                   <Btn
                     label={t('common.cancel')}
@@ -1341,16 +1353,16 @@ export default function SettingsScreen() {
               </View>
             )}
             {pinMsg ? (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{pinMsg}</Text>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{pinMsg}</Text>
             ) : null}
 
             {securityMsg ? (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{securityMsg}</Text>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{securityMsg}</Text>
             ) : null}
 
             <Divider />
             {/* وضع تشفير البيانات: عرض للقراءة فقط — لا نعرض زراً يغيّر مفتاحاً قائماً */}
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
               {t('security.crypt.mode')}
             </Text>
             <Text
@@ -1358,7 +1370,7 @@ export default function SettingsScreen() {
                 color: cryptMode === 'locked' ? theme.expense : theme.primary,
                 fontSize: 12,
                 fontWeight: '800',
-                textAlign: alignText,
+                textAlign: alignText, writingDirection: writingDir,
               }}
             >
               {t(`security.crypt.${cryptMode}`)}
@@ -1366,10 +1378,10 @@ export default function SettingsScreen() {
 
             <Divider />
             {/* وضع توافق الأجهزة: كان صامتاً سابقاً — صار اختياراً صريحاً بتحذير */}
-            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('security.fallback.title')}
             </Text>
-            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
               {t('security.fallback.note')}
             </Text>
             <Segmented
@@ -1400,7 +1412,7 @@ export default function SettingsScreen() {
               ]}
             />
             {fallbackCompat ? (
-              <Text style={{ color: theme.expense, fontSize: 10.5, textAlign: alignText }}>
+              <Text style={{ color: theme.expense, fontSize: 10.5, textAlign: alignText, writingDirection: writingDir }}>
                 {t('security.fallback.warnBody')}
               </Text>
             ) : null}
@@ -1411,9 +1423,9 @@ export default function SettingsScreen() {
             {/* صف واحد مطوي — يفتح الأكورديون عند الضغط */}
             <Pressable
               onPress={() => setCatsOpen((open) => !open)}
-              style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
+              style={{ ...rowStyle, alignItems: 'center', gap: 8, paddingVertical: 2 }}
             >
-              <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+              <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
                 {t('cats.summary', { n: db.categories.length })}
               </Text>
               <Text style={{ color: theme.muted, fontSize: 15, fontWeight: '900' }}>
@@ -1423,12 +1435,12 @@ export default function SettingsScreen() {
 
             {catsOpen ? (
               <>
-                <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+                <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
                   {t('cats.expenseCount', { n: expenseCats.length })}
                 </Text>
                 {renderCategoryChips(expenseCats)}
 
-                <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+                <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
                   {t('cats.incomeCount', { n: incomeCats.length })}
                 </Text>
                 {renderCategoryChips(incomeCats)}
@@ -1445,7 +1457,7 @@ export default function SettingsScreen() {
                 <Field label={t('cats.emoji')} value={catEmoji} onChangeText={setCatEmoji} placeholder="☕" />
                 <Btn label={t('cats.add')} variant="soft" onPress={submitCategory} />
                 {catMsg ? (
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{catMsg}</Text>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{catMsg}</Text>
                 ) : null}
               </>
             ) : null}
@@ -1453,7 +1465,7 @@ export default function SettingsScreen() {
 
           <SectionTitle>{t('backup2.title')}</SectionTitle>
           <Card style={{ gap: 10 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('backup2.note')}
             </Text>
 
@@ -1463,12 +1475,12 @@ export default function SettingsScreen() {
                 color: folderPerm ? theme.primary : theme.muted,
                 fontSize: 12,
                 fontWeight: '800',
-                textAlign: alignText,
+                textAlign: alignText, writingDirection: writingDir,
               }}
             >
               {folderPerm ? t('folder.granted') : t('folder.missing')}
             </Text>
-            <View style={{ flexDirection: dirRow, gap: 8 }}>
+            <View style={{ ...rowStyle, gap: 8 }}>
               <Btn
                 label={folderPerm ? t('folder.change') : t('folder.choose')}
                 variant="soft"
@@ -1478,12 +1490,12 @@ export default function SettingsScreen() {
               />
             </View>
             {spacesCount !== null ? (
-              <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+              <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
                 {t('backup2.spacesIncluded', { n: spacesCount })}
               </Text>
             ) : null}
             {folderMsg ? (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{folderMsg}</Text>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{folderMsg}</Text>
             ) : null}
 
             <Divider />
@@ -1514,10 +1526,10 @@ export default function SettingsScreen() {
                   borderColor: theme.border,
                 }}
               >
-                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
                   {useAppLockPin ? t('backup2.pinTitle') : t('backup2.passTitle')}
                 </Text>
-                <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+                <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
                   {useAppLockPin ? t('backup2.pinBody') : t('backup2.passBody')}
                 </Text>
                 <Field
@@ -1546,7 +1558,7 @@ export default function SettingsScreen() {
                             : theme.expense,
                       fontSize: 11,
                       fontWeight: '700',
-                      textAlign: alignText,
+                      textAlign: alignText, writingDirection: writingDir,
                     }}
                   >
                     {passphraseStrength(backupPin) === 'strong'
@@ -1558,7 +1570,7 @@ export default function SettingsScreen() {
                           })}
                   </Text>
                 ) : null}
-                <Text style={{ color: theme.muted, fontSize: 10, textAlign: alignText }}>
+                <Text style={{ color: theme.muted, fontSize: 10, textAlign: alignText, writingDirection: writingDir }}>
                   {t('backup2.passIterations', { n: MFZ_KDF_ITERATIONS.toLocaleString('en-US') })}
                 </Text>
                 {/* الخيار القديم: رمز التطبيق — صريح، لا يُفعَّل صامتاً، ومصحوب بتحذير */}
@@ -1573,11 +1585,11 @@ export default function SettingsScreen() {
                   }}
                 />
                 {useAppLockPin ? (
-                  <Text style={{ color: theme.expense, fontSize: 10.5, textAlign: alignText }}>
+                  <Text style={{ color: theme.expense, fontSize: 10.5, textAlign: alignText, writingDirection: writingDir }}>
                     {t('backup2.passUsePinWarn')}
                   </Text>
                 ) : null}
-                <View style={{ flexDirection: dirRow, gap: 8 }}>
+                <View style={{ ...rowStyle, gap: 8 }}>
                   <Btn
                     label={backupBusy ? t('backup2.working') : t('backup2.encrypt')}
                     style={{ flex: 1 }}
@@ -1598,31 +1610,31 @@ export default function SettingsScreen() {
                   />
                 </View>
                 {pinError ? (
-                  <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{pinError}</Text>
+                  <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{pinError}</Text>
                 ) : null}
               </View>
             ) : null}
 
             {backupBusy ? (
-              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                 <ActivityIndicator color={theme.primary} />
-                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                   {t('backup2.working')}
                 </Text>
               </View>
             ) : null}
             {backupMsg ? (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{backupMsg}</Text>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{backupMsg}</Text>
             ) : null}
 
             <Divider />
 
             {/* قائمة النسخ: الداخلية + مجلد محفظتي */}
-            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('folder.importFolder')}
             </Text>
             {folderFiles.length === 0 ? (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                 {t('backup2.noBackups')}
               </Text>
             ) : (
@@ -1648,7 +1660,7 @@ export default function SettingsScreen() {
                         color: selected ? theme.primary : theme.text,
                         fontSize: 12.5,
                         fontWeight: selected ? '900' : '700',
-                        textAlign: alignText,
+                        textAlign: alignText, writingDirection: writingDir,
                       }}
                     >
                       📄 {entry.name}
@@ -1683,30 +1695,30 @@ export default function SettingsScreen() {
               onPress={() => openRestoreModal()}
             />
             {restoreMsg ? (
-              <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{restoreMsg}</Text>
+              <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{restoreMsg}</Text>
             ) : null}
 
             <Divider />
 
             {/* النسخ الداخلية اليومية — مدمجة ومصغّرة */}
-            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('backup2.daily')}
             </Text>
             {backups.length === 0 ? (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                 {t('backups.empty')}
               </Text>
             ) : (
               backups.map((item) => (
                 <View
                   key={item.day}
-                  style={{ flexDirection: dirRow, alignItems: 'center', gap: 8, paddingVertical: 2 }}
+                  style={{ ...rowStyle, alignItems: 'center', gap: 8, paddingVertical: 2 }}
                 >
-                  <Text style={{ color: theme.text, fontSize: 11.5, flex: 1, textAlign: alignText }}>
+                  <Text style={{ color: theme.text, fontSize: 11.5, flex: 1, textAlign: alignText, writingDirection: writingDir }}>
                     {backupLabel(item)}
                   </Text>
                   {restoreArmed === item.day ? (
-                    <View style={{ flexDirection: dirRow, gap: 6 }}>
+                    <View style={{ ...rowStyle, gap: 6 }}>
                       <Text
                         onPress={() => restoreBackup(item)}
                         style={{ color: theme.expense, fontWeight: '900', fontSize: 11.5 }}
@@ -1732,8 +1744,8 @@ export default function SettingsScreen() {
               ))
             )}
             {preRestore ? (
-              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-                <Text style={{ color: theme.muted, fontSize: 11, flex: 1, textAlign: alignText }}>
+              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
+                <Text style={{ color: theme.muted, fontSize: 11, flex: 1, textAlign: alignText, writingDirection: writingDir }}>
                   {t('backups.safetyCopy')}
                 </Text>
                 <Text
@@ -1748,7 +1760,7 @@ export default function SettingsScreen() {
 
           <SectionTitle>{t('export.title')}</SectionTitle>
           <Card style={{ gap: 10 }}>
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
               {t('export.note')}
             </Text>
             <Btn label={t('export.pdfMonth')} onPress={() => void exportMonthlyPdfQuietly()} />
@@ -1758,7 +1770,7 @@ export default function SettingsScreen() {
               onPress={() => void exportCsvQuietly()}
             />
             {exportMsg ? (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                 {exportMsg}
               </Text>
             ) : null}
@@ -1766,7 +1778,7 @@ export default function SettingsScreen() {
 
           <SectionTitle>{t('csv.title')}</SectionTitle>
           <Card style={{ gap: 10 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{t('csv.hint')}</Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{t('csv.hint')}</Text>
             <Btn
               label={t('settings.importCsv')}
               icon="📥"
@@ -1777,7 +1789,7 @@ export default function SettingsScreen() {
 
           <SectionTitle>{t('settings.notifyTitle')}</SectionTitle>
           <Card style={{ gap: 10 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('settings.notifyHint')}
             </Text>
             <Btn
@@ -1787,15 +1799,15 @@ export default function SettingsScreen() {
               onPress={rescheduleNotifications}
             />
             {notifyMsg ? (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{notifyMsg}</Text>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{notifyMsg}</Text>
             ) : null}
           </Card>
 
           {/* التحقق من التحديثات: عرض فقط — لا تنزيل ولا تثبيت من داخل التطبيق */}
           <SectionTitle>{t('update.title')}</SectionTitle>
           <Card style={{ gap: 10 }}>
-            <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
-              <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+            <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
+              <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
                 {t('update.title')}
               </Text>
               {/* الإصدار الحالي قيمة تقنية لاتينية — تُعرض كبيانات لا كنص مترجم */}
@@ -1805,25 +1817,25 @@ export default function SettingsScreen() {
             </View>
 
             {updState === 'available' && updInfo ? (
-              <Text style={{ color: theme.primary, fontSize: 12.5, fontWeight: '800', textAlign: alignText }}>
+              <Text style={{ color: theme.primary, fontSize: 12.5, fontWeight: '800', textAlign: alignText, writingDirection: writingDir }}>
                 {t('update.available', { v: updInfo.version })}
               </Text>
             ) : updState === 'current' ? (
-              <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+              <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
                 {t('update.upToDate', { v: currentVersion })}
               </Text>
             ) : updState === 'failed' ? (
-              <Text style={{ color: theme.expense, fontSize: 12, textAlign: alignText }}>
+              <Text style={{ color: theme.expense, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
                 {t('update.failed')}
               </Text>
             ) : null}
 
             {updState === 'available' && updInfo && updInfo.notes.trim() ? (
               <>
-                <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: '800', textAlign: alignText }}>
+                <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: '800', textAlign: alignText, writingDirection: writingDir }}>
                   {t('update.notes')}
                 </Text>
-                <Text style={{ color: theme.text, fontSize: 11.5, lineHeight: 19, textAlign: alignText }}>
+                <Text style={{ color: theme.text, fontSize: 11.5, lineHeight: 19, textAlign: alignText, writingDirection: writingDir }}>
                   {updInfo.notes}
                 </Text>
               </>
@@ -1839,7 +1851,7 @@ export default function SettingsScreen() {
 
             {/* إيقاف الفحص التلقائي: لا يمسّ زر التحقق اليدوي أعلاه */}
             <Divider />
-            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText }}>
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('update.autoTitle')}
             </Text>
             <Segmented
@@ -1854,7 +1866,7 @@ export default function SettingsScreen() {
                 { value: 'false', label: t('update.autoOff'), emoji: '🔕' },
               ]}
             />
-            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
               {t('update.autoNote')}
             </Text>
 
@@ -1881,7 +1893,7 @@ export default function SettingsScreen() {
               style={{
                 color: integrity.ok ? theme.primary : theme.expense,
                 fontSize: 11.5,
-                textAlign: alignText,
+                textAlign: alignText, writingDirection: writingDir,
               }}
             >
               {integrity.ok
@@ -1900,10 +1912,10 @@ export default function SettingsScreen() {
           <Card style={{ gap: 10 }}>
             {usersAdmin ? (
               <>
-                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText }}>
+                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
                   {t('users.adminCardTitle')}
                 </Text>
-                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                   {t('users.adminCardNote')}
                 </Text>
                 <Field
@@ -1922,7 +1934,7 @@ export default function SettingsScreen() {
                 />
                 <Divider />
                 {deviceUsers.length === 0 ? (
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                     {t('users.adminOnly')}
                   </Text>
                 ) : (
@@ -1936,7 +1948,7 @@ export default function SettingsScreen() {
                         onPress={() => void switchDeviceUser(user)}
                         disabled={usersBusy || isActive}
                         style={{
-                          flexDirection: dirRow,
+                          ...rowStyle,
                           alignItems: 'center',
                           gap: 8,
                           paddingVertical: 6,
@@ -1953,7 +1965,7 @@ export default function SettingsScreen() {
                             color: isActive ? theme.primary : theme.text,
                             fontSize: 12.5,
                             fontWeight: isActive ? '900' : '700',
-                            textAlign: alignText,
+                            textAlign: alignText, writingDirection: writingDir,
                           }}
                         >
                           👤 {user.name}
@@ -1979,18 +1991,18 @@ export default function SettingsScreen() {
               onPress={() => void logoutDeviceUser()}
             />
             {usersMsg ? (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>{usersMsg}</Text>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{usersMsg}</Text>
             ) : null}
           </Card>
 
           <SectionTitle>{t('danger.title')}</SectionTitle>
           <Card style={{ gap: 10 }}>
             {/* نطاق المسح صريح: المساحة الحالية فقط، لا بقية مساحات المستخدم */}
-            <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
+            <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('danger.scopeNote')}
             </Text>
             {confirmReset ? (
-              <View style={{ flexDirection: dirRow, gap: 8 }}>
+              <View style={{ ...rowStyle, gap: 8 }}>
                 <Btn
                   label={t('danger.confirmWipe')}
                   variant="danger"
@@ -2012,7 +2024,7 @@ export default function SettingsScreen() {
                 onPress={() => setConfirmReset(true)}
               />
             )}
-            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
               {t('settings.footer', { ver: Constants.expoConfig?.version ?? '' })}
             </Text>
           </Card>
@@ -2029,7 +2041,7 @@ export default function SettingsScreen() {
             }}
             title={t('backup2.restoreTitle')}
             footer={
-              <View style={{ flexDirection: dirRow, gap: 8 }}>
+              <View style={{ ...rowStyle, gap: 8 }}>
                 <Btn
                   label={restoreBusy ? t('settings.workingDecrypt') : t('backups.restore')}
                   style={{ flex: 1 }}
@@ -2046,15 +2058,15 @@ export default function SettingsScreen() {
               </View>
             }
           >
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('backup2.restoreNote')}
             </Text>
             {pendingRestore ? (
-              <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800', textAlign: alignText }}>
+              <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800', textAlign: alignText, writingDirection: writingDir }}>
                 📄 {pendingRestore.name}
               </Text>
             ) : (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                 {t('backup2.noBackups')}
               </Text>
             )}
@@ -2076,15 +2088,15 @@ export default function SettingsScreen() {
               onPress={() => void pickExternalBackup()}
             />
             {restoreBusy ? (
-              <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 8 }}>
+              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                 <ActivityIndicator color={theme.primary} />
-                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                   {t('settings.workingDecrypt')}
                 </Text>
               </View>
             ) : null}
             {restoreMsg ? (
-              <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>{restoreMsg}</Text>
+              <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{restoreMsg}</Text>
             ) : null}
 
             <Divider />
@@ -2098,7 +2110,7 @@ export default function SettingsScreen() {
                 void legacyImport();
               }}
             />
-            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('backup2.legacyNote')}
             </Text>
           </KeyboardAwareModal>

@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
-import { useDir } from './rtl';
+import { useAppLayout } from './ui';
 import { useResponsiveLayout } from './ResponsiveNavigation';
 import { touch } from '../theme/design-tokens';
 import { TAB_ITEMS } from '../lib/tabs';
@@ -18,8 +18,16 @@ import { TAB_ITEMS } from '../lib/tabs';
  * `NavigationRail` داخل `ResponsiveNavigation`، فلا يظهر الشريط والـ Rail معاً
  * أبداً. الشاشات التي تريد الـ Rail تلُفّ محتواها بـ`ResponsiveNavigation`.
  *
- * كل تبويب صار يعلن نفسه لـ TalkBack: دور `tab` + الاسم العربي/الإنجليزي من
+ * كل تبويب يعلن نفسه لـ TalkBack: دور `tab` + الاسم العربي/الإنجليزي من
  * i18n نفسه + حالة الاختيار، وهدف لمس لا يقلّ عن 48dp.
+ *
+ * الاتجاه: `rowStyle` من `useAppLayout()` — صف فيزيائي `direction: 'ltr'` مع
+ * `row-reverse` في العربية، فيبدأ التبويب الأول («الرئيسية») من **أقصى اليمين**
+ * وينتهي الأخير على اليسار، ويُعكس ذلك في الإنجليزية. لا اعتماد على Yoga.
+ *
+ * التباين: التبويب النشط له وسادة `primarySoft` + إطار `primary` 1dp + تسمية
+ * `primary` بوزن 900، وغير النشط تسمية `muted` بوزن 600 — كلاهما AA في الوضعين
+ * الفاتح والداكن لأن الألوان تأتي من الثيم وحده.
  */
 export function TabBar() {
   const router = useRouter();
@@ -27,8 +35,7 @@ export function TabBar() {
   const insets = useSafeAreaInsets();
   const theme = useStore().theme;
   const { t } = useI18n();
-  // اتجاه الصف من لغة التطبيق: العربية تبدأ بـ«الرئيسية» من أقصى اليمين
-  const { row } = useDir();
+  const layout = useAppLayout();
   const { isRail } = useResponsiveLayout();
 
   // اللوحي: الـ Rail هو التنقّل — لا شريط سفلي
@@ -50,7 +57,7 @@ export function TabBar() {
         borderTopRightRadius: 24,
         borderTopWidth: 1,
         borderColor: theme.border,
-        flexDirection: row,
+        ...layout.rowStyle,
         shadowColor: theme.shadow,
         shadowOffset: { width: 0, height: -6 },
         shadowOpacity: 1,
@@ -68,25 +75,37 @@ export function TabBar() {
             accessibilityRole="tab"
             accessibilityLabel={label}
             accessibilityState={{ selected: active }}
-            style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: touch.min }}
+            style={{
+              flex: 1,
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 3,
+              minHeight: touch.min,
+              minWidth: touch.min,
+              paddingHorizontal: 2,
+            }}
           >
             <View
               style={{
                 paddingHorizontal: 12,
                 paddingVertical: 4,
                 borderRadius: 999,
+                borderWidth: 1,
+                borderColor: active ? theme.primary : 'transparent',
                 backgroundColor: active ? theme.primarySoft : 'transparent',
               }}
             >
-              <Text style={{ fontSize: 17, opacity: active ? 1 : 0.55 }}>{item.emoji}</Text>
+              <Text style={{ fontSize: 17, opacity: active ? 1 : 0.6 }}>{item.emoji}</Text>
             </View>
             <Text
+              numberOfLines={1}
               style={{
                 fontSize: 10.5,
                 color: active ? theme.primary : theme.muted,
-                fontWeight: active ? '900' : '500',
+                fontWeight: active ? '900' : '600',
+                ...layout.textStyle,
+                textAlign: 'center',
               }}
-              numberOfLines={1}
             >
               {label}
             </Text>

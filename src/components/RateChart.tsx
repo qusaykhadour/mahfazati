@@ -1,17 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
-import type { GestureResponderEvent } from 'react-native';
+import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop } from 'react-native-svg';
-import { Chip, useTheme } from './ui';
-import { useDir } from './rtl';
+import { Chip, useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
 import { currencyShortOf } from '../lib/money';
 import { RATE_WINDOWS, rateSeries, seriesChangePct } from '../lib/rate-history';
 import type { RateSeriesPoint, RateWindow } from '../lib/rate-history';
 import type { Currency, RateMarket, RatePoint } from '../lib/types';
 
-/** مقاسات ثابتة مع viewBox — الرسم يتمدد بصرياً مع عرض الحاوية */
-const W = 320;
+/**
+ * مقاسات الرسم: الارتفاع ثابت و`viewBox` موسّع، والعرض يُقاس من الحاوية
+ * (`onLayout`) لأن 320dp ثابتة تترك فراغاً ميتاً على تابلت 800/1280dp.
+ */
+const DEFAULT_W = 320;
+const MIN_W = 260;
+const MAX_W = 1400;
 const H = 150;
 const PAD_X = 14;
 const PAD_TOP = 16;
@@ -43,7 +47,7 @@ interface Geo {
 }
 
 /** يحوّل السلسلة إلى إحداثيات داخل صندوق الرسم — null إذا لا توجد نقاط */
-function buildGeometry(series: RateSeriesPoint[]): Geo | null {
+function buildGeometry(series: RateSeriesPoint[], width: number): Geo | null {
   if (series.length === 0) return null;
 
   const buys = series.map((p) => p.buy);
@@ -55,12 +59,12 @@ function buildGeometry(series: RateSeriesPoint[]): Geo | null {
   const hi = rawMax + pad;
   const span = hi - lo || 1;
 
-  const innerW = W - PAD_X * 2;
+  const innerW = width - PAD_X * 2;
   const innerH = H - PAD_TOP - PAD_BOTTOM;
   const stepX = series.length > 1 ? innerW / (series.length - 1) : 0;
 
   const points: GeoPoint[] = series.map((p, i) => ({
-    x: series.length > 1 ? PAD_X + i * stepX : W / 2,
+    x: series.length > 1 ? PAD_X + i * stepX : width / 2,
     y: PAD_TOP + (1 - (p.buy - lo) / span) * innerH,
     day: p.day,
     buy: p.buy,
@@ -98,16 +102,23 @@ export interface RateChartProps {
 export function RateChart({ history, currency, market, hide = false }: RateChartProps) {
   const theme = useTheme();
   const { t } = useI18n();
-  const { row, align, isRTL } = useDir();
+  const { dir, rowStyle, textStyle } = useAppLayout();
   const [win, setWin] = useState<RateWindow>(30);
   const [picked, setPicked] = useState<number | null>(null);
+  const [measured, setMeasured] = useState(0);
+  const W = Math.round(Math.min(MAX_W, Math.max(MIN_W, measured || DEFAULT_W)));
+
+  const onLayout = (event: LayoutChangeEvent) => {
+    const next = Math.round(event.nativeEvent.layout.width);
+    if (next > 0 && Math.abs(next - measured) > 1) setMeasured(next);
+  };
 
   const series = useMemo(
     () => rateSeries(history, currency, market, win),
     [history, currency, market, win]
   );
   const change = seriesChangePct(series);
-  const geo = buildGeometry(series);
+  const geo = useMemo(() => buildGeometry(series, W), [series, W]);
 
   // الليرة بلا سعر صرف (١/١ دائماً) — الواجهة الأم تمنعها، ونعالجها هنا بهدوء
   if (currency === 'SYP' || !geo) {
@@ -156,19 +167,27 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
   return (
     <View style={{ gap: 10 }}>
       {/* السعر الأحدث + شارة نسبة التغيّر */}
-      <View style={{ flexDirection: row, alignItems: 'flex-start', gap: 10 }}>
+      <View style={[rowStyle, { alignItems: 'flex-start', gap: 10 }]}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: theme.muted, fontSize: 11, textAlign: align }}>
+          <Text style={[{ color: theme.muted, fontSize: 11 }, textStyle]}>
             {currencyShortOf(currency)}
           </Text>
-          <Text style={{ color: theme.text, fontSize: 17, fontWeight: '900', textAlign: align }}>
+          <Text
+            style={[
+              { color: theme.text, fontSize: 17, fontWeight: '900', fontVariant: ['tabular-nums'] },
+              textStyle,
+            ]}
+            numberOfLines={1}
+          >
             {hide ? '••••' : formatRate(last.buy)}
           </Text>
         </View>
-        <View style={{ alignItems: isRTL ? 'flex-start' : 'flex-end', gap: 3 }}>
-          <Text style={{ color: theme.muted, fontSize: 10 }}>{t('rateHistory.change')}</Text>
+        <View style={{ direction: dir, alignItems: 'flex-start', gap: 3 }}>
+          <Text style={[{ color: theme.muted, fontSize: 10 }, textStyle]}>
+            {t('rateHistory.change')}
+          </Text>
           {change === null ? (
-            <Text style={{ color: theme.muted, fontSize: 12, fontWeight: '800' }}>—</Text>
+            <Text style={[{ color: theme.muted, fontSize: 12, fontWeight: '800' }, textStyle]}>—</Text>
           ) : (
             <View
               style={{
@@ -179,11 +198,15 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
               }}
             >
               <Text
-                style={{
-                  color: change >= 0 ? theme.income : theme.expense,
-                  fontSize: 12,
-                  fontWeight: '800',
-                }}
+                style={[
+                  {
+                    color: change >= 0 ? theme.income : theme.expense,
+                    fontSize: 12,
+                    fontWeight: '800',
+                    fontVariant: ['tabular-nums'],
+                  },
+                  textStyle,
+                ]}
               >
                 {hide ? '••••' : `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`}
               </Text>
@@ -193,7 +216,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
       </View>
 
       {/* مبدّل النافذة الزمنية */}
-      <View style={{ flexDirection: row, gap: 8 }}>
+      <View style={[rowStyle, { gap: 8 }]}>
         {RATE_WINDOWS.map((option) => (
           <Chip
             key={option}
@@ -209,12 +232,12 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
 
       {/* صندوق الرسم */}
       <View
+        onLayout={onLayout}
         style={{
-          width: W,
-          maxWidth: '100%',
+          width: '100%',
           alignSelf: 'center',
           backgroundColor: theme.cardAlt,
-          borderColor: theme.border,
+          borderColor: theme.cardBorder ?? theme.border,
           borderWidth: 1,
           borderRadius: 14,
           overflow: 'hidden',
@@ -309,8 +332,10 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
               gap: 2,
             }}
           >
-            <Text style={{ color: theme.muted, fontSize: 10.5 }}>{focus.day.slice(5)}</Text>
-            <Text style={{ color: theme.text, fontSize: 12, fontWeight: '800' }}>
+            <Text style={[{ color: theme.muted, fontSize: 10.5 }, textStyle]}>
+              {focus.day.slice(5)}
+            </Text>
+            <Text style={[{ color: theme.text, fontSize: 12, fontWeight: '800' }, textStyle]}>
               {hide
                 ? '••••'
                 : t('settings.rates.buySell', {
@@ -322,15 +347,15 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
         ) : null}
       </View>
 
-      {/* أعلى وأدنى سعر في النافذة */}
-      <View style={{ flexDirection: row, gap: 8 }}>
-        <Text style={{ flex: 1, color: theme.muted, fontSize: 10.5, textAlign: align }}>
+      {/* أعلى وأدنى سعر في النافذة — الصف يتبع لغة التطبيق */}
+      <View style={[rowStyle, { gap: 8 }]}>
+        <Text style={[{ flex: 1, color: theme.muted, fontSize: 10.5 }, textStyle]}>
           {`${t('rateHistory.high')} `}
           <Text style={{ color: theme.text, fontWeight: '800' }}>
             {hide ? '••••' : formatRate(geo.maxBuy)}
           </Text>
         </Text>
-        <Text style={{ flex: 1, color: theme.muted, fontSize: 10.5, textAlign: align }}>
+        <Text style={[{ flex: 1, color: theme.muted, fontSize: 10.5 }, textStyle]}>
           {`${t('rateHistory.low')} `}
           <Text style={{ color: theme.text, fontWeight: '800' }}>
             {hide ? '••••' : formatRate(geo.minBuy)}

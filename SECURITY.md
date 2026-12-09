@@ -1,7 +1,7 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.7.0 (`versionCode` 10)
+**Version · الإصدار:** 3.7.1 (`versionCode` 11)
 **Contact · التواصل:** qusay.khadoor@gmail.com
 **Last updated · آخر تحديث:** 2026-12-09
 
@@ -187,9 +187,9 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 3.7.x | ✅ Active — security fixes land here (Play release package, `versionCode` 10; no code change over 3.6.0) |
-| 3.6.x | ⚠️ Critical fixes only — upgrade to 3.7.0 (Royal Emerald identity, tablet layout, launcher shortcuts) |
-| 3.5.x | ⚠️ Critical fixes only — upgrade to 3.7.0 |
+| 3.7.x | ✅ Active — security fixes land here (`versionCode` 11; a visual/layout release with no security-relevant code change over 3.6.0) |
+| 3.6.x | ⚠️ Critical fixes only — upgrade to 3.7.1 (Royal Emerald identity, tablet layout, launcher shortcuts) |
+| 3.5.x | ⚠️ Critical fixes only — upgrade to 3.7.1 |
 | 3.4.x | ⚠️ Critical fixes only — upgrade for the encrypted SQLite engine |
 | 3.3.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
 | 3.2.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
@@ -292,13 +292,13 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (3.7.0)
+## 10. Security standard · معيار الأمان (3.7.1)
 
-Everything below is what `3.7.0` (`versionCode` 10) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.7.0` adds no runtime change — it carries the 3.6.0 behaviour unchanged and only packs the store material.
+Everything below is what `3.7.1` (`versionCode` 11) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.7.1` adds no runtime or cryptographic change — it carries the 3.6.0 behaviour unchanged and only rebuilds the visual layer (light palette, one brand logo, a first-launch language step stored in settings, and app-language-driven RTL/LTR).
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 
-| Record | 3.7.0 standard (unchanged since 3.5.0) | Legacy path still supported |
+| Record | 3.7.1 standard (unchanged since 3.5.0) | Legacy path still supported |
 |---|---|---|
 | `.mfz` backup (new files) | PBKDF2-HMAC-SHA256, **150,000** iterations, written as `kdfIterations` with `formatVersion: 2` | 12,000-iteration files written by 3.2.x / 3.3.0 restore unchanged |
 | App PIN record | PBKDF2-HMAC-SHA256, **100,000** rounds | a 4,000-round record is accepted, then transparently rewritten at 100,000 |

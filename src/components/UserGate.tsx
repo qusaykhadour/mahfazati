@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Btn, Tag, useTheme } from './ui';
-import { Logo } from './Logo';
+import { Btn, Tag, useAppLayout, useTheme } from './ui';
+import { BrandLogo } from './BrandLogo';
 import { useI18n } from '../lib/i18n';
-import { useDir } from './rtl';
 import { listUsers, spacesOfUser, type UserMeta } from '../lib/profiles';
 
 /** صفّ في البوابة: المستخدم + عدد مساحاته (يُقرأ مرة واحدة عند الفتح) */
@@ -35,7 +34,8 @@ type GateState =
 export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
   const theme = useTheme();
   const { t } = useI18n();
-  const { row: dirRow, align: alignText } = useDir();
+  // اتجاه كل صف/نص من لغة التطبيق وحدها (`useAppLayout`)، لا من لغة الجهاز.
+  const layout = useAppLayout();
   const [state, setState] = useState<GateState>({ status: 'loading' });
   /** معرّف المستخدم المختار — يمنع نقرتين متتاليتين إطلاق عمليتين */
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -83,12 +83,20 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
       >
         {/* الترويسة: الهوية البصرية ثم سؤال واحد واضح */}
         <View style={{ alignItems: 'center', gap: 10, paddingTop: 10 }}>
-          <Logo size={54} />
-          <Text style={{ color: theme.text, fontSize: 23, fontWeight: '900', textAlign: 'center' }}>
+          <BrandLogo size={54} />
+          <Text
+            style={[
+              layout.textStyle,
+              { color: theme.text, fontSize: 23, fontWeight: '900', textAlign: 'center' },
+            ]}
+          >
             {t('users.gateTitle')}
           </Text>
           <Text
-            style={{ color: theme.muted, fontSize: 12.5, textAlign: 'center', lineHeight: 20 }}
+            style={[
+              layout.textStyle,
+              { color: theme.muted, fontSize: 12.5, textAlign: 'center', lineHeight: 20 },
+            ]}
           >
             {t('users.gateNote')}
           </Text>
@@ -104,14 +112,20 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
           <View
             style={{
               backgroundColor: theme.card,
-              borderColor: theme.border,
-              borderWidth: 1,
+              // إطار واضح في الوضعين: `cardBorder` في الفاتح حدّ مرئي، وفي الداكن حدّ زمردي
+              borderColor: theme.cardBorder ?? theme.border,
+              borderWidth: 1.5,
               borderRadius: 18,
               padding: 16,
               gap: 10,
             }}
           >
-            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, lineHeight: 20 }}>
+            <Text
+              style={[
+                layout.textStyle,
+                { color: theme.muted, fontSize: 12.5, lineHeight: 20 },
+              ]}
+            >
               {t('profiles.switchFailed')}
             </Text>
             <Btn label={t('errors.retry')} variant="soft" onPress={retry} />
@@ -129,14 +143,14 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
               accessibilityRole="button"
               accessibilityLabel={user.name}
               style={({ pressed }) => ({
-                flexDirection: dirRow,
+                ...layout.rowStyle,
                 alignItems: 'center',
                 gap: 12,
                 padding: 14,
                 borderRadius: 18,
                 backgroundColor: theme.card,
-                borderWidth: 1,
-                borderColor: busy ? theme.primary : theme.border,
+                borderWidth: 1.5,
+                borderColor: busy ? theme.primary : theme.cardBorder ?? theme.border,
                 opacity: dimmed ? 0.5 : pressed ? 0.78 : 1,
               })}
             >
@@ -157,11 +171,21 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
               <View style={{ flex: 1, gap: 4 }}>
                 <Text
                   numberOfLines={1}
-                  style={{ color: theme.text, fontSize: 16, fontWeight: '900', textAlign: alignText }}
+                  style={[
+                    layout.textStyle,
+                    { color: theme.text, fontSize: 16, fontWeight: '900' },
+                  ]}
                 >
                   {user.name}
                 </Text>
-                <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <View
+                  style={{
+                    ...layout.rowStyle,
+                    alignItems: 'center',
+                    gap: 6,
+                    flexWrap: 'wrap',
+                  }}
+                >
                   {user.isAdmin ? (
                     <Tag
                       label={t('users.adminBadge')}
@@ -169,7 +193,12 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
                       bg={theme.goldSoft}
                     />
                   ) : null}
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                  <Text
+                    style={[
+                      layout.textStyle,
+                      { color: theme.muted, fontSize: 11.5 },
+                    ]}
+                  >
                     {`${t('spaces.title')} · ${spaces}`}
                   </Text>
                 </View>
@@ -184,9 +213,16 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
                     paddingHorizontal: 14,
                     borderRadius: 12,
                     backgroundColor: theme.primarySoft,
+                    borderWidth: 1,
+                    borderColor: theme.primary,
                   }}
                 >
-                  <Text style={{ color: theme.primary, fontSize: 12.5, fontWeight: '900' }}>
+                  <Text
+                    style={[
+                      layout.textStyle,
+                      { color: theme.primary, fontSize: 12.5, fontWeight: '900', textAlign: 'center' },
+                    ]}
+                  >
                     {t('profiles.open')}
                   </Text>
                 </View>

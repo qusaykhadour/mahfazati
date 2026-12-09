@@ -8,6 +8,7 @@ import { I18nProvider } from '../lib/i18n';
 import { SplashIntro } from '../components/SplashIntro';
 import { RootErrorBoundary } from '../components/RootErrorBoundary';
 import { LockGate } from '../components/LockGate';
+import { LanguageFirstRunModal } from '../components/LanguageFirstRunModal';
 import { PrivacyOverlay, usePrivacyCoverVisible } from '../components/PrivacyOverlay';
 import { ExportProofHost } from '../components/ExportProof';
 import { UndoProvider } from '../context/UndoContext';
@@ -17,6 +18,14 @@ import { captureShortcutUrl, markBootNavigationSettled } from '../lib/pending-ro
 import { notificationSignature, refreshNotifications } from '../lib/notifications';
 import { useRtlLayout } from '../lib/rtl';
 import { useEffect, useMemo } from 'react';
+
+/**
+ * إشعار صرف لنافذة اللغة الأولى (`onDone`): النافذة تتولّى الحفظ بنفسها
+ * (`setLocale` + `updateSettings({ hasChosenLanguage: true })`)، وتختفي لأن
+ * `hasChosenLanguage` صار `true`، والتنقّل يبقى في `useEffect` واحد داخل الجذر.
+ * أي أن هذا الموضع لا يحمل منطق حفظ ولا توجيه — عن قصد.
+ */
+function noop(): void {}
 
 function RootStack() {
   const theme = useStore().theme;
@@ -61,14 +70,20 @@ function RootStack() {
 
   // توجيه واحد بعد الجاهزية: منتقي الشخصيات عند وجود شخصيتين أو أكثر، وإلا الشاشة الرئيسية
   // (وهي نفسها توجّه إلى onboarding عند أول تشغيل). قرار واحد من bootTarget — بلا سباق.
+  //
+  // 🈯 بوابة اللغة الأولى: لا تنقّل إطلاقاً قبل أن يصبح `settings.hasChosenLanguage === true`.
+  // قبل ذلك تبقى نافذة `LanguageFirstRunModal` وحدها على الشاشة (لا توجيه تحتها)، وبعد
+  // اختيار اللغة — وهي تحفظ العلم بنفسها — يعيد هذا الأثر نفسه حسابه ويوجّه مرة واحدة.
+  // الشرط أُضيف هنا فقط: نفس القرار ونفس `markBootNavigationSettled` كما كانا.
+  const languageChosen = db.settings.hasChosenLanguage === true;
   useEffect(() => {
-    if (!ready || navigated) return;
+    if (!ready || navigated || !languageChosen) return;
     setNavigated(true);
     router.replace(bootTarget(db, profileCount));
     // حاجز سباق الاختصار: يُعلن أن قرار الإقلاع صدر فعلاً، فلا يستأنف الاختصار
     // إلا بعده — ولو دهسه replace الإقلاع لضاعت وجهة المستخدم.
     markBootNavigationSettled();
-  }, [ready, navigated]);
+  }, [ready, navigated, languageChosen]);
 
   // مزامنة التنبيهات المحلية المجدولة (ديون مستحقة + معاملات متكررة) بعد أي تغيير يمسّها.
   // الحماية من التكرار: بصمة الحالة (notificationSignature) — نفس البصمة لا تُعيد الجدولة.
@@ -121,6 +136,14 @@ function RootStack() {
         شاشة البداية». هنا تُركّب مرة واحدة لكل عملية وتختفي نهائياً بعد ~١٫٦ ثانية.
       */}
       <SplashIntro />
+      {/*
+        🈯 نافذة اللغة الأولى: تظهر فقط بعد الجاهزية وقبل اختيار اللغة، فوق شاشة
+        البداية (zIndex 900 مقابل 100 لها) فلا تحجب تلاشيها ولا تمنع انتهاء مؤقتها.
+        لا تبدأ التنقّل أبداً — نافذة `useEffect` أعلاه هي من يوجّه بعد الاختيار.
+        الـ`onDone` إشعار صرف: النافذة تحفظ الاختيار بنفسها (setLocale +
+        updateSettings)، واختفاؤها يحصل من تغيّر الحالة لا من منطق هنا.
+      */}
+      {ready && !languageChosen ? <LanguageFirstRunModal onDone={noop} /> : null}
       {/*
         ↩️ شريط التراجع العالمي انتقل إلى **داخل** `LockGate`: هناك يُخفى فور القفل
         ويبقى مركّباً مرة واحدة، فلا يُعاد تركيب شريط التراجع ولا يُصفَّر مؤقّت

@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
-import { Btn, Card, Field, useTheme } from '../components/ui';
+import { Btn, Card, Field, useAppLayout, useTheme } from '../components/ui';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { useI18n } from '../lib/i18n';
-import { useDir } from '../components/rtl';
+import { getContentMaxWidth } from '../theme/design-tokens';
 import {
   createSpace,
   deleteSpace,
@@ -33,13 +33,24 @@ const AUTO_ENTER_SECONDS = 3;
 function Shell({ children }: { children: React.ReactNode }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const contentMaxWidth = getContentMaxWidth(width);
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
       <KeyboardAwareScrollView
-        contentContainerStyle={{ padding: 18, gap: 14 }}
+        contentContainerStyle={{ padding: 18, alignItems: 'center' }}
         extraBottom={130}
       >
-        {children}
+        {/* حدّ عرض المحتوى على التابلت (0 = بلا سقف على الهاتف) */}
+        <View
+          style={{
+            width: '100%',
+            maxWidth: contentMaxWidth > 0 ? contentMaxWidth : undefined,
+            gap: 14,
+          }}
+        >
+          {children}
+        </View>
       </KeyboardAwareScrollView>
     </View>
   );
@@ -62,7 +73,9 @@ function Shell({ children }: { children: React.ReactNode }) {
  *    فتظهر بوابة اختيار المستخدم فوراً.
  */
 export default function SpacesScreen() {
-  const { align: alignText, row: dirRow, isRTL } = useDir();
+  const { isRTL, rowStyle, textStyle } = useAppLayout();
+  const alignText = textStyle.textAlign;
+  const writingDir = textStyle.writingDirection;
   const { t } = useI18n();
   const theme = useTheme();
   const { switchProfile, updateSettings } = useStore();
@@ -322,7 +335,7 @@ export default function SpacesScreen() {
   return (
     <Shell>
       {/* الترويسة: رجوع للرئيسية + عنوان الشاشة + المستخدم الحالي */}
-      <View style={{ flexDirection: dirRow, alignItems: 'center', gap: 10 }}>
+      <View style={{ ...rowStyle, alignItems: 'center', gap: 10 }}>
         <Pressable
           onPress={() => router.replace('/')}
           hitSlop={12}
@@ -351,10 +364,10 @@ export default function SpacesScreen() {
           </Text>
         </Pressable>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: theme.text, fontSize: 22, fontWeight: '900', textAlign: alignText }}>
+          <Text style={{ color: theme.text, fontSize: 22, fontWeight: '900', textAlign: alignText, writingDirection: writingDir }}>
             {t('spaces.title')}
           </Text>
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
             {user ? t('spaces.ofUser', { name: user.name }) : t('spaces.empty')}
           </Text>
         </View>
@@ -377,7 +390,7 @@ export default function SpacesScreen() {
               color: theme.onPrimary,
               fontSize: 14,
               fontWeight: '900',
-              textAlign: alignText,
+              textAlign: alignText, writingDirection: writingDir
             }}
           >
             {t('spaces.autoEnter', { n: autoLeft ?? AUTO_ENTER_SECONDS })}
@@ -395,7 +408,7 @@ export default function SpacesScreen() {
       <View style={{ gap: 8 }}>
         {spaces.length === 0 ? (
           <Card>
-            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('spaces.empty')}
             </Text>
           </Card>
@@ -408,7 +421,7 @@ export default function SpacesScreen() {
                 <Pressable
                   onPress={() => void enterSpace(space)}
                   style={({ pressed }) => ({
-                    flexDirection: dirRow,
+                    ...rowStyle,
                     alignItems: 'center',
                     gap: 10,
                     opacity: pressed ? 0.7 : 1,
@@ -432,13 +445,13 @@ export default function SpacesScreen() {
                         color: theme.text,
                         fontWeight: '800',
                         fontSize: 15,
-                        textAlign: alignText,
+                        textAlign: alignText, writingDirection: writingDir
                       }}
                       numberOfLines={1}
                     >
                       {space.name}
                     </Text>
-                    <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+                    <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                       {isActive ? t('spaces.current') : t('spaces.switch')}
                     </Text>
                   </View>
@@ -459,7 +472,7 @@ export default function SpacesScreen() {
                       placeholder={t('profiles.namePlaceholder')}
                       onSubmitEditing={() => void commitRename()}
                     />
-                    <View style={{ flexDirection: dirRow, gap: 8 }}>
+                    <View style={{ ...rowStyle, gap: 8 }}>
                       <Btn
                         label={t('common.save')}
                         small
@@ -479,7 +492,7 @@ export default function SpacesScreen() {
                     </View>
                   </View>
                 ) : (
-                  <View style={{ flexDirection: dirRow, gap: 8 }}>
+                  <View style={{ ...rowStyle, gap: 8 }}>
                     <Btn
                       label={t('spaces.rename')}
                       small

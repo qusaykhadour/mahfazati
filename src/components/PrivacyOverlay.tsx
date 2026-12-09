@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
-import { Logo } from './Logo';
-import { useDir } from './rtl';
+import { BrandLogo } from './BrandLogo';
+import { useAppLayout } from './ui';
 import { useI18n } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { shouldShowPrivacyCover } from '../lib/lock-guard';
@@ -66,7 +66,7 @@ export function usePrivacyCoverVisible(): boolean {
 export function PrivacyOverlay({ visible }: { visible: boolean }) {
   const theme = useStore().theme;
   const { t } = useI18n();
-  const { align, writingDirection, direction } = useDir();
+  const layout = useAppLayout();
 
   // غير ظاهرة ⇒ لا شيء في الشجرة إطلاقاً (لا طبقة شفافة تُحجب اللمس بلا سبب)
   if (!visible) return null;
@@ -79,7 +79,7 @@ export function PrivacyOverlay({ visible }: { visible: boolean }) {
       style={[
         StyleSheet.absoluteFill,
         {
-          direction,
+          direction: layout.dir,
           backgroundColor: theme.bg,
           alignItems: 'center',
           justifyContent: 'center',
@@ -90,14 +90,14 @@ export function PrivacyOverlay({ visible }: { visible: boolean }) {
         },
       ]}
     >
-      <Logo size={64} />
+      <BrandLogo size={64} />
       <Text
         style={{
           color: theme.text,
           fontSize: 19,
           fontWeight: '900',
-          textAlign: align,
-          writingDirection,
+          ...layout.textStyle,
+          textAlign: 'center',
         }}
       >
         {t('privacy.coverTitle')}
@@ -106,8 +106,8 @@ export function PrivacyOverlay({ visible }: { visible: boolean }) {
         style={{
           color: theme.muted,
           fontSize: 13,
-          textAlign: align,
-          writingDirection,
+          ...layout.textStyle,
+          textAlign: 'center',
         }}
       >
         {t('privacy.coverBody')}

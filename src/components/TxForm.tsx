@@ -1,8 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Image, Pressable, Text, View } from 'react-native';
-import { useDir } from './rtl';
 import { useRouter } from 'expo-router';
-import { BackBar, Btn, Card, Chip, Empty, Field, Screen, Segmented, useTheme } from './ui';
+import {
+  BackBar,
+  Btn,
+  Card,
+  Chip,
+  Empty,
+  Field,
+  Screen,
+  Segmented,
+  useAppLayout,
+  useTheme,
+} from './ui';
 import { amountToInput, CURRENCIES, convertMinor, formatMoney, parseAmount } from '../lib/money';
 import { newId, useStore } from '../lib/store';
 import { loadReceiptDataUri, removeReceiptFile, saveReceipt } from '../lib/receipts';
@@ -51,7 +61,7 @@ export function TxForm({
   const { db, addTx, updateTx, removeTx } = useStore();
   const { t, categoryName, currencyLabel, locale } = useI18n();
   const theme = useTheme();
-  const { align: alignText, row } = useDir();
+  const { rowStyle, textStyle } = useAppLayout();
   const router = useRouter();
   const activeAccounts = db.accounts.filter((item) => !item.archived);
   const KIND_OPTIONS: { value: TxKind; label: string; emoji: string }[] = [
@@ -345,15 +355,15 @@ export function TxForm({
           inputStyle={{ fontSize: 26, fontWeight: '800', paddingVertical: 14 }}
         />
         {amountMinor > 0 ? (
-          <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+          <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>
             {formatMoney(amountMinor, currency)}
           </Text>
         ) : null}
 
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>
+        <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>
           {kind === 'transfer' ? t('tx.fromAccount') : t('tx.account')}
         </Text>
-        <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
+        <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
           {activeAccounts.map((item) => (
             <Chip
               key={item.id}
@@ -366,8 +376,8 @@ export function TxForm({
 
         {kind === 'transfer' ? (
           <>
-            <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('tx.toAccount')}</Text>
-            <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
+            <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('tx.toAccount')}</Text>
+            <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
               {activeAccounts
                 .filter((item) => item.id !== accountId)
                 .map((item) => (
@@ -390,7 +400,7 @@ export function TxForm({
               placeholder={autoReceived > 0 ? amountToInput(autoReceived, targetCurrency) : '0'}
               keyboardType="decimal-pad"
             />
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
               {targetAccount
                 ? t('tx.receivedNote', { amt: formatMoney(receivedMinor, targetCurrency) })
                 : t('tx.chooseTarget')}
@@ -400,8 +410,8 @@ export function TxForm({
           <>
             {splitMode ? null : (
               <>
-                <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>{t('tx.category')}</Text>
-                <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 8 }}>
+                <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('tx.category')}</Text>
+                <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
                   {categories.map((category) => (
                     <Chip
                       key={category.id}
@@ -416,7 +426,7 @@ export function TxForm({
             )}
 
             {/* مفتاح وضع التقسيم — يفتح المحرّر ويغلقه، ومعه تحقّق فوري بـBigInt */}
-            <View style={{ flexDirection: row, alignItems: 'center', gap: 8 }}>
+            <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
               <Chip label={`🧩 ${t('split.title')}`} active={splitMode} onPress={toggleSplit} />
             </View>
 
@@ -434,14 +444,14 @@ export function TxForm({
                       borderColor: theme.border,
                     }}
                   >
-                    <View style={{ flexDirection: row, alignItems: 'center', gap: 8 }}>
+                    <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                       <Text
                         style={{
                           color: theme.muted,
                           fontSize: 11.5,
                           fontWeight: '800',
                           flex: 1,
-                          textAlign: alignText,
+                          ...textStyle,
                         }}
                       >
                         #{index + 1}
@@ -458,7 +468,7 @@ export function TxForm({
                       </Pressable>
                     </View>
 
-                    <View style={{ flexDirection: row, flexWrap: 'wrap', gap: 6 }}>
+                    <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 6 }}>
                       {categories.map((category) => (
                         <Chip
                           key={category.id}
@@ -489,7 +499,7 @@ export function TxForm({
                 <Btn small variant="soft" icon="➕" label={t('split.add')} onPress={addSplitRow} />
 
                 <View style={{ gap: 4 }}>
-                  <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText }}>
+                  <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>
                     {t('split.remaining')}: {formatMoney(splitRest, currency)}
                   </Text>
                   <Text
@@ -497,7 +507,7 @@ export function TxForm({
                       color: splitSumOk && splitCategoriesOk ? theme.income : theme.expense,
                       fontSize: 12,
                       fontWeight: '800',
-                      textAlign: alignText,
+                      ...textStyle,
                     }}
                   >
                     {splitSumOk && splitCategoriesOk ? t('split.match') : t('split.mismatch')}
@@ -511,7 +521,7 @@ export function TxForm({
         <Field label={t('tx.note')} value={note} onChangeText={setNote} placeholder={t('tx.notePh')} />
 
         <View style={{ gap: 8 }}>
-          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText }}>
+          <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>
             {t('receipt.title')}
           </Text>
           {receiptPreview ? (
@@ -526,7 +536,7 @@ export function TxForm({
               resizeMode="cover"
             />
           ) : null}
-          <View style={{ flexDirection: row, gap: 8 }}>
+          <View style={{ ...rowStyle, gap: 8 }}>
             <Btn
               small
               variant="soft"
@@ -553,21 +563,21 @@ export function TxForm({
               />
             ) : null}
           </View>
-          <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, lineHeight: 16 }}>
+          <Text style={{ color: theme.muted, fontSize: 10.5, ...textStyle, lineHeight: 16 }}>
             {receiptMsg || t('receipt.encryptedHint')}
           </Text>
         </View>
       </Card>
 
       {initial ? (
-        <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText }}>
+        <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
           {t('tx.dated', { date: new Date(initial.date).toLocaleDateString(locale) })}
         </Text>
       ) : null}
 
       {error ? (
         <Card style={{ backgroundColor: theme.expenseSoft, borderColor: theme.expense }}>
-          <Text style={{ color: theme.expense, fontSize: 13, textAlign: alignText, fontWeight: '700' }}>
+          <Text style={{ color: theme.expense, fontSize: 13, ...textStyle, fontWeight: '700' }}>
             {error}
           </Text>
         </Card>
@@ -580,7 +590,7 @@ export function TxForm({
         disabled={!splitValid}
       />
       {splitActive && !splitValid ? (
-        <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText }}>
+        <Text style={{ color: theme.expense, fontSize: 11.5, ...textStyle }}>
           {t('split.mismatch')}
         </Text>
       ) : null}
@@ -649,7 +659,7 @@ export function TxForm({
 
       {initial ? (
         confirmDelete ? (
-          <View style={{ flexDirection: row, gap: 8 }}>
+          <View style={{ ...rowStyle, gap: 8 }}>
             <Btn
               label={t("tx.confirmDelete")}
               variant="danger"

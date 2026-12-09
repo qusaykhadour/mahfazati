@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.7.0 (`versionCode` 10)
+**الإصدار · Version:** 3.7.1 (`versionCode` 11)
 **تاريخ السريان · Effective date:** 2026-12-09
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -209,6 +209,17 @@ profileId / profileName / exportedAt
 - **الوصول إلى الملفات** يبقى عبر SAF وحده لكل ما يخرج من صندوق التطبيق (نسخ `.mfz` وملفات PDF)، و`MANAGE_EXTERNAL_STORAGE` غير مطلوبة إطلاقاً.
 - الإصدار المعلن في `app.json` و`package.json`: **3.7.0**، و`versionCode` **10**.
 
+### ١٩. ما تغيّر في 3.7.1 — ولا بيانات جديدة
+
+هذا الإصدار **إصلاح بصري وهندسي فقط**: لا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد يُجمع أو يُشارَك، ولا تغيير في التشفير أو التخزين.
+
+- **اختيار اللغة عند أول تشغيل**: نافذة تظهر **مرّة واحدة فقط** في عمر التثبيت، وتحفظ لغتك في **التخزين المحلي المشفّر للإعدادات** (`hasChosenLanguage`). لا تُرسَل لغة الجهاز ولا لغتك إلى أي مكان، ولا يظهر الاختيار ثانياً — وتغيير اللغة لاحقاً من الإعدادات فقط.
+- **اتجاه الواجهة**: `RTL` للعربية و`LTR` للإنجليزية يُفرَض برمجياً من لغة التطبيق وحدها؛ لا يُقرأ ولا يُخزَّن شيء عن لغة نظام هاتفك أو تابلتك.
+- **لوحة الوضع الفاتح**: ألوان وإطارات جديدة للقراءة الأوضح نهاراً — عرض فقط، ولا معالجة بيانات.
+- **الشعار الموحّد**: مكوّن `BrandLogo` واحد يُرسم داخل التطبيق؛ لا يجلب صورة من الشبكة ولا يكتب أي ملف.
+- **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
+- الإصدار المعلن في `app.json` و`package.json`: **3.7.1**، و`versionCode` **11**.
+
 ---
 
 <!-- ENGLISH -->
@@ -407,6 +418,17 @@ This is a **store-only release**: no new code, no new permission, no new network
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**, with deletion from inside the app or from Android settings.
 - **File access** stays SAF-only for anything that leaves the app sandbox (`.mfz` backups and PDF files), and `MANAGE_EXTERNAL_STORAGE` is never requested.
 - Declared version in `app.json` and `package.json`: **3.7.0**, `versionCode` **10**.
+
+### 18. What changed in 3.7.1 — and no new data collected
+
+This is a **visual and layout release only**: no new permission, no new network scope, no new data type collected or shared, and no change to encryption or storage.
+
+- **A language chooser on the very first launch**: it appears **once in the lifetime of an installation** and stores your choice in the **local, encrypted settings store** (`hasChosenLanguage`). Neither your language nor your device locale is sent anywhere, the chooser never appears again, and any later change happens in Settings.
+- **Interface direction**: `RTL` for Arabic and `LTR` for English are derived in code from the app language alone; nothing about your phone's or tablet's system language is read or stored.
+- **A light palette**: new colours and card borders for better daytime readability — presentation only, no data processing.
+- **One shared logo**: a single `BrandLogo` component drawn inside the app; it fetches nothing from the network and writes no file.
+- **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
+- Declared version in `app.json` and `package.json`: **3.7.1**, `versionCode` **11**.
 
 ---
 

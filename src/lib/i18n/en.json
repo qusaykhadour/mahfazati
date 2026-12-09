@@ -814,5 +814,15 @@
   "masterDetail.txEmpty": "Pick a transaction from the list",
   "masterDetail.debtEmpty": "Pick a debt from the list",
   "masterDetail.accountEmpty": "Pick an account from the list",
-  "masterDetail.emptyHint": "Details of the selected item appear here."
+  "masterDetail.emptyHint": "Details of the selected item appear here.",
+  "firstRun.title": "Welcome to Mahfazati",
+  "firstRun.subtitle": "Your private money journal, kept entirely on this device. Pick a language to continue.",
+  "firstRun.arabicName": "Arabic",
+  "firstRun.arabicNote": "Right-to-left interface",
+  "firstRun.englishName": "English",
+  "firstRun.englishNote": "Left-to-right interface",
+  "firstRun.offline": "Works offline: no account, no cloud, and your data never leaves this device.",
+  "firstRun.encrypted": "Everything is fully encrypted before it is stored.",
+  "firstRun.continue": "Continue",
+  "firstRun.changeLater": "You can change the language later in Settings."
 }

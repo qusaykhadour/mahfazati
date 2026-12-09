@@ -3,6 +3,9 @@
 # dependencies
 node_modules/
 
+# local npm cache (sandboxed runs write here instead of the user profile)
+.npm-cache/
+
 # Expo
 .expo/
 dist/
