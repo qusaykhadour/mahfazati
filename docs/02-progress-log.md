@@ -741,6 +741,48 @@
 - **الحزم المنشورة** في صفحة الإصدار **[`v3.7.1`](https://github.com/qusaykhadour/mahfazati/releases/tag/v3.7.1)**: `mahfazati-3.7.1.apk` (46.3 ميغا)، و**`mahfazati-3.7.1.aab` الموقّع** (37.1 ميغا — حزمة `Play Console`)، و`mahfazati-3.7.1-mapping.txt` (58.2 ميغا لفك رموز الأعطال). والحزمة لم تُدرَج في الإصدار إلا لأن سرّ التوقيع موجود — أي أنها **موقّعة بمفتاح النشر لا بمفتاح debug**.
 - **لا بناء محلي إطلاقاً**: كل الحزم بُنيت على CI من الوسم نفسه، وما جرى محلياً محصور في `tsc` و`jest` و`check:i18n` و`check:docs`.
 
+## 2026-12-09 — إصدار **`v3.7.2`** (`versionCode 12`): الإصلاح الجذري — رمز PIN مستقل عن البصمة، دخول فوري بلا عدّاد، نافذة لغة تُحفظ قبل إغلاقها، عقد اتجاه `dir: 'ltr'`، أسماء افتراضية تُترجم وقت العرض
+
+نُفِّذت الدفعة بثمانية وكلاء متوازيين بملكية ملفات منفصلة (لا ملف بملكين)، ثم جمع المنسّق الوثائق والإصدار والبوابة. **لا بناء Android محلي** (لا `gradlew` ولا `expo prebuild`) ولا `npm test` كامل أثناء العمل — الحزم تُبنى على CI.
+
+- **الوكيل ١ — فصل قفل PIN عن البصمة (`lock-guard.ts`, `settings.tsx`, `LockGate.tsx`)**: `computeLockAvailability()` عقد نقي واحد: `canSetPin` و`canEnableLock` **صحيحتان على كل جهاز**، و`biometricOffered` وحدها = `hasHardwareAsync() && isEnrolledAsync()`. حُذف شرط `canLock = biometric.enrolled || pinSet` من شاشة الإعدادات، فصار ضبط الرمز وتفعيل القفل ممكنين على جهاز بلا مستشعر بصمة (حالة Redmi Pad 2).
+- **الوكيل ٢ — تدفق الدخول التلقائي (`boot.ts`, `profiles.tsx`, `_layout.tsx`, `index.tsx`, `UserGate.tsx`)**: `autoEntryPlan()` تُعيد `{ mode: 'instant', delayMs: 0, visibleCountdown: false }` لمستخدم واحد مهما كان عدد مساحاته، و`silent-auto` مع عدة مستخدمين؛ أُلغيت شاشة العدّاد (`AUTO_ENTER_SECONDS`) و`bootTarget()` لم يعد يعيد `'/profiles'` — الاختيار انتقل إلى `UserGate` داخل `LockGate`.
+- **الوكيل ٣ — نافذة اللغة وشاشات البداية (`storage.ts`, `LanguageFirstRunModal.tsx`, `onboarding.tsx`, `RootErrorBoundary.tsx`)**: `shouldShowLanguageFirstRun()` تقرأ `Settings.hasChosenLanguage` وحده (`true` ⇒ لا نافذة، وأي شيء آخر ⇒ تظهر)، والنافذة تنتظر `await updateSettings({ hasChosenLanguage: true })` **قبل** `onDone()` فلا تُغلق قبل الحفظ.
+- **الوكيل ٤ — الشعار والاتجاه والوضع الفاتح (`design-tokens.ts`, `direction.ts`, `rtl.ts`, `components/rtl.ts`, `ui.tsx`)**: `layoutForLocale('ar').dir = 'ltr'` دائماً (كان `'rtl'`) والترتيب العربي من `row: 'row-reverse'` وحده؛ `resolveRow(isRTL, nativeRTL)` يتجاهل اتجاه النظام بقصد؛ `computeRtlLayout` أعاد `direction: 'ltr'` للغتين. هذا يزيل **الانعكاس المزدوج** من الجذر لا من الشاشات.
+- **الوكيلان ٥ و٦ — الشاشات الرئيسية والفرعية (`index.tsx`, `accounts.tsx`, `debts.tsx`, `budgets.tsx`, `recurring.tsx` + `KeyboardAwareModal.tsx`, `ResponsiveNavigation.tsx`, `UndoSnackbar.tsx`, `tx-new.tsx`)**: تمرير تلميع الوضع الفاتح وأزرار الإجراءات الواضحة (خلفية أو إطار لكل زر) مع الحفاظ على المنطق الوظيفي كما هو.
+- **الوكيل ٧ — البيانات الافتراضية (`src/lib/default-names.ts` جديد)**: `localizeDefaultName(id, name, locale)` تترجم بالمعرّف وقت العرض (`acc-cash` ← `Cash`, `acc-cash-usd` ← `Cash USD`, `cat-food` ← `Food`) و`isUntouchedDefault(id, name)` تكشف هل الاسم ما زال افتراضياً؛ أي اسم عدّله المستخدم (`محفظتي الجيب`, `مطاعم`) يُعاد حرفياً ولا يُترجم.
+- **الوكيل ٨ — الاختبارات والإصدار والوثائق**: أربعة عقود جديدة في `src/lib/__tests__/` — `v372-pin-lock-independent.test.ts` (6 فحوص: عقد التوفّر + حراسة نصّية على `LockGate.tsx`/`settings.tsx` تمنع رجوع `canLock =`/`biometric.enrolled ||`)، `v372-language-first-run.test.ts` (6 فحوص: القرار + `await updateSettings` قبل `onDone()`)، `v372-instant-entry.test.ts` (9 فحوص: instant/silent-auto وغياب العدّاد و`bootTarget`)، `v372-default-names.test.ts` (10 فحوص: الترجمة بالمعرّف وحماية اسم المستخدم). وحُدِّثت الاختبارات القائمة التي كانت تثبّت عقوداً ملغاة: `boot.test.ts` (توقّع `'/profiles'` ⇒ `'/'` والوجهات صارت `['/onboarding','/']` فقط)، `direction.test.ts` (جدول `resolveRow`: عربية ⇒ `row-reverse` دائماً، إنجليزية ⇒ `row` دائماً)، و`design-tokens.test.ts` (`dir: 'ltr'` في كتلة ar). ورُفع `app.json` إلى `version 3.7.2` و`versionCode 12`، و`package.json` إلى `3.7.2`.
+- **المنسّق/الوكيل ٨ — بوابة الوثائق**: `scripts/verify-docs-sync.cjs` الفحص ٣ يثبّت الآن `versionCode 12` (`/versionCode[^0-9]{0,12}12\b/`) ولم تُوضعف أي بوابة أخرى. وحدُّثت `CHANGELOG.md` (قسم `[3.7.2]` أعلى الملف)، و`README.md` (الشارتان + قسم الإصدار الحالي بالعربية والإنجليزية + سطرا 3.7.2 وقفل PIN)، و`SECURITY.md` (الترويسة، جدول الإصدارات المدعومة، القسم ٢.١ «PIN لا يشترط بصمة»، الملخّص العربي، معيار الأمان 3.7.2)، و`PRIVACY_POLICY.md` (الترويسة + قسمان جديدان ٢٠/١٩ «ولا بيانات جديدة»)، و`docs/index.html` (شارة الإصدار + بند قفل التطبيق)، و`docs/01-workplan.md` (المرحلة ٨)، و`docs/04-file-map.md` (`default-names.ts` وسطر `boot.ts`).
+- **الفحوص التي شُغّلت فعلاً في هذه الدفعة**: `npx jest` على العقود الأربعة الجديدة ⇒ **4 مجموعات / 31 اختباراً ناجحاً** · `npx jest src/lib/__tests__/direction.test.ts src/theme/__tests__/design-tokens.test.ts` ⇒ **مجموعتان / 49 اختباراً ناجحاً** · `npx jest src/lib/__tests__/boot.test.ts` ⇒ **مجموعة واحدة / 9 اختبارات ناجحة** · `node scripts/verify-docs-sync.cjs` ⇒ **`Docs sync OK — 13/13 checks passed (version 3.7.2, versionCode 12)`** · **صفر BOM** في ملفات الاختبار الجديدة و`app.json`/`package.json` (الفحص ١١ يمرّ عليها بالبايتات).
+- **ملاحظات صادقة**: (١) **لم يُشغَّل `npx tsc --noEmit` ولا `npm test` الكامل** من هذا الوكيل بقرار المنسّق (أعباء ذاكرة الجهاز) — الدمج والبوابة النهائية مسؤوليته. (٢) **لا شيء جُرّب على جهاز بلا بصمة**؛ إصلاح القفل مُثبت بالعقد النقي وحراسة نصّية على المصدر، ويحتاج تأكيداً على Redmi Pad 2. (٣) `package-lock.json` لم يُمسّ في هذه الدفعة (خارج نطاق وكيل الإصدار) وما زال يحمل رقم الإصدار القديم — لا يؤثر على `check:docs` لكن يُستحسن تحديثه عند الدمج. (٤) قائمة الملفات أعلاه مأخوذة من `git status` لحظة كتابة السجل، ووكلاء آخرون قد يضيفون ملفات بعدها.
+
+### الدمج وبوابة المنسّق — إصلاحات ما بعد اكتمال الوكلاء
+
+مراجعة المنسّق للفروق كشفت ستة أشياء لم تُغلقها تقارير الوكلاء، فأُصلحت قبل الكوميت (كلها داخل عقد v3.7.2 نفسه):
+
+- **`src/lib/store.tsx` — إغلاق ثغرة دوام حفظ اللغة**: `updateSettings` تعيد `void` والكتابة تقع في `useEffect` غير مُنتظَر، فكان `await updateSettings({ hasChosenLanguage: true })` يضمن حالة الذاكرة لا القرص — وضياعُ العلم يعني **عودة نافذة اللغة**، وهو العطل نفسه المطلوب إصلاحه. أُضيفت `updateSettingsNow(patch): Promise<void>`: تكتب على القرص **أولاً** (`await saveDB`) ثم تُحدّث الحالة، فترمي إن فشلت الكتابة. واستهلكتها `LanguageFirstRunModal.tsx` بدل `updateSettings`.
+- **`src/components/ui.tsx` — خطأ أنواع حقيقي كان يكسر `tsc`**: ثلاثة مواضع كانت تفكّ `const { align } = useAppLayout()` و`AppLayout` لا يحمل `align` (اسمه `textAlign`) — صُحّحت إلى `textAlign: align`. وأُضيف `accessibilityRole="button"` + `accessibilityState` + `accessibilityLabel` إلى `Btn` و`Chip`، ورُفع ارتفاع `Chip` من ~35dp إلى `minHeight: 40` (كان أصغر من حدّ هدف اللمس الذي فرضه هذا الإصدار على بقية الأقراص).
+- **`src/app/settings.tsx` — آخر رابطين نصّيين عائمين**: `تعديل يدوي`/`إلغاء` في بطاقة الأسعار كانا `<Text onPress>` بلا إطار ولا خلفية؛ صارا `Btn variant="soft" small` — وهما المخالفتان الوحيدتان المتبقيتان لبوابة «لا إجراء بلا إطار».
+- **`src/lib/export.ts` — توحيد شعار الـPDF مع الشعار المعتمد**: درع الـ`LOGO_SVG` كان **مملوءاً ذهباً كاملاً** (`fill=url(#mhGold)`) بإطار `#8C6D1F` رفيع، أي رسماً قديماً لا يطابق «درع زمردي `#0B1914` + إطار ذهبي `#D4AF37`». صار `fill=url(#mhBg)` + `stroke=#D4AF37` بسماكة 30 — نفس هندسة `BrandLogo.tsx` حرفياً، فلا يخرج مستندان بهويتين.
+- **`package-lock.json`**: رُفع من `3.7.1` إلى `3.7.2` (الوصفة التي أوصى بها وكيل الإصدار)، بلا BOM.
+- **`src/lib/__tests__/v372-pin-lock-independent.test.ts`**: اختبار وكيل الإصدار يتوقّع بقاء `await updateSettings` في نافذة اللغة؛ بعد تحويلها إلى `updateSettingsNow` بقي الشرط محقَّقاً نصّياً (`await updateSettings` بادئة لـ`updateSettingsNow`) — تُحقّق ذلك بتشغيل المجموعة كاملة، لا بالافتراض.
+
+**نتائج البوابة النهائية التي شغّلها المنسّق فعلياً بعد الدمج** (كلها على هذا الشجرة قبل الكوميت):
+
+| الفحص | الأمر | النتيجة |
+|---|---|---|
+| الأنواع | `npx tsc --noEmit` | ✅ **صفر أخطاء** (كان 3 أخطاء `Property 'align'` أُصلحت) |
+| الاختبارات | `npx jest` | ✅ **47 مجموعة / 687 اختباراً ناجحاً** (كانت 43/657 في 3.7.1) |
+| الترجمات | `node scripts/check-i18n.js` | ✅ `ar.json` 826 / `en.json` 826 |
+| الوثائق | `node scripts/verify-docs-sync.cjs` | ✅ **13/13** على `3.7.2` و`versionCode 12` |
+| BOM | فحص بايتات `.json`/`.csv` + كل `src/` و`docs/` | ✅ **صفر** |
+| تسرّب PIN | بحث على `if (…hasHardware…/isEnrolled/…enrolled…)` | ✅ **صفر باعث يمنع ضبط/تفعيل الرمز** (المتبقي في `ExportProof.tsx:130` اختيار تلقائي لطريقة الفتح لا شرط) |
+| الانعكاس المزدوج | بحث على `direction: 'rtl'` | ✅ **صفر** (المتبقي إعلانات أنواع فقط) |
+| المحاذاة الصلبة | بحث على `textAlign: 'left'` | ✅ **صفر** |
+| الشعار القديم | بحث على `react-native-svg` | ✅ `BrandLogo` + الرسوم البيانية فقط، وكل الشاشات تستورد `BrandLogo` |
+
+**حدود صادقة**: لم يُبنَ شيء على جهاز (`gradlew`/`expo prebuild` ممنوعان)، فالحزم تُبنى على CI عند الوسم؛ وسلوك الفاتح/الداكن واتجاه العربية ومسارات fail-open لم تُرَ بالعين على Redmi Pad 2 — الإثبات هنا بالأوامر أعلاه والاختبارات، لا بمشاهدة بصرية.
+
 
 
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { useTheme, Btn } from './ui';
+import { useAppLayout, useTheme, Btn } from './ui';
 import { useI18n } from '../lib/i18n';
 import { trace } from '../lib/lock-trace';
 
@@ -11,6 +11,10 @@ interface State {
 /**
  * حدود خطأ عامة: أي انهيار في التصيير يعرض رسالة واضحة وزر إعادة المحاولة
  * بدل الشاشة السوداء الصامتة. تُطبَع الرسالة الحقيقية على وحدة التحكم للتشخيص.
+ *
+ * الاتجاه: الشاشة تُصيَّر خارج أي غلاف قد يفرض اتجاهاً، فتأخذ `direction` من
+ * `useAppLayout()` على حاويتها الجذرية، وكل نص يأخذ `textAlign` + `writingDirection`
+ * من `layout.textStyle` (التوسيط مقصود هنا، فلا يُختلط بمحاذاة اللغة).
  */
 export class RootErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -37,10 +41,13 @@ export class RootErrorBoundary extends React.Component<
 function FallbackView({ error, onRetry }: { error: Error; onRetry: () => void }) {
   const theme = useTheme();
   const { t } = useI18n();
+  const layout = useAppLayout();
+  const centered = { ...layout.textStyle, textAlign: 'center' as const };
   return (
     <View
       style={{
         flex: 1,
+        direction: layout.dir,
         backgroundColor: theme.bg,
         alignItems: 'center',
         justifyContent: 'center',
@@ -48,16 +55,14 @@ function FallbackView({ error, onRetry }: { error: Error; onRetry: () => void })
         padding: 24,
       }}
     >
-      <Text style={{ color: theme.text, fontSize: 20, fontWeight: '800', textAlign: 'center' }}>
+      <Text style={[{ color: theme.text, fontSize: 20, fontWeight: '800' }, centered]}>
         {t('errors.boundaryTitle')}
       </Text>
-      <Text style={{ color: theme.muted, fontSize: 13.5, textAlign: 'center', lineHeight: 22 }}>
+      <Text style={[{ color: theme.muted, fontSize: 13.5, lineHeight: 22 }, centered]}>
         {t('errors.boundaryBody')}
       </Text>
       <Btn label={t('errors.retry')} onPress={onRetry} />
-      <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
-        {error.message}
-      </Text>
+      <Text style={[{ color: theme.muted, fontSize: 10.5 }, centered]}>{error.message}</Text>
     </View>
   );
 }

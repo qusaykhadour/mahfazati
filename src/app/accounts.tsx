@@ -11,6 +11,7 @@ import {
   Screen,
   SectionTitle,
   Tag,
+  radius,
   useAppLayout,
   useTheme,
 } from '../components/ui';
@@ -31,6 +32,7 @@ import {
 } from '../lib/account-operations';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import type { Account } from '../lib/types';
 
 const KIND_LABEL: Record<string, string> = {
@@ -41,6 +43,68 @@ const KIND_LABEL: Record<string, string> = {
 
 const KIND_EMOJI = (kind: string): string =>
   kind === 'bank' ? '🏦' : kind === 'wallet' ? '📱' : '💵';
+
+/**
+ * اسم معروض لحساب افتراضي: يُترجم فقط إن لم يعدّله المستخدم.
+ * المنطق كله في `src/lib/default-names.ts` — استدعاء بلا نسخ.
+ */
+function shownName(id: string, storedName: string, locale: string): string {
+  return isUntouchedDefault(id, storedName)
+    ? localizeDefaultName(id, storedName, locale)
+    : storedName;
+}
+
+/**
+ * قرص إجراء صغير (أرشفة/دمج/إلغاء أرشفة): إطار + خلفية من الثيم في الوضعين،
+ * هدف لمس ≥ 40dp، ودور «زر» لقارئ الشاشة. الشكل فقط — النص والوظيفة كما هما.
+ * `tone="danger"` للون المصروف الناعم، و`tone="soft"` للخلفية الرمادية العادية.
+ */
+function ActionPill({
+  label,
+  onPress,
+  tone = 'soft',
+}: {
+  label: string;
+  onPress: () => void;
+  tone?: 'soft' | 'danger';
+}) {
+  const theme = useTheme();
+  const { textStyle } = useAppLayout();
+  const danger = tone === 'danger';
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        minHeight: 40,
+        justifyContent: 'center',
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        borderColor: theme.cardBorder ?? theme.border,
+        backgroundColor: danger ? theme.expenseSoft : theme.cardAlt,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Text
+        style={[
+          textStyle,
+          {
+            color: danger ? theme.expense : theme.primary,
+            fontSize: 12,
+            fontWeight: '800',
+            textAlign: 'center',
+          },
+        ]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
 
 /**
  * شاشة الحسابات.
@@ -55,9 +119,12 @@ export default function AccountsScreen() {
   const alignText = textStyle.textAlign;
   const writingDir = textStyle.writingDirection;
   const { db, theme, replaceDB } = useStore();
-  const { t, currencyLabel } = useI18n();
+  const { t, currencyLabel, locale } = useI18n();
   const router = useRouter();
   const { isMasterDetail } = useResponsiveLayout();
+  /** اسم الحساب المعروض — مترجم إن كان افتراضياً لم يعدّله المستخدم */
+  const accountLabel = (account: Account): string =>
+    shownName(account.id, account.name, locale);
   const hide = db.settings.hideAmounts === true;
   const totalSyp = sumAccountsIn(db, 'SYP');
   const totalUsd = sumAccountsIn(db, 'USD');
@@ -157,7 +224,9 @@ export default function AccountsScreen() {
         <Card style={{ gap: 8, borderColor: highlighted ? theme.primary : theme.border }}>
           {/* الأيقونة أولاً ثم الاسم ثم الرصيد: الترتيب المنطقي كافٍ — Yoga يعكسه مع الجذر */}
           <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-            <Text style={{ fontSize: 18 }}>{KIND_EMOJI(account.kind)}</Text>
+            <Text style={{ fontSize: 18, textAlign: 'center', writingDirection: writingDir }}>
+              {KIND_EMOJI(account.kind)}
+            </Text>
             <Text
               style={{
                 color: theme.text,
@@ -168,13 +237,14 @@ export default function AccountsScreen() {
                 writingDirection: writingDir,
               }}
             >
-              {account.name}
+              {accountLabel(account)}
             </Text>
             <Text
               style={{
                 color: balance < 0 ? theme.expense : theme.text,
                 fontWeight: '800',
                 fontSize: 15,
+                textAlign: alignText,
                 writingDirection: writingDir,
               }}
             >
@@ -193,40 +263,19 @@ export default function AccountsScreen() {
             {t('accounts.txs', { n: txs })}
           </Text>
           {/* إجراءات لكل حساب: أرشفة (إخفاء بلا حذف) أو دمج داخل حساب آخر */}
-          <View style={{ ...rowStyle, alignItems: 'center', gap: 16 }}>
-            <Pressable
+          <View style={{ ...rowStyle, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <ActionPill
+              label={`🗄️ ${t('accounts.archive')}`}
               onPress={() => {
                 closeMerge();
                 replaceDB(archiveAccount(db, account.id));
                 if (isMasterDetail && selectedId === account.id) setSelectedId(null);
               }}
-              hitSlop={8}
-            >
-              <Text
-                style={{
-                  color: theme.primary,
-                  fontSize: 11.5,
-                  fontWeight: '800',
-                  textAlign: alignText,
-                  writingDirection: writingDir,
-                }}
-              >
-                🗄️ {t('accounts.archive')}
-              </Text>
-            </Pressable>
-            <Pressable onPress={() => openMerge(account.id)} hitSlop={8}>
-              <Text
-                style={{
-                  color: theme.primary,
-                  fontSize: 11.5,
-                  fontWeight: '800',
-                  textAlign: alignText,
-                  writingDirection: writingDir,
-                }}
-              >
-                ⇄ {t('accounts.merge')}
-              </Text>
-            </Pressable>
+            />
+            <ActionPill
+              label={`⇄ ${t('accounts.merge')}`}
+              onPress={() => openMerge(account.id)}
+            />
           </View>
         </Card>
       </Pressable>
@@ -264,7 +313,7 @@ export default function AccountsScreen() {
           {mergeTargets.map((candidate) => (
             <Chip
               key={candidate.id}
-              label={`${candidate.name} · ${currencyLabel(candidate.currency)}`}
+              label={`${accountLabel(candidate)} · ${currencyLabel(candidate.currency)}`}
               active={mergeTargetId === candidate.id}
               onPress={() => {
                 setMergeTargetId(candidate.id);
@@ -286,8 +335,8 @@ export default function AccountsScreen() {
           }}
         >
           {t('accounts.mergeBody', {
-            source: mergeSource.name,
-            target: mergeTarget.name,
+            source: accountLabel(mergeSource),
+            target: accountLabel(mergeTarget),
           })}
         </Text>
       ) : null}
@@ -339,7 +388,9 @@ export default function AccountsScreen() {
       <>
         <Card style={{ gap: 10 }}>
           <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-            <Text style={{ fontSize: 22 }}>{KIND_EMOJI(account.kind)}</Text>
+            <Text style={{ fontSize: 22, textAlign: 'center', writingDirection: writingDir }}>
+              {KIND_EMOJI(account.kind)}
+            </Text>
             <Text
               style={{
                 color: theme.text,
@@ -350,7 +401,7 @@ export default function AccountsScreen() {
                 writingDirection: writingDir,
               }}
             >
-              {account.name}
+              {accountLabel(account)}
             </Text>
           </View>
 
@@ -396,56 +447,26 @@ export default function AccountsScreen() {
             onPress={() => router.push({ pathname: '/account-form', params: { id: account.id } })}
           />
 
-          <View style={{ ...rowStyle, alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <View style={{ ...rowStyle, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {account.archived === true ? (
-              <Pressable onPress={() => replaceDB(unarchiveAccount(db, account.id))} hitSlop={8}>
-                <Text
-                  style={{
-                    color: theme.primary,
-                    fontSize: 12,
-                    fontWeight: '800',
-                    textAlign: alignText,
-                    writingDirection: writingDir,
-                  }}
-                >
-                  ↩︎ {t('accounts.unarchive')}
-                </Text>
-              </Pressable>
+              <ActionPill
+                label={`↩︎ ${t('accounts.unarchive')}`}
+                onPress={() => replaceDB(unarchiveAccount(db, account.id))}
+              />
             ) : (
               <>
-                <Pressable
+                <ActionPill
+                  label={`🗄️ ${t('accounts.archive')}`}
                   onPress={() => {
                     closeMerge();
                     replaceDB(archiveAccount(db, account.id));
                     setSelectedId(null);
                   }}
-                  hitSlop={8}
-                >
-                  <Text
-                    style={{
-                      color: theme.primary,
-                      fontSize: 12,
-                      fontWeight: '800',
-                      textAlign: alignText,
-                      writingDirection: writingDir,
-                    }}
-                  >
-                    🗄️ {t('accounts.archive')}
-                  </Text>
-                </Pressable>
-                <Pressable onPress={() => openMerge(account.id)} hitSlop={8}>
-                  <Text
-                    style={{
-                      color: theme.primary,
-                      fontSize: 12,
-                      fontWeight: '800',
-                      textAlign: alignText,
-                      writingDirection: writingDir,
-                    }}
-                  >
-                    ⇄ {t('accounts.merge')}
-                  </Text>
-                </Pressable>
+                />
+                <ActionPill
+                  label={`⇄ ${t('accounts.merge')}`}
+                  onPress={() => openMerge(account.id)}
+                />
               </>
             )}
           </View>
@@ -476,7 +497,17 @@ export default function AccountsScreen() {
             justifyContent: 'center',
           }}
         >
-          <Text style={{ color: theme.onPrimary, fontSize: 20, fontWeight: '800' }}>+</Text>
+          <Text
+            style={{
+              color: theme.onPrimary,
+              fontSize: 20,
+              fontWeight: '800',
+              textAlign: 'center',
+              writingDirection: writingDir,
+            }}
+          >
+            +
+          </Text>
         </Pressable>
       }
     />
@@ -550,7 +581,14 @@ export default function AccountsScreen() {
   const sectionTitle = (
     <SectionTitle
       right={
-        <Text style={{ color: theme.muted, fontSize: 12, writingDirection: writingDir }}>
+        <Text
+          style={{
+            color: theme.muted,
+            fontSize: 12,
+            textAlign: alignText,
+            writingDirection: writingDir,
+          }}
+        >
           {t('accounts.count', { n: activeAccounts.length })}
         </Text>
       }
@@ -589,10 +627,31 @@ export default function AccountsScreen() {
   const archivedBlock =
     archivedAccounts.length > 0 ? (
       <>
-        <Pressable onPress={() => setArchivedOpen((open) => !open)} hitSlop={6}>
+        {/* طيّ الأرشيف: رأس قسم قابل للنقر — خلفية ناعمة وإطار كي يُقرأ كزر */}
+        <Pressable
+          onPress={() => setArchivedOpen((open) => !open)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: archivedOpen }}
+          style={({ pressed }) => ({
+            paddingVertical: 6,
+            paddingHorizontal: 12,
+            borderRadius: radius.input,
+            backgroundColor: theme.cardAlt,
+            borderWidth: 1,
+            borderColor: theme.cardBorder ?? theme.border,
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
           <SectionTitle
             right={
-              <Text style={{ color: theme.muted, fontSize: 12, writingDirection: writingDir }}>
+              <Text
+                style={{
+                  color: theme.muted,
+                  fontSize: 12,
+                  textAlign: 'center',
+                  writingDirection: writingDir,
+                }}
+              >
                 {archivedOpen ? '▴' : '▾'}
               </Text>
             }
@@ -605,7 +664,9 @@ export default function AccountsScreen() {
           ? archivedAccounts.map((account) => (
               <Card key={account.id} style={{ gap: 8 }}>
                 <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                  <Text style={{ fontSize: 16 }}>{KIND_EMOJI(account.kind)}</Text>
+                  <Text style={{ fontSize: 16, textAlign: 'center', writingDirection: writingDir }}>
+                    {KIND_EMOJI(account.kind)}
+                  </Text>
                   <Text
                     style={{
                       color: theme.muted,
@@ -616,13 +677,14 @@ export default function AccountsScreen() {
                       writingDirection: writingDir,
                     }}
                   >
-                    {account.name}
+                    {accountLabel(account)}
                   </Text>
                   <Text
                     style={{
                       color: theme.muted,
                       fontWeight: '800',
                       fontSize: 13.5,
+                      textAlign: alignText,
                       writingDirection: writingDir,
                     }}
                   >
@@ -637,23 +699,10 @@ export default function AccountsScreen() {
                     color={theme.muted}
                     bg={theme.cardAlt}
                   />
-                  <Pressable
+                  <ActionPill
+                    label={`↩︎ ${t('accounts.unarchive')}`}
                     onPress={() => replaceDB(unarchiveAccount(db, account.id))}
-                    hitSlop={8}
-                    style={{ flex: 1 }}
-                  >
-                    <Text
-                      style={{
-                        color: theme.primary,
-                        fontSize: 11.5,
-                        fontWeight: '800',
-                        textAlign: alignText,
-                        writingDirection: writingDir,
-                      }}
-                    >
-                      ↩︎ {t('accounts.unarchive')}
-                    </Text>
-                  </Pressable>
+                  />
                 </View>
               </Card>
             ))

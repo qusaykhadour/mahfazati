@@ -484,10 +484,10 @@ describe('الحدود — عناصر التحكّم مقابل الفواصل �
 });
 
 describe('layoutForLocale — الاتجاه من اللغة وحدها (بلا React)', () => {
-  it('ar ⇒ rtl/right/row-reverse وen ⇒ ltr/left/row', () => {
+  it('ar ⇒ dir ثابت ltr مع right/row-reverse، وen ⇒ ltr/left/row', () => {
     expect(layoutForLocale('ar')).toEqual({
       isRTL: true,
-      dir: 'rtl',
+      dir: 'ltr',
       row: 'row-reverse',
       textAlign: 'right',
       writingDirection: 'rtl',

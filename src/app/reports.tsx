@@ -10,8 +10,10 @@ import {
   Divider,
   Empty,
   Header,
+  ProgressBar,
   Screen,
   SectionTitle,
+  touch,
   useAppLayout,
   useTheme,
 } from '../components/ui';
@@ -37,7 +39,15 @@ import { topCategoriesForYear, yearSummaries } from '../lib/analytics';
 import type { YearSummary } from '../lib/analytics';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { getContentMaxWidth } from '../theme/design-tokens';
+
+/** اسم تصنيف معروض: يُترجم فقط إن كان افتراضياً ولم يعدّله المستخدم */
+function shownName(id: string, storedName: string, locale: string): string {
+  return isUntouchedDefault(id, storedName)
+    ? localizeDefaultName(id, storedName, locale)
+    : storedName;
+}
 
 /** صف سنة في «مقارنة السنوات»: ملخّص السنة + أعلى تصنيفاتها + الفرق عن السنة السابقة */
 interface YearRow extends YearSummary {
@@ -50,7 +60,7 @@ export default function ReportsScreen() {
   const { isRTL, rowStyle, textStyle } = useAppLayout();
   const alignText = textStyle.textAlign;
   const writingDir = textStyle.writingDirection;
-  const { t, categoryName, currencyLabel, locale } = useI18n();
+  const { t, currencyLabel, locale } = useI18n();
   const { db, theme } = useStore();
   const { width } = useWindowDimensions();
   const contentMaxWidth = getContentMaxWidth(width);
@@ -124,8 +134,8 @@ export default function ReportsScreen() {
       accessibilityRole="button"
       accessibilityLabel={t('reports.changeMonth')}
       style={{
-        width: 38,
-        height: 38,
+        width: touch.min,
+        height: touch.min,
         borderRadius: 999,
         backgroundColor: theme.card,
         borderWidth: 1,
@@ -148,8 +158,8 @@ export default function ReportsScreen() {
       accessibilityRole="button"
       accessibilityLabel={t('reports.changeMonth')}
       style={{
-        width: 38,
-        height: 38,
+        width: touch.min,
+        height: touch.min,
         borderRadius: 999,
         backgroundColor: theme.card,
         borderWidth: 1,
@@ -235,6 +245,8 @@ export default function ReportsScreen() {
             </Text>
             <Text
               style={{ color: theme.income, fontWeight: '800', fontSize: 14, textAlign: alignText, writingDirection: writingDir }}
+              numberOfLines={1}
+              adjustsFontSizeToFit
             >
               {formatMoney(income, 'SYP', { hidden: hide })}
             </Text>
@@ -245,6 +257,8 @@ export default function ReportsScreen() {
             </Text>
             <Text
               style={{ color: theme.expense, fontWeight: '800', fontSize: 14, textAlign: alignText, writingDirection: writingDir }}
+              numberOfLines={1}
+              adjustsFontSizeToFit
             >
               {formatMoney(expense, 'SYP', { hidden: hide })}
             </Text>
@@ -261,6 +275,8 @@ export default function ReportsScreen() {
                 textAlign: alignText,
                 writingDirection: writingDir,
               }}
+              numberOfLines={1}
+              adjustsFontSizeToFit
             >
               {formatMoney(net, 'SYP', { hidden: hide })}
             </Text>
@@ -268,7 +284,7 @@ export default function ReportsScreen() {
         </View>
 
         <SectionTitle
-          right={<Text style={{ color: theme.muted, fontSize: 11, writingDirection: writingDir }}>{t('reports.vsPrevious')}</Text>}
+          right={<Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>{t('reports.vsPrevious')}</Text>}
         >
           {t('reports.compareTitle')}
         </SectionTitle>
@@ -342,6 +358,8 @@ export default function ReportsScreen() {
                   textAlign: alignText,
                   writingDirection: writingDir,
                 }}
+                numberOfLines={1}
+                adjustsFontSizeToFit
               >
                 {formatMoney(compare.netChangeMinor, 'SYP', { sign: true, hidden: hide })}
               </Text>
@@ -365,9 +383,9 @@ export default function ReportsScreen() {
                       style={{ color: theme.text, fontSize: 12.5, flex: 1, textAlign: alignText, writingDirection: writingDir }}
                       numberOfLines={1}
                     >
-                      {categoryName({ id: row.categoryId, name: row.name })}
+                      {shownName(row.categoryId, row.name, locale)}
                     </Text>
-                    <Text style={{ color: theme.muted, fontSize: 11.5, writingDirection: writingDir }}>
+                    <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                       {formatMoney(row.currentMinor, 'SYP', { hidden: hide })}
                     </Text>
                     <Text
@@ -454,7 +472,7 @@ export default function ReportsScreen() {
                     >
                       {t('analytics.year', { y: row.year })}
                     </Text>
-                    <Text style={{ color: theme.muted, fontSize: 10.5, writingDirection: writingDir }}>
+                    <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection: writingDir }}>
                       {t('accounts.txs', { n: row.txCount })}
                     </Text>
                     <Text
@@ -516,16 +534,8 @@ export default function ReportsScreen() {
                     ))}
                   </View>
 
-                  {/* شريط بسيط: طول الصافي مقابل أكبر صافي بين السنوات (أخضر موجب/أحمر سالب) */}
-                  <View style={{ height: 6, borderRadius: 999, backgroundColor: theme.cardAlt, ...rowStyle }}>
-                    <View
-                      style={{
-                        width: `${barPercent}%`,
-                        backgroundColor: netTone,
-                        borderRadius: 999,
-                      }}
-                    />
-                  </View>
+                  {/* شريط النسبة من ui.tsx: يمتلئ من جهة اللغة (يمين بالعربية) */}
+                  <ProgressBar value={Math.min(1, barPercent / 100)} color={netTone} />
 
                   {/* أعلى 3 تصنيفات في تلك السنة — المصروف حسب التصنيف بالليرة */}
                   {row.top.length > 0 ? (
@@ -553,9 +563,9 @@ export default function ReportsScreen() {
                             }}
                             numberOfLines={1}
                           >
-                            {categoryName({ id: category.id, name: category.name })}
+                            {shownName(category.id, category.name, locale)}
                           </Text>
-                          <Text style={{ color: theme.muted, fontSize: 11, writingDirection: writingDir }}>
+                          <Text style={{ color: theme.muted, fontSize: 11, writingDirection: writingDir, textAlign: alignText }}>
                             {formatMoney(category.totalSypMinor, 'SYP', { hidden: hide })}
                           </Text>
                         </View>
@@ -606,24 +616,17 @@ export default function ReportsScreen() {
                         writingDirection: writingDir,
                       }}
                     >
-                      {categoryName({ id: slice.categoryId, name: slice.name })}
+                      {shownName(slice.categoryId, slice.name, locale)}
                     </Text>
-                    <Text style={{ color: theme.muted, fontSize: 12, writingDirection: writingDir }}>
+                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
                       {Math.round(slice.share * 100)}%
                     </Text>
-                    <Text style={{ color: theme.text, fontSize: 13, fontWeight: '800', writingDirection: writingDir }}>
+                    <Text style={{ color: theme.text, fontSize: 13, fontWeight: '800', textAlign: alignText, writingDirection: writingDir }}>
                       {formatMoney(slice.total, 'SYP', { hidden: hide })}
                     </Text>
                   </View>
-                  <View style={{ height: 6, borderRadius: 999, backgroundColor: theme.cardAlt, ...rowStyle }}>
-                    <View
-                      style={{
-                        width: `${Math.max(2, percent(slice.total, expense))}%`,
-                        backgroundColor: slice.color,
-                        borderRadius: 999,
-                      }}
-                    />
-                  </View>
+                  {/* شريط حصة التصنيف — يمتلئ من جهة اللغة */}
+                  <ProgressBar value={percent(slice.total, expense) / 100} color={slice.color} />
                 </View>
               ))}
             </Card>
@@ -643,9 +646,9 @@ export default function ReportsScreen() {
                   <Text
                     style={{ color: theme.text, fontSize: 13.5, flex: 1, textAlign: alignText, writingDirection: writingDir }}
                   >
-                    {categoryName({ id: slice.categoryId, name: slice.name })}
+                    {shownName(slice.categoryId, slice.name, locale)}
                   </Text>
-                  <Text style={{ color: theme.income, fontSize: 13, fontWeight: '800', writingDirection: writingDir }}>
+                  <Text style={{ color: theme.income, fontSize: 13, fontWeight: '800', textAlign: alignText, writingDirection: writingDir }}>
                     {formatMoney(slice.total, 'SYP', { hidden: hide })}
                   </Text>
                 </View>

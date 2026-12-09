@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandLogo } from './BrandLogo';
@@ -32,36 +32,86 @@ const LANGUAGE_CHOICES = [
  *
  * الحفظ مسؤولية هذه النافذة وحدها (لا منطق حفظ في `_layout`):
  *  - `setLocale(next)` → يكتب مفتاح اللغة في AsyncStorage (مسار `settings.tsx` نفسه).
- *  - `updateSettings({ hasChosenLanguage: true })` → يُحفظ مع بقية الإعدادات في
- *    المخزون المشفّر عبر `saveDB`، فلا تظهر النافذة مرة ثانية أبداً.
+ *  - حفظ العلم `hasChosenLanguage: true` عبر `updateSettings` → يُحفظ مع بقية
+ *    الإعدادات في المخزون المشفّر عبر `saveDB`، فلا تظهر النافذة مرة ثانية أبداً.
+ *
+ * ⚠️ عقد v3.7.2 — لا إغلاق بلا حفظ:
+ *  - ترتيب `confirm` إلزامي: `setLocale` (حالة الذاكرة فوراً) ← `await` للحفظ ← `onDone`.
+ *  - عند فشل الحفظ: محاولة ثانية واحدة، وإن فشلت تُبقى النافذة ظاهرة برسالة خطأ
+ *    من مفاتيح الترجمة الموجودة — ولا يُستدعى `onDone` إطلاقاً، فلا يُترك العلم
+ *    `false` فتعود النافذة عند الانتقال إلى `onboarding` أو بعد إعادة فتح التطبيق.
+ *  - `onDone` يُستدعى مرة واحدة فقط (`closedRef`)، والزر معطَّل أثناء الحفظ.
+ *  - لا حالة ظهور محلية في هذه النافذة: ظهورها في `_layout.tsx` مربوط بعلم
+ *    `hasChosenLanguage` وحده، فلا يمكن أن تختفي وحدها والعلم `false`.
  */
 export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
   const theme = useTheme();
   const layout = useAppLayout();
   const { t, locale, setLocale } = useI18n();
-  const { updateSettings } = useStore();
+  const { updateSettingsNow } = useStore();
   // النافذة ملء الشاشة فوق كل شيء: نحترم النوتش وشريط النظام بأنفسنا
   const insets = useSafeAreaInsets();
-  /** يمنع نقرتين متتاليتين على «متابعة» (حفظان متزامنان) */
+  /** يمنع نقرتين متتاليتين على «متابعة» (حفظان متزامنان) ويُبقي الزر معطَّلاً */
   const [saving, setSaving] = useState(false);
+  /** فشل الحفظ بعد المحاولة الثانية — النافذة تبقى ظاهرة ولا تُغلق */
+  const [saveFailed, setSaveFailed] = useState(false);
+  /** حارس إغلاق: `onDone` مرة واحدة فقط في عمر النافذة */
+  const closedRef = useRef(false);
+  /** حارس إعادة الدخول: يمنع حفظين متوازيين حتى قبل وصول حالة `saving` الجديدة */
+  const busyRef = useRef(false);
 
   const choose = useCallback(
     (next: Locale) => {
+      // أثناء الحفظ لا نغيّر الاختيار (وإلا حُفظت لغة وعُرضت أخرى)
       if (saving || next === locale) return;
+      setSaveFailed(false);
       // تطبيق فوري: النافذة (وكل التطبيق تحتها) يتبع اللغة المختارة من هذه اللحظة
       setLocale(next);
     },
     [locale, saving, setLocale]
   );
 
-  const confirm = useCallback(() => {
-    if (saving) return;
+  /**
+   * تثبيت الاختيار: حالة الذاكرة أولاً (`setLocale`) ← الحفظ الدائم مع `await`
+   * ← `onDone` فقط بعد النجاح. لا يوجد أي مسار آخر يُغلق النافذة.
+   * الحفظ يُعاد مرة واحدة عند الفشل العابر، ثم تُعرض رسالة من مفاتيح موجودة
+   * ويبقى الزر صالحاً لإعادة المحاولة يدوياً — بلا إغلاق يترك العلم `false`.
+   */
+  const confirm = useCallback(async () => {
+    if (busyRef.current || closedRef.current) return;
+    busyRef.current = true;
     setSaving(true);
-    // مثبّتة صراحةً حتى لو ضغط «متابعة» بلا تغيير (الافتراضي العربية)
+    setSaveFailed(false);
+
+    // ١) تحديث الحالة الفورية في الذاكرة قبل أي انتظار (تثبيت صريح حتى لو
+    //    ضغط «متابعة» بلا تغيير على الافتراضي العربي).
     setLocale(locale);
-    updateSettings({ hasChosenLanguage: true });
+
+    // ٢) الحفظ الدائم: `await` إلزامي — لا إغلاق قبل نجاحه.
+    const persist = async (): Promise<boolean> => {
+      try {
+        await updateSettingsNow({ hasChosenLanguage: true });
+        return true;
+      } catch {
+        // لا نرمي من معالج لمس: النافذة تعرض الخطأ وتحتفظ بالاختيار
+        return false;
+      }
+    };
+
+    // محاولة أولى ثم محاولة ثانية واحدة فقط عند الفشل
+    if (!(await persist()) && !(await persist())) {
+      setSaveFailed(true);
+      // نفتح الباب لمحاولة يدوية ثالثة: النافذة تبقى ظاهرة والعلم لم يُحفظ
+      busyRef.current = false;
+      setSaving(false);
+      return;
+    }
+
+    // ٣) الإغلاق بعد الحفظ فقط، ومرة واحدة
+    if (closedRef.current) return;
+    closedRef.current = true;
     onDone();
-  }, [locale, onDone, saving, setLocale, updateSettings]);
+  }, [locale, onDone, setLocale, updateSettingsNow]);
 
   return (
     <View
@@ -75,7 +125,8 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
         // فوق شاشة البداية (100) وبوابة القفل (40/60/70)، وتحت ستارة الخصوصية (9000)
         zIndex: 900,
         elevation: 900,
-        direction: layout.dir,
+        // لا `direction` هنا: الجذر في `_layout.tsx` يفرض LTR فيزيائياً،
+        // وترتيب العربية يأتي من `layout.rowStyle` على الصفوف وحدها (بلا انعكاس مزدوج).
       }}
     >
       <ScrollView
@@ -113,7 +164,7 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
           <Text
             style={[
               layout.textStyle,
-              { color: theme.text, fontSize: 24, fontWeight: '900', textAlign: 'center' },
+              { color: theme.text, fontSize: 24, fontWeight: '900' },
             ]}
           >
             {t('firstRun.title')}
@@ -121,7 +172,7 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
           <Text
             style={[
               layout.textStyle,
-              { color: theme.muted, fontSize: 13, lineHeight: 21, textAlign: 'center' },
+              { color: theme.muted, fontSize: 13, lineHeight: 21 },
             ]}
           >
             {t('firstRun.subtitle')}
@@ -136,21 +187,24 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
                 key={choice.value}
                 onPress={() => choose(choice.value)}
                 accessibilityRole="radio"
-                accessibilityState={{ selected: active }}
+                accessibilityState={{ selected: active, disabled: saving }}
                 accessibilityLabel={label}
-                style={{
-                  minHeight: touch.large,
-                  ...layout.rowStyle,
-                  alignItems: 'center',
-                  gap: spacing[3],
-                  paddingVertical: spacing[3] + 2,
-                  paddingHorizontal: spacing[4],
-                  borderRadius: radius.card,
-                  borderWidth: borderWidth.selected,
-                  // ذهبي عند الاختيار، وإطار الحقل القياسي (واضح في الفاتح) بلا اختيار
-                  borderColor: active ? theme.gold : theme.cardBorder ?? theme.border,
-                  backgroundColor: active ? theme.goldSoft : theme.cardAlt,
-                }}
+                style={[
+                  layout.rowStyle,
+                  {
+                    minHeight: touch.large,
+                    alignItems: 'center',
+                    gap: spacing[3],
+                    paddingVertical: spacing[3] + 2,
+                    paddingHorizontal: spacing[4],
+                    borderRadius: radius.card,
+                    borderWidth: borderWidth.selected,
+                    // ذهبي عند الاختيار، وإطار الحقل القياسي (واضح في الفاتح) بلا اختيار
+                    borderColor: active ? theme.gold : theme.cardBorder ?? theme.border,
+                    backgroundColor: active ? theme.goldSoft : theme.cardAlt,
+                    opacity: saving ? 0.7 : 1,
+                  },
+                ]}
               >
                 {/* قرص الاختيار: نقطة ذهبية ممتلئة عند الاختيار */}
                 <View
@@ -233,40 +287,62 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
             </Text>
           </View>
 
+          {/* فشل الحفظ: تبقى النافذة ظاهرة والاختيار محفوظاً في الذاكرة،
+              والزر يتحول إلى «إعادة المحاولة» — لا إغلاق يترك العلم false */}
+          {saveFailed ? (
+            <Text
+              style={[
+                layout.textStyle,
+                { color: theme.expense, fontSize: 12, lineHeight: 19 },
+              ]}
+            >
+              {t('errors.boundaryBody')}
+            </Text>
+          ) : null}
+
           {/* زر المتابعة: primary/onPrimary مع حدّ ذهبي رفيع (لا زر بلا خلفية أو حدود) */}
           <Pressable
-            onPress={confirm}
+            onPress={() => void confirm()}
             disabled={saving}
             accessibilityRole="button"
-            accessibilityLabel={t('firstRun.continue')}
-            style={({ pressed }) => ({
-              minHeight: touch.comfortable,
-              ...layout.rowStyle,
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: spacing[2],
-              paddingHorizontal: spacing[4],
-              borderRadius: radius.button,
-              backgroundColor: theme.primary,
-              borderWidth: borderWidth.selected,
-              borderColor: theme.gold,
-              opacity: saving ? 0.6 : pressed ? 0.85 : 1,
-            })}
+            accessibilityState={{ disabled: saving, busy: saving }}
+            accessibilityLabel={saveFailed ? t('errors.retry') : t('firstRun.continue')}
+            style={({ pressed }) => [
+              layout.rowStyle,
+              {
+                minHeight: touch.comfortable,
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: spacing[2],
+                paddingHorizontal: spacing[4],
+                borderRadius: radius.button,
+                backgroundColor: theme.primary,
+                borderWidth: borderWidth.selected,
+                borderColor: theme.gold,
+                opacity: saving ? 0.6 : pressed ? 0.85 : 1,
+              },
+            ]}
           >
             <Text
               style={[
                 layout.textStyle,
-                { color: theme.onPrimary, fontSize: 15.5, fontWeight: '900', textAlign: 'center' },
+                {
+                  color: theme.onPrimary,
+                  fontSize: 15.5,
+                  fontWeight: '900',
+                  // زر CTA: نصّه في وسط الزر في اللغتين — لا محاذاة جانب محذوف
+                  textAlign: 'center',
+                },
               ]}
             >
-              {t('firstRun.continue')}
+              {saveFailed ? t('errors.retry') : t('firstRun.continue')}
             </Text>
           </Pressable>
 
           <Text
             style={[
               layout.textStyle,
-              { color: theme.muted, fontSize: 10.5, lineHeight: 17, textAlign: 'center' },
+              { color: theme.muted, fontSize: 10.5, lineHeight: 17 },
             ]}
           >
             {t('firstRun.changeLater')}

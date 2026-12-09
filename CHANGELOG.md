@@ -1,5 +1,29 @@
 # Changelog
 
+## [3.7.2] — 2026-12-09
+
+Root-cause release: **the app lock is PIN-first on every device** — the PIN and the lock can be set even when the hardware has no biometric sensor or nothing enrolled, with biometrics left as an optional second layer. The entry countdown screen is gone (one user = instant entry), the language chooser is pinned to one appearance per installation, the default account/category names are translated at display time, and the double direction reflection is fixed **in the contract itself** (`dir` is always `'ltr'`; the Arabic order comes from `flexDirection` alone). `versionCode` **12**. No storage format, no KDF figure and no permission changed.
+
+### Added
+- **`src/lib/default-names.ts`**: default account/category names are translated **at display time by their stable id** (`acc-cash` → `Cash`, `acc-cash-usd` → `Cash USD`, `cat-food` → `Food`) instead of an English copy being written into the store. `isUntouchedDefault()` keeps any name the user edited (`محفظتي الجيب`) exactly as typed, in both languages.
+- **`computeLockAvailability()`** (`src/lib/lock-guard.ts`): one pure contract shared by the settings screen, the lock gate and the tests — `canSetPin` / `canEnableLock` are `true` on every device, and only `biometricOffered` depends on `hasHardwareAsync()` / `isEnrolledAsync()`.
+- **`autoEntryPlan()`** (`src/lib/boot.ts`): one pure entry decision — one user is **instant** (`delayMs: 0`) whatever the number of spaces, several users get a silent auto-entry, and no state ever returns a visible countdown.
+- **`shouldShowLanguageFirstRun()`** (`src/lib/storage.ts`): the language gate reads `Settings.hasChosenLanguage` alone; a missing, `false` or malformed value still shows the chooser, `true` never does.
+- **Four new Jest contracts** under `src/lib/__tests__/` — `v372-pin-lock-independent.test.ts`, `v372-language-first-run.test.ts`, `v372-instant-entry.test.ts`, `v372-default-names.test.ts`: **4 suites / 31 tests**, including source-text guards so a screen can never branch the lock on `biometric.enrolled` again, and the language modal may never close before the flag is persisted.
+
+### Changed
+- **PIN lock is independent of biometrics** (`src/lib/lock-guard.ts`, `src/app/settings.tsx`, `src/components/LockGate.tsx`): the old `canLock = biometric.enrolled || pinSet` gate is gone. A tablet or phone with no fingerprint (the Redmi Pad 2 case) can now enable the app lock, where biometrics stay an optional second layer.
+- **Countdown screen removed, instant entry** (`src/lib/boot.ts`, `src/app/profiles.tsx`, `src/app/_layout.tsx`, `src/app/index.tsx`, `src/components/UserGate.tsx`): the `AUTO_ENTER_SECONDS` countdown is gone, and `bootTarget()` never routes to `/profiles` — the user choice moved to the `UserGate` inside `LockGate`, so one user lands on Home immediately.
+- **Language chooser pinned to once per installation** (`src/components/LanguageFirstRunModal.tsx`): the modal now `await`s `updateSettings({ hasChosenLanguage: true })` **before** `onDone()`, so it is never dismissed before the flag reaches the encrypted settings store.
+- **Direction contract carries the fix** (`src/theme/design-tokens.ts` → `layoutForLocale`, `src/lib/direction.ts` → `resolveRow`, `src/lib/rtl.ts` → `computeRtlLayout`): `dir` is always `'ltr'`; the Arabic order and alignment come from `row-reverse`, `textAlign: 'right'` and `writingDirection: 'rtl'`, and `resolveRow()` ignores the device direction on purpose — the double reflection is removed at the source, not worked around per screen.
+- **One brand logo, light-mode polish, explicit action buttons**: a single `BrandLogo` everywhere, contrast/border polish for the light theme, and every action button carries a background or a border (no invisible button on a white card).
+- `expo.version` → **3.7.2** and `android.versionCode` → **12** (`package.json` bumped to match; no dependency version was touched).
+- `scripts/verify-docs-sync.cjs`: check 3 now pins `versionCode` **12** (`/versionCode[^0-9]{0,12}12\b/`), and no other check was weakened or removed.
+
+### Notes
+- **No Android build was run locally** — no `gradlew`, no `expo prebuild`, no local signing. The signed APK/AAB are produced only by GitHub Actions on a `v*` tag.
+- Test and gate figures are recorded only where they were actually run: the four new contracts (4 suites / 31 tests), the updated direction and design-token suites (2 suites / 49 tests), the updated boot suite (1 suite / 9 tests) and `node scripts/verify-docs-sync.cjs`. The coordinator runs the full `npx tsc --noEmit` and `npm test` once after the merge.
+
 ## [3.7.1] — 2026-12-09
 
 Design + first-run release: the app gains a real **light** identity (**Royal Ivory & Emerald Light**) that matches the dark Royal Emerald one, a single **`BrandLogo`** everywhere, a **first-run language chooser**, and a complete **RTL/LTR** pass over every screen, modal, form and navigation surface. `versionCode` **11**. No data logic, no validation rule and no storage format changed.

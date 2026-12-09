@@ -143,7 +143,7 @@ export default function ImportCsvScreen() {
         <>
           <SectionTitle
             right={
-              <Text style={{ color: theme.muted, fontSize: 11 }}>
+              <Text style={{ color: theme.muted, fontSize: 11, ...textStyle }}>
                 {`${parsed.header.length} · ${parsed.delimiter === '\t' ? 'TAB' : parsed.delimiter}`}
               </Text>
             }
@@ -178,7 +178,7 @@ export default function ImportCsvScreen() {
 
           <SectionTitle
             right={
-              <Text style={{ color: theme.muted, fontSize: 11 }}>
+              <Text style={{ color: theme.muted, fontSize: 11, ...textStyle }}>
                 {`${t('csv.rowsOk', { n: ready.length })} · ${t('csv.rowsDuplicate', { n: duplicates })} · ${t(
                   'csv.rowsRejected',
                   { n: rejected }
@@ -205,7 +205,7 @@ export default function ImportCsvScreen() {
                 return (
                   <View key={`${item.row}-${item.fingerprint}`} style={{ gap: 2 }}>
                     <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                      <Text style={{ color: theme.muted, fontSize: 10.5 }}>
+                      <Text style={{ color: theme.muted, fontSize: 10.5, ...textStyle }}>
                         {t('csv.rowLabel', { n: item.row })}
                       </Text>
                       <Text style={{ flex: 1, color: theme.text, fontSize: 12.5, ...textStyle }} numberOfLines={1}>
@@ -218,6 +218,7 @@ export default function ImportCsvScreen() {
                             color: item.kind === 'income' ? theme.income : theme.expense,
                             fontSize: 11.5,
                             fontWeight: '800',
+                            ...textStyle,
                           }}
                         >
                           {item.kind === 'income' ? '+' : '-'}
@@ -225,7 +226,7 @@ export default function ImportCsvScreen() {
                         </Text>
                       ) : null}
                       {badge ? (
-                        <Text style={{ color: tone, fontSize: 10, fontWeight: '800' }}>{badge}</Text>
+                        <Text style={{ color: tone, fontSize: 10, fontWeight: '800', ...textStyle }}>{badge}</Text>
                       ) : null}
                     </View>
                     {!item.ok && item.reason ? (

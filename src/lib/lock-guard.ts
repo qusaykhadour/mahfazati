@@ -370,3 +370,54 @@ export async function clearPersistedUnlock(): Promise<void> {
 export async function peekPersistedLockState(): Promise<PersistedLockState> {
   return readLockState();
 }
+
+/* ---------- توفّر القفل: الرمز (PIN) أولاً، والبصمة طبقة إضافية اختيارية ---------- */
+
+export interface LockAvailabilityInput {
+  /** هل الجهاز يملك بصمة (hasHardwareAsync) */
+  biometricAvailable: boolean;
+  /** هل توجد بصمة مسجّلة (isEnrolledAsync) */
+  biometricEnrolled: boolean;
+  /** هل رمز PIN مضبوط؟ */
+  pinSet: boolean;
+}
+
+export interface LockAvailability {
+  /** هل يجوز ضبط رمز PIN؟ — دائماً true على كل جهاز */
+  canSetPin: boolean;
+  /** هل يجوز تفعيل قفل التطبيق؟ — دائماً true على كل جهاز */
+  canEnableLock: boolean;
+  /** هل تُعرض البصمة كخيار ثانوي إضافي؟ (توفّرها وحدها يقرر) */
+  biometricOffered: boolean;
+}
+
+/**
+ * العقد النقي الوحيد لحساب «هل يمكن تأمين التطبيق؟» — يستعمله كود الإعدادات
+ * وشاشة القفل والاختبارات، فلا يوجد شرط يدوي مكرّر على `biometric.enrolled`
+ * أو `pinSet` في أي شاشة.
+ *
+ * لماذا `canSetPin` و`canEnableLock` ثابتتان على `true` دائماً (وهذا هو إصلاح
+ * العطل الأمني/الوظيفي):
+ *  - **البصمة طبقة إضافية اختيارية، لا شرط لوجود القفل.** جهاز بلا بصمة أصلاً
+ *    (مثل Redmi Pad 2)، أو جهاز بصمته معطّلة/غير مسجّلة بتعطّل مؤقت في إعدادات
+ *    النظام، يجب أن يبقى قادراً على تأمين تطبيقه برمز PIN. أي شرط يربط تفعيل
+ *    القفل بـ`hasHardwareAsync`/`isEnrolledAsync` يجعل الحماية حكراً على أجهزة
+ *    بعينها، ويدفع المستخدم إلى تعطيل القفل كلياً — وهذا أسوأ أمنياً من رمز
+ *    ضعيف. رمز PIN مستقل تماماً عن العتاد: يعمل على كل جهاز.
+ *  - `pinSet` لا يمنع التفعيل: تفعيل القفل بلا رمز بعد مسار صحيح (تفتح الإعدادات
+ *    نموذج ضبط الرمز فوراً)، والحارس الأخير في شاشة القفل يفتح التطبيق بدل حبس
+ *    المستخدم إن انتهى الأمر بلا أي وسيلة فتح.
+ *  - `biometricOffered` هي **الوحيدة** التي تتأثر بتوفّر البصمة: بها وحدها يُعرض
+ *    زر البصمة الثانوي في شاشة القفل وصفّها الاختياري في الإعدادات.
+ * كل المدخلات تُعالَج كقيم منطقية صريحة: أي قيمة غير `true` تُعتبر `false`
+ * (لا نُعلن توفّر بصمة بناءً على قيمة فاسدة أو `undefined`).
+ */
+export function computeLockAvailability(input: LockAvailabilityInput): LockAvailability {
+  const available = input?.biometricAvailable === true;
+  const enrolled = input?.biometricEnrolled === true;
+  return {
+    canSetPin: true,
+    canEnableLock: true,
+    biometricOffered: available && enrolled,
+  };
+}

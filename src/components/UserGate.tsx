@@ -1,15 +1,26 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Btn, Tag, useAppLayout, useTheme } from './ui';
 import { BrandLogo } from './BrandLogo';
 import { useI18n } from '../lib/i18n';
+import { autoEntryPlan } from '../lib/boot';
+import { hasPinSet } from '../lib/pin-crypto';
 import { listUsers, spacesOfUser, type UserMeta } from '../lib/profiles';
 
 /** صفّ في البوابة: المستخدم + عدد مساحاته (يُقرأ مرة واحدة عند الفتح) */
 interface GateRow {
   user: UserMeta;
   spaces: number;
+}
+
+/**
+ * المستخدم الأساسي: مدير الجهاز إن وُجد، وإلا أول مستخدم في الفهرس.
+ * هو هدف «الدخول التلقائي الصامت» عند تعدّد المستخدمين — بلا أي واجهة عدّاد.
+ */
+function primaryRow(rows: GateRow[]): GateRow | null {
+  const admin = rows.find((row) => row.user.isAdmin === true);
+  return admin ?? rows[0] ?? null;
 }
 
 /** حالة قراءة القائمة: تحميل / جاهزة / فشل — الفشل لا يحبس المستخدم أبداً */
@@ -24,9 +35,17 @@ type GateState =
  * البيانات الوحيدة المعروضة هنا: الاسم، وهل هو مدير الجهاز، وعدد مساحاته —
  * لا شيء من محتوى أي مساحة، فلا تتسرّب بيانات مستخدم قبل التحقق منه.
  *
+ * ⏱️ **دخول تلقائي صامت** (بلا أي واجهة عدّاد): بعد قراءة القائمة يُراجع القرار
+ * من `autoEntryPlan` في `boot.ts`، فإن كان `silent-auto` دخل بالمستخدم الأساسي
+ * (مدير الجهاز، وإلا أول مستخدم) بعد `delayMs`: صفر للمحمي بـ PIN كي يُطلب الرمز
+ * فوراً، وإلا ٨٠٠ مللي ثانية كمهلة لمسة إلغاء. أي تفاعل من المستخدم (لمس/تمرير/
+ * اختيار صف/إعادة محاولة) يُلغي المؤقّت نهائياً لهذه الزيارة، وتفكيك المكوّن
+ * يُنظّف المؤقّت في `return`. القائمة تبقى ظاهرة وقابلة للنقر دائماً.
+ *
  * ⚠️ لا يوجد هنا أي زر تخطٍّ («المتابعة بالمستخدم الحالي») ولا مسار يدخل التطبيق
- * بلا اختيار مستخدم: البوابة اختيار فقط. و`LockGate` لا يركّب هذه البوابة إطلاقاً
- * قبل نجاح قفل الجهاز (بصمة/رمز الشاشة) إن كان الجهاز محمياً، فلا يُكشف اسم أحد.
+ * بلا اختيار مستخدم: البوابة اختيار فقط (والاختيار قد يقع تلقائياً بالأساسي).
+ * و`LockGate` لا يركّب هذه البوابة إطلاقاً قبل نجاح قفل الجهاز (بصمة/رمز الشاشة)
+ * إن كان الجهاز محمياً، فلا يُكشف اسم أحد.
  *
  * الفشل مفتوح (fail open) بمعناه الآمن: إن تعذّرت قراءة الفهرس أو كان فارغاً يظهر
  * زر إعادة المحاولة فقط — لا شاشة بيضاء دائمة ولا تجاوز للتحقق.
@@ -40,6 +59,11 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
   /** معرّف المستخدم المختار — يمنع نقرتين متتاليتين إطلاق عمليتين */
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+
+  /** مؤقّت الدخول التلقائي الصامت (واحد فقط، يُنظَّف دائماً) */
+  const autoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** ألغى المستخدم الدخول التلقائي لهذه الزيارة (أي تفاعل) */
+  const autoCancelledRef = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -62,6 +86,20 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
     };
   }, [nonce]);
 
+  /** مسح مؤقّت الدخول التلقائي — يُستدعى عند كل إلغاء وعند التفكيك */
+  const clearAutoTimer = useCallback(() => {
+    if (autoTimerRef.current !== null) {
+      clearTimeout(autoTimerRef.current);
+      autoTimerRef.current = null;
+    }
+  }, []);
+
+  /** أي تفاعل من المستخدم يلغي الدخول التلقائي نهائياً لهذه الزيارة */
+  const cancelAutoEnter = useCallback(() => {
+    autoCancelledRef.current = true;
+    clearAutoTimer();
+  }, [clearAutoTimer]);
+
   const pick = useCallback(
     (userId: string) => {
       if (pickedId) return;
@@ -71,7 +109,50 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
     [onPicked, pickedId]
   );
 
-  const retry = useCallback(() => setNonce((value) => value + 1), []);
+  /** مرجع أحدث `pick` لمؤقّت الدخول التلقائي: لا يُعاد ضبط المؤقّت مع كل تصيير */
+  const pickRef = useRef(pick);
+  useEffect(() => {
+    pickRef.current = pick;
+  }, [pick]);
+
+  /**
+   * المؤقّت الصامت: يُقرأ القرار من `autoEntryPlan` (مصدر واحد للحقيقة) ثم يدخل
+   * بالمستخدم الأساسي بعد `delayMs` — بلا أي عدّاد مرئي. لا يعمل إلا والقائمة جاهزة،
+   * ولا يبدأ إن سبق للمستخدم أن تفاعل. التنظيف في `return` يمسح المؤقّت دائماً،
+   * فيبقى المؤقّت معلّقاً إن كان `hasPinSet` بطيئاً.
+   */
+  useEffect(() => {
+    if (state.status !== 'ready') return;
+    if (autoCancelledRef.current) return;
+    const primary = primaryRow(state.rows);
+    if (!primary) return;
+    let alive = true;
+    void (async () => {
+      // الرمز مفتاح واحد للجهاز كله (SecureStore) — وُجوده يعني «محمي بـ PIN»
+      const pinProtected = await hasPinSet().catch(() => false);
+      if (!alive || autoCancelledRef.current) return;
+      const plan = autoEntryPlan({
+        userCount: state.rows.length,
+        spaceCount: primary.spaces,
+        pinProtected,
+      });
+      if (plan.mode === 'manual') return;
+      autoTimerRef.current = setTimeout(() => {
+        autoTimerRef.current = null;
+        if (!alive || autoCancelledRef.current) return;
+        pickRef.current(primary.user.id);
+      }, plan.delayMs);
+    })();
+    return () => {
+      alive = false;
+      clearAutoTimer();
+    };
+  }, [state, clearAutoTimer]);
+
+  const retry = useCallback(() => {
+    cancelAutoEnter();
+    setNonce((value) => value + 1);
+  }, [cancelAutoEnter]);
 
   const rows = state.status === 'ready' ? state.rows : [];
 
@@ -80,6 +161,9 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
       <ScrollView
         contentContainerStyle={{ padding: 22, gap: 14, flexGrow: 1 }}
         showsVerticalScrollIndicator={false}
+        // أي لمس أو تمرير = «لا تستعجلني»: يُلغى المؤقّت الصامت فوراً
+        onTouchStart={cancelAutoEnter}
+        onScrollBeginDrag={cancelAutoEnter}
       >
         {/* الترويسة: الهوية البصرية ثم سؤال واحد واضح */}
         <View style={{ alignItems: 'center', gap: 10, paddingTop: 10 }}>
@@ -138,7 +222,11 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
           return (
             <Pressable
               key={user.id}
-              onPress={() => pick(user.id)}
+              onPress={() => {
+                // نقرة صريحة على مستخدم تُلغي الدخول التلقائي قبل الاختيار
+                cancelAutoEnter();
+                pick(user.id);
+              }}
               disabled={pickedId !== null}
               accessibilityRole="button"
               accessibilityLabel={user.name}

@@ -4,39 +4,44 @@ import ar from '../i18n/ar.json';
 import en from '../i18n/en.json';
 
 /**
- * اختبارات اتجاه الواجهة — الإصلاح الحاسم بعد التجربة على جهاز حقيقي:
- * يعكس Yoga اتجاه `row` تلقائياً حسب لغة *النظام*، فيظهر التطبيق بالاتجاه
- * المعاكس للغة المختارة. resolveRow يعوّض ذلك فيبقى الاتجاه تابعاً للتطبيق.
+ * اختبارات اتجاه الواجهة — العقد النهائي في v3.7.2.
+ *
+ * تاريخ المشكلة: كان `resolveRow` يعوّض عن انعكاس Yoga حسب لغة *النظام*، وبعد أن
+ * صار الجذر يفرض `direction: 'ltr'` دائماً لم يبقَ انعكاس من Yoga ليعوّضه، فصار
+ * التعويض نفسه هو سبب **الانعكاس المزدوج**.
+ *
+ * العقد اليوم: `resolveRow` يتجاهل اتجاه النظام كلياً ويُعيد `row-reverse` للعربية
+ * و`row` للإنجليزية — أي أن الصفّ المرئي يتبع لغة التطبيق وحدها، بلا أي اعتماد على
+ * لغة الهاتف ولا على `I18nManager`.
  */
 
-/** محاكاة انعكاس Yoga: هل يظهر الصف من اليمين لليسار فعلاً؟ */
-function visualIsRTL(value: 'row' | 'row-reverse', nativeRTL: boolean): boolean {
-  return nativeRTL ? value === 'row' : value === 'row-reverse';
+/** الصفّ المرئي: الجذر LTR دائماً، فـ`row-reverse` هي وحدها التي تعني «من اليمين» */
+function visualIsRTL(value: 'row' | 'row-reverse'): boolean {
+  return value === 'row-reverse';
 }
 
-describe('resolveRow — الاتجاه تابع للغة التطبيق لا للنظام', () => {
-  it('عربية + نظام عربي ⇒ row', () => {
-    expect(resolveRow(true, true)).toBe('row');
-  });
-
-  it('عربية + نظام إنجليزي ⇒ row-reverse (حالة الجهاز المشكو منها)', () => {
+describe('resolveRow — الاتجاه تابع للغة التطبيق ولا يتأثر بلغة النظام', () => {
+  it('العربية ⇒ row-reverse في كل الحالات (نظام عربي أو إنجليزي)', () => {
+    expect(resolveRow(true, true)).toBe('row-reverse');
     expect(resolveRow(true, false)).toBe('row-reverse');
   });
 
-  it('إنجليزية + نظام إنجليزي ⇒ row', () => {
+  it('الإنجليزية ⇒ row في كل الحالات (نظام عربي أو إنجليزي)', () => {
     expect(resolveRow(false, false)).toBe('row');
+    expect(resolveRow(false, true)).toBe('row');
   });
 
-  it('إنجليزية + نظام عربي ⇒ row-reverse (يمنع انقلاب الإنجليزية)', () => {
-    expect(resolveRow(false, true)).toBe('row-reverse');
-  });
-
-  it('النتيجة المرئية في الحالات الأربع كلها مطابقة للغة المختارة', () => {
+  it('النتيجة المرئية في الحالات الأربع كلها مطابقة للغة المختارة (بلا انعكاس مزدوج)', () => {
     for (const isRTL of [true, false]) {
       for (const native of [true, false]) {
-        expect(visualIsRTL(resolveRow(isRTL, native), native)).toBe(isRTL);
+        expect(visualIsRTL(resolveRow(isRTL, native))).toBe(isRTL);
       }
     }
+  });
+
+  it('اتجاه النظام لا يغيّر النتيجة إطلاقاً (nativeRTL مُهمَل بقصد)', () => {
+    expect(resolveRow(true, false)).toBe(resolveRow(true, true));
+    expect(resolveRow(false, false)).toBe(resolveRow(false, true));
   });
 });
 

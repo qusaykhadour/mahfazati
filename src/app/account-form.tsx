@@ -15,18 +15,32 @@ import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount } f
 import { accountBalance } from '../lib/selectors';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import type { AccountKind, Currency } from '../lib/types';
+
+/**
+ * اسم معروض لحساب افتراضي: يُترجم فقط إن لم يعدّله المستخدم.
+ * المنطق كله في `src/lib/default-names.ts` — استدعاء بلا نسخ.
+ */
+function shownName(id: string, storedName: string, locale: string): string {
+  return isUntouchedDefault(id, storedName)
+    ? localizeDefaultName(id, storedName, locale)
+    : storedName;
+}
 
 export default function AccountFormScreen() {
   const { db, addAccount, updateAccount, removeAccount, setAccountArchived } = useStore();
-  const { t, currencyLabel } = useI18n();
+  const { t, currencyLabel, locale } = useI18n();
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = db.accounts.find((a) => a.id === id);
 
-  const [name, setName] = useState(existing?.name ?? '');
+  // الحساب الافتراضي غير المعدَّل يظهر بلغة الواجهة (الاسم المخزَّن يبقى كما هو)
+  const [name, setName] = useState(
+    existing ? shownName(existing.id, existing.name, locale) : ''
+  );
   const [kind, setKind] = useState<AccountKind>(existing?.kind ?? 'cash');
   const [currency, setCurrency] = useState<Currency>(existing?.currency ?? 'SYP');
   const [opening, setOpening] = useState(

@@ -22,6 +22,7 @@ import { getContentMaxWidth } from '../theme/design-tokens';
 import Constants from 'expo-constants';
 import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, type StoredBackup } from '../lib/backups';
 import { checkBiometric, type BiometricStatus } from '../lib/security';
+import { computeLockAvailability } from '../lib/lock-guard';
 import { fetchRatesSafe, type FetchedRates } from '../lib/rates';
 import { parseImportedDB } from '../lib/storage';
 import { preservePrivacySettings } from '../lib/privacy-settings';
@@ -448,6 +449,12 @@ export default function SettingsScreen() {
     label: t('lock.fingerprint'),
   });
   const [securityMsg, setSecurityMsg] = useState('');
+  /**
+   * تفعيل القفل بانتظار ضبط الرمز: صار `lockEnabled` مفعّلاً والرمز غير مضبوط بعد،
+   * ونموذج ضبط الرمز مفتوح لهذا السبب وحده. إلغاؤه يعيد القفل إلى «معطّل» — فلا يبقى
+   * قفل بلا أي وسيلة فتح.
+   */
+  const [lockPinPending, setLockPinPending] = useState(false);
 
   useEffect(() => {
     checkBiometric().then(setBiometric);
@@ -804,11 +811,72 @@ export default function SettingsScreen() {
       .catch(() => setPinSet(false));
   }, []);
 
+  /**
+   * عقد توفّر القفل الوحيد (من `lock-guard`): رمز PIN متاح على **كل** جهاز،
+   * والبصمة طبقة إضافية اختيارية تُعرض فقط عندما تكون متاحة ومسجّلة معاً.
+   * لا شرط يدوي على `biometric.enrolled` ولا على `pinSet` بعد هذا الموضع — كل القرار
+   * يأتي من هذه الدالة النقية وحدها.
+   */
+  const lockAvailability = computeLockAvailability({
+    biometricAvailable: biometric.available,
+    biometricEnrolled: biometric.enrolled,
+    pinSet: pinSet === true,
+  });
+
   const resetPinForm = () => {
     setPinMode('idle');
     setPinCurrent('');
     setPinNext('');
     setPinConfirm('');
+  };
+
+  /** رسالة حالة القفل المفعّل: البصمة إن كانت متاحة، وإلا رمز PIN (المتاح دائماً) */
+  const lockOnMessage = () =>
+    lockAvailability.biometricOffered
+      ? t('security.on', { label: biometric.label })
+      : t('security.pin.enabled');
+
+  /**
+   * تبديل قفل التطبيق — لا يُمنع على أي جهاز إطلاقاً.
+   * البصمة لا تُشترط هنا: رمز PIN يعمل على كل جهاز. إن لم يكن الرمز مضبوطاً يُفتح
+   * نموذج ضبطه **فوراً** بدل منع المستخدم من تفعيل الحماية. ولأن القفل يُفعّل من أول
+   * لحظة، فإن إلغاء النموذج أو إغلاقه بلا رمز يعيده إلى «معطّل» — لا يبقى قفل بلا
+   * وسيلة فتح (وحارس شاشة القفل يفتح التطبيق كملاذ أخير إن حدث ذلك بأي حال).
+   */
+  const setLockEnabled = async (wantsLock: boolean) => {
+    updateSettings({ lockEnabled: wantsLock });
+    if (!wantsLock) {
+      // تعطيل القفل يُغلق نموذج الرمز الذي فُتح من أجله فقط (لا يمسّ نموذجاً قائماً)
+      if (lockPinPending) {
+        setLockPinPending(false);
+        resetPinForm();
+      }
+      setSecurityMsg(t('security.off'));
+      return;
+    }
+    // قراءة حديثة لحالة الرمز بدل الاعتماد على حالة لم تُقرأ من التخزين بعد
+    const hasPin = pinSet === true ? true : await hasPinSet().catch(() => false);
+    if (hasPin) {
+      setPinSet(true);
+      setLockPinPending(false);
+      setSecurityMsg(lockOnMessage());
+      return;
+    }
+    setLockPinPending(true);
+    setPinMsg('');
+    setPinMode('set');
+    setSecurityMsg(t('security.pin.note'));
+  };
+
+  /** إلغاء نموذج الرمز: لو كان مفتوحاً بسبب تفعيل القفل، يُعاد القفل إلى «معطّل» */
+  const cancelPinForm = () => {
+    resetPinForm();
+    setPinMsg('');
+    if (lockPinPending) {
+      setLockPinPending(false);
+      updateSettings({ lockEnabled: false });
+      setSecurityMsg(t('security.off'));
+    }
   };
 
   /** تعيين / تغيير / إزالة رمز القفل — كل الرسائل من مفاتيح الترجمة */
@@ -828,6 +896,12 @@ export default function SettingsScreen() {
       if (pinMode === 'set') {
         await setPin(pinNext);
         setPinMsg(t('security.pin.saved'));
+        if (lockPinPending) {
+          // اكتمل شرط القفل: صار له وسيلة فتح فعلياً، فيبقى مفعّلاً
+          setLockPinPending(false);
+          updateSettings({ lockEnabled: true });
+          setSecurityMsg(lockOnMessage());
+        }
       } else if (pinMode === 'change') {
         const ok = await changePin(pinCurrent, pinNext);
         if (!ok) {
@@ -843,6 +917,12 @@ export default function SettingsScreen() {
         }
         await clearPin();
         setPinMsg(t('security.pin.removed'));
+        // حذف آخر وسيلة فتح: القفل مفعّل والبصمة غير متاحة ⇒ يُعطَّل القفل تلقائياً
+        if (db.settings.lockEnabled === true && !lockAvailability.biometricOffered) {
+          setLockPinPending(false);
+          updateSettings({ lockEnabled: false });
+          setSecurityMsg(t('security.off'));
+        }
       }
       resetPinForm();
       setPinSet(await hasPinSet());
@@ -977,7 +1057,6 @@ export default function SettingsScreen() {
   const stale =
     usdParallel.updatedAt &&
     Date.now() - new Date(usdParallel.updatedAt).getTime() > 24 * 60 * 60 * 1000;
-  const canLock = biometric.enrolled || pinSet === true;
 
   /**
    * سطر الملخّص الوحيد لقسم الأسعار وهو مطوي: سعر السوق للدولار (أوضح مؤشر)،
@@ -1151,13 +1230,19 @@ export default function SettingsScreen() {
                           {CURRENCIES[code].flag ?? ''} {CURRENCIES[code].label}
                         </Text>
                         {isEditing ? (
-                          <Text onPress={() => setEditing(null)} style={{ color: theme.primary, fontWeight: '800' }}>
-                            {t('settings.rates.cancel')}
-                          </Text>
+                          <Btn
+                            label={t('settings.rates.cancel')}
+                            variant="soft"
+                            small
+                            onPress={() => setEditing(null)}
+                          />
                         ) : (
-                          <Text onPress={() => startEdit(code)} style={{ color: theme.primary, fontWeight: '800', fontSize: 12 }}>
-                            {t('settings.rates.editManual')}
-                          </Text>
+                          <Btn
+                            label={t('settings.rates.editManual')}
+                            variant="soft"
+                            small
+                            onPress={() => startEdit(code)}
+                          />
                         )}
                       </View>
 
@@ -1228,37 +1313,24 @@ export default function SettingsScreen() {
           <SectionTitle>{t('security.title')}</SectionTitle>
           <Card style={{ gap: 10 }}>
             <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>{t('security.lock')}</Text>
+            {/* 🔒 قفل التطبيق متاح على **كل** جهاز: لا شرط بصمة ولا خيار «غير متوفر»
+                إطلاقاً. القيمة من الإعدادات المحفوظة وحدها (`lockEnabled === true`)،
+                والرمز (PIN) هو الوسيلة الأولى — والبصمة تبقى خياراً ثانوياً إضافياً. */}
             <Segmented
-              value={canLock ? String(db.settings.lockEnabled === true) : 'off'}
-              onChange={(value) => {
-                const wantsLock = value === 'true';
-                // القفل مزدوج: يكفي رمز القفل لتفعيله حتى لو لا توجد بصمة على الجهاز
-                if (wantsLock && !canLock) {
-                  setSecurityMsg(
-                    biometric.available
-                      ? t('security.enrollFirst', { label: biometric.label })
-                      : t('security.notAvailable')
-                  );
-                  return;
-                }
-                updateSettings({ lockEnabled: wantsLock });
-                setSecurityMsg(
-                  wantsLock
-                    ? biometric.enrolled
-                      ? t('security.on', { label: biometric.label })
-                      : t('security.pin.enabled')
-                    : t('security.off')
-                );
-              }}
-              options={
-                canLock
-                  ? [
-                      { value: 'false', label: t('security.lockDisable'), emoji: '🔓' },
-                      { value: 'true', label: t('security.lockEnable'), emoji: '🔒' },
-                    ]
-                  : [{ value: 'off', label: t('security.unavailable'), emoji: '⚠️' }]
-              }
+              value={db.settings.lockEnabled === true ? 'true' : 'false'}
+              onChange={(value) => void setLockEnabled(value === 'true')}
+              options={[
+                { value: 'false', label: t('security.lockDisable'), emoji: '🔓' },
+                { value: 'true', label: t('security.lockEnable'), emoji: '🔒' },
+              ]}
             />
+            {/* صفّ البصمة الثانوي: يظهر فقط عندما تكون البصمة متاحة ومسجّلة معاً
+                (`biometricOffered` من العقد النقي) — ولا يمنع القفل ولا يُشترط له. */}
+            {lockAvailability.biometricOffered ? (
+              <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
+                {t('lock.pinUseBiometric', { label: biometric.label })}
+              </Text>
+            ) : null}
 
             <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>{t('security.hideAmounts')}</Text>
             <Segmented
@@ -1347,7 +1419,7 @@ export default function SettingsScreen() {
                     label={t('common.cancel')}
                     variant="soft"
                     style={{ flex: 1 }}
-                    onPress={resetPinForm}
+                    onPress={cancelPinForm}
                   />
                 </View>
               </View>

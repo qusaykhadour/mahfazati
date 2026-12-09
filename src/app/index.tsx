@@ -11,6 +11,7 @@ import {
   Screen,
   SectionTitle,
   cardShadow,
+  radius,
   useAppLayout,
   useTheme,
 } from '../components/ui';
@@ -26,7 +27,7 @@ import { formatMoney, formatNumber, fromSypMinor } from '../lib/money';
 import { isolateBidi } from '../lib/rtl';
 import { resumePendingShortcutRoute } from '../lib/pending-route';
 import {
-  accountName,
+  accountById,
   categoryById,
   groupByDay,
   monthKey,
@@ -36,7 +37,64 @@ import type { Tx } from '../lib/types';
 import { useStore } from '../lib/store';
 import { bootTarget } from '../lib/boot';
 import { useI18n } from '../lib/i18n';
+import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { listProfiles, getActiveProfileId, getActiveUser } from '../lib/profiles';
+
+/**
+ * اسم معروض لحساب/تصنيف افتراضي: يُترجم فقط إن لم يعدّله المستخدم.
+ * المنطق كله في `src/lib/default-names.ts` — هنا استدعاء فقط، بلا نسخ.
+ */
+function shownName(id: string, storedName: string, locale: string): string {
+  return isUntouchedDefault(id, storedName)
+    ? localizeDefaultName(id, storedName, locale)
+    : storedName;
+}
+
+/**
+ * رابط إجرائي صغير على شكل قرص واضح (إطار + خلفية من الثيم).
+ * الهدف اللمسي ≥ 40dp، والدور «زر» — لا نص عائم بلا حدود في الوضع الفاتح.
+ */
+function LinkPill({
+  label,
+  color,
+  bg,
+  onPress,
+}: {
+  label: string;
+  color: string;
+  bg: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const { textStyle } = useAppLayout();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        minHeight: 40,
+        justifyContent: 'center',
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        borderColor: theme.cardBorder ?? theme.border,
+        backgroundColor: bg,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Text
+        style={[
+          textStyle,
+          { color, fontSize: 12, fontWeight: '800', textAlign: 'center' },
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
 
 function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
   const theme = useTheme();
@@ -49,7 +107,13 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
   const category = tx.kind === 'transfer' ? undefined : categoryById(db, tx.categoryId);
 
   const title =
-    tx.kind === 'transfer' ? t('home.kind.transfer') : (category?.name ?? (tx.kind === 'income' ? t('home.kind.income') : t('home.kind.expense')));
+    tx.kind === 'transfer'
+      ? t('home.kind.transfer')
+      : category
+        ? shownName(category.id, category.name, locale)
+        : tx.kind === 'income'
+          ? t('home.kind.income')
+          : t('home.kind.expense');
   const emoji = tx.kind === 'transfer' ? '🔁' : (category?.emoji ?? '📦');
   const accent =
     tx.kind === 'income' ? theme.income : tx.kind === 'expense' ? theme.expense : theme.transfer;
@@ -61,10 +125,15 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
         : theme.primarySoft;
   const sign = tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : '';
 
+  /** اسم الحساب المعروض — مترجم إن كان افتراضياً لم يعدّله المستخدم */
+  const accountLabel = (accountId?: string): string => {
+    const account = accountById(db, accountId);
+    return account ? shownName(account.id, account.name, locale) : '—';
+  };
   const subtitle =
     tx.kind === 'transfer'
-      ? `${accountName(db, tx.accountId)} ← ${accountName(db, tx.toAccountId)}`
-      : accountName(db, tx.accountId);
+      ? `${accountLabel(tx.accountId)} ← ${accountLabel(tx.toAccountId)}`
+      : accountLabel(tx.accountId);
 
   return (
     <Pressable
@@ -87,7 +156,7 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
           justifyContent: 'center',
         }}
       >
-        <Text style={{ fontSize: 18 }}>{emoji}</Text>
+        <Text style={{ fontSize: 18, textAlign: 'center', writingDirection }}>{emoji}</Text>
       </View>
       <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
         <Text
@@ -111,7 +180,7 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
         </Text>
       </View>
       <Text
-        style={{ color: accent, fontWeight: '900', fontSize: 14.5, writingDirection }}
+        style={{ color: accent, fontWeight: '900', fontSize: 14.5, textAlign: alignText, writingDirection }}
         numberOfLines={1}
       >
         {sign}
@@ -164,7 +233,9 @@ function QuickAction({
           justifyContent: 'center',
         }}
       >
-        <Text style={{ fontSize: 17, color: tint }}>{emoji}</Text>
+        <Text style={{ fontSize: 17, color: tint, textAlign: 'center', writingDirection: textStyle.writingDirection }}>
+          {emoji}
+        </Text>
       </View>
       <Text style={[textStyle, { color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: 'center' }]}>
         {label}
@@ -294,7 +365,7 @@ export default function HomeScreen() {
               justifyContent: 'center',
             }}
           >
-            <Text style={{ fontSize: 17 }}>⚙️</Text>
+            <Text style={{ fontSize: 17, textAlign: 'center', writingDirection }}>⚙️</Text>
           </Pressable>
         </View>
 
@@ -318,18 +389,25 @@ export default function HomeScreen() {
               opacity: pressed ? 0.7 : 1,
             })}
           >
-            <Text style={{ fontSize: 12 }}>👤</Text>
+            <Text style={{ fontSize: 12, textAlign: 'center', writingDirection }}>👤</Text>
             <Text
               numberOfLines={1}
-              style={{ color: theme.primary, fontWeight: '900', fontSize: 12.5, maxWidth: 188 }}
+              style={{
+                color: theme.primary,
+                fontWeight: '900',
+                fontSize: 12.5,
+                maxWidth: 188,
+                textAlign: alignText,
+                writingDirection,
+              }}
             >
               {identityLabel ?? t('profiles.title')}
             </Text>
             <View style={{ width: 1, height: 11, backgroundColor: theme.border }} />
-            <Text style={{ color: theme.muted, fontWeight: '700', fontSize: 11 }}>
+            <Text style={{ color: theme.muted, fontWeight: '700', fontSize: 11, textAlign: alignText, writingDirection }}>
               {t('home.switchSpace')}
             </Text>
-            <Text style={{ color: theme.muted, fontSize: 13, fontWeight: '800' }}>‹</Text>
+            <Text style={{ color: theme.muted, fontSize: 13, fontWeight: '800', textAlign: 'center', writingDirection }}>‹</Text>
           </Pressable>
         </View>
 
@@ -407,7 +485,7 @@ export default function HomeScreen() {
               }}
             >
               <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                <Text style={{ fontSize: 16 }}>🧮</Text>
+                <Text style={{ fontSize: 16, textAlign: 'center', writingDirection }}>🧮</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection }}>
                     {t('budgets.strip')}
@@ -419,7 +497,17 @@ export default function HomeScreen() {
                     })}
                   </Text>
                 </View>
-                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 16 }}>‹</Text>
+                <Text
+                  style={{
+                    color: theme.primary,
+                    fontWeight: '800',
+                    fontSize: 16,
+                    textAlign: 'center',
+                    writingDirection,
+                  }}
+                >
+                  ‹
+                </Text>
               </View>
             </Card>
           </Pressable>
@@ -475,7 +563,7 @@ export default function HomeScreen() {
           <Pressable onPress={() => router.push('/debts')}>
             <Card style={{ paddingVertical: 12, marginTop: 10, borderWidth: 1, borderColor: theme.expense }}>
               <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                <Text style={{ fontSize: 16 }}>🤝</Text>
+                <Text style={{ fontSize: 16, textAlign: 'center', writingDirection }}>🤝</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection }}>
                     {t('debts.dueTitle')}
@@ -486,7 +574,17 @@ export default function HomeScreen() {
                       .join(' · ')}
                   </Text>
                 </View>
-                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 16 }}>‹</Text>
+                <Text
+                  style={{
+                    color: theme.primary,
+                    fontWeight: '800',
+                    fontSize: 16,
+                    textAlign: 'center',
+                    writingDirection,
+                  }}
+                >
+                  ‹
+                </Text>
               </View>
             </Card>
           </Pressable>
@@ -496,7 +594,7 @@ export default function HomeScreen() {
           <Pressable onPress={() => router.push('/debts')}>
             <Card style={{ paddingVertical: 12, marginTop: 10 }}>
               <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                <Text style={{ fontSize: 16 }}>⚖️</Text>
+                <Text style={{ fontSize: 16, textAlign: 'center', writingDirection }}>⚖️</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection }}>
                     {t('netting.title')}
@@ -512,7 +610,17 @@ export default function HomeScreen() {
                       .join(' · ')}
                   </Text>
                 </View>
-                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 16 }}>‹</Text>
+                <Text
+                  style={{
+                    color: theme.primary,
+                    fontWeight: '800',
+                    fontSize: 16,
+                    textAlign: 'center',
+                    writingDirection,
+                  }}
+                >
+                  ‹
+                </Text>
               </View>
             </Card>
           </Pressable>
@@ -528,7 +636,7 @@ export default function HomeScreen() {
               }}
             >
               <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                <Text style={{ fontSize: 16 }}>🔁</Text>
+                <Text style={{ fontSize: 16, textAlign: 'center', writingDirection }}>🔁</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection }}>
                     {recurringDue(db).length > 0 ? t('recurring.dueTitle') : t('recurring.title')}
@@ -541,20 +649,37 @@ export default function HomeScreen() {
                       : t('recurring.manageHint')}
                   </Text>
                 </View>
-                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 16 }}>‹</Text>
+                <Text
+                  style={{
+                    color: theme.primary,
+                    fontWeight: '800',
+                    fontSize: 16,
+                    textAlign: 'center',
+                    writingDirection,
+                  }}
+                >
+                  ‹
+                </Text>
               </View>
             </Card>
           </Pressable>
 
         <SectionTitle
           right={
-            <View style={{ ...rowStyle, alignItems: 'center', gap: 12 }}>
-              <Pressable onPress={() => router.push('/transactions')}>
-                <Text style={{ color: theme.text, fontSize: 12, fontWeight: '800' }}>{t('txList.open')}</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push('/reports')}>
-                <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800' }}>{t('home.reportsLink')}</Text>
-              </Pressable>
+            <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
+              {/* إجراءان نصّيان صغيران — أقراص واضحة بإطار وخلفية بدل نص عائم */}
+              <LinkPill
+                label={t('txList.open')}
+                color={theme.text}
+                bg={theme.cardAlt}
+                onPress={() => router.push('/transactions')}
+              />
+              <LinkPill
+                label={t('home.reportsLink')}
+                color={theme.primary}
+                bg={theme.card}
+                onPress={() => router.push('/reports')}
+              />
             </View>
           }
         >

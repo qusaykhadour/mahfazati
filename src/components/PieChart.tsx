@@ -3,6 +3,14 @@ import { View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTheme } from './ui';
 
+/**
+ * رسم دائري (Donut) لتوزيع الفئات — هندسة فقط بلا نصوص ولا محاور أفقية،
+ * لذلك لا يمسّه عقد الاتجاه: لا `direction` ولا `row-reverse` هنا، والقوس
+ * يُرسم بإحداثيات فيزيائية ثابتة فيبدو واحداً في العربية والإنجليزية.
+ *
+ * حلقة الخلفية (track) تأخذ لونها من الثيم (`cardBorder` في الفاتح = #C8D5CE)
+ * لا من لون صلب، فتبقى مرئية على البطاقة البيضاء كما على الزمردي الداكن.
+ */
 export interface Slice {
   value: number;
   color: string;

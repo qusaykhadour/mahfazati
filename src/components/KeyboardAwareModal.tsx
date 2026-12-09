@@ -46,6 +46,7 @@ export interface KeyboardAwareModalProps {
 export function ModalCloseButton({ onClose }: { onClose: () => void }): React.JSX.Element {
   const theme = useTheme();
   const { t } = useI18n();
+  const layout = useAppLayout();
   return (
     <Pressable
       onPress={onClose}
@@ -63,7 +64,17 @@ export function ModalCloseButton({ onClose }: { onClose: () => void }): React.JS
         justifyContent: 'center',
       }}
     >
-      <Text style={{ color: theme.text, fontSize: 14, fontWeight: '800' }}>✕</Text>
+      <Text
+        style={{
+          color: theme.text,
+          fontSize: 14,
+          fontWeight: '800',
+          textAlign: 'center',
+          writingDirection: layout.writingDirection,
+        }}
+      >
+        ✕
+      </Text>
     </Pressable>
   );
 }
@@ -77,6 +88,7 @@ export function KeyboardAwareModal({
 }: KeyboardAwareModalProps): React.JSX.Element | null {
   const theme = useTheme();
   const layout = useAppLayout();
+  const { t } = useI18n();
   const { height } = useWindowDimensions();
 
   if (!visible) return null;
@@ -90,12 +102,12 @@ export function KeyboardAwareModal({
       statusBarTranslucent
     >
       <View style={{ flex: 1, direction: layout.dir, backgroundColor: 'rgba(0, 0, 0, 0.55)' }}>
-        {/* خلفية معتمة: نقرة واحدة خارج البطاقة تُغلق */}
+        {/* خلفية معتمة: نقرة واحدة خارج البطاقة تُغلق — التسمية من i18n لا نصّ صلب */}
         <Pressable
           style={{ flex: 1 }}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="close"
+          accessibilityLabel={t('common.close')}
         />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -160,7 +172,9 @@ export function KeyboardAwareModal({
               automaticallyAdjustKeyboardInsets
               showsVerticalScrollIndicator={false}
               style={{ flexShrink: 1 }}
-              contentContainerStyle={{ padding: 16, gap: 12 }}
+              // اتجاه المحتوى المُمرَّر صريح أيضاً: `ScrollView` يُصيَّر داخل شجرة
+              // Modal منفصلة، فلا يفترض وراثة اتجاه من الجذر خارجها.
+              contentContainerStyle={{ direction: layout.dir, padding: 16, gap: 12 }}
             >
               {children}
             </ScrollView>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
-import Svg, { Line, Polyline } from 'react-native-svg';
+import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
 import { formatMoney } from '../lib/money';
@@ -10,14 +10,15 @@ import type { MonthPoint } from '../lib/selectors';
 /**
  * رسم خطي خفيف (SVG) لدخل ومصروف آخر أشهر.
  *
- * قواعد الاتجاه هنا:
+ * قواعد الاتجاه هنا (عقد v3.7.2):
  *  - صف المفتاح (دخل/مصروف/الذروة) يتبع لغة التطبيق عبر `rowStyle` — رمز الدخل
  *    يميناً في العربية ويساراً في الإنجليزية.
  *  - **هندسة البيانات نفسها لا تُعكس**: النقاط تبقى زمنية من اليسار إلى اليمين حتى
- *    تبقى القراءة تصاعدية مع محور الشهور أسفلها. المحور يُثبَّت فيزيائياً
- *    (`direction: 'ltr'`) كي تبقى وسوم الشهور تحت نقاطها تماماً في الوضعين.
- *  - نصوص الوسوم تأخذ `writingDirection` من `textStyle` (اللغة) مع محاذاة مركزية
- *    لأنها وسم محور لا فقرة نص.
+ *    تبقى القراءة تصاعدية مع محور الشهور أسفله. لذلك لا تُمرَّر `row-reverse` هنا،
+ *    ولا يُمرَّر الاتجاه `rtl` على أي حاوية: الصف الفيزيائي يبقى LTR في كل اللغات.
+ *  - وسوم الشهور تُرسم داخل نفس `Svg` (`textAnchor="middle"`) بدل صفّ `View` منفصل:
+ *    هكذا تجلس كل تسمية تحت نقطتها بالمليمتر بلا `flexDirection` ولا انعكاس،
+ *    ونصّ الوسم يتبع `theme.muted` فيبقى مرئياً في الوضعين.
  *  - العرض يتكيّف مع الحاوية (`onLayout`) بدل ثبات 320dp: لا فراغ ميت على التابلت
  *    ولا انقطاع أفقي على الهاتف 360dp.
  */
@@ -71,6 +72,7 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
       <View
         onLayout={onLayout}
         style={{
+          // الفاتح: cardAlt (#E6EEEA) + إطار cardBorder — لا أبيض على أبيض
           backgroundColor: theme.cardAlt,
           borderRadius: 10,
           borderWidth: 1,
@@ -80,7 +82,8 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
         }}
       >
         <Svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
-          {/* خطوط شبكة أفقية هادئة: مرجع بصري بلا ازدحام */}
+          {/* خطوط شبكة أفقية: `theme.muted` بشفافية بدل لون صلب —
+              مرئية على العاجي والزمردي معاً، وليست خطوطاً بيضاء على أبيض */}
           {[0.25, 0.5, 0.75].map((ratio) => (
             <Line
               key={ratio}
@@ -88,7 +91,8 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
               y1={PAD + ratio * (H - PAD * 2)}
               x2={W - PAD}
               y2={PAD + ratio * (H - PAD * 2)}
-              stroke={theme.cardBorder ?? theme.border}
+              stroke={theme.muted}
+              strokeOpacity={0.32}
               strokeWidth={1}
             />
           ))}
@@ -100,28 +104,21 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
             strokeWidth={2.5}
             strokeDasharray="5 3"
           />
+          {/* محور الشهور داخل الرسم: تسمية مركزية تحت كل نقطة تماماً.
+              إحداثيات SVG فيزيائية، فلا مجال لانعكاس مزدوج هنا إطلاقاً. */}
+          {data.map((d, i) => (
+            <SvgText
+              key={d.month}
+              x={PAD + i * stepX}
+              y={H - 3}
+              fontSize={9.5}
+              fill={theme.muted}
+              textAnchor="middle"
+            >
+              {d.month.slice(5)}
+            </SvgText>
+          ))}
         </Svg>
-      </View>
-
-      {/* محور الشهور: ترتيب فيزيائي ثابت ليطابق نقاط الرسم، والنص يتبع لغة التطبيق */}
-      <View
-        style={{
-          direction: 'ltr',
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          paddingHorizontal: 6,
-          marginTop: 4,
-        }}
-      >
-        {data.map((d) => (
-          <Text
-            key={d.month}
-            style={[textStyle, { color: theme.muted, fontSize: 9.5, textAlign: 'center' }]}
-            numberOfLines={1}
-          >
-            {d.month.slice(5)}
-          </Text>
-        ))}
       </View>
     </View>
   );

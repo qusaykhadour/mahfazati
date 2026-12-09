@@ -233,7 +233,17 @@ export function ExportProofHost(): React.ReactElement | null {
                 justifyContent: 'center',
               }}
             >
-              <Text style={{ color: theme.text, fontSize: 14, fontWeight: '800' }}>✕</Text>
+              <Text
+                style={{
+                  color: theme.text,
+                  fontSize: 14,
+                  fontWeight: '800',
+                  textAlign: 'center',
+                  writingDirection: layout.writingDirection,
+                }}
+              >
+                ✕
+              </Text>
             </Pressable>
           </View>
 

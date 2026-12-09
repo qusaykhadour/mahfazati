@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,10 +20,12 @@ import {
 } from '../lib/profiles';
 
 /**
- * عدد ثواني «الدخول التلقائي الذكي» للمساحة الوحيدة: ٣ ← ٢ ← ١ ثم دخول.
- * عدّاد ظاهر دائماً مع زر إيقاف — لا مفاجأة ولا خروج من الشاشة بلا رجعة.
+ * 🕒 لا عدّاد ولا دخول تلقائي في هذه الشاشة (v3.7.2):
+ * شاشة تبديل المساحات صارت **يدوية بحتة** — لا مؤقّت ولا انتقال مفاجئ.
+ * الإقلاع لم يعد يوجّه إليها إطلاقاً (`bootTarget` لا يعيد `'/profiles'`)؛
+ * الدخول التلقائي الفوري/الصامت يعيش في `boot.ts` (`autoEntryPlan`) وبوابة
+ * المستخدمين `UserGate`، وهذه الشاشة تُفتح من داخل التطبيق بقرار المستخدم فقط.
  */
-const AUTO_ENTER_SECONDS = 3;
 
 /**
  * غلاف الشاشة: حشوة أعلى آمنة + تمرير يرفع الحقول فوق لوحة المفاتيح.
@@ -62,11 +64,9 @@ function Shell({ children }: { children: React.ReactNode }) {
  *    (تبديل المستخدم يجري من بوابة الإقلاع بعد تسجيل الخروج).
  *  - فتح مساحة = `switchProfile` (إن لم تكن هي النشِطة) ثم `router.replace('/')` فوراً،
  *    فلا رجوع لهذه الشاشة ولا حلقة تنقّل. القفل — إن كان لتلك المساحة — تتولاه بوابة القفل.
- *  - **دخول تلقائي ذكي:** إن كان للمستخدم مساحة **واحدة بالضبط** يبدأ عدّاد ظاهر ٣ ثوانٍ
- *    ثم يفتحها تلقائياً. زر «إيقاف العدّ» يُلغي العدّاد نهائياً لهذه الزيارة، وكذلك زر
- *    «إضافة مساحة» وفتح نموذج التسمية (أي تفاعل مع الشاشة يعني «لا تستعجلني»).
- *    ومع مساحتين فأكثر لا يوجد عدّاد إطلاقاً — القرار للمستخدم.
- *    المؤقّت يُنظَّف عند الخروج من الشاشة (unmount) وعند فقدان التركيز (blur).
+ *  - **بلا عدّاد:** لا مؤقّت ولا انتقال تلقائي خارج الشاشة. كل فتح مساحة أو إضافة
+ *    أو إعادة تسمية أو حذف يجري بنقرة صريحة من المستخدم (`v3.7.2` أزال العدّاد
+ *    المرئي تماماً: لا شاشة انتظار عند الإقلاع ولا عند فتح هذه الشاشة).
  *  - حذف المساحة ممنوع عند بقاء مساحة واحدة فقط: الزر معطّل + نص `spaces.oneLeft`،
  *    فلا يبقى مستخدم بلا أي مساحة ولا تُحذف بياناته الأخيرة.
  *  - زر تسجيل الخروج يرفع علم البوابة (بلا حذف أي بيانات) ويعود للرئيسية،
@@ -84,8 +84,6 @@ export default function SpacesScreen() {
   const [spaces, setSpaces] = useState<ProfileMeta[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  /** هل الشاشة في المقدمة؟ (يوقف العدّاد عند blur ويُنظّف مؤقّته) */
-  const [focused, setFocused] = useState(false);
 
   // نماذج الكتابة: إضافة مساحة وإعادة التسمية
   const [adding, setAdding] = useState(false);
@@ -94,13 +92,6 @@ export default function SpacesScreen() {
   const [editName, setEditName] = useState('');
   // يمنع تبديلين متتاليين (نقر مزدوج) أثناء قراءة/كتابة المخزون
   const busyRef = useRef(false);
-
-  /** بقيّة ثواني الدخول التلقائي — null = لا عدّاد */
-  const [autoLeft, setAutoLeft] = useState<number | null>(null);
-  /** ألغى المستخدم العدّاد لهذه الزيارة (زر إيقاف / إضافة مساحة / تسمية) */
-  const autoCancelledRef = useRef(false);
-  /** منع تنفيذ الدخول التلقائي مرتين لو أُعيد التصيير قبل الانتقال */
-  const autoFiredRef = useRef(false);
 
   const refresh = useCallback(async () => {
     const [activeUser, activeId] = await Promise.all([getActiveUser(), getActiveProfileId()]);
@@ -111,7 +102,6 @@ export default function SpacesScreen() {
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      setFocused(true);
       void (async () => {
         try {
           const data = await refresh();
@@ -127,8 +117,6 @@ export default function SpacesScreen() {
       })();
       return () => {
         alive = false;
-        // مغادرة الشاشة (blur أو unmount): يُوقف العدّاد ويُنظَّف مؤقّته
-        setFocused(false);
       };
     }, [refresh])
   );
@@ -144,12 +132,6 @@ export default function SpacesScreen() {
       // تجاهل: الشاشة تُحدَّث عند العودة
     }
   };
-
-  /** إلغاء الدخول التلقائي نهائياً لهذه الزيارة (يُستدعى من زر الإيقاف وأي تحرير) */
-  const stopAutoEnter = useCallback(() => {
-    autoCancelledRef.current = true;
-    setAutoLeft(null);
-  }, []);
 
   /** فتح مساحة: تبديل إن لزم ثم الرئيسية — بلا أي شاشة وسيطة */
   const enterSpace = useCallback(
@@ -169,46 +151,6 @@ export default function SpacesScreen() {
     },
     [activeProfileId, switchProfile, t]
   );
-
-  /** هدف العدّاد: مساحة واحدة بالضبط بعد اكتمال القراءة (وإلا null = بلا عدّاد) */
-  const autoTarget = !loading && spaces.length === 1 ? spaces[0] : null;
-
-  /** مرجع الدخول: يبقى مؤقّت الثانية الواحدة مستقراً ولا يُعاد إنشاؤه مع كل تصيير */
-  const enterSpaceRef = useRef(enterSpace);
-  useEffect(() => {
-    enterSpaceRef.current = enterSpace;
-  }, [enterSpace]);
-
-  /**
-   * محرّك العدّاد: خطوة واحدة كل ثانية، والتنظيف يمسح المؤقّت دائماً.
-   * ٣ حالة ابتدائية ← ٢ ← ١ ← ٠ (دخول). لا يعمل إلا والشاشة في المقدمة.
-   */
-  useEffect(() => {
-    if (!focused || !autoTarget) {
-      setAutoLeft(null);
-      return;
-    }
-    if (autoCancelledRef.current) {
-      setAutoLeft(null);
-      return;
-    }
-    if (autoLeft === null) {
-      // بداية العدّاد: تظهر «٣» فوراً
-      setAutoLeft(AUTO_ENTER_SECONDS);
-      return;
-    }
-    if (autoLeft <= 0) {
-      // انتهى العدّاد: دخول تلقائي — مرة واحدة فقط
-      if (autoFiredRef.current) return;
-      autoFiredRef.current = true;
-      void enterSpaceRef.current(autoTarget);
-      return;
-    }
-    const timer = setTimeout(() => {
-      setAutoLeft((current) => (current === null ? null : current - 1));
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [focused, autoTarget, autoLeft]);
 
   /** إضافة مساحة للمستخدم الحالي والانتقال إليها مباشرة */
   const addSpace = async () => {
@@ -301,18 +243,16 @@ export default function SpacesScreen() {
     router.replace('/');
   };
 
-  /** فتح نموذج الإضافة: يُلغي العدّاد (المستخدم يريد التحرير لا الدخول) */
+  /** فتح نموذج الإضافة */
   const startAdd = () => {
-    stopAutoEnter();
     setAdding(true);
     setEditingId(null);
     setEditName('');
     setNewName('');
   };
 
-  /** فتح نموذج التسمية: يُلغي العدّاد كذلك كي لا يُخطف المستخدم وسط الكتابة */
+  /** فتح نموذج التسمية */
   const startRename = (space: ProfileMeta) => {
-    stopAutoEnter();
     setEditingId(space.id);
     setEditName(space.name);
     setAdding(false);
@@ -330,7 +270,6 @@ export default function SpacesScreen() {
   }
 
   const onlyOne = spaces.length <= 1;
-  const showCountdown = !!autoTarget && autoLeft !== null && autoLeft > 0;
 
   return (
     <Shell>
@@ -382,29 +321,7 @@ export default function SpacesScreen() {
         onPress={() => void signOut()}
       />
 
-      {/* ⏱️ العدّاد: يظهر فقط مع مساحة واحدة بالضبط — ظاهر وقابل للإيقاف */}
-      {showCountdown ? (
-        <Card tone="primary" style={{ gap: 10 }}>
-          <Text
-            style={{
-              color: theme.onPrimary,
-              fontSize: 14,
-              fontWeight: '900',
-              textAlign: alignText, writingDirection: writingDir
-            }}
-          >
-            {t('spaces.autoEnter', { n: autoLeft ?? AUTO_ENTER_SECONDS })}
-          </Text>
-          <Btn
-            label={t('spaces.autoEnterStop')}
-            small
-            variant="soft"
-            onPress={stopAutoEnter}
-          />
-        </Card>
-      ) : null}
-
-      {/* مساحات المستخدم الحالي فقط — لا مستخدمين آخرين هنا */}
+      {/* مساحات المستخدم الحالي فقط — لا مستخدمين آخرين هنا (بلا أي عدّاد انتظار) */}
       <View style={{ gap: 8 }}>
         {spaces.length === 0 ? (
           <Card>
@@ -515,6 +432,8 @@ export default function SpacesScreen() {
                             color: theme.muted,
                             fontSize: 10.5,
                             textAlign: 'center',
+                            // اتجاه الكتابة من عقد التخطيط وحده (النص مُوسَّط أفقياً)
+                            writingDirection: writingDir,
                           }}
                         >
                           {t('spaces.oneLeft')}
@@ -561,7 +480,14 @@ export default function SpacesScreen() {
         )}
       </View>
 
-      <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: 'center' }}>
+      <Text
+        style={{
+          color: theme.muted,
+          fontSize: 10.5,
+          textAlign: 'center',
+          writingDirection: writingDir,
+        }}
+      >
         {t('onboarding.footer')}
       </Text>
     </Shell>

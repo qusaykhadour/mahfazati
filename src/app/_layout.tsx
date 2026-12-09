@@ -31,10 +31,13 @@ function RootStack() {
   const theme = useStore().theme;
   const { db, ready, profileCount } = useStore();
   const router = useRouter();
-  // اتجاه حركة الانتقال واتجاه التخطيط يتبعان لغة التطبيق المختارة، لا لغة نظام الهاتف.
-  // `direction` يُوضع صريحاً على حاوية الجذر أدناه: Yoga يعكس الصفوف مرة واحدة
-  // حسبه، فلا حاجة إلى forceRTL ولا إلى تعويض يدوي بـ row-reverse (سبب الانقلاب المزدوج).
-  const { isRTL, direction } = useRtlLayout();
+  // اتجاه حركة الانتقال يتبع لغة التطبيق المختارة، لا لغة نظام الهاتف.
+  // ⚠️ عقد v3.7.2: حاوية الجذر تفرض `direction: 'ltr'` **حرفياً** ولا تأخذه من
+  // `useRtlLayout().direction`. السبب: لو ورثت الحاوية اتجاه العربية لعكست Yoga
+  // كل صفّ مرة تلقائياً، ثم عكسه `rowStyle` (flexDirection) مرة ثانية — انعكاس
+  // مزدوج يرجع الصفوف إلى اليسار. الاتجاه هنا فيزيائي ثابت، وترتيب العربية يأتي
+  // من `flexDirection` وحده.
+  const { isRTL } = useRtlLayout();
   // ستارة الخصوصية: مستمع AppState ذاتي (بلا مؤقت) يغطي الشاشة عند inactive/background.
   // لا علاقة لها بقرار القفل — طبقة بصرية فقط، ومستمع البوابة يبقى وحده من يقفل.
   const privacyCoverVisible = usePrivacyCoverVisible();
@@ -119,7 +122,9 @@ function RootStack() {
   // وهذا شرط لازب حتى لا يُعاد القفل ويُطلب الحيوي من جديد بعد كل تنقّل.
   // أي إعادة هيكلة هنا يجب أن تحافظ على هذا الموقع الثابت.
   return (
-    <View style={{ flex: 1, backgroundColor: theme.bg, direction }}>
+    // الاتجاه الفيزيائي للجذر LTR دائماً — لا يُشتقّ من اللغة هنا:
+    // Yoga لا يعكس الصفوف، والانعكاس العربي يحدث في `flexDirection` (rowStyle) وحده.
+    <View style={{ flex: 1, backgroundColor: theme.bg, direction: 'ltr' }}>
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />
       <LockGate>
         <Stack
@@ -140,8 +145,11 @@ function RootStack() {
         🈯 نافذة اللغة الأولى: تظهر فقط بعد الجاهزية وقبل اختيار اللغة، فوق شاشة
         البداية (zIndex 900 مقابل 100 لها) فلا تحجب تلاشيها ولا تمنع انتهاء مؤقتها.
         لا تبدأ التنقّل أبداً — نافذة `useEffect` أعلاه هي من يوجّه بعد الاختيار.
-        الـ`onDone` إشعار صرف: النافذة تحفظ الاختيار بنفسها (setLocale +
+        الـ`onDone` إشعار صرف: النافذة تحفظ الاختيار بنفسها (setLocale + await
         updateSettings)، واختفاؤها يحصل من تغيّر الحالة لا من منطق هنا.
+        عقد v3.7.2: النافذة لا تستدعي `onDone` إلا بعد نجاح الحفظ، فإغلاقها
+        بلا حفظ مستحيل — ولأن تركيبها مشروط بهذا العلم، لا تظهر لحظة إن كان
+        `hasChosenLanguage === true` محفوظاً من تشغيل سابق.
       */}
       {ready && !languageChosen ? <LanguageFirstRunModal onDone={noop} /> : null}
       {/*

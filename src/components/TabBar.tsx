@@ -95,7 +95,16 @@ export function TabBar() {
                 backgroundColor: active ? theme.primarySoft : 'transparent',
               }}
             >
-              <Text style={{ fontSize: 17, opacity: active ? 1 : 0.6 }}>{item.emoji}</Text>
+              <Text
+                style={{
+                  fontSize: 17,
+                  opacity: active ? 1 : 0.6,
+                  textAlign: 'center',
+                  writingDirection: layout.writingDirection,
+                }}
+              >
+                {item.emoji}
+              </Text>
             </View>
             <Text
               numberOfLines={1}

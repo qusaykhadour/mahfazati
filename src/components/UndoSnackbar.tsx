@@ -212,12 +212,22 @@ export function UndoSnackbar(): React.JSX.Element | null {
             opacity: pressed ? 0.92 : 1,
           })}
         >
-          <Text style={{ color: onGold, fontSize: 13, fontWeight: '900' }}>
+          <Text
+            style={{
+              color: onGold,
+              fontSize: 13,
+              fontWeight: '900',
+              ...layout.textStyle,
+              textAlign: 'center',
+            }}
+          >
             {t('undo.button')}
           </Text>
         </Pressable>
 
-        {/* شريط تقدّم رفيع: يمتد بعرض البطاقة وينكمش من طرف بداية القراءة */}
+        {/* شريط تقدّم رفيع: يمتد بعرض البطاقة وينكمش من طرف بداية القراءة
+            (يمين في العربية): الحاوية صفّ من `rowStyle` والابن الأول يقع على
+            بداية المحور، فلا يعتمد الطرف على انعكاس Yoga. */}
         <View
           pointerEvents="none"
           style={{
@@ -227,6 +237,7 @@ export function UndoSnackbar(): React.JSX.Element | null {
             bottom: 0,
             height: 3,
             backgroundColor: 'rgba(11, 25, 20, 0.22)',
+            ...layout.rowStyle,
           }}
         >
           <Animated.View

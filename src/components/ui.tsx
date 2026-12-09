@@ -130,8 +130,9 @@ export function useTheme(): Theme {
  * الكائنان `rowStyle`/`textStyle` جاهزان (كانا كذلك في الذاكرة) ومرجعهما
  * ثابت ما دامت اللغة لم تتغيّر — فاستخدامهما في dependencies آمن.
  *
- * `rowStyle.direction` مثبّت على 'ltr' بقصد: الجذر يفرض `direction` من اللغة،
- * ولو ورث الصفّ `rtl` لانقلب `row-reverse` مرّتين فرجع لليسار.
+ * `rowStyle.direction` مثبّت على 'ltr' بقصد: الجذر **LTR دائماً** (لا يُمرَّر
+ * `'rtl'` كـ`direction` لأي حاوية)، والترتيب العربي يأتي من `flexDirection`
+ * وحده. لو ورث الصفّ `rtl` لانقلب `row-reverse` مرّتين فرجع لليسار.
  */
 export function useAppLayout(): AppLayout {
   const { locale } = useI18n();
@@ -268,14 +269,14 @@ export function SettingsButton({ onPress }: { onPress: () => void }) {
  * المقابلة. الترس موجود افتراضياً في كل شاشة لأن تبويب «الإعدادات» أُزيل من
  * الشريط السفلي — بدونه لا تصل شاشات الحسابات/الديون/المدخرات/التقارير للإعدادات.
  *
- * لماذا `flexDirection` صريح من اللغة وليس `row` معتمداً على الجذر:
- * منصّة أندرويد لا تعكس `row` عندما `I18nManager.isRTL === false`، و`direction`
- * على الجذر لا يكفي وحده. لذلك الصف هنا يُبنى من لغة التطبيق: `row-reverse` في
- * العربية فيصبح العنوان وأيقونة العودة أقصى اليمين والترس أقصى اليسار.
+ * لماذا `flexDirection` من اللغة وليس `row` معتمداً على الجذر:
+ * منصّة أندرويد لا تعكس `row` عندما `I18nManager.isRTL === false`. لذلك الصف هنا
+ * يُبنى من لغة التطبيق: `row-reverse` في العربية فيصبح العنوان أقصى اليمين
+ * والترس أقصى اليسار.
  *
- * و`direction: 'ltr'` على هذا الصف وحده مقصودة: تثبيت الترتيب الفيزيائي حتى لا
- * ينقلب مرّتين إن كان الجذر يفرض `direction: 'rtl'` (Yoga) بينما الويب يتجاهله.
- * أي أن النتيجة المرئية واحدة على أندرويد وiOS والويب.
+ * ولا يُوضع الاتجاه `rtl` على هذه الحاوية ولا على أي حاوية: اتجاه الحاوية ثابت `'ltr'`
+ * (من `rowStyle`) لأن تمرير `'rtl'` يجعل Yoga يعكس الصف ثم يعكسه `row-reverse`
+ * مرة ثانية ⇒ انعكاس مزدوج. النتيجة المرئية واحدة على أندرويد وiOS والويب.
  */
 export function Header({
   title,
@@ -291,15 +292,15 @@ export function Header({
   onSettings?: () => void;
 }) {
   const theme = useTheme();
-  const { isRTL, align, writingDirection } = useDir();
+  const layout = useAppLayout();
+  const { textAlign: align, writingDirection } = layout;
   const router = useRouter();
   return (
     <View
       style={[
         styles.headerRow,
+        layout.rowStyle,
         {
-          direction: 'ltr',
-          flexDirection: isRTL ? 'row-reverse' : 'row',
           justifyContent: 'space-between',
           marginBottom: 2,
         },
@@ -340,16 +341,17 @@ export function Header({
 
 export function BackBar({ title, onBack }: { title: string; onBack: () => void }) {
   const theme = useTheme();
-  const { isRTL, align, writingDirection } = useDir();
+  const layout = useAppLayout();
+  const { textAlign: align, writingDirection, isRTL } = layout;
   // زرّ الرجوع أول العناصر في الشجرة: مع row-reverse يصبح أقصى اليمين في العربية
-  // (جهة العودة في RTL) وأقصى اليسار في الإنجليزية — بلا أي شرط على المنصّة.
+  // (جهة العودة في RTL) وأقصى اليسار في الإنجليزية — بلا أي شرط على المنصّة،
+  // وبلا أي اتجاه `rtl` على الحاوية حتى لا ينعكس الصف مرّتين.
   return (
     <View
       style={[
         styles.headerRow,
+        layout.rowStyle,
         {
-          direction: 'ltr',
-          flexDirection: isRTL ? 'row-reverse' : 'row',
           justifyContent: 'space-between',
           marginBottom: 6,
         },
@@ -369,7 +371,18 @@ export function BackBar({ title, onBack }: { title: string; onBack: () => void }
           justifyContent: 'center',
         }}
       >
-        <Text style={{ color: theme.text, fontSize: 18, fontWeight: '800', transform: [{ scaleX: isRTL ? 1 : -1 }] }}>›</Text>
+        {/* سهم رجوع زخرفي: يُقلَب بصرياً حسب اللغة، ولا يُقرأ كنصّ فقرة */}
+        <Text
+          style={{
+            color: theme.text,
+            fontSize: 18,
+            fontWeight: '800',
+            textAlign: 'center',
+            transform: [{ scaleX: isRTL ? 1 : -1 }],
+          }}
+        >
+          ›
+        </Text>
       </Pressable>
       <Text
         style={{
@@ -422,14 +435,14 @@ export function Card({
 
 export function SectionTitle({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   const theme = useTheme();
-  const { isRTL, align: alignText, writingDirection } = useDir();
+  const layout = useAppLayout();
+  const { textAlign: alignText, writingDirection } = layout;
   return (
     <View
       style={[
         styles.headerRow,
+        layout.rowStyle,
         {
-          direction: 'ltr',
-          flexDirection: isRTL ? 'row-reverse' : 'row',
           justifyContent: 'space-between',
           marginTop: 8,
           marginBottom: -2,
@@ -477,11 +490,13 @@ export function Btn({
   const writingDirection = layout.writingDirection;
   /** ghost: خلفية شفافة + إطار رفيع — قبل v3.7.1 كان بلا خلفية ولا إطار (غير مرئي) */
   const ghost = variant === 'ghost';
+  // soft زرٌّ ثانوي بخلفية رملية/زمردية خفيفة (`cardAlt`) بدل خلفية البطاقة نفسها:
+  // في الوضع الفاتح كان أبيض على أبيض فيبدو غير مرئي، وفي الداكن كان باهتاً على البطاقة.
   const bg =
     variant === 'primary'
       ? theme.primary
       : variant === 'soft'
-        ? theme.card
+        ? theme.cardAlt
         : variant === 'danger'
           ? theme.expenseSoft
           : 'transparent';
@@ -496,6 +511,9 @@ export function Btn({
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled === true }}
+      accessibilityLabel={label}
       style={({ pressed }) => [
         styles.btn,
         // ترتيب الأيقونة/النص يتبع اللغة: في العربية الأيقونة يمين النص
@@ -516,7 +534,9 @@ export function Btn({
         style,
       ]}
     >
-      {icon ? <Text style={{ color: fg, fontSize: small ? 14 : 15 }}>{icon}</Text> : null}
+      {icon ? (
+        <Text style={{ color: fg, fontSize: small ? 14 : 15, textAlign: 'center' }}>{icon}</Text>
+      ) : null}
       <Text
         style={{
           color: fg,
@@ -595,18 +615,22 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   const theme = useTheme();
-  const { isRTL, writingDirection } = useDir();
+  const layout = useAppLayout();
+  const writingDirection = layout.writingDirection;
   return (
     <View
-      style={{
-        // ترتيب الخيارات يتبع اللغة: أول خيار على اليمين في العربية
-        direction: 'ltr',
-        flexDirection: isRTL ? 'row-reverse' : 'row',
-        backgroundColor: theme.cardAlt,
-        borderRadius: 15,
-        padding: 4,
-        gap: 4,
-      }}
+      style={[
+        // ترتيب الخيارات يتبع اللغة: أول خيار على اليمين في العربية.
+        // `rowStyle` يحمل `direction: 'ltr'` + `flexDirection` من اللغة،
+        // فلا يُمرَّر الاتجاه `rtl` كـ`direction` (سبب الانعكاس المزدوج) أبداً.
+        layout.rowStyle,
+        {
+          backgroundColor: theme.cardAlt,
+          borderRadius: 15,
+          padding: 4,
+          gap: 4,
+        },
+      ]}
     >
       {options.map((option) => {
         const active = option.value === value;
@@ -661,9 +685,15 @@ export function Chip({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active === true }}
+      accessibilityLabel={label}
       style={{
         paddingVertical: 9,
         paddingHorizontal: 13,
+        // هدف لمس 40dp: كان 35dp تقريباً فأصبح أصغر من الحدّ الأدنى للإجراءات
+        minHeight: 40,
+        justifyContent: 'center',
         borderRadius: radius.pill,
         borderWidth: borderWidth.default,
         borderColor: active ? accent : theme.border,
@@ -727,19 +757,21 @@ export function Empty({ emoji, text, hint }: { emoji: string; text: string; hint
 
 export function ProgressBar({ value, color }: { value: number; color?: string }) {
   const theme = useTheme();
-  const { isRTL } = useDir();
+  const { rowStyle } = useAppLayout();
   const clamped = Math.max(0, Math.min(1, value));
   return (
     <View
-      style={{
-        height: components.progress.trackHeight,
-        borderRadius: radius.pill,
-        backgroundColor: theme.cardAlt,
-        overflow: 'hidden',
-        // الشريط يمتلئ من جهة اللغة: يمين في العربية
-        direction: 'ltr',
-        flexDirection: isRTL ? 'row-reverse' : 'row',
-      }}
+      style={[
+        {
+          height: components.progress.trackHeight,
+          borderRadius: radius.pill,
+          backgroundColor: theme.cardAlt,
+          overflow: 'hidden',
+        },
+        // الشريط يمتلئ من جهة اللغة: يمين في العربية — عبر `flexDirection` وحده
+        // (`direction: 'ltr'` مثبّت في `rowStyle`، ولا 'rtl' على أي حاوية)
+        rowStyle,
+      ]}
     >
       <View
         style={{
@@ -788,7 +820,9 @@ export function Tag({
         ...(borderColor ? { borderWidth: borderWidth.default, borderColor } : null),
       }}
     >
-      <Text style={{ color, fontSize: 10.5, fontWeight: '800', writingDirection }}>{label}</Text>
+      <Text style={{ color, fontSize: 10.5, fontWeight: '800', textAlign: 'center', writingDirection }}>
+        {label}
+      </Text>
     </View>
   );
 }

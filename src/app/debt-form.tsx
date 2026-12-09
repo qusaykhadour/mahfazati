@@ -115,9 +115,14 @@ export default function DebtFormScreen() {
 
       {totalMinor > 0 ? (
         <Card style={{ gap: 8 }}>
-          <View style={{ ...rowStyle, justifyContent: 'space-between' }}>
-            <Text style={{ color: theme.muted, fontSize: 12 }}>{t('debts.form.remaining')}</Text>
-            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>
+          <View style={{ ...rowStyle, alignItems: 'baseline', gap: 8 }}>
+            <Text style={[{ color: theme.muted, fontSize: 12 }, textStyle]}>{t('debts.form.remaining')}</Text>
+            {/* المبلغ في المساحة المتبقية: لا يخرج عن البطاقة على الهاتف ولا على التابلت */}
+            <Text
+              style={[{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 15 }, textStyle]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
               {formatMoney(Math.max(0, totalMinor - paidMinor), currency)}
             </Text>
           </View>

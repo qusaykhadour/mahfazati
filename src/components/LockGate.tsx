@@ -15,6 +15,7 @@ import {
 import {
   clearUserGate,
   isUserGateRequired,
+  logoutToUserGate,
   signInUser,
   subscribeUserGate,
 } from '../lib/profiles';
@@ -22,6 +23,7 @@ import {
   armAutoAttempt,
   canAutoPromptNow,
   clearPersistedUnlock,
+  computeLockAvailability,
   decideAppStateEvent,
   isSessionUnlocked,
   markSessionLocked,
@@ -102,11 +104,20 @@ function withTimeout<T>(task: Promise<T>, ms: number, fallback: T): Promise<T> {
  * هل الجهاز محمي بقفل نظامي (بصمة/وجه/رمز شاشة)؟ يُستعمل لقفل الجهاز **قبل** بوابة
  * المستخدمين كي لا تظهر أسماء المستخدمين على جهاز مقفول.
  * فشل الاستدعاء = لا قفل جهاز: البوابة العادية تبقى قائمة، ولا نُحبس المستخدم أبداً.
+ *
+ * القرار يمرّ عبر `computeLockAvailability` وحدها (سبر قدرة للعرض)، **لا** عبر شرط
+ * يدوي على `status.enrolled`: نفس النتيجة تماماً، لكن لا يوجد في هذا الملف أي شرط
+ * بصمة مستقل يمكن أن يتسلل لاحقاً إلى مسار ضبط الرمز أو تفعيل القفل.
  */
 async function readDeviceLock(): Promise<BiometricStatus | null> {
   try {
     const status = await checkBiometric();
-    return status.available && status.enrolled ? status : null;
+    const probe = computeLockAvailability({
+      biometricAvailable: status.available,
+      biometricEnrolled: status.enrolled,
+      pinSet: false,
+    });
+    return probe.biometricOffered ? status : null;
   } catch {
     return null;
   }
@@ -121,6 +132,13 @@ async function readDeviceLock(): Promise<BiometricStatus | null> {
  *    (لا نافذة بصمة تلقائية فوقها — البصمة زر ثانوي اختياري).
  *  - **البصمة** إن لم يكن هناك رمز: كما كانت البوابة تعمل قبل إضافة الرمز.
  * في الحالتين مسار النجاح واحد: جلسة مفتوحة + فتح مستمر في التخزين + `setLocked(false)`.
+ *
+ * 🚑 حارس منع الحبس (fail-open) — الملاذ الأخير: قفل مفعّل، ولا رمز PIN مضبوط، ولا
+ * بصمة متاحة على الجهاز إطلاقاً ⇒ لا وسيلة فتح، فلا يجوز حبس المستخدم. هنا فقط يُفتح
+ * التطبيق مع بقاء `lockEnabled` كما هو وتسجيل `FAIL_OPEN_NO_METHOD` في السجلات. وجود
+ * البصمة/غيابها يمرّ عبر `computeLockAvailability` وحده — لا يُشترط للرمز ولا للقفل.
+ * 👥 ومع أكثر من مستخدم على الجهاز: زر ثانوي أسفل لوحة الرمز يعيد بوابة اختيار
+ * المستخدمين فوراً (`logoutToUserGate`) بلا حذف بيانات أي مستخدم.
  *
  * ⚠️ عطل ميداني (أندرويد / MIUI / HyperOS) أُصلح هنا على خمس طبقات:
  * الخلل الحقيقي: نافذة البصمة النظامية تُسبب **إعادة إنشاء `MainActivity`** على MIUI،
@@ -173,8 +191,17 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const [manualOnly, setManualOnly] = useState(false);
   /** عاصفة إعادة تصيير مرصودة (حلقة تصيير في JS) */
   const [stormTripped, setStormTripped] = useState(false);
-  /** هل البصمة متاحة ومسجّلة على الجهاز؟ (تحدد ظهور الزر الثانوي في لوحة الرمز) */
-  const [bioReady, setBioReady] = useState(false);
+  /** هل الجهاز يملك بصمة (hasHardwareAsync)؟ — سبر قدرة فقط، لا يمنع أي شيء */
+  const [bioAvailable, setBioAvailable] = useState(false);
+  /** هل توجد بصمة مسجّلة (isEnrolledAsync)؟ — سبر قدرة فقط، لا يمنع أي شيء */
+  const [bioEnrolled, setBioEnrolled] = useState(false);
+  /**
+   * هل انتهى سبر البصمة (نجح أو فشل)؟ حارس منع الحبس لا يقرر «لا بصمة» قبل أن
+   * ينتهي السبر: قراءة لم تكتمل ليست دليلاً على غياب الوسيلة.
+   */
+  const [bioProbed, setBioProbed] = useState(false);
+  /** هل البصمة متاحة ومسجّلة معاً؟ (تحدد ظهور الزر الثانوي في لوحة الرمز) */
+  const bioReady = bioAvailable && bioEnrolled;
 
   /** هل يوجد رمز مضبوط؟ null = لم تُقرأ الحالة بعد (لا تُطلق بصمة تلقائية) */
   const [pinSet, setPinSet] = useState<boolean | null>(null);
@@ -188,6 +215,17 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const [pinMsg, setPinMsg] = useState<{ kind: 'wrong' | 'locked'; n: number } | null>(null);
   /** ساعة العد التنازلي (تُحدَّث كل ثانية أثناء القفل المؤقت) */
   const [nowTick, setNowTick] = useState(() => Date.now());
+
+  /**
+   * عقد توفّر القفل الوحيد (`computeLockAvailability` من `lock-guard`):
+   * الرمز (PIN) هو الطريقة الأولى على **كل** جهاز، والبصمة زر ثانوي إضافي يظهر
+   * فقط عندما تكون متاحة ومسجّلة معاً. لا شرط في هذا العقد يمنع الفتح بالرمز.
+   */
+  const lockAvailability = computeLockAvailability({
+    biometricAvailable: bioAvailable,
+    biometricEnrolled: bioEnrolled,
+    pinSet: pinSet === true,
+  });
 
   /** هل انتهت قراءة شرط بوابة المستخدمين؟ (قبلها لا محتوى ولا قفل ولا بصمة) */
   const [gateChecked, setGateChecked] = useState(false);
@@ -286,7 +324,10 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       if (deviceLock) {
         labelRef.current = deviceLock.label;
         setLabel(deviceLock.label);
-        setBioReady(true);
+        // سبر قدرة فقط: قفل الجهاز موجود ⇒ بصمة متاحة ومسجّلة (لزر الفتح الثانوي)
+        setBioAvailable(true);
+        setBioEnrolled(true);
+        setBioProbed(true);
       }
 
       setGateChecked(true);
@@ -387,17 +428,21 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // حالة البصمة (الاسم + توفّرها) — تحدد نص الزر الثانوي في لوحة الرمز
+  // حالة البصمة (الاسم + توفّرها) — سبر قدرة لعرض الزر الثانوي في لوحة الرمز
   useEffect(() => {
     checkBiometric()
       .then((status) => {
         if (!mountedRef.current) return;
         labelRef.current = status.label;
         setLabel(status.label);
-        setBioReady(status.available && status.enrolled);
+        setBioAvailable(status.available);
+        setBioEnrolled(status.enrolled);
+        setBioProbed(true);
       })
       .catch(() => {
-        // الاحتفاظ بالاسم الافتراضي — الفشل لا يعطّل البوابة
+        // الاحتفاظ بالاسم الافتراضي — الفشل لا يعطّل البوابة. انتهى السبر (بلا نتيجة):
+        // «لا وسيلة بصمة معروفة» يجعل حارس منع الحبس يتصرف بدل حبس المستخدم.
+        if (mountedRef.current) setBioProbed(true);
       });
   }, []);
 
@@ -747,6 +792,40 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     attemptDeviceUnlock,
   ]);
 
+  /**
+   * 🚑 حارس منع الحبس (fail-open) — الملاذ الأخير فقط، ولا يستبدل منع الحبس في الإعدادات:
+   * إن كان القفل مفعّلاً والتطبيق مقفلاً، ولا رمز PIN مضبوط، ولا بصمة متاحة على الجهاز
+   * إطلاقاً (`biometricOffered === false`)، فلا توجد أي وسيلة فتح — ولا يجوز حبس المستخدم
+   * أمام شاشة قفل مستحيلة. هنا فقط: يُفتح التطبيق كما لو لم يكن مقفلاً.
+   *  - `lockEnabled` يبقى كما هو: هذه البوابة تقرأ الإعدادات ولا تكتبها أبداً.
+   *  - `trace('FAIL_OPEN_NO_METHOD')` رسالة تشخيصية تكشف الحالة في السجلات.
+   *  - لا يُستخدم هذا المسار إلا بعد اكتمال قراءة الإقلاع والبوابة وحالة الرمز
+   *    (`bootChecked && gateChecked && pinSet === false`) **وبعد انتهاء سبر البصمة**
+   *    (`bioProbed`) — قراءة لم تكتمل ليست دليلاً على غياب الوسيلة، فلا فتح بسببها.
+   *  - بوابة المستخدمين وقفل الجهاز خارج هذا الحارس تماماً: لكل منهما مساره.
+   */
+  useEffect(() => {
+    if (!bootChecked || !gateChecked) return;
+    if (!enabled || !locked) return;
+    if (gateNeeded || deviceGatePending) return;
+    if (pinSet !== false) return; // رمز مضبوط، أو لم تُقرأ حالته بعد
+    if (!bioProbed) return; // سبر البصمة لم ينته بعد — لا قرار
+    if (lockAvailability.biometricOffered) return; // بصمة متاحة = وسيلة فتح قائمة
+    trace('FAIL_OPEN_NO_METHOD');
+    markSessionUnlocked();
+    setLocked(false);
+  }, [
+    bootChecked,
+    gateChecked,
+    enabled,
+    locked,
+    gateNeeded,
+    deviceGatePending,
+    pinSet,
+    bioProbed,
+    lockAvailability.biometricOffered,
+  ]);
+
   // البوابة لا تُفكّك شجرة التطبيق أبداً: تُركّب المحتوى مرة واحدة وتبقى شاشة القفل
   // طبقةً مطلقة فوقه. السبب: تفكيك المحتوى وإعادة تركيبه عند كل قفل/فتح كان يُعيد
   // تشغيل شاشة البداية والحركات وآثار الإقلاع فتتحول أي حلقة حالة إلى عاصفة تصيير.
@@ -1053,13 +1132,31 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                 small
                 style={{ alignSelf: 'stretch' }}
               />
-              {/* البصمة زر ثانوي فقط: لا تُطلب تلقائياً متى كان هناك رمز */}
-              {bioReady ? (
+              {/* البصمة زر ثانوي فقط: تُعرض بحسب `biometricOffered` من العقد النقي
+                  (توفّر البصمة وحدها تقرر)، ولا تُطلب تلقائياً متى كان هناك رمز */}
+              {lockAvailability.biometricOffered ? (
                 <Btn
                   label={t('lock.pinUseBiometric', { label })}
                   variant="soft"
                   onPress={() => void attemptUnlock()}
                   disabled={checking || pinBusy}
+                  small
+                  style={{ alignSelf: 'stretch' }}
+                />
+              ) : null}
+              {/* 👥 مع أكثر من مستخدم على الجهاز: مخرج فوري من شاشة الرمز إلى بوابة
+                  اختيار المستخدمين. `logoutToUserGate` ترفع علم البوابة فيظهر
+                  `UserGate` فوراً — بلا أي حذف لبيانات أي مستخدم وبلا خروج من البيانات. */}
+              {profileCount > 1 ? (
+                <Btn
+                  label={t('profiles.switch')}
+                  icon="👥"
+                  variant="ghost"
+                  onPress={() => {
+                    // فشل رفع العلم لا يحبس المستخدم: تبقى شاشة الرمز قائمة كما هي
+                    void logoutToUserGate().catch(() => undefined);
+                  }}
+                  disabled={pinBusy || checking}
                   small
                   style={{ alignSelf: 'stretch' }}
                 />

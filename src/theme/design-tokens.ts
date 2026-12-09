@@ -712,13 +712,21 @@ export function accessibleFontSize(base: number, maxScale: number = MONEY_MAX_SC
 /**
  * عقد التخطيط الاتجاهي الذي يستهلكه كل مكوّن (تفرضه `useAppLayout()` في ui.tsx).
  *
- * `rowStyle` يحمل `direction: 'ltr'` إجباراً لأن جذر التطبيق يفرض `direction`
- * من اللغة؛ لو ورث الصفّ `rtl` لانقلب `row-reverse` مرّتين فرجع لليسار.
- * تثبيت الاتجاه على الصف نفسه يجعل الترتيب الفيزيائي واحداً على أندرويد
- * وiOS والويب، والانعكاس يحدث في `flexDirection` وحده.
+ * قاعدة v3.7.2 الحاكمة: **لا تُمرَّر `'rtl'` كـ`direction` لأي حاوية إطلاقاً**.
+ * الاتجاه الفيزيائي للحاويات ثابت `'ltr'`، والترتيب العربي يأتي من `flexDirection`
+ * وحده (`row-reverse`). السبب المُشخَّص: `dir` يُمرَّر إلى حاوية الجذر، فإذا كان
+ * `'rtl'` عكس Yoga الصفوف مرة أولى، ثم تعكسها الصفوف نفسها بـ`row-reverse` مرة
+ * ثانية ⇒ الصف يعود لليسار (الانعكاس المزدوج). تثبيت الاتجاه على 'ltr' يجعل
+ * الترتيب الفيزيائي واحداً على أندرويد وiOS والويب.
  */
 export interface AppLayout {
   isRTL: boolean;
+  /**
+   * اتجاه الحاوية الفيزيائي: ثابت LTR ومنعُ الانعكاس المزدوج هو المقصود.
+   * النوع يبقى `'rtl' | 'ltr'` للتوافق مع كل مستهلك قائم (المكوّنات تمرّره إلى
+   * `direction` في أنماطها)، لكن القيمة العائدة من `layoutForLocale()` هي `'ltr'`
+   * في العربية والإنجليزية معاً — راجع `layoutForLocale()` أدناه.
+   */
   dir: 'rtl' | 'ltr';
   row: 'row' | 'row-reverse';
   textAlign: 'right' | 'left';
@@ -730,20 +738,26 @@ export interface AppLayout {
 /**
  * الاشتقاق النقيّ الوحيد للاتجاه في التطبيق — بلا React وبلا I18nManager
  * وبلا لغة جهاز. كل ما عدا 'en' عربي (RTL) لأن العربية هي لغة التطبيق الافتراضية.
+ *
+ * `dir` يعود `'ltr'` دائماً بقصد: اتجاه الحاوية الفيزيائي ثابت، ومنعُ الانعكاس
+ * المزدوج هو المقصود. أما الترتيب العربي فيأتي من `row`/`rowStyle` وحده
+ * (`row-reverse`)، والمحاذاة واتجاه الكتابة من `textAlign`/`writingDirection`.
  */
 export function layoutForLocale(locale: string): AppLayout {
   const isRTL = locale !== 'en';
-  const dir: 'rtl' | 'ltr' = isRTL ? 'rtl' : 'ltr';
+  // اتجاه الحاوية الفيزيائي: ثابت LTR ومنعُ الانعكاس المزدوج هو المقصود.
+  const dir: 'rtl' | 'ltr' = 'ltr';
   const textAlign: 'right' | 'left' = isRTL ? 'right' : 'left';
+  const writingDirection: 'rtl' | 'ltr' = isRTL ? 'rtl' : 'ltr';
   const flexDirection: 'row' | 'row-reverse' = isRTL ? 'row-reverse' : 'row';
   return {
     isRTL,
     dir,
     row: flexDirection,
     textAlign,
-    writingDirection: dir,
+    writingDirection,
     rowStyle: { direction: 'ltr', flexDirection },
-    textStyle: { textAlign, writingDirection: dir },
+    textStyle: { textAlign, writingDirection },
   };
 }
 

@@ -108,7 +108,9 @@ export default function OnboardingScreen() {
     } catch {
       // تجاهل بهدوء: التسمية تُعاد من شاشة المساحات لاحقاً
     }
-    updateSettings({ welcomed: true, userName: wantedUser || undefined });
+    // `await` بقصد: لا مغادرة للترحيب قبل أن يُطبَّق علم `welcomed` في المخزن
+    // (نفس عقد الحفظ في نافذة اللغة الأولى: كتابة ثم انتقال، لا العكس).
+    await updateSettings({ welcomed: true, userName: wantedUser || undefined });
     router.replace('/');
   };
 
@@ -123,14 +125,16 @@ export default function OnboardingScreen() {
         contentContainerStyle={{ padding: 18, gap: 14 }}
         extraBottom={44}
       >
-        <View style={{ alignItems: 'center', gap: 10, paddingVertical: 22 }}>
-          <BrandLogo size={74} />
-          <Text
-            style={[
-              dirText,
-              { color: theme.text, fontSize: 26, fontWeight: '900', textAlign: 'center' },
-            ]}
-          >
+        {/*
+          الترويسة: الشعار في صفّ مركزي (rowStyle) والمحتوى تحته نصّ كامل العرض
+          يأخذ محاذاته واتجاه كتابته من `useAppLayout()` وحده — يمين في العربية
+          ويسار في الإنجليزية. لا `textAlign` صريح في الشاشة إطلاقاً.
+        */}
+        <View style={{ gap: 10, paddingVertical: 22 }}>
+          <View style={[layout.rowStyle, { justifyContent: 'center' }]}>
+            <BrandLogo size={74} />
+          </View>
+          <Text style={[dirText, { color: theme.text, fontSize: 26, fontWeight: '900' }]}>
             {step === 0 ? t('onboarding.welcome') : step === 1 ? t('onboarding.askName') : t('onboarding.ready')}
           </Text>
         </View>
@@ -209,7 +213,7 @@ export default function OnboardingScreen() {
               {t('onboarding.nameNote')}
             </Text>
             {/* اقتراحات جاهزة تملأ حقل المساحة بنقرة — أسرع من الكتابة على الهاتف */}
-            <View style={{ ...layout.rowStyle, flexWrap: 'wrap', gap: 8 }}>
+            <View style={[layout.rowStyle, { flexWrap: 'wrap', gap: 8 }]}>
               {QUICK_NAMES.map((key) => {
                 const hint = t(key);
                 return (
@@ -222,7 +226,7 @@ export default function OnboardingScreen() {
                 );
               })}
             </View>
-            <View style={{ ...layout.rowStyle, gap: 8 }}>
+            <View style={[layout.rowStyle, { gap: 8 }]}>
               <Btn label={t('common.back')} variant="soft" style={{ flex: 1 }} onPress={() => setStep(0)} />
               <Btn label={t('onboarding.next')} style={{ flex: 1 }} onPress={() => setStep(2)} />
             </View>
@@ -241,13 +245,12 @@ export default function OnboardingScreen() {
           </Card>
         ) : null}
 
+        {/* مؤشّر الخطوات: صفّ من العقد (rowStyle) لا من اتجاه المنصّة */}
         <View
-          style={{
-            ...layout.rowStyle,
-            justifyContent: 'center',
-            gap: 6,
-            paddingVertical: 10,
-          }}
+          style={[
+            layout.rowStyle,
+            { justifyContent: 'center', gap: 6, paddingVertical: 10 },
+          ]}
         >
           {[0, 1, 2].map((i) => (
             <View
@@ -262,7 +265,7 @@ export default function OnboardingScreen() {
           ))}
         </View>
 
-        <Text style={[dirText, { color: theme.muted, fontSize: 10.5, textAlign: 'center' }]}>
+        <Text style={[dirText, { color: theme.muted, fontSize: 10.5 }]}>
           {t('onboarding.footer')}
         </Text>
       </KeyboardAwareScrollView>

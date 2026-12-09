@@ -1,7 +1,7 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.7.1 (`versionCode` 11)
+**Version · الإصدار:** 3.7.2 (`versionCode` 12)
 **Contact · التواصل:** qusay.khadoor@gmail.com
 **Last updated · آخر تحديث:** 2026-12-09
 
@@ -75,9 +75,11 @@ The fallback path exists because some vendor ROMs (notably MIUI/HyperOS) lose Ke
 | What is stored | Salt (random 16 bytes) + PBKDF2-HMAC-SHA256 hash, **100,000 rounds**, 32-byte output + round count + creation time. A record written by an older build with 4,000 rounds is accepted and **upgraded to 100,000 on the next successful unlock** |
 | Verification | Constant-time comparison of the derived hash; the PIN itself is never held in memory beyond the check |
 | Lockout | **5 consecutive failures → 30 seconds → 2 minutes → 10 minutes** (escalating). The attempt counter lives in **SecureStore** (Keystore-backed), contains no secret and survives a process restart. Write failures degrade to "no PIN set" (fail-safe), never to a crash |
-| Biometrics | Optional, delegated to the Android OS (`LocalAuthentication`); the app never receives biometric material |
+| Biometrics | **Optional second layer only** — delegated to the Android OS (`LocalAuthentication`); the app never receives biometric material. **The PIN lock and the app lock never require a biometric sensor**: a device with no fingerprint hardware, or with nothing enrolled, can still set a PIN and enable the lock (`computeLockAvailability()` → `canSetPin: true`, `canEnableLock: true`). The biometric row is offered only when `hasHardwareAsync() && isEnrolledAsync()` |
 | Persistence | A successful unlock is held for the app session (module-level), so a UI-tree remount / activity restart does not re-prompt; a real idle lock re-arms the gate |
 | Leakage | The PIN is never transmitted, never written to logs, never included in exports or backups |
+
+**The PIN lock does not require a fingerprint scanner on the device.** The biometric sensor is an optional second layer that is offered only when the hardware exists and has an enrolled fingerprint/face; the PIN stays the primary, always-available way in. — **قفل التطبيق برمز PIN لا يشترط وجود بصمة على الجهاز: رمز PIN يُضبط ويُفعَّل على أي جهاز، والبصمة خيار ثانوي يُعرض فقط إن توفّرت وكانت مسجّلة.**
 
 **Honest limits:** the lock guards **entry to the app**, not the database key. It does not raise the cryptographic strength of the encrypted store, and it does not defeat a rooted device, a keylogger, or someone who has your unlocked phone at the moment you unlock it. A 4–6 digit PIN has at most 10⁶ values; the **100,000-round KDF plus the escalating lockout** (5 failures → 30 s → 2 min → 10 min) is what makes on-device guessing impractical, and that lockout is enforced by the app process.
 
@@ -187,9 +189,9 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 3.7.x | ✅ Active — security fixes land here (`versionCode` 11; a visual/layout release with no security-relevant code change over 3.6.0) |
-| 3.6.x | ⚠️ Critical fixes only — upgrade to 3.7.1 (Royal Emerald identity, tablet layout, launcher shortcuts) |
-| 3.5.x | ⚠️ Critical fixes only — upgrade to 3.7.1 |
+| 3.7.x | ✅ Active — security fixes land here (`versionCode` 12; the PIN lock is independent of biometrics, so a device with no sensor can still be locked) |
+| 3.6.x | ⚠️ Critical fixes only — upgrade to 3.7.2 (Royal Emerald identity, tablet layout, launcher shortcuts) |
+| 3.5.x | ⚠️ Critical fixes only — upgrade to 3.7.2 |
 | 3.4.x | ⚠️ Critical fixes only — upgrade for the encrypted SQLite engine |
 | 3.3.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
 | 3.2.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
@@ -277,6 +279,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - **قاعدة البيانات في 3.5.0**: `SQLite` على **`expo-sqlite` القياسي** بوضع `WAL` ومفاتيح أجنبية مفعّلة، والتشفير **على مستوى الحقل** داخل كل صف (`AES-256-CTR` + `HMAC-SHA256` + `row_mac`). **لا نستخدم SQLCipher إطلاقاً** ولا أي مكتبة تشفير أصلية إضافية، فتبقى الحزمة على `arm64-v8a` ومتوافقة مع صفحات 16 كيلوبايت. المقايضة المعلنة: عمود `amount_sort_minor` الواضح يبقي الفرز ممكناً وهو محمي بـ`row_mac`؛ التفاصيل في القسم ١١.
 - **الترحيل آمن**: معاملة واحدة، تحقق أرصدة بـ`BigInt`، وJSON القديم يبقى **للقراءة فقط** في 3.5.0 (لا يُمسح) وتُستعاد منه عند أي فشل — أي انقطاع ينتهي إما بترحيل مكتمل مُتحقَّق أو بمخزون قديم سليم، بلا نصف نقل.
 - **القفل المزدوج**: رمز ٤–٦ أرقام يُخزَّن **تجزئة PBKDF2-HMAC-SHA256 فقط** (**100,000 دورة** وملح عشوائي ١٦ بايت داخل SecureStore المدعوم بالـ Keystore)، مع بصمة اختيارية، وعدّاد محاولات في SecureStore وقفل **تصاعدي**: ٥ محاولات خاطئة ← ٣٠ ثانية ← دقيقتان ← ١٠ دقائق. سجلّ قديم بـ4000 دورة يُقبل ثم يُرقّى تلقائياً إلى 100,000. الرمز لا يُخزَّن ولا يُسجَّل ولا يخرج من الجهاز. القفل يحمي **باب التطبيق**، لا مفتاح قاعدة البيانات.
+- **قفل التطبيق برمز PIN لا يشترط وجود بصمة على الجهاز (3.7.2)**: يمكن ضبط الرمز وتفعيل القفل على أي جهاز حتى لو لم يكن فيه مستشعر بصمة أو لم تُسجَّل بصمة؛ البصمة **خيار ثانوي** يُعرض فقط إن توفّرت وكانت مسجّلة، وغيابها لا يمنع الحماية إطلاقاً (`computeLockAvailability`).
 - **نسخ `.mfz`**: حاوية JSON **نصية الترويسة**، باطنها مشفّر AES-256-CTR + HMAC-SHA256 بمفتاح مشتق من **عبارة مرور للنسخ منفصلة عن رمز التطبيق** (`PBKDF2-HMAC-SHA256`، **150,000 دورة** في الملفات الجديدة، `formatVersion: 2` و`kdfIterations` داخل الترويسة)، والملح والـ IV وعدد الدورات داخل الملف حتى يُفكّ على أي هاتف وبعد تغيير رمزك؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تُفتح كما هي. **الحدّ الصادق**: رمز أو عبارة مرور قصيرة قابلة للتخمين بلا إنترنت لمن يسرق الملف — لا خادم ولا استعادة مفاتيح ولا استرجاع من المطوّر، والحماية الحقيقية عبارة مرور قوية (٨ أحرف على الأقل، حروف وأرقام) وقفل شاشة قوي وملف محفوظ في مكان خاص.
 - **مجلد «محفظتي»**: يُمنح مرة واحدة عبر **SAF**، ويُحفظ معرّف الشجرة وحده. **لا وجود لـ`MANAGE_EXTERNAL_STORAGE`**، وصلاحيتا التخزين القديمتان محجوبتان وقت البناء، والـ SAF لا يحتاج أي صلاحية في المانيفست. قاعدة البيانات تبقى مشفّرة في تخزين التطبيق الخاص ولا تُكتب في المجلد.
 - **بطاقة الاسترجاع**: نسخة ثانية مشفّرة من قاعدة البيانات، مفتاحها مشتق داخل التطبيق من بذرة محلية (لا من الـ Keystore) لإنقاذ البيانات إذا ضاع مفتاح الـ Keystore على أجهزة شاومي. تفاصيلها وحدود حمايتها في القسم ٣ — هي تحمي من ضياع المفتاح لا من اختراق الجهاز.
@@ -292,13 +295,13 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (3.7.1)
+## 10. Security standard · معيار الأمان (3.7.2)
 
-Everything below is what `3.7.1` (`versionCode` 11) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.7.1` adds no runtime or cryptographic change — it carries the 3.6.0 behaviour unchanged and only rebuilds the visual layer (light palette, one brand logo, a first-launch language step stored in settings, and app-language-driven RTL/LTR).
+Everything below is what `3.7.2` (`versionCode` 12) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.7.2` adds no new cryptographic primitive and no new permission: it makes the **PIN lock independent of biometrics** (the lock is enforceable on a device with no sensor, where the biometric row is optional and appears only when enrolled), removes the entry countdown, pins the language chooser to one appearance, and fixes the direction contract (`dir` is always `'ltr'`; Arabic order comes from `row` alone).
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 
-| Record | 3.7.1 standard (unchanged since 3.5.0) | Legacy path still supported |
+| Record | 3.7.2 standard (unchanged since 3.5.0) | Legacy path still supported |
 |---|---|---|
 | `.mfz` backup (new files) | PBKDF2-HMAC-SHA256, **150,000** iterations, written as `kdfIterations` with `formatVersion: 2` | 12,000-iteration files written by 3.2.x / 3.3.0 restore unchanged |
 | App PIN record | PBKDF2-HMAC-SHA256, **100,000** rounds | a 4,000-round record is accepted, then transparently rewritten at 100,000 |

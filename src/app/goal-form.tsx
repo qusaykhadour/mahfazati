@@ -84,9 +84,14 @@ export default function GoalFormScreen() {
 
       {targetMinor > 0 ? (
         <Card style={{ gap: 8 }}>
-          <View style={{ ...rowStyle, justifyContent: 'space-between' }}>
-            <Text style={{ color: theme.muted, fontSize: 12 }}>{t('goals.form.progress')}</Text>
-            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>
+          <View style={{ ...rowStyle, alignItems: 'baseline', gap: 8 }}>
+            <Text style={[{ color: theme.muted, fontSize: 12 }, textStyle]}>{t('goals.form.progress')}</Text>
+            {/* «المدخر / الهدف» في المساحة المتبقية: لا يخرج عن البطاقة */}
+            <Text
+              style={[{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 15 }, textStyle]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
               {formatMoney(savedMinor, currency)} / {formatMoney(targetMinor, currency)}
             </Text>
           </View>

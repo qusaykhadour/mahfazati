@@ -7,9 +7,12 @@ import type { LayoutDirection } from '../lib/rtl';
  * القيم صارت تأتي من `src/lib/rtl.ts` التي تشتقّ كل شيء من لغة التطبيق وحدها.
  *
  * أُضيف `writingDirection` و`direction` كحقول إضافية (بلا كسر الشكل القديم):
- * - `direction`: تُوضع على حاويات الجذر الجديدة (مثل نافذة Modal) لا ترث الجذر.
+ * - `direction`: اتجاه الحاوية الفيزيائي — **`'ltr'` دائماً** (الجذر LTR، ولا
+ *   يُمرَّر `'rtl'` لأي حاوية أبداً) لأن تمريره كان يسبب الانعكاس المزدوج:
+ *   Yoga يعكس الصف مرة، و`row-reverse` يعكسه مرة ثانية فيعود لليسار.
  * - `writingDirection`: تُوضع مع `textAlign` على كل نص لضمان اتّجاه bidi صحيح
  *   حتى عندما لا تعكس منصّة أندرويد النصّ تلقائياً (`I18nManager.isRTL === false`).
+ * - `row`: هو حامل الترتيب العربي وحده — `row-reverse` في العربية و`row` في الإنجليزية.
  */
 
 // إعادة تصدير للتوافق مع الشيفرة القديمة والاختبارات
@@ -31,7 +34,7 @@ export interface Dir {
   isRTL: boolean;
   row: 'row' | 'row-reverse';
   align: 'right' | 'left';
-  /** اتجاه الواجهة — يُستخدم فقط على الحاويات الجديدة (مثل نافذة Modal) */
+  /** اتجاه الحاوية الفيزيائي — `'ltr'` دائماً؛ لا يُمرَّر `'rtl'` لأي حاوية */
   direction: LayoutDirection;
   /** اتجاه كتابة النص — يُوضع مع `align` على كل نص */
   writingDirection: LayoutDirection;
@@ -39,7 +42,8 @@ export interface Dir {
 
 /**
  * اتجاه التخطيط لكل شاشة: يتبع لغة التطبيق المختارة حصراً.
- * `row` يبقى 'row' لأن الجذر في `_layout.tsx` يفرض `direction` صريحاً.
+ * `row` هو ما يحمل الترتيب العربي (`row-reverse`)، أما `direction` فثابت `'ltr'`
+ * ومنعُ الانعكاس المزدوج هو المقصود — الجذر نفسه لا يعكس أي صفّ.
  */
 export function useDir(): Dir {
   const { isRTL, row, textAlign, direction, writingDirection } = useRtlLayout();

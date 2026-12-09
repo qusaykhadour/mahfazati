@@ -10,6 +10,7 @@ import {
   Empty,
   Field,
   Screen,
+  radius,
   useAppLayout,
   useTheme,
 } from '../components/ui';
@@ -21,7 +22,7 @@ import {
   useResponsiveLayout,
 } from '../components/ResponsiveNavigation';
 import { CURRENCIES, CURRENCY_ORDER, formatMoney } from '../lib/money';
-import { accountName, categoryById, groupByDay } from '../lib/selectors';
+import { accountById, categoryById, groupByDay } from '../lib/selectors';
 import { MAX_MULTI_TX, multiTxHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
 import { guardPlaintextExport } from '../lib/pdf-guard';
@@ -29,12 +30,80 @@ import { requestExportProof } from '../components/ExportProof';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { EMPTY_FILTER, activeFilterCount, filterTxs, type TxFilter, type TxKindFilter } from '../lib/tx-filter';
 import { paginateTxs } from '../lib/analytics';
-import type { Currency, Tx } from '../lib/types';
+import type { Currency, DB, Tx } from '../lib/types';
 
 /** حجم الدفعة الواحدة في قائمة الحركات — عرض تدريجي بدل تصيير كل التاريخ مرة واحدة */
 const PAGE_SIZE = 50;
+
+/**
+ * اسم معروض لحساب/تصنيف افتراضي: يُترجم فقط إن لم يعدّله المستخدم.
+ * المنطق كله في `src/lib/default-names.ts` — استدعاء بلا نسخ.
+ */
+function shownName(id: string, storedName: string, locale: string): string {
+  return isUntouchedDefault(id, storedName)
+    ? localizeDefaultName(id, storedName, locale)
+    : storedName;
+}
+
+/** اسم الحساب المعروض (افتراضي مترجم أو اسم المستخدم كما هو) — بديل `accountName` */
+function accountLabel(db: DB, accountId: string | undefined, locale: string): string {
+  const account = accountById(db, accountId);
+  return account ? shownName(account.id, account.name, locale) : '—';
+}
+
+/**
+ * قرص إجراء صغير (تحديد/مسح المرشِّحات): إطار + خلفية من الثيم في الوضعين،
+ * هدف لمس ≥ 40dp، ودور «زر». الشكل فقط — النص والوظيفة كما هما.
+ */
+function ActionPill({
+  label,
+  onPress,
+  tone = 'soft',
+}: {
+  label: string;
+  onPress: () => void;
+  tone?: 'soft' | 'danger';
+}) {
+  const theme = useTheme();
+  const { textStyle } = useAppLayout();
+  const danger = tone === 'danger';
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        minHeight: 40,
+        justifyContent: 'center',
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        borderColor: theme.cardBorder ?? theme.border,
+        backgroundColor: danger ? theme.expenseSoft : theme.cardAlt,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Text
+        style={[
+          textStyle,
+          {
+            color: danger ? theme.expense : theme.primary,
+            fontSize: 12,
+            fontWeight: '800',
+            textAlign: 'center',
+          },
+        ]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
 
 /**
  * شاشة المعاملات الكاملة: بحث نصي فوري + مرشِّحات (الحساب، التصنيف، العملة، النوع، نطاق التاريخ).
@@ -64,14 +133,18 @@ function TxRow({
   const theme = useTheme();
   const { isRTL, rowStyle, textStyle } = useAppLayout();
   const align = textStyle.textAlign;
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const db = useStore().db;
   const hidden = db.settings.hideAmounts === true;
   const category = tx.kind === 'transfer' ? undefined : categoryById(db, tx.categoryId);
   const title =
     tx.kind === 'transfer'
       ? t('home.kind.transfer')
-      : category?.name ?? (tx.kind === 'income' ? t('home.kind.income') : t('home.kind.expense'));
+      : category
+        ? shownName(category.id, category.name, locale)
+        : tx.kind === 'income'
+          ? t('home.kind.income')
+          : t('home.kind.expense');
   const emoji = tx.kind === 'transfer' ? '🔁' : category?.emoji ?? '📦';
   const accent = tx.kind === 'income' ? theme.income : tx.kind === 'expense' ? theme.expense : theme.transfer;
   const soft =
@@ -82,8 +155,8 @@ function TxRow({
   const flowArrow = isRTL ? '←' : '→';
   const subtitle =
     tx.kind === 'transfer'
-      ? `${accountName(db, tx.accountId)} ${flowArrow} ${accountName(db, tx.toAccountId)}`
-      : accountName(db, tx.accountId);
+      ? `${accountLabel(db, tx.accountId, locale)} ${flowArrow} ${accountLabel(db, tx.toAccountId, locale)}`
+      : accountLabel(db, tx.accountId, locale);
 
   /** اتجاه الكتابة الصريح: يمنع bidi من قلب التاريخ والأرقام داخل السطر العربي */
   const writingDir = textStyle.writingDirection;
@@ -102,7 +175,11 @@ function TxRow({
         borderRadius: 10,
       })}
     >
-      {selectMode ? <Text style={{ fontSize: 15 }}>{selected ? '✅' : '⬜'}</Text> : null}
+      {selectMode ? (
+        <Text style={{ fontSize: 15, textAlign: 'center', writingDirection: writingDir }}>
+          {selected ? '✅' : '⬜'}
+        </Text>
+      ) : null}
       <View
         style={{
           width: 38,
@@ -113,7 +190,7 @@ function TxRow({
           justifyContent: 'center',
         }}
       >
-        <Text style={{ fontSize: 17 }}>{emoji}</Text>
+        <Text style={{ fontSize: 17, textAlign: 'center', writingDirection: writingDir }}>{emoji}</Text>
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text
@@ -132,11 +209,11 @@ function TxRow({
       </View>
       {/* عمود المبلغ على الحدّ التابع (trailing) — flex-end منطقي يتبع اتجاه الجذر، لا 'right' مكتوب */}
       <View style={{ alignItems: 'flex-end', gap: 2 }}>
-        <Text style={{ color: accent, fontWeight: '900', fontSize: 14, writingDirection: writingDir }}>
+        <Text style={{ color: accent, fontWeight: '900', fontSize: 14, textAlign: align, writingDirection: writingDir }}>
           {sign}
           {formatMoney(tx.amount, tx.currency, { hidden })}
         </Text>
-        <Text style={{ color: theme.muted, fontSize: 10, writingDirection: writingDir }}>
+        <Text style={{ color: theme.muted, fontSize: 10, textAlign: align, writingDirection: writingDir }}>
           {tx.date.slice(0, 10)}
         </Text>
       </View>
@@ -182,7 +259,7 @@ function TxDetail({ tx, onEdit }: { tx: Tx; onEdit: () => void }) {
   const theme = useTheme();
   const { isRTL, rowStyle, textStyle } = useAppLayout();
   const align = textStyle.textAlign;
-  const { t, categoryName } = useI18n();
+  const { t, locale } = useI18n();
   const db = useStore().db;
   const hidden = db.settings.hideAmounts === true;
   const category = tx.kind === 'transfer' ? undefined : categoryById(db, tx.categoryId);
@@ -190,7 +267,11 @@ function TxDetail({ tx, onEdit }: { tx: Tx; onEdit: () => void }) {
   const title =
     tx.kind === 'transfer'
       ? t('home.kind.transfer')
-      : category?.name ?? (tx.kind === 'income' ? t('home.kind.income') : t('home.kind.expense'));
+      : category
+        ? shownName(category.id, category.name, locale)
+        : tx.kind === 'income'
+          ? t('home.kind.income')
+          : t('home.kind.expense');
   const emoji = tx.kind === 'transfer' ? '🔁' : category?.emoji ?? '📦';
   const accent = tx.kind === 'income' ? theme.income : tx.kind === 'expense' ? theme.expense : theme.transfer;
   const soft =
@@ -199,8 +280,8 @@ function TxDetail({ tx, onEdit }: { tx: Tx; onEdit: () => void }) {
   const flowArrow = isRTL ? '←' : '→';
   const accountValue =
     tx.kind === 'transfer'
-      ? `${accountName(db, tx.accountId)} ${flowArrow} ${accountName(db, tx.toAccountId)}`
-      : accountName(db, tx.accountId);
+      ? `${accountLabel(db, tx.accountId, locale)} ${flowArrow} ${accountLabel(db, tx.toAccountId, locale)}`
+      : accountLabel(db, tx.accountId, locale);
   const kindLabel = t(
     tx.kind === 'income' ? 'home.kind.income' : tx.kind === 'expense' ? 'home.kind.expense' : 'home.kind.transfer'
   );
@@ -218,7 +299,7 @@ function TxDetail({ tx, onEdit }: { tx: Tx; onEdit: () => void }) {
             justifyContent: 'center',
           }}
         >
-          <Text style={{ fontSize: 20 }}>{emoji}</Text>
+          <Text style={{ fontSize: 20, textAlign: 'center', writingDirection: writingDir }}>{emoji}</Text>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text
@@ -244,7 +325,10 @@ function TxDetail({ tx, onEdit }: { tx: Tx; onEdit: () => void }) {
 
       <DetailRow label={t('csv.fieldAccount')} value={accountValue} />
       {category ? (
-        <DetailRow label={t('csv.fieldCategory')} value={`${category.emoji} ${categoryName(category)}`} />
+        <DetailRow
+          label={t('csv.fieldCategory')}
+          value={`${category.emoji} ${shownName(category.id, category.name, locale)}`}
+        />
       ) : null}
       <DetailRow label={t('csv.fieldDate')} value={tx.date.slice(0, 10)} />
       {tx.note ? <DetailRow label={t('csv.fieldNote')} value={tx.note} /> : null}
@@ -263,7 +347,7 @@ export default function TransactionsScreen() {
   const theme = useTheme();
   const { isRTL, rowStyle, textStyle } = useAppLayout();
   const align = textStyle.textAlign;
-  const { t, categoryName, locale, currencyLabel } = useI18n();
+  const { t, locale, currencyLabel } = useI18n();
   const { db } = useStore();
   const { isMasterDetail } = useResponsiveLayout();
 
@@ -414,10 +498,10 @@ export default function TransactionsScreen() {
         })}
       </View>
 
-      <Pressable onPress={() => setShowFilters((value) => !value)}>
+      <Pressable onPress={() => setShowFilters((value) => !value)} accessibilityRole="button">
         <Card style={{ paddingVertical: 12 }}>
           <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-            <Text style={{ fontSize: 16 }}>🎛️</Text>
+            <Text style={{ fontSize: 16, textAlign: 'center', writingDirection: writingDir }}>🎛️</Text>
             <View style={{ flex: 1 }}>
               <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: align, writingDirection: writingDir }}>
                 {t('txList.filters')}
@@ -426,7 +510,7 @@ export default function TransactionsScreen() {
                 {active > 0 ? t('txList.activeFilters', { n: `${active}` }) : t('txList.clear')}
               </Text>
             </View>
-            <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 15 }}>
+            <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 15, textAlign: 'center', writingDirection: writingDir }}>
               {showFilters ? '⌃' : '⌄'}
             </Text>
           </View>
@@ -447,7 +531,7 @@ export default function TransactionsScreen() {
             {db.accounts.map((account) => (
               <Chip
                 key={account.id}
-                label={account.name}
+                label={shownName(account.id, account.name, locale)}
                 active={filter.accountId === account.id}
                 onPress={() => patch({ accountId: account.id })}
               />
@@ -466,7 +550,7 @@ export default function TransactionsScreen() {
             {db.categories.map((category) => (
               <Chip
                 key={category.id}
-                label={`${category.emoji} ${categoryName(category)}`}
+                label={`${category.emoji} ${shownName(category.id, category.name, locale)}`}
                 color={category.color}
                 active={filter.categoryId === category.id}
                 onPress={() => patch({ categoryId: category.id })}
@@ -514,14 +598,14 @@ export default function TransactionsScreen() {
             </View>
           </View>
 
-          <Pressable onPress={clearFilters}>
-            {/* textAlign: 'center' مقصود: هذا رابط في وسط البطاقة لا نص محاذى لجهة */}
-            <Text
-              style={{ color: theme.expense, fontSize: 12.5, fontWeight: '800', textAlign: 'center', writingDirection: writingDir }}
-            >
-              {t('txList.clear')}
-            </Text>
-          </Pressable>
+          {/* «مسح المرشِّحات» قرص واضح بإطار وخلفية بدل رابط نصّي عائم */}
+          <View style={{ ...rowStyle, justifyContent: 'center' }}>
+            <ActionPill
+              label={t('txList.clear')}
+              tone="danger"
+              onPress={clearFilters}
+            />
+          </View>
         </Card>
       ) : null}
 
@@ -530,12 +614,11 @@ export default function TransactionsScreen() {
           {t('tx.loadedCount', { n: page.items.length, total: results.length })}
         </Text>
         {!selectMode ? (
-          <Text
+          /* «تحديد» قرص واضح بدل نص قابل للنقر بلا حدود */
+          <ActionPill
+            label={`☑️ ${t('pdf.select')}`}
             onPress={() => setSelectMode(true)}
-            style={{ color: theme.primary, fontWeight: '800', fontSize: 12, writingDirection: writingDir }}
-          >
-            ☑️ {t('pdf.select')}
-          </Text>
+          />
         ) : null}
       </View>
 

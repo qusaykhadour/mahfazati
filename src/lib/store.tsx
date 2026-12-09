@@ -50,6 +50,16 @@ interface StoreValue {
   addCategory: (input: Omit<Category, 'id'>) => void;
   removeCategory: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
+  /**
+   * 🔒 نسخة **منتظرة** من `updateSettings` (v3.7.2): تُطبّق التعديل وتكتبه على
+   * القرص **قبل** أن تعود، فترمي إن فشلت الكتابة.
+   *
+   * سبب وجودها: الحفظ التلقائي يقع في `useEffect` بعد التصيير (غير مُنتظَر)، فلو
+   * قُتل التطبيق في تلك النافذة الضيقة ضاع التعديل. الموضع الوحيد الذي لا يجوز أن
+   * يضيع فيه هو علم «اختيار اللغة الأولى» (`hasChosenLanguage`) — لأن ضياعه يعني
+   * عودة نافذة اللغة، وهو العطل الذي أُصلح في هذا الإصدار.
+   */
+  updateSettingsNow: (patch: Partial<Settings>) => Promise<void>;
   replaceDB: (next: DB) => void;
   switchProfile: (id: string) => Promise<void>;
   reloadActiveProfile: () => Promise<void>;
@@ -346,6 +356,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             : current.rateHistory;
           return { ...current, settings, rateHistory };
         }),
+
+      /**
+       * حفظ منتظر: الكتابة على القرص أولاً، ثم حالة الذاكرة.
+       * الترتيب مقصود: لو فشلت الكتابة لا تتغيّر الحالة، فلا تُغلق الواجهة على
+       * وعدٍ لم يُنفَّذ — والمستدعي (نافذة اللغة) يعرض الخطأ ويُبقي النافذة.
+       */
+      updateSettingsNow: async (next) => {
+        writableRef.current = true;
+        const settings = { ...db.settings, ...next };
+        const rateHistory = next.rates
+          ? appendRateHistory(db.rateHistory, next.rates)
+          : db.rateHistory;
+        await saveDB({ ...db, settings, rateHistory });
+        patch((current) => {
+          const mergedSettings = { ...current.settings, ...next };
+          const mergedHistory = next.rates
+            ? appendRateHistory(current.rateHistory, next.rates)
+            : current.rateHistory;
+          return { ...current, settings: mergedSettings, rateHistory: mergedHistory };
+        });
+      },
 
       replaceDB: (next) => {
         writableRef.current = true;

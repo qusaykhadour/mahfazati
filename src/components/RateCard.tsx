@@ -222,6 +222,13 @@ export function RateCard() {
             justifyContent: 'center',
             gap: 4,
             minHeight: touch.min,
+            // خلفية ناعمة + إطار: إجراء الطيّ يُقرأ كزر في الوضعين الفاتح والداكن
+            paddingVertical: 7,
+            paddingHorizontal: 10,
+            borderRadius: radius.input,
+            backgroundColor: theme.cardAlt,
+            borderWidth: 1,
+            borderColor: theme.cardBorder ?? theme.border,
             opacity: pressed ? 0.7 : 1,
           })}
         >
@@ -245,6 +252,8 @@ export function RateCard() {
                 color: theme.muted,
                 fontSize: 12,
                 fontWeight: '900',
+                textAlign: 'center',
+                writingDirection,
                 transform: [{ rotate: collapsed ? '0deg' : '180deg' }],
               }}
             >
@@ -266,6 +275,7 @@ export function RateCard() {
                   color: stale ? theme.expense : theme.income,
                   fontSize: 9.5,
                   fontWeight: '900',
+                  textAlign: alignText,
                   writingDirection,
                 }}
               >
@@ -300,7 +310,15 @@ export function RateCard() {
             opacity: busy ? 0.45 : 1,
           }}
         >
-          <Text style={{ color: theme.primary, fontSize: 15, fontWeight: '900' }}>
+          <Text
+            style={{
+              color: theme.primary,
+              fontSize: 15,
+              fontWeight: '900',
+              textAlign: 'center',
+              writingDirection,
+            }}
+          >
             {busy ? '⏳' : '🔄'}
           </Text>
         </Pressable>
@@ -324,13 +342,23 @@ export function RateCard() {
               {priced.map(({ code, quote }, index) => (
                 <React.Fragment key={code}>
                   {index > 0 ? (
-                    <Text style={{ color: theme.muted, fontWeight: '700' }}>{'  ·  '}</Text>
+                    <Text style={{ color: theme.muted, fontWeight: '700', textAlign: 'center', writingDirection }}>
+                      {'  ·  '}
+                    </Text>
                   ) : null}
                   {isolateBidi(
                     `${code} ${quote.buy.toLocaleString('en-US', { maximumFractionDigits: 2 })}`,
                   )}
                   {quote.manual ? (
-                    <Text style={{ color: theme.gold, fontSize: 9, fontWeight: '800' }}>
+                    <Text
+                      style={{
+                        color: theme.gold,
+                        fontSize: 9,
+                        fontWeight: '800',
+                        textAlign: alignText,
+                        writingDirection,
+                      }}
+                    >
                       {`  ${t('rates.manual')}`}
                     </Text>
                   ) : null}
@@ -339,41 +367,52 @@ export function RateCard() {
             </Text>
           ) : (
             // لا عملة مسعّرة — سطر خفيف واحد بدل صفوف «غير متوفر»
-            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection }}>
               {t('rates.unavailable')}
             </Text>
           )}
 
           {offline ? (
-            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
+            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection }}>
               {t('rates.offline')}
             </Text>
           ) : null}
           {msg ? (
-            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>{msg}</Text>
+            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection }}>
+              {msg}
+            </Text>
           ) : null}
 
-          {/* زر طيّ الحاسبة — مطويّة افتراضياً */}
+          {/* زر طيّ الحاسبة — مطويّة افتراضياً، وهدفه اللمسي ≥ 40dp */}
           <View style={{ ...rowStyle }}>
             <Pressable
               onPress={() => setCalcOpen((open) => !open)}
-              hitSlop={6}
               accessibilityRole="button"
               accessibilityState={{ expanded: calcOpen }}
               style={({ pressed }) => ({
                 ...rowStyle,
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: 6,
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 999,
+                minHeight: 40,
+                paddingHorizontal: 12,
+                paddingVertical: 9,
+                borderRadius: radius.pill,
                 backgroundColor: theme.cardAlt,
                 borderWidth: 1,
-                borderColor: theme.border,
+                borderColor: theme.cardBorder ?? theme.border,
                 opacity: pressed ? 0.7 : 1,
               })}
             >
-              <Text style={{ color: theme.gold, fontSize: 11.5, fontWeight: '800' }}>
+              <Text
+                style={{
+                  color: theme.gold,
+                  fontSize: 11.5,
+                  fontWeight: '800',
+                  textAlign: 'center',
+                  writingDirection,
+                }}
+              >
                 {calcOpen ? t('rates.hideCalc') : t('rates.compactCalc')}
               </Text>
             </Pressable>
@@ -390,7 +429,15 @@ export function RateCard() {
               }}
             >
               <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: '800' }}>
+                <Text
+                  style={{
+                    color: theme.muted,
+                    fontSize: 11.5,
+                    fontWeight: '800',
+                    textAlign: alignText,
+                    writingDirection,
+                  }}
+                >
                   {t('rates.from')}
                 </Text>
                 <View style={{ flex: 1 }}>
@@ -403,7 +450,15 @@ export function RateCard() {
               </View>
 
               <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: '800' }}>
+                <Text
+                  style={{
+                    color: theme.muted,
+                    fontSize: 11.5,
+                    fontWeight: '800',
+                    textAlign: alignText,
+                    writingDirection,
+                  }}
+                >
                   {t('rates.to')}
                 </Text>
                 <View style={{ flex: 1 }}>
@@ -424,7 +479,14 @@ export function RateCard() {
               />
 
               <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                <Text style={{ color: theme.muted, fontSize: 11 }}>
+                <Text
+                  style={{
+                    color: theme.muted,
+                    fontSize: 11,
+                    textAlign: alignText,
+                    writingDirection,
+                  }}
+                >
                   {ratio > 0
                     ? isolateBidi(`${from} → ${to} × ${ratio.toFixed(4)}`)
                     : t('rates.unavailable')}
@@ -435,6 +497,7 @@ export function RateCard() {
                     color: theme.gold,
                     fontSize: 14,
                     fontWeight: '900',
+                    textAlign: alignText,
                     writingDirection,
                     fontVariant: ['tabular-nums'],
                   }}
@@ -444,7 +507,7 @@ export function RateCard() {
                 </Text>
               </View>
               {hide ? (
-                <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText }}>
+                <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection }}>
                   {t('rates.hideHint')}
                 </Text>
               ) : null}

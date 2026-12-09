@@ -14,10 +14,18 @@ import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { categoryById } from '../lib/selectors';
 import { CURRENCIES, formatMoney, parseAmount } from '../lib/money';
 import { getContentMaxWidth, getLayoutClass } from '../theme/design-tokens';
 import type { Currency } from '../lib/types';
+
+/** اسم حساب/تصنيف معروض: يُترجم فقط إن كان افتراضياً ولم يعدّله المستخدم */
+function shownName(id: string, storedName: string, locale: string): string {
+  return isUntouchedDefault(id, storedName)
+    ? localizeDefaultName(id, storedName, locale)
+    : storedName;
+}
 
 /**
  * العمليات المتكرّرة (إيجار/اشتراك/راتب).
@@ -27,7 +35,7 @@ import type { Currency } from '../lib/types';
  */
 export default function RecurringScreen() {
   const { db, addRecurring, removeRecurring, runRecurring } = useStore();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
   const { width } = useWindowDimensions();
@@ -94,10 +102,10 @@ export default function RecurringScreen() {
 
   const pickAccount = (id: string) => setAccountId(id);
 
-  /** زر أيقوني مرئي (خلفية + إطار) — بدل «✕» العاري السابق */
+  /** زر أيقوني مرئي (خلفية + إطار) — بدل «✕» العاري السابق، وبهدف لمس 40dp */
   const iconButton = {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
     borderRadius: 999,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -136,7 +144,7 @@ export default function RecurringScreen() {
                             style={[{ color: theme.text, fontWeight: '700', fontSize: 13 }, textStyle]}
                             numberOfLines={2}
                           >
-                            {s.label}
+                            {shownName(s.categoryId ?? '', s.label, locale)}
                           </Text>
                           <Text style={[{ color: theme.muted, fontSize: 11.5 }, textStyle]}>
                             {t('recurring.suggestionMeta', {
@@ -209,7 +217,7 @@ export default function RecurringScreen() {
                           style={[{ color: theme.text, fontWeight: '800', fontSize: 13.5 }, textStyle]}
                           numberOfLines={2}
                         >
-                          {r.name}
+                          {shownName(r.categoryId ?? '', r.name, locale)}
                         </Text>
                         <Text style={[{ color: theme.muted, fontSize: 11.5 }, textStyle]}>
                           {t('recurring.ruleMeta', {
@@ -251,7 +259,7 @@ export default function RecurringScreen() {
                         accessibilityLabel={t('common.delete')}
                         style={iconButton}
                       >
-                        <Text style={{ color: theme.muted, fontSize: 15 }}>✕</Text>
+                        <Text style={[{ color: theme.muted, fontSize: 15 }, textStyle, { textAlign: 'center' }]}>✕</Text>
                       </Pressable>
                     </View>
                   </Card>
@@ -347,7 +355,7 @@ export default function RecurringScreen() {
                     }}
                   >
                     <Text style={[{ color: accountId === a.id ? theme.onPrimary : theme.text, fontSize: 12.5 }, textStyle]}>
-                      {a.name}
+                      {shownName(a.id, a.name, locale)}
                     </Text>
                   </Pressable>
                 ))}

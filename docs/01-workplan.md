@@ -75,6 +75,16 @@
 - **الاتجاه**: `RTL`/`LTR` مفروض برمجياً في كل شاشة ونافذة من لغة التطبيق وحدها (`rowStyle`/`textStyle`)، والـ`Navigation Rail` فيزيائي (يمين بالعربية).
 - **الإصدار**: `3.7.1` و`versionCode 11`، وحزمة `app-release.aab` الموقّعة تُبنى في CI عند الوسم فقط — **لا بناء محلي**.
 
+### المرحلة ٨ — الإصلاح الجذري `v3.7.2` *(✅ منفّذة برمجياً — تحتاج تأكيداً على جهاز بلا بصمة)*
+
+- **القفل**: `computeLockAvailability()` في `src/lib/lock-guard.ts` — `canSetPin`/`canEnableLock` صحيحتان على كل جهاز، و`biometricOffered` وحدها تتأثر بالبصمة؛ حُذف شرط `biometric.enrolled ||` من الإعدادات وبوابة القفل.
+- **الدخول**: `autoEntryPlan()` في `src/lib/boot.ts` — مستخدم واحد ⇒ `instant` بـ`delayMs: 0` وبلا عدّاد مرئي، و`bootTarget()` لا يوجّه إلى `/profiles`؛ اختيار المستخدم انتقل إلى `UserGate`.
+- **اللغة**: `shouldShowLanguageFirstRun()` في `src/lib/storage.ts`، والنافذة تنتظر حفظ `hasChosenLanguage` قبل `onDone()`.
+- **الأسماء الافتراضية**: `src/lib/default-names.ts` يترجم بالمعرّف وقت العرض ولا يمسّ اسم المستخدم.
+- **الاتجاه**: `layoutForLocale().dir = 'ltr'` دائماً، و`resolveRow` يتجاهل اتجاه النظام — لا انعكاس مزدوج.
+- **الاختبارات**: أربعة عقود جديدة في `src/lib/__tests__/` (`v372-pin-lock-independent`, `v372-language-first-run`, `v372-instant-entry`, `v372-default-names`).
+- **الإصدار**: `3.7.2` و`versionCode 12`، والبناء في CI عند الوسم `v3.7.2` فقط — **لا بناء محلي**.
+
 ---
 
 ## قواعد التنفيذ (ملزمة لمن ينفذ)

@@ -10,6 +10,7 @@ import {
   Field,
   Screen,
   Segmented,
+  radius,
   useAppLayout,
   useTheme,
 } from './ui';
@@ -22,8 +23,19 @@ import { guardPlaintextExport } from '../lib/pdf-guard';
 import { requestExportProof } from './ExportProof';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import { useI18n } from '../lib/i18n';
+import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { splitRemaining, splitsBalanced } from '../lib/selectors';
 import type { ReceiptRef, Tx, TxKind, TxSplit } from '../lib/types';
+
+/**
+ * اسم معروض لحساب/تصنيف افتراضي: يُترجم فقط إن لم يعدّله المستخدم.
+ * المنطق كله في `src/lib/default-names.ts` — استدعاء بلا نسخ.
+ */
+function shownName(id: string, storedName: string, locale: string): string {
+  return isUntouchedDefault(id, storedName)
+    ? localizeDefaultName(id, storedName, locale)
+    : storedName;
+}
 
 /**
  * صف مسودة في محرّر التقسيم: المبلغ يبقى **نصاً** كما يكتبه المستخدم إلى أن يُحوَّل
@@ -59,7 +71,7 @@ export function TxForm({
   prefill?: Partial<Tx>;
 }) {
   const { db, addTx, updateTx, removeTx } = useStore();
-  const { t, categoryName, currencyLabel, locale } = useI18n();
+  const { t, currencyLabel, locale } = useI18n();
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
   const router = useRouter();
@@ -367,7 +379,7 @@ export function TxForm({
           {activeAccounts.map((item) => (
             <Chip
               key={item.id}
-              label={`${item.name} · ${CURRENCIES[item.currency].symbol}`}
+              label={`${shownName(item.id, item.name, locale)} · ${CURRENCIES[item.currency].symbol}`}
               active={item.id === accountId}
               onPress={() => setAccountId(item.id)}
             />
@@ -383,7 +395,7 @@ export function TxForm({
                 .map((item) => (
                   <Chip
                     key={item.id}
-                    label={`${item.name} · ${CURRENCIES[item.currency].symbol}`}
+                    label={`${shownName(item.id, item.name, locale)} · ${CURRENCIES[item.currency].symbol}`}
                     active={item.id === toAccountId}
                     onPress={() => {
                       setToAccountId(item.id);
@@ -415,7 +427,7 @@ export function TxForm({
                   {categories.map((category) => (
                     <Chip
                       key={category.id}
-                      label={`${category.emoji} ${categoryName(category)}`}
+                      label={`${category.emoji} ${shownName(category.id, category.name, locale)}`}
                       active={category.id === activeCategoryId}
                       color={category.color}
                       onPress={() => setCategoryId(category.id)}
@@ -456,15 +468,40 @@ export function TxForm({
                       >
                         #{index + 1}
                       </Text>
+                      {/*
+                        «حذف الجزء» قرص واضح بإطار وخلفية ناعمة للمصروف:
+                        هدف لمس ≥ 40dp، ودور «زر». نفس الوظيفة ونفس التسمية.
+                      */}
                       <Pressable
                         onPress={() => removeSplitRow(splitRow.id)}
                         disabled={splitRows.length <= 1}
-                        hitSlop={8}
                         accessibilityRole="button"
                         accessibilityLabel={t('split.remove')}
-                        style={{ opacity: splitRows.length <= 1 ? 0.35 : 1, paddingHorizontal: 4 }}
+                        accessibilityState={{ disabled: splitRows.length <= 1 }}
+                        style={({ pressed }) => ({
+                          minWidth: 40,
+                          minHeight: 40,
+                          paddingHorizontal: 12,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          borderRadius: radius.pill,
+                          borderWidth: 1,
+                          borderColor: theme.cardBorder ?? theme.border,
+                          backgroundColor: theme.expenseSoft,
+                          opacity: splitRows.length <= 1 ? 0.35 : pressed ? 0.7 : 1,
+                        })}
                       >
-                        <Text style={{ color: theme.expense, fontWeight: '900', fontSize: 15 }}>✕</Text>
+                        <Text
+                          style={{
+                            color: theme.expense,
+                            fontWeight: '900',
+                            fontSize: 15,
+                            textAlign: 'center',
+                            writingDirection: textStyle.writingDirection,
+                          }}
+                        >
+                          ✕
+                        </Text>
                       </Pressable>
                     </View>
 
@@ -472,7 +509,7 @@ export function TxForm({
                       {categories.map((category) => (
                         <Chip
                           key={category.id}
-                          label={`${category.emoji} ${categoryName(category)}`}
+                          label={`${category.emoji} ${shownName(category.id, category.name, locale)}`}
                           active={category.id === splitRow.categoryId}
                           color={category.color}
                           onPress={() => setSplitRow(splitRow.id, { categoryId: category.id })}

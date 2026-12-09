@@ -46,7 +46,7 @@ describe('cold boot path (splash never hangs)', () => {
     expect(bootTarget(res.db, res.profileCount)).toBe('/');
   });
 
-  it('two or more profiles: target is the profile selector', async () => {
+  it('two or more profiles: boot still lands on home — user choice moved to the gate', async () => {
     const db = defaultDB();
     db.settings.welcomed = true;
     await saveDB(db);
@@ -55,7 +55,10 @@ describe('cold boot path (splash never hangs)', () => {
 
     const res = await bootstrap();
     expect(res.profileCount).toBe(2);
-    expect(bootTarget(res.db, res.profileCount)).toBe('/profiles');
+    // v3.7.2: اختيار المستخدم انتقل إلى بوابة المستخدمين (UserGate داخل LockGate)،
+    // و`bootTarget` لم يعد يوجّه إلى شاشة المساحات `/profiles` إطلاقاً — حتى مع
+    // عدة ملفات شخصية يبقى الإقلاع على الرئيسية والتبديل من داخل التطبيق فقط.
+    expect(bootTarget(res.db, res.profileCount)).toBe('/');
   });
 
   it('bootstrap never throws even when storage fails: caller can always set ready', async () => {
@@ -70,7 +73,7 @@ describe('cold boot path (splash never hangs)', () => {
         const db = defaultDB();
         db.settings.welcomed = welcomed;
         const target = bootTarget(db, profileCount);
-        expect(['/onboarding', '/', '/profiles']).toContain(target);
+        expect(['/onboarding', '/']).toContain(target); // v3.7.2: لا وجهة /profiles عند الإقلاع
       }
     }
   });

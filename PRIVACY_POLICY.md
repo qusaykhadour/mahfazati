@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.7.1 (`versionCode` 11)
+**الإصدار · Version:** 3.7.2 (`versionCode` 12)
 **تاريخ السريان · Effective date:** 2026-12-09
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -220,6 +220,18 @@ profileId / profileName / exportedAt
 - **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
 - الإصدار المعلن في `app.json` و`package.json`: **3.7.1**، و`versionCode` **11**.
 
+### ٢٠. ما تغيّر في 3.7.2 — ولا بيانات جديدة
+
+هذا الإصدار **إصلاح جذري في السلوك لا في جمع البيانات**: لا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد يُجمع أو يُشارَك، ولا تغيير في صيغة التخزين أو التشفير.
+
+- **قفل التطبيق برمز PIN مستقل عن البصمة**: يمكنك ضبط رمز وتفعيل القفل على أي جهاز حتى لو لم يكن فيه مستشعر بصمة أو لم تُسجَّل بصمة؛ البصمة **خيار ثانوي** يُعرض فقط إن توفّرت وكانت مسجّلة. الرمز وبصمته لا يغادران جهازك.
+- **دخول فوري بلا شاشة عدّاد**: مستخدم واحد يدخل التطبيق فوراً بلا انتظار ولا شاشة تبديل مساحات؛ ولا يُحفظ أو يُرسَل أي شيء إضافي بسبب ذلك.
+- **نافذة اللغة مرة واحدة**: تُحفظ في الإعدادات المحلية المشفّرة **قبل** إغلاق النافذة، فلا تعود ثانياً.
+- **أسماء افتراضية مترجمة وقت العرض**: تُترجم أسماء الحسابات والتصنيفات الافتراضية بمعرّفها عند العرض فقط؛ فلا تُكتب نسخة إنجليزية داخل قاعدة بياناتك، وأي اسم عدّلته بنفسك يبقى كما هو.
+- **الاتجاه**: عقد الاتجاه صار `dir` ثابتاً `'ltr'` والترتيب العربي يأتي من `flexDirection` وحده — عرض فقط، ولا يُقرأ ولا يُخزَّن شيء عن لغة نظام جهازك.
+- **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
+- الإصدار المعلن في `app.json` و`package.json`: **3.7.2**، و`versionCode` **12**.
+
 ---
 
 <!-- ENGLISH -->
@@ -429,6 +441,18 @@ This is a **visual and layout release only**: no new permission, no new network 
 - **One shared logo**: a single `BrandLogo` component drawn inside the app; it fetches nothing from the network and writes no file.
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
 - Declared version in `app.json` and `package.json`: **3.7.1**, `versionCode` **11**.
+
+### 19. What changed in 3.7.2 — and no new data collected
+
+This is a **root-cause behavioural fix, not a data change**: no new permission, no new network scope, no new data type collected or shared, and no change to the storage format or the encryption.
+
+- **The app lock is PIN-based and does not require a biometric sensor**: you can set a PIN and enable the lock on any device, even one with no fingerprint hardware or nothing enrolled; the fingerprint/face row is an **optional second layer** offered only when the hardware exists and is enrolled. Neither the PIN nor its hash leaves your device.
+- **Instant entry, no countdown screen**: a single user enters the app immediately, with no waiting and no space-switcher screen; nothing extra is stored or transmitted because of it.
+- **The language chooser appears once**: it is persisted in the local, encrypted settings **before** the window closes, so it never returns.
+- **Default names translated at display time**: the default account and category names are translated by their stable id only when rendered; no English copy is written into your database, and any name you edited yourself stays exactly as typed.
+- **Direction**: the contract now returns `dir: 'ltr'` always and derives the Arabic order from `flexDirection` alone — presentation only; nothing about your device locale is read or stored.
+- **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
+- Declared version in `app.json` and `package.json`: **3.7.2**, `versionCode` **12**.
 
 ---
 

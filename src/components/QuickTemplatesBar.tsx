@@ -138,7 +138,7 @@ export function QuickTemplatesBar() {
                   cardShadow(theme),
                 ]}
               >
-                <Text style={{ fontSize: 17 }}>{template.emoji}</Text>
+                <Text style={{ fontSize: 17, ...textStyle }}>{template.emoji}</Text>
                 <Text
                   numberOfLines={1}
                   style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, ...textStyle }}

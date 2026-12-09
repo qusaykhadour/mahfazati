@@ -140,7 +140,16 @@ export function RailItem({
       {expanded && active ? (
         <View style={{ width: 3, height: 18, borderRadius: 2, backgroundColor: colors.gold }} />
       ) : null}
-      <Text style={{ fontSize: 20, opacity: active ? 1 : 0.55 }}>{item.emoji}</Text>
+      <Text
+        style={{
+          fontSize: 20,
+          opacity: active ? 1 : 0.55,
+          textAlign: 'center',
+          writingDirection: layout.writingDirection,
+        }}
+      >
+        {item.emoji}
+      </Text>
       {expanded ? (
         <Text
           numberOfLines={1}
@@ -164,8 +173,8 @@ export function RailItem({
 /**
  * الـ Rail نفسه: عمود على **حدّ فيزيائي صريح** (يمين في العربية، يسار في
  * الإنجليزية)، سطح من الثيم، وشعار `BrandLogo` في أعلاه، وحافّة مرئية عند جهة
- * المحتوى فقط عبر خصائص فيزيائية محسوبة من `isRTL` — لا `borderEndWidth` حتى لا
- * يعتمد الموضع على انعكاس Yoga.
+ * المحتوى فقط عبر خصائص فيزيائية محسوبة من `isRTL` — لا الخصائص المنطقية
+ * (البداية/النهاية) حتى لا يعتمد الموضع على انعكاس Yoga.
  */
 export function NavigationRail() {
   const router = useRouter();
@@ -207,7 +216,10 @@ export function NavigationRail() {
       {/* رأس الـ Rail: الشعار الموحّد + اسم المساحة في الوضع الموسّع فقط */}
       <View
         style={{
-          alignItems: 'flex-start',
+          // عمود: التمدّد يتبع امتلاء الشريط، والمحاذاة الفيزيائية للشعار تُحسب من
+          // `isRTL` صراحة (يمين في العربية/يسار في الإنجليزية) — لا `flex-start`
+          // الذي يتغيّر معناه مع اتجاه Yoga.
+          alignItems: expanded ? 'stretch' : 'center',
           paddingHorizontal: expanded ? spacing[2] : 0,
           paddingVertical: spacing[2],
           marginBottom: spacing[2],
@@ -217,7 +229,7 @@ export function NavigationRail() {
         <View
           style={{
             width: '100%',
-            alignItems: expanded ? 'flex-start' : 'center',
+            alignItems: expanded ? (isRTL ? 'flex-end' : 'flex-start') : 'center',
             justifyContent: 'center',
           }}
         >
@@ -260,8 +272,9 @@ export function NavigationRail() {
  * السفلي. على اللوحي فقط تُبنى الحاوية، ويُقيَّد عمود المحتوى بـ`contentMaxWidth`
  * مع `alignSelf: 'center'` حتى لا تتمدد البطاقات على شاشة 1280dp.
  *
- * الترتيب الفيزيائي: `rowStyle` = `direction: 'ltr'` + `row-reverse` في العربية،
- * فالـ Rail أول عنصر في التدفّق ويقع يميناً؛ وفي الإنجليزية `row` فيقع يساراً.
+ * الترتيب الفيزيائي: `direction: 'ltr'` ثابتة + `flexDirection` من اللغة
+ * (`row-reverse` عربياً و`row` إنجليزياً)، فالـ Rail أول عنصر في التدفّق ويقع
+ * يميناً؛ وفي الإنجليزية يقع يساراً.
  */
 export function ResponsiveNavigation({
   children,
@@ -272,12 +285,23 @@ export function ResponsiveNavigation({
 }) {
   const { isRail, contentMaxWidth } = useResponsiveLayout();
   const layout = useAppLayout();
+  const { isRTL } = layout;
   const theme = useStore().theme;
 
   if (!isRail) return <>{children}</>;
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.bg, ...layout.rowStyle }}>
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: theme.bg,
+        // موضع الـ Rail فيزيائي صريح: `direction` مثبّت على 'ltr' (لا انعكاس Yoga)
+        // والترتيب من `flexDirection` وحده — `row-reverse` في العربية فيقع الـ Rail
+        // (أول عنصر) يمين الشاشة، و`row` في الإنجليزية فيقع يسارها.
+        direction: 'ltr',
+        flexDirection: isRTL ? 'row-reverse' : 'row',
+      }}
+    >
       <NavigationRail />
       <View style={{ flex: 1, minWidth: 0, backgroundColor: theme.bg, alignItems: 'center' }}>
         <View
@@ -299,9 +323,10 @@ export function ResponsiveNavigation({
 /**
  * عمودان على اللوحي: القائمة 42% على جهة البداية والتفاصيل 58% بعدها.
  *
- * الترتيب فيزيائي صريح (`rowStyle`): القائمة أول عنصر في التدفّق ⇒ يمين في
- * العربية ويسار في الإنجليزية، والفاصل بينهما `borderLeft` في العربية و
- * `borderRight` في الإنجليزية (لا `borderEndWidth` حتى لا يتغيّر مع Yoga).
+ * الترتيب فيزيائي صريح: `direction: 'ltr'` ثابتة + `flexDirection` من اللغة،
+ * فالقائمة أول عنصر في التدفّق ⇒ يمين في العربية ويسار في الإنجليزية، والفاصل
+ * بينهما `borderLeft` في العربية و`borderRight` في الإنجليزية (لا الخصائص
+ * المنطقية حتى لا يتغيّر مع Yoga).
  */
 export function MasterDetailView({
   master,
@@ -317,7 +342,18 @@ export function MasterDetailView({
   const { isRTL } = layout;
 
   return (
-    <View style={[{ flex: 1, ...layout.rowStyle }, style]}>
+    <View
+      style={[
+        {
+          flex: 1,
+          // ترتيب فيزيائي صريح: `direction` مثبّت 'ltr' والانعكاس من `flexDirection`
+          // وحده — القائمة (أول عنصر) يمين في العربية ويسار في الإنجليزية.
+          direction: 'ltr',
+          flexDirection: isRTL ? 'row-reverse' : 'row',
+        },
+        style,
+      ]}
+    >
       <View
         style={{
           width: '42%',
@@ -421,7 +457,15 @@ export function MasterDetailPlaceholder({
           justifyContent: 'center',
         }}
       >
-        <Text style={{ fontSize: 28 }}>{emoji}</Text>
+        <Text
+          style={{
+            fontSize: 28,
+            textAlign: 'center',
+            writingDirection: layout.writingDirection,
+          }}
+        >
+          {emoji}
+        </Text>
       </View>
       <Text
         style={{

@@ -11,6 +11,8 @@ import {
   Screen,
   SectionTitle,
   Segmented,
+  borderWidth,
+  radius,
   useAppLayout,
   useTheme,
 } from '../components/ui';
@@ -40,6 +42,56 @@ import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import type { Debt, DebtDirection } from '../lib/types';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+
+/**
+ * قرص إجراء صغير (تذكير/تصدير/أرشفة/إرجاع):
+ * إطار 1dp + خلفية من الثيم + نصف قطر كامل + هدف لمس ≥ 40dp + دور «زر».
+ * يحلّ محلّ الرابط النصّي العاري الذي كان يختفي في الوضع الفاتح.
+ * النصّ والوظيفة كما هما — الشكل وحده تغيّر.
+ */
+function ActionPill({
+  label,
+  icon,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  icon?: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const theme = useTheme();
+  const { rowStyle, textStyle } = useAppLayout();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        rowStyle,
+        {
+          minHeight: 40,
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 5,
+          paddingVertical: 8,
+          paddingHorizontal: 13,
+          borderRadius: radius.pill,
+          borderWidth: borderWidth.default,
+          borderColor: theme.cardBorder ?? theme.border,
+          backgroundColor: theme.cardAlt,
+          opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+        },
+      ]}
+    >
+      {icon ? <Text style={{ fontSize: 12.5 }}>{icon}</Text> : null}
+      <Text style={[textStyle, { color: theme.primary, fontSize: 12, fontWeight: '800', textAlign: 'center' }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
 
 /**
  * شاشة الديون.
@@ -249,6 +301,7 @@ export default function DebtsScreen() {
                 fontWeight: '800',
                 fontSize: 15,
                 textDecorationLine: settled ? 'line-through' : 'none',
+                textAlign: alignText,
                 writingDirection: writingDir,
               }}
             >
@@ -280,6 +333,7 @@ export default function DebtsScreen() {
                     color: statusColor(status),
                     fontSize: 10.5,
                     fontWeight: '900',
+                    textAlign: alignText,
                     writingDirection: writingDir,
                   }}
                 >
@@ -312,55 +366,28 @@ export default function DebtsScreen() {
             {t('debts.paidOf', { paid: formatMoney(debt.paid, debt.currency, { hidden: hide }), total: formatMoney(debt.amount, debt.currency, { hidden: hide }) })}
             {settled ? t('debts.settled') : ''}
           </Text>
-          <Pressable onPress={() => exportPersonPdf(debt.person)} hitSlop={6}>
-            <Text
-              style={{
-                color: theme.primary,
-                fontSize: 11.5,
-                fontWeight: '800',
-                textAlign: alignText,
-                writingDirection: writingDir,
-              }}
-            >
-              🧾 {t('pdf.debts')}
-            </Text>
-          </Pressable>
-          {!settled ? (
-            <Pressable
-              onPress={() => setDebtReminder(debt)}
-              disabled={reminderBusyId === debt.id}
-              hitSlop={6}
-            >
-              <Text
-                style={{
-                  color: theme.primary,
-                  fontSize: 11.5,
-                  fontWeight: '800',
-                  textAlign: alignText,
-                  writingDirection: writingDir,
-                  opacity: reminderBusyId === debt.id ? 0.5 : 1,
-                }}
-              >
-                {hasReminder ? `🔕 ${t('debts.reminderCancel')}` : `🔔 ${t('debts.setReminder')}`}
-              </Text>
-            </Pressable>
-          ) : null}
-          {settled ? (
-            <Pressable onPress={() => archiveDebt(debt)} hitSlop={6}>
-              <Text
-                style={{
-                  color: theme.primary,
-                  fontSize: 11.5,
-                  fontWeight: '800',
-                  textAlign: alignText,
-                  writingDirection: writingDir,
-                  marginTop: 4,
-                }}
-              >
-                {t('debts.archiveBtn')} 🗄️
-              </Text>
-            </Pressable>
-          ) : null}
+          {/* إجراءات البطاقة كأقراص واضحة: كشف/تذكير أو أرشفة — بنفس الوظائف تماماً */}
+          <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
+            <ActionPill
+              icon="🧾"
+              label={t('pdf.debts')}
+              onPress={() => exportPersonPdf(debt.person)}
+            />
+            {!settled ? (
+              <ActionPill
+                icon={hasReminder ? '🔕' : '🔔'}
+                label={hasReminder ? t('debts.reminderCancel') : t('debts.setReminder')}
+                onPress={() => setDebtReminder(debt)}
+                disabled={reminderBusyId === debt.id}
+              />
+            ) : (
+              <ActionPill
+                icon="🗄️"
+                label={t('debts.archiveBtn')}
+                onPress={() => archiveDebt(debt)}
+              />
+            )}
+          </View>
         </Card>
       </Pressable>
     );
@@ -392,7 +419,7 @@ export default function DebtsScreen() {
           >
             {debt.person}
           </Text>
-          <Text style={{ color: theme.muted, fontSize: 11.5, writingDirection: writingDir }}>
+          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
             {isOwed ? t('debts.owed') : t('debts.owing')}
           </Text>
         </View>
@@ -443,7 +470,15 @@ export default function DebtsScreen() {
                 backgroundColor: `${statusColor(status)}1F`,
               }}
             >
-              <Text style={{ color: statusColor(status), fontSize: 10.5, fontWeight: '900', writingDirection: writingDir }}>
+              <Text
+                style={{
+                  color: statusColor(status),
+                  fontSize: 10.5,
+                  fontWeight: '900',
+                  textAlign: alignText,
+                  writingDirection: writingDir,
+                }}
+              >
                 {t(`debts.status.${status}`)}
               </Text>
             </View>
@@ -472,48 +507,24 @@ export default function DebtsScreen() {
 
         <View style={{ ...rowStyle, alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           {!settled ? (
-            <Pressable onPress={() => setDebtReminder(debt)} disabled={busy} hitSlop={8}>
-              <Text
-                style={{
-                  color: theme.primary,
-                  fontSize: 12,
-                  fontWeight: '800',
-                  textAlign: alignText,
-                  writingDirection: writingDir,
-                  opacity: busy ? 0.5 : 1,
-                }}
-              >
-                {hasReminder ? `🔕 ${t('debts.reminderCancel')}` : `🔔 ${t('debts.setReminder')}`}
-              </Text>
-            </Pressable>
+            <ActionPill
+              icon={hasReminder ? '🔕' : '🔔'}
+              label={hasReminder ? t('debts.reminderCancel') : t('debts.setReminder')}
+              onPress={() => setDebtReminder(debt)}
+              disabled={busy}
+            />
           ) : (
-            <Pressable onPress={() => archiveDebt(debt)} hitSlop={8}>
-              <Text
-                style={{
-                  color: theme.primary,
-                  fontSize: 12,
-                  fontWeight: '800',
-                  textAlign: alignText,
-                  writingDirection: writingDir,
-                }}
-              >
-                🗄️ {t('debts.archiveBtn')}
-              </Text>
-            </Pressable>
+            <ActionPill
+              icon="🗄️"
+              label={t('debts.archiveBtn')}
+              onPress={() => archiveDebt(debt)}
+            />
           )}
-          <Pressable onPress={() => exportPersonPdf(debt.person)} hitSlop={8}>
-            <Text
-              style={{
-                color: theme.primary,
-                fontSize: 12,
-                fontWeight: '800',
-                textAlign: alignText,
-                writingDirection: writingDir,
-              }}
-            >
-              🧾 {t('pdf.debts')}
-            </Text>
-          </Pressable>
+          <ActionPill
+            icon="🧾"
+            label={t('pdf.debts')}
+            onPress={() => exportPersonPdf(debt.person)}
+          />
         </View>
       </Card>
     );
@@ -539,7 +550,7 @@ export default function DebtsScreen() {
             justifyContent: 'center',
           }}
         >
-          <Text style={{ color: theme.onPrimary, fontSize: 20, fontWeight: '800' }}>+</Text>
+          <Text style={{ color: theme.onPrimary, fontSize: 20, fontWeight: '800', textAlign: 'center', writingDirection: writingDir }}>+</Text>
         </Pressable>
       }
     />
@@ -641,18 +652,10 @@ export default function DebtsScreen() {
               >
                 {debt.person} · {formatMoney(debtRemaining(debt.paid, debt.amount), debt.currency, { hidden: hide })}
               </Text>
-              <Pressable onPress={() => setDebtArchived(debt.id, false)} hitSlop={6}>
-                <Text
-                  style={{
-                    color: theme.primary,
-                    fontSize: 11.5,
-                    fontWeight: '800',
-                    writingDirection: writingDir,
-                  }}
-                >
-                  {t('debts.restore')}
-                </Text>
-              </Pressable>
+              <ActionPill
+                label={t('debts.restore')}
+                onPress={() => setDebtArchived(debt.id, false)}
+              />
             </View>
           </Card>
         ))}

@@ -4,7 +4,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-3.7.1-D4AF37?style=flat-square&labelColor=0B0F17)
+![Version](https://img.shields.io/badge/version-3.7.2-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
@@ -15,7 +15,7 @@
 ![License](https://img.shields.io/badge/license-MIT-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v3.7.1-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Release](https://img.shields.io/badge/release-v3.7.2-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 [![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
 
 <br/>
@@ -121,13 +121,16 @@
 | 📱 | **تخطيط لوحي حقيقي** | `useResponsiveLayout` يصنّف الشاشة إلى **compact / medium / expanded**: شريط سفلي على الهاتف، و**Navigation Rail** على اللوحي (‏600dp فأكثر)، وتخطيط **Master-Detail** على الشاشات العريضة (‏768dp فأكثر) — مع RTL/LTR صحيحين بلا `forceRTL` |
 | ⚡ | **أربعة اختصارات للمشغّل** | ضغط مطوّل على أيقونة «محفظتي»: **مصروف · دخل · تحويل · بحث**. كل اختصار رابط عميق إلى شاشة داخلية فقط (`mahfazati://`)، **بلا مبلغ في الرابط وبلا حفظ تلقائي وبلا أي صلاحية جديدة**، و**LockGate** يبقى بوابة قبل كل شاشة |
 
-### 📦 الإصدار الحالي — 3.7.1 (`versionCode` 11)
+### 📦 الإصدار الحالي — 3.7.2 (`versionCode` 12)
 
-`3.7.1` هو **الإصلاح البصري والهندسي الشامل**: لوحة فاتحة جديدة («Royal Ivory & Emerald Light») إلى جانب الداكنة، وشعار `BrandLogo` واحد في كل الشاشات، ونافذة اختيار لغة عند أول تشغيل فقط، واتجاه `RTL/LTR` مفروضٌ برمجياً في كل شاشة ونافذة منبثقة — بلا أي تغيير وظيفي في البيانات أو التشفير. أما `3.7.0` فكان أول إصدار موجّه إلى Play Console (رقم الحزمة `10`) ومادته الكاملة داخل [`docs/play-store/`](docs/play-store/).
+`3.7.2` هو **الإصلاح الجذري**: قفل التطبيق صار **رمز PIN أولاً على كل جهاز** (البصمة خيار ثانوي لا شرط)، وشاشة عدّاد الدخول أُلغيت — مستخدم واحد يدخل فوراً بلا انتظار — ونافذة اللغة تُحفظ قبل إغلاقها فلا تعود، وعقد الاتجاه صار `dir: 'ltr'` دائماً فزال الانعكاس المزدوج، وأسماء الحسابات والتصنيفات الافتراضية تُترجم وقت العرض (والاسم الذي عدّله المستخدم لا يُترجم أبداً) — بلا تغيير في صيغة التخزين ولا في التشفير ولا في الصلاحيات. أما `3.7.1` فكان الإصلاح البصري والهندسي (لوحة فاتحة، شعار موحّد، نافذة لغة)، و`3.7.0` أول إصدار موجّه إلى Play Console (رقم الحزمة `10`) ومادته الكاملة داخل [`docs/play-store/`](docs/play-store/).
 
 | البند | الحالة |
 |---|---|
-| رقم الإصدار | `3.7.1` مع `versionCode` **11** — زيادة رقم واحد عن 3.7.0 بلا تغيير في منطق الأعمال |
+| رقم الإصدار | `3.7.2` مع `versionCode` **12** — زيادة رقم واحد عن 3.7.1، بلا تغيير في صيغة البيانات ولا في منطق الأعمال |
+| قفل التطبيق | **رمز PIN مستقل عن البصمة**: يُضبط ويُفعَّل على أي جهاز؛ البصمة تظهر فقط إن توفّرت وكانت مسجّلة (`computeLockAvailability`) |
+| الدخول | مستخدم واحد ⇒ دخول **فوري ٠ ثانية** بلا شاشة عدّاد وبلا توجيه إلى شاشة المساحات؛ عدة مستخدمين ⇒ دخول صامت، والاختيار من بوابة المستخدمين |
+| اللغة | نافذة الاختيار **مرة واحدة في عمر التثبيت**، تُحفظ قبل الإغلاق (`await updateSettings`) ولا تعود |
 | الوضعان | فاتح عاجي (خلفية `#F2F5F3`، بطاقات `#FFFFFF` بإطار `#C8D5CE`) وداكن زمردي (خلفية `#07110E`، بطاقات `#0E211B`/`#142D25` بإطار `#23473B`) |
 | الاتجاه | `RTL` للعربية و`LTR` للإنجليزية، مفروض من لغة التطبيق وحدها — لا `forceRTL` ولا اعتماد على لغة الهاتف أو التابلت |
 | نص صفحة المتجر | العربية لغة افتراضية والإنجليزية لغة ثانية، في [`docs/play-store/`](docs/play-store/) |
@@ -177,8 +180,9 @@ cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 - **إصدار 3.6.0 (`versionCode` 9)**: هوية **Royal Emerald** وتخطيط لوحي (‏Navigation Rail ثم Master-Detail)، و**أربعة اختصارات مشغّل** (مصروف · دخل · تحويل · بحث) لا تفعل شيئاً أكثر من فتح شاشة داخلية عبر رابط عميق `mahfazati://`: **لا مبلغ في الرابط، ولا ملاحظة، ولا أمر حفظ، ولا صلاحية إضافية**، و**LockGate** يبقى قبل كل شاشة — الوجهة المعلّقة تُحفظ في الذاكرة فقط وتُستهلك مرّة واحدة بعد نجاح الفتح. لا نطاق شبكة جديد ولا جمع بيانات.
 - **إصدار 3.7.0 (`versionCode` 10)**: إصدار متجر فقط — حزمة نشر Play Console (`docs/play-store/`) وترقيم الإصدار، **بلا أي تغيير في الكود** ولا صلاحية جديدة ولا نطاق شبكة جديد ولا جمع بيانات.
 - **إصدار 3.7.1 (`versionCode` 11)**: إصلاح بصري وهندسي فقط — لوحة فاتحة جديدة إلى جانب الداكنة، وشعار `BrandLogo` موحّد في كل الشاشات، ونافذة اختيار لغة تظهر **عند أول تشغيل مرة واحدة فقط** (تُحفظ في الإعدادات ولا تظهر ثانياً)، واتجاه `RTL/LTR` مفروض برمجياً في كل شاشة ونافذة — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا تغيير في التشفير أو التخزين.
+- **إصدار 3.7.2 (`versionCode` 12)**: إصلاح جذري — **قفل التطبيق برمز PIN لا يشترط وجود بصمة على الجهاز** (البصمة خيار ثانوي يظهر فقط إن توفّرت وكانت مسجّلة)، وإلغاء شاشة عدّاد الدخول (مستخدم واحد يدخل فوراً)، وتثبيت نافذة اللغة مرة واحدة، وترجمة الأسماء الافتراضية **وقت العرض** بمعرّفها دون المساس بأي اسم عدّله المستخدم — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا تغيير في صيغة التخزين أو التشفير.
 - **تشفير كامل قبل الكتابة** بمعيار AES-256 (وضع CTR مع مصادقة HMAC-SHA256)، والمفتاح داخل Android Keystore.
-- **قفل مزدوج**: رمز ٤–٦ أرقام (تجزئته فقط في SecureStore بـ`PBKDF2-HMAC-SHA256` و**100,000 دورة**) وبصمة/وجه اختيارية، وقفل **تصاعدي** ٣٠ ثانية ← دقيقتان ← ١٠ دقائق بعد ٥ محاولات — وبلا رمز يبقى القفل البصري كما كان.
+- **قفل مزدوج**: رمز ٤–٦ أرقام (تجزئته فقط في SecureStore بـ`PBKDF2-HMAC-SHA256` و**100,000 دورة**) — **يُضبط ويعمل على أي جهاز بلا اشتراط بصمة** — وبصمة/وجه **اختيارية** كطبقة ثانية، وقفل **تصاعدي** ٣٠ ثانية ← دقيقتان ← ١٠ دقائق بعد ٥ محاولات.
 - **نسخ `.mfz` مشفّرة بعبارة مرور منفصلة عن الرمز** — ملف واحد لكل مستخدم، ترويسته مقروءة (`formatVersion: 2` و`kdfIterations: 150000`) وحمولته مشفّرة AES-256-CTR + HMAC-SHA256، ولا خادم ولا استعادة مفاتيح؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تبقى مقروءة.
 - **حارس تصدير**: أي PDF أو CSV يحمل أرقاماً حقيقية أثناء وضع إخفاء المبالغ يحتاج **إثباتاً بالرمز أو البصمة** أولاً، والمبالغ تبقى مخفية في المعاينة؛ والحارس وطبقة الخصوصية يعملان **على الجهاز فقط**.
 - **لا وصول شامل للملفات**: `MANAGE_EXTERNAL_STORAGE` غير موجود إطلاقاً، ومجلد «محفظتي» يعمل عبر SAF وحده (لا صلاحية في المانيفست)، وصلاحيتا التخزين القديمتان محجوبتان وقت البناء.
@@ -248,13 +252,16 @@ An open-source Android personal-finance app built for the Syrian context: it wor
 | 📱 | **Real tablet layout** | `useResponsiveLayout` classifies the screen as **compact / medium / expanded**: a bottom tab bar on phones, a **Navigation Rail** on tablets (600dp and up), and a **Master-Detail** split on wide screens (768dp and up) — with correct RTL/LTR and no `forceRTL` |
 | ⚡ | **Four launcher shortcuts** | Long-press the Mahfazati icon: **expense · income · transfer · search**. Each one is only a deep link into an in-app screen (`mahfazati://`) — **no amount in the link, no auto-save, no new permission** — and **LockGate** still stands in front of every screen |
 
-### 📦 Current release — 3.7.1 (`versionCode` 11)
+### 📦 Current release — 3.7.2 (`versionCode` 12)
 
-`3.7.1` is the **full visual and layout overhaul**: a new light palette (“Royal Ivory & Emerald Light”) beside the dark one, one `BrandLogo` across every screen, a language chooser that appears on the very first launch only, and `RTL/LTR` derived in code on every screen and modal — with no functional change to data or encryption. `3.7.0` was the first Play-Console-ready release (bundle number `10`), with its full material under [`docs/play-store/`](docs/play-store/).
+`3.7.2` is the **root-cause release**: the app lock is **PIN-first on every device** (biometrics are an optional second layer, never a requirement), the entry countdown screen is gone so one user lands on Home instantly, the language chooser is persisted before it closes and never returns, the direction contract is fixed at the source (`dir` is always `'ltr'`, so the double reflection is gone), and the default account/category names are translated at display time while any name the user edited is left untouched — with no change to the storage format, the encryption or the permissions. `3.7.1` was the visual and layout overhaul (light palette, one logo, language chooser); `3.7.0` was the first Play-Console-ready release (bundle number `10`), with its full material under [`docs/play-store/`](docs/play-store/).
 
 | Item | Status |
 |---|---|
-| Version | `3.7.1` with `versionCode` **11** — one number above 3.7.0, with no business-logic change |
+| Version | `3.7.2` with `versionCode` **12** — one number above 3.7.1, with no change to the data format or the business logic |
+| App lock | **PIN independent of biometrics**: settable and enable-able on any device; the fingerprint/face row appears only when it exists and is enrolled (`computeLockAvailability`) |
+| Entry | one user ⇒ **instant entry, 0 seconds**, no countdown screen and no `/profiles` route; several users ⇒ silent auto-entry, with the choice moved to the user gate |
+| Language | the chooser appears **once per installation**, is persisted before it closes (`await updateSettings`) and never returns |
 | Two themes | light ivory (`#F2F5F3` canvas, `#FFFFFF` cards with a `#C8D5CE` border) and royal emerald dark (`#07110E` canvas, `#0E211B`/`#142D25` cards with a `#23473B` border) |
 | Direction | `RTL` for Arabic and `LTR` for English, forced from the app language alone — no `forceRTL`, no dependence on the phone or tablet locale |
 | Store listing copy | Arabic as the default language and English as the second, under [`docs/play-store/`](docs/play-store/) |
@@ -347,8 +354,9 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 - **3.6.0 (`versionCode` 9)**: the **Royal Emerald** identity and a tablet layout (Navigation Rail, then Master-Detail), plus **four launcher shortcuts** (expense · income · transfer · search) that do nothing more than open an in-app screen through a `mahfazati://` deep link: **no amount in the link, no note, no save command, no extra permission**, and **LockGate** still stands in front of every screen — the pending destination is kept in memory only and consumed once, after a successful unlock. No new network scope and no data collection.
 - **3.7.0 (`versionCode` 10)**: a store-only release — the Play Console package (`docs/play-store/`) and the version bump, with **no code change**, no new permission, no new network scope and no data collection.
 - **3.7.1 (`versionCode` 11)**: a visual and layout release only — a new light palette beside the dark one, one `BrandLogo` across every screen, a language chooser shown **once on the very first launch** (stored in settings and never shown again), and `RTL/LTR` forced in code on every screen and modal. No new permission, no new network scope, no data collection, no change to encryption or storage.
+- **3.7.2 (`versionCode` 12)**: a root-cause release — **the app lock is PIN-based and does not require a biometric sensor on the device** (the fingerprint/face row appears only when the hardware exists and is enrolled), the entry countdown screen is gone (one user enters instantly), the language chooser is persisted once per installation, and the default account/category names are translated at display time without touching any name the user edited. No new permission, no new network scope, no data collection, and no change to the storage format or the encryption.
 - **Everything is encrypted before it touches disk** with AES-256 (CTR + HMAC-SHA256 authentication), keyed from the Android Keystore.
-- **Dual lock**: a 4–6 digit PIN whose hash alone lives in SecureStore (`PBKDF2-HMAC-SHA256`, **100,000 rounds**), plus optional fingerprint/face, and an **escalating lockout** (30 s → 2 min → 10 min after 5 failures) — with no PIN set, the biometric lock behaves as before.
+- **Dual lock**: a 4–6 digit PIN whose hash alone lives in SecureStore (`PBKDF2-HMAC-SHA256`, **100,000 rounds**) — **set and used on any device, with no biometric requirement** — plus **optional** fingerprint/face as a second layer, and an **escalating lockout** (30 s → 2 min → 10 min after 5 failures).
 - **`.mfz` backups are encrypted with a passphrase separate from the PIN** — one file per user (`formatVersion: 2`, `kdfIterations: 150000`), readable header, AES-256-CTR + HMAC-SHA256 payload, no server and no key recovery; 3.2.x / 3.3.0 files with 12000 iterations still restore.
 - **Export guard**: a PDF or CSV carrying real figures while hidden-amounts mode is on requires **PIN or biometric proof** first, with the amounts masked in the preview; the guard and the privacy overlay run **on-device only**.
 - **No broad storage access**: `MANAGE_EXTERNAL_STORAGE` is absent from the app entirely; the Mahfazati folder works through SAF only (no manifest permission), and the legacy storage permissions are removed at build time.

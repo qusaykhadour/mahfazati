@@ -239,7 +239,8 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
   const { db, updateSettings } = useStore();
   const label = useFallbackLabel();
   const theme = useTheme();
-  const { dir: direction, rowStyle, textStyle } = useAppLayout();
+  // الاتجاه من العقد وحده: `rowStyle` للصفوف و`textStyle` للنصوص — لا `direction` ثابت
+  const { rowStyle, textStyle } = useAppLayout();
   // المحاذاة واتجاه الكتابة من `textStyle` (لغة التطبيق) — لا حرف اتجاه ثابت
   const alignText = textStyle.textAlign;
   const writingDirection = textStyle.writingDirection;
@@ -280,7 +281,6 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
   return (
     <View
       style={{
-        direction,
         width: '100%',
         maxWidth: contentMaxWidth > 0 ? contentMaxWidth : undefined,
         alignSelf: 'center',
@@ -346,7 +346,13 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
             }}
           >
             <Text
-              style={{ color: colors.onHeader, fontSize: 10.5, fontWeight: '800', writingDirection }}
+              style={{
+                color: colors.onHeader,
+                fontSize: 10.5,
+                fontWeight: '800',
+                textAlign: alignText,
+                writingDirection,
+              }}
               maxFontSizeMultiplier={1.3}
             >
               {label('home.accountsCount', { n: isolateBidi(String(activeAccounts)) })}
@@ -376,7 +382,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
             })}
           >
             {/* الأيقونة تعكس الحالة لا الإجراء؛ القارئ يعتمد على التسمية */}
-            <Text style={{ fontSize: 19 }} maxFontSizeMultiplier={1.2}>
+            <Text style={{ fontSize: 19, textAlign: 'center', writingDirection }} maxFontSizeMultiplier={1.2}>
               {hidden ? '🙈' : '👁️'}
             </Text>
           </Pressable>
@@ -439,6 +445,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
               color: colors.onHeaderMuted,
               fontSize: typeScale.caption.fontSize,
               fontWeight: '700',
+              textAlign: alignText,
               writingDirection,
             }}
             maxFontSizeMultiplier={1.4}
@@ -450,6 +457,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
               color: netMinor >= 0 ? colors.income : colors.expense,
               fontSize: typeScale.caption.fontSize,
               fontWeight: '900',
+              textAlign: alignText,
               writingDirection,
               fontVariant: ['tabular-nums'],
             }}
@@ -499,6 +507,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
                       color: colors.onHeaderMuted,
                       fontSize: 10,
                       fontWeight: '900',
+                      textAlign: alignText,
                       writingDirection,
                     }}
                     maxFontSizeMultiplier={1.3}
@@ -510,6 +519,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
                       color: colors.onHeader,
                       fontSize: 10.5,
                       fontWeight: '800',
+                      textAlign: alignText,
                       writingDirection,
                       fontVariant: ['tabular-nums'],
                     }}
@@ -526,6 +536,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
                         color: colors.gold,
                         fontSize: 9.5,
                         fontWeight: '800',
+                        textAlign: alignText,
                         writingDirection,
                       }}
                       maxFontSizeMultiplier={1.3}
@@ -556,7 +567,13 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
                 }}
               >
                 <Text
-                  style={{ color: colors.onHeader, fontSize: 10.5, fontWeight: '700', writingDirection }}
+                  style={{
+                    color: colors.onHeader,
+                    fontSize: 10.5,
+                    fontWeight: '700',
+                    textAlign: alignText,
+                    writingDirection,
+                  }}
                   maxFontSizeMultiplier={1.3}
                 >
                   {label('home.marketBuy', {
@@ -576,7 +593,13 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
             }}
           >
             <Text
-              style={{ color: colors.onHeader, fontSize: 10.5, fontWeight: '700', writingDirection }}
+              style={{
+                color: colors.onHeader,
+                fontSize: 10.5,
+                fontWeight: '700',
+                textAlign: alignText,
+                writingDirection,
+              }}
               maxFontSizeMultiplier={1.3}
             >
               {label('home.official', {

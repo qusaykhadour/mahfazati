@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop } from 'react-native-svg';
@@ -102,10 +102,15 @@ export interface RateChartProps {
 export function RateChart({ history, currency, market, hide = false }: RateChartProps) {
   const theme = useTheme();
   const { t } = useI18n();
-  const { dir, rowStyle, textStyle } = useAppLayout();
+  // عقد الاتجاه: لا اتجاه `rtl` على أي حاوية — الترتيب من `rowStyle` وحده،
+  // والمحاذاة الفيزيائية هنا مشتقّة من اللغة صراحةً (`isRTL`) لا من الجذر.
+  const { isRTL, rowStyle, textStyle } = useAppLayout();
   const [win, setWin] = useState<RateWindow>(30);
   const [picked, setPicked] = useState<number | null>(null);
   const [measured, setMeasured] = useState(0);
+  // معرّف فريد للتدرّج: تكرار `id` ثابت في أكثر من رسم على الشاشة نفسها يجعل
+  // المحرّك يستخدم أول تعريف فقط. `useId` يعطي معرّفاً لكل تركيب (بلا محارف ممنوعة).
+  const fillId = `rate-fill-${useId().replace(/[^a-zA-Z0-9_-]/g, '') || 'x'}`;
   const W = Math.round(Math.min(MAX_W, Math.max(MIN_W, measured || DEFAULT_W)));
 
   const onLayout = (event: LayoutChangeEvent) => {
@@ -137,7 +142,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
         }}
       >
         <Text style={{ fontSize: 22 }}>📈</Text>
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'center' }}>
+        <Text style={[{ color: theme.muted, fontSize: 12.5, textAlign: 'center' }, textStyle]}>
           {t('rateHistory.empty')}
         </Text>
       </View>
@@ -182,7 +187,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
             {hide ? '••••' : formatRate(last.buy)}
           </Text>
         </View>
-        <View style={{ direction: dir, alignItems: 'flex-start', gap: 3 }}>
+        <View style={{ alignItems: isRTL ? 'flex-end' : 'flex-start', gap: 3 }}>
           <Text style={[{ color: theme.muted, fontSize: 10 }, textStyle]}>
             {t('rateHistory.change')}
           </Text>
@@ -245,13 +250,13 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
       >
         <Svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
           <Defs>
-            <LinearGradient id="rateChartFill" x1="0" y1="0" x2="0" y2="1">
+            <LinearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor={theme.primary} stopOpacity={0.3} />
               <Stop offset="1" stopColor={theme.primary} stopOpacity={0.02} />
             </LinearGradient>
           </Defs>
 
-          {/* شبكة أفقية هادئة */}
+          {/* شبكة أفقية: لون الثيم `muted` بشفافية — لا خطوط بيضاء على خلفية بيضاء */}
           {GRID.map((ratio) => {
             const y = PAD_TOP + ratio * (H - PAD_TOP - PAD_BOTTOM);
             return (
@@ -261,14 +266,15 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
                 y1={y}
                 x2={W - PAD_X}
                 y2={y}
-                stroke={theme.border}
+                stroke={theme.muted}
+                strokeOpacity={0.32}
                 strokeWidth={1}
               />
             );
           })}
 
-          {/* تعبئة متدرجة تحت الخط (ذهبية شفافة) */}
-          {geo.area ? <Path d={geo.area} fill="url(#rateChartFill)" /> : null}
+          {/* تعبئة متدرجة تحت الخط (شفافة بلون الثيم) */}
+          {geo.area ? <Path d={geo.area} fill={`url(#${fillId})`} /> : null}
 
           {/* خط السعر الذهبي */}
           <Polyline

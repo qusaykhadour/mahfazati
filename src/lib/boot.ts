@@ -69,9 +69,62 @@ export async function bootstrap(): Promise<BootResult> {
   return { db: res.db ?? defaultDB(), ok: res.ok, profileCount };
 }
 
-/** وجهة الإقلاع بعد جاهزية المتجر — قرار واحد مشترك بين الشاشات */
+/** تأخير «الدخول التلقائي الصامت» مع تعدّد المستخدمين (بلا أي واجهة عدّاد) */
+const SILENT_AUTO_DELAY_MS = 800;
+
+/** مدخلات قرار «الدخول التلقائي» — أعداد وأعلام فقط، فلا تعتمد الدالة على أي تخزين */
+export interface AutoEntryPlanInput {
+  /** عدد المستخدمين على الجهاز */
+  userCount: number;
+  /** عدد مساحات المستخدم الحالي */
+  spaceCount: number;
+  /** هل المستخدم/المساحة الأساسية محمية برمز PIN؟ */
+  pinProtected: boolean;
+}
+
+/** قرار «الدخول التلقائي» كما يراه الإقلاع وبوابة المستخدمين */
+export interface AutoEntryPlan {
+  /** instant = دخول مباشر بلا انتظار؛ silent-auto = مؤقّت صامت؛ manual = انتظار اختيار يدوي */
+  mode: 'instant' | 'silent-auto' | 'manual';
+  /** تأخير قبل الدخول بالمللي ثانية — صفر في الدخول الفوري */
+  delayMs: number;
+  /** هل يُعرض عدّاد مرئي؟ — دائماً false في هذا الإصدار */
+  visibleCountdown: boolean;
+}
+
+/**
+ * قرار الدخول التلقائي — دالة نقية بلا آثار جانبية (تُختبر مباشرة):
+ *  - **مستخدم واحد** (أو لا مستخدم): دخول فوري بلا انتظار مهما كان عدد المساحات
+ *    (١ أو أكثر أو صفراً). عدد المساحات لم يعد يضيف شاشة ولا تأخيراً.
+ *  - **عدة مستخدمين**: مؤقّت صامت خلف الواجهة يدخل بالمستخدم الأساسي. المحمي بـ PIN
+ *    يُطلب رمزه فوراً (تأخير صفر) كي لا يبقى الجهاز مكشوفاً بلا تحقق.
+ * لا حالة تُعيد `visibleCountdown: true` — لا عدّاد مرئي في هذا الإصدار إطلاقاً.
+ */
+export function autoEntryPlan(input: AutoEntryPlanInput): AutoEntryPlan {
+  const userCount = Number.isFinite(input.userCount) ? input.userCount : 0;
+  if (userCount <= 1) {
+    return { mode: 'instant', delayMs: 0, visibleCountdown: false };
+  }
+  return {
+    mode: 'silent-auto',
+    delayMs: input.pinProtected ? 0 : SILENT_AUTO_DELAY_MS,
+    visibleCountdown: false,
+  };
+}
+
+/**
+ * وجهة الإقلاع بعد جاهزية المتجر — قرار واحد مشترك بين الشاشات.
+ *
+ * اختيار المستخدم انتقل بالكامل إلى بوابة المستخدمين (`UserGate` داخل `LockGate`)،
+ * وعدد المساحات لم يعد يوجّه الإقلاع: مستخدم واحد بمساحتين يدخل أول مساحة افتراضية
+ * فوراً، والتبديل بين المساحات من داخل التطبيق فقط. لذلك لا تُعيد هذه الدالة
+ * `'/profiles'` إطلاقاً — ولا شاشة عدّاد تبديل مساحات عند الإقلاع.
+ *
+ * التوقيع يُبقى كما هو (`profileCount`) كي لا تنكسر النداءات الثلاثة القائمة
+ * (`_layout.tsx`، `index.tsx`، `pending-route.ts`) — والوسيط مُهمَل عمداً.
+ */
 export function bootTarget(db: DB, profileCount: number): string {
-  if (profileCount > 1) return '/profiles';
+  void profileCount;
   if (db.settings.welcomed !== true) return '/onboarding';
   return '/';
 }

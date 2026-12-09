@@ -5,6 +5,7 @@ import {
   Card,
   Field,
   Header,
+  ProgressBar,
   Screen,
   SectionTitle,
   useAppLayout,
@@ -14,9 +15,17 @@ import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
+import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { budgetRows, todayMonthKey, categoryById } from '../lib/selectors';
 import { formatMoney, parseAmount } from '../lib/money';
 import { getContentMaxWidth, getLayoutClass } from '../theme/design-tokens';
+
+/** اسم تصنيف معروض: يُترجم فقط إن كان افتراضياً ولم يعدّله المستخدم (المنطق في lib/default-names) */
+function shownName(id: string, storedName: string, locale: string): string {
+  return isUntouchedDefault(id, storedName)
+    ? localizeDefaultName(id, storedName, locale)
+    : storedName;
+}
 
 /**
  * مصاريف الشهر بحدود.
@@ -27,7 +36,7 @@ import { getContentMaxWidth, getLayoutClass } from '../theme/design-tokens';
  */
 export default function BudgetsScreen() {
   const { db, addBudget, removeBudget } = useStore();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
   const { width } = useWindowDimensions();
@@ -103,6 +112,10 @@ export default function BudgetsScreen() {
                   const barColor =
                     level === 'over' ? theme.expense : level === 'warn' ? theme.transfer : theme.income;
                   const pct = Math.round(Math.min(ratio, 1) * 100);
+                  const hidden = db.settings.hideAmounts === true;
+                  /** المتبقي داخل الشهر (صفر عند التجاوز) — يُعرض بلون المصروف عند التجاوز */
+                  const remainingMinor = Math.max(0, budget.capMinor - spentMinor);
+                  const over = spentMinor > budget.capMinor;
                   return (
                     <Card
                       key={budget.id}
@@ -117,16 +130,17 @@ export default function BudgetsScreen() {
                           ]}
                           numberOfLines={2}
                         >
-                          {cat?.name ?? budget.categoryId}
+                          {cat ? shownName(cat.id, cat.name, locale) : budget.categoryId}
                         </Text>
                         <Pressable
                           onPress={() => removeBudget(budget.id)}
-                          hitSlop={12}
+                          hitSlop={8}
                           accessibilityRole="button"
                           accessibilityLabel={t('common.delete')}
                           style={{
-                            width: 32,
-                            height: 32,
+                            // هدف لمس 40dp (كان 32dp) — إطار وخلفية في الوضعين
+                            width: 40,
+                            height: 40,
                             borderRadius: 999,
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -138,38 +152,31 @@ export default function BudgetsScreen() {
                           <Text style={{ color: theme.muted, fontSize: 15 }}>✕</Text>
                         </Pressable>
                       </View>
-                      <Text
-                        style={[{ color: theme.muted, fontSize: 12, marginTop: 4 }, textStyle]}
-                      >
+                      {/* المصروف من الحد + النسبة — المحاذاة من جهة اللغة */}
+                      <Text style={[{ color: theme.muted, fontSize: 12, marginTop: 4 }, textStyle]}>
                         {t('budgets.row', {
-                          spent: formatMoney(spentMinor, 'SYP', {
-                            hidden: db.settings.hideAmounts === true,
-                          }),
-                          cap: formatMoney(budget.capMinor, 'SYP', {
-                            hidden: db.settings.hideAmounts === true,
-                          }),
+                          spent: formatMoney(spentMinor, 'SYP', { hidden }),
+                          cap: formatMoney(budget.capMinor, 'SYP', { hidden }),
                           pct,
                         })}
                       </Text>
-                      <View
-                        style={{
-                          height: 8,
-                          borderRadius: 4,
-                          backgroundColor: theme.cardAlt,
-                          borderWidth: 1,
-                          borderColor: theme.cardBorder ?? theme.border,
-                          marginTop: 8,
-                          overflow: 'hidden',
-                        }}
+                      {/* المتبقي في الشهر — بلون المصروف عند تجاوز السقف */}
+                      <Text
+                        style={[
+                          {
+                            color: over ? theme.expense : theme.text,
+                            fontSize: 12,
+                            fontWeight: '800',
+                            marginTop: 2,
+                          },
+                          textStyle,
+                        ]}
                       >
-                        <View
-                          style={{
-                            height: '100%',
-                            borderRadius: 4,
-                            backgroundColor: barColor,
-                            width: `${Math.max(2, pct)}%`,
-                          }}
-                        />
+                        {t('debts.form.remaining')}: {formatMoney(remainingMinor, 'SYP', { hidden })}
+                      </Text>
+                      {/* الشريط من ui.tsx: يمتلئ من جهة اللغة (يمين بالعربية) */}
+                      <View style={{ marginTop: 8 }}>
+                        <ProgressBar value={Math.min(ratio, 1)} color={barColor} />
                       </View>
                     </Card>
                   );
@@ -196,6 +203,9 @@ export default function BudgetsScreen() {
                         borderRadius: 14,
                         paddingHorizontal: 10,
                         paddingVertical: 6,
+                        // هدف لمس 40dp لكل قرص تصنيف
+                        minHeight: 40,
+                        justifyContent: 'center',
                         borderWidth: 1,
                         borderColor: active ? theme.primary : theme.cardBorder ?? theme.border,
                       }}
@@ -206,7 +216,7 @@ export default function BudgetsScreen() {
                           textStyle,
                         ]}
                       >
-                        {c.emoji} {c.name}
+                        {c.emoji} {shownName(c.id, c.name, locale)}
                       </Text>
                     </Pressable>
                   );

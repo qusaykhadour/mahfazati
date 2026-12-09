@@ -6,13 +6,14 @@ import { useI18n } from './i18n';
  *
  * سبب إعادة الكتابة: كان الاعتماد على `I18nManager.forceRTL` يغيّر اتجاه Yoga
  * الأصلي بشكل لا يظهر إلا بعد إعادة تشغيل، فكانت الشاشة تنقلب مرّتين (انعكاس
- * Yoga + انعكاسنا اليدوي). الحل: الجذر يفرض `direction` صريحاً من لغة التطبيق،
- * وكل عنصر يشتقّ تخطيطه من لغة التطبيق وحدها.
+ * Yoga + انعكاسنا اليدوي). الحلّ: **الجذر LTR دائماً** (لا يُمرَّر `'rtl'` كـ
+ * `direction` لأي حاوية)، والترتيب العربي يأتي من `flexDirection` وحده
+ * (`row-reverse`). هكذا لا يوجد انعكاسان يتلاشيان ولا انعكاس يبقى وحده.
  *
  * ملاحظة مهمّة عن أندرويد: `I18nManager.isRTL === false` تعني أن منصّة أندرويد
- * لا تعكس `row` ولا محاذاة النص تلقائياً، كما أن `direction` على الجذر لا يكفي
- * وحده لضمان المحاذاة. لذلك كل نص يمرّ عبر `textAlign` و`writingDirection`
- * صريحين مشتقّين من اللغة هنا — لا اعتماد على سلوك المنصّة الضمني.
+ * لا تعكس `row` ولا محاذاة النص تلقائياً. لذلك كل نص يمرّ عبر `textAlign`
+ * و`writingDirection` صريحين مشتقّين من اللغة هنا — لا اعتماد على سلوك المنصّة
+ * الضمني، ولا على لغة الهاتف إطلاقاً.
  */
 
 export type LayoutDirection = 'rtl' | 'ltr';
@@ -20,9 +21,12 @@ export type LayoutDirection = 'rtl' | 'ltr';
 export interface RtlLayout {
   /** هل واجهة التطبيق عربية؟ (تبع لغة التطبيق لا لغة الهاتف) */
   isRTL: boolean;
-  /** الاتّجاه الصريح الذي يُوضع على حاوية الجذر */
+  /**
+   * اتّجاه الحاوية الفيزيائي الذي يُوضع على حاوية الجذر: `'ltr'` **دائماً**.
+   * تمرير `'rtl'` هنا كان يسبب الانعكاس المزدوج (Yoga + `row-reverse`)، فمُنع.
+   */
   direction: LayoutDirection;
-  /** اتجاه الصفوف داخل الجذر — دائماً 'row' لأن الجذر يفرض الاتجاه */
+  /** اتجاه الصفوف: يتبع اللغة وحدها — `row-reverse` في العربية و`row` في الإنجليزية */
   row: 'row' | 'row-reverse';
   /** محاذاة النص */
   textAlign: 'right' | 'left';
@@ -36,6 +40,16 @@ export interface RtlLayout {
  * `nativeIsRTL` مُبقى في التوقيع للتوافق وللتشخيص فقط: النتيجة لا تتغيّر به،
  * لأن كل القيم تُشتقّ من اللغة، وأي اعتماد على اتجاه النظام يعيد نفس المشكلة
  * القديمة (انقلاب عند تغيّر لغة الهاتف أو عند إعادة التشغيل).
+ *
+ * جدول النتائج (v3.7.2):
+ * | اللغة | direction | row            | textAlign | writingDirection |
+ * |-------|-----------|----------------|-----------|------------------|
+ * | ar    | ltr       | row-reverse    | right     | rtl              |
+ * | en    | ltr       | row            | left      | ltr              |
+ *
+ * `direction` ثابت `'ltr'` في الحالتين: الجذر لا يعكس شيئاً، والانعكاس يحدث في
+ * `row` وحده — فتصبح النتيجة المرئية عربيةً من اليمين وإنجليزيةً من اليسار بلا
+ * انعكاس مزدوج ولا اعتماد على لغة الجهاز.
  */
 export function computeRtlLayout(locale: 'ar' | 'en', nativeIsRTL: boolean): RtlLayout {
   // مرجع مقصود: القيمة تُستقبل للتوافق لكنها لا تُستخدم في القرار
@@ -43,8 +57,9 @@ export function computeRtlLayout(locale: 'ar' | 'en', nativeIsRTL: boolean): Rtl
   const isRTL = locale === 'ar';
   return {
     isRTL,
-    direction: isRTL ? 'rtl' : 'ltr',
-    row: 'row',
+    // اتجاه الحاوية الفيزيائي: ثابت LTR ومنعُ الانعكاس المزدوج هو المقصود.
+    direction: 'ltr',
+    row: isRTL ? 'row-reverse' : 'row',
     textAlign: isRTL ? 'right' : 'left',
     writingDirection: isRTL ? 'rtl' : 'ltr',
   };

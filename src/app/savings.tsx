@@ -88,7 +88,7 @@ export default function SavingsScreen() {
                     justifyContent: 'center',
                   }}
                 >
-                  <Text style={{ color: palette.gold[300], fontSize: 22, fontWeight: '800' }}>+</Text>
+                  <Text style={[{ color: palette.gold[300], fontSize: 22, fontWeight: '800' }, textStyle, { textAlign: 'center' }]}>+</Text>
                 </Pressable>
               }
             />

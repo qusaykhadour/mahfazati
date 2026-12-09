@@ -117,6 +117,24 @@ export function defaultDB(): DB {
   };
 }
 
+/**
+ * هل نافذة اختيار اللغة الأولى مطلوبة؟ (true = نعم)
+ *
+ * المنطق الوحيد المسموح: `true` إلا إذا كان `settings?.hasChosenLanguage === true`.
+ * أي قيمة أخرى — `false` صريحة، أو `undefined`، أو `null`، أو إعدادات غائبة
+ * أصلاً، أو قيمة فاسدة (نص/عدد) — تعني «اعرض النافذة». الفشل الآمن هنا مقصود:
+ * عرض النافذة مرة واحدة أخفّ ضرراً من ترك مستخدم جديد أمام واجهة بلغة لم يخترها.
+ *
+ * دالة نقية بلا قراءة تخزين ولا React، حتى تُستدعى من البوابة أو من الاختبارات
+ * بنفس النتيجة. لا تُغيّر سلوك `loadDB`/`mergeSettings`: ترقية المستخدم القائم
+ * تتم هناك (`migrateSettings`) وتبقى كما هي.
+ */
+export function shouldShowLanguageFirstRun(
+  settings: { hasChosenLanguage?: boolean } | null | undefined
+): boolean {
+  return settings?.hasChosenLanguage === true ? false : true;
+}
+
 /* ============ أدوات التحقق العميق (استيراد + تحميل) ============ */
 
 function capAmount(value: unknown): number | null {
