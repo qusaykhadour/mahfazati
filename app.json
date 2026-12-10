@@ -67,6 +67,7 @@
       "./plugins/withTabletFeatures",
       "./plugins/withGradleMirrors",
       "./plugins/withAndroidShortcuts",
+      "./plugins/withDataExtractionRules",
       [
         "expo-build-properties",
         {
