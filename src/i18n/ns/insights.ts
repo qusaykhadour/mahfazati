@@ -1,5 +1,5 @@
 /**
- * ترجمات قسم الرؤى والتحليلات — WS-E
+ * ترجمات قسم الرؤى والتحليلات — WS-E (الأساس) + WS-F (التفعيل المحلي)
  */
 
 export const insights = {
@@ -19,4 +19,18 @@ export const insights = {
   notActionable: 'للاطلاع فقط',
   dismiss: 'تجاهل',
   viewDetails: 'عرض التفاصيل',
+
+  /* === إضافات WS-F: قسم الإعدادات المرتبط بالعلم insightsL1 === */
+  disabledNote: 'قسم الرؤى — غير مفعّل (يتطلب insightsL1)',
+  localBadge: 'تحليل إحصائي محلي — بدون إنترنت',
+  lastRun: 'آخر تشغيل',
+  lastRunNever: 'لم يُشغَّل التحليل بعد',
+  lastRunWithCount: 'آخر تشغيل: {{date}} — {{count}} رؤية',
+  reanalyzeButton: 'إعادة التحليل المحلي',
+  reanalyzing: 'جارٍ التحليل…',
+  reanalyzeDone: 'اكتمل التحليل: {{count}} رؤية',
+  reanalyzePartial: 'اكتمل التحليل: {{count}} رؤية (بعض التحليلات تحتاج بيانات أكثر)',
+  reanalyzeFailed: 'تعذّر التحليل المحلي',
+  noReader: 'مصدر القراءة المحلي (CacheReader) غير مهيأ بعد',
+  insufficientNote: 'بعض التحليلات بحالة «بيانات غير كافية»',
 };

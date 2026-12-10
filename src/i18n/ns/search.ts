@@ -1,5 +1,5 @@
 /**
- * ترجمات قسم البحث — WS-B
+ * ترجمات قسم البحث — WS-B (+ مفاتيح كاش البحث WS-D)
  */
 
 export const search = {
@@ -16,4 +16,12 @@ export const search = {
   noResults: 'لا توجد نتائج',
   recentSearches: 'بحث حديث',
   clearHistory: 'مسح السجل',
+  // كاش البحث (WS-D) — مرتبط بالعلم sessionCacheV1
+  cacheTitle: 'كاش البحث',
+  cacheEnabled: 'كاش البحث مفعّل — النتائج تُخزَّن في الذاكرة فقط',
+  cacheDisabled: 'كاش البحث معطّل (يتطلب تفعيل sessionCacheV1)',
+  cacheEntryCount: 'عدد المدخلات المخزّنة: {{count}}',
+  cacheClearButton: 'مسح الكاش',
+  cacheCleared: 'تم مسح الكاش',
+  cacheMemoryNote: 'التخزين في الذاكرة فقط — يُمسح تلقائياً عند القفل أو تبديل المساحة',
 };
