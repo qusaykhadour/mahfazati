@@ -17,6 +17,8 @@ import { bootTarget } from '../lib/boot';
 import { captureShortcutUrl, markBootNavigationSettled } from '../lib/pending-route';
 import { notificationSignature, refreshNotifications } from '../lib/notifications';
 import { useRtlLayout } from '../lib/rtl';
+import { openMahfazatiDb } from '../db/connection';
+import { bootstrapCore } from '../core/init';
 import { useEffect, useMemo } from 'react';
 
 /**
@@ -38,6 +40,25 @@ function RootStack() {
   // مزدوج يرجع الصفوف إلى اليسار. الاتجاه هنا فيزيائي ثابت، وترتيب العربية يأتي
   // من `flexDirection` وحده.
   const { isRTL } = useRtlLayout();
+  // ── تهيئة النواة (WS-G): فتح اتصال SQLite مرة واحدة واستدعاء bootstrapCore ──
+  // يسجّل دورة حياة الأمان + إبطال الحقبة + هجرات 0040..0045 + أقسام الإعدادات
+  // الحقيقية وحزم الترجمة — قبل أن تعتمد الواجهة على السجل (شاشة الإعدادات).
+  // bootstrapCore idempotent (حارس isBootstrapped) وopenMahfazatiDb يعيد نفس
+  // المقبض لكل عملية؛ والفشل يُسجَّل ولا يُسقط التطبيق (طبقة البيانات الحالية
+  // تبقى AsyncStorage المشفّر كما هي — لا تغيّر في التخزين).
+  const coreBootstrappedRef = React.useRef(false);
+  useEffect(() => {
+    if (coreBootstrappedRef.current) return;
+    coreBootstrappedRef.current = true;
+    void (async () => {
+      try {
+        const handle = await openMahfazatiDb();
+        await bootstrapCore(handle);
+      } catch (e) {
+        console.warn('core bootstrap:', e);
+      }
+    })();
+  }, []);
   // ستارة الخصوصية: مستمع AppState ذاتي (بلا مؤقت) يغطي الشاشة عند inactive/background.
   // لا علاقة لها بقرار القفل — طبقة بصرية فقط، ومستمع البوابة يبقى وحده من يقفل.
   const privacyCoverVisible = usePrivacyCoverVisible();

@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.7.2 (`versionCode` 12)
+**Version · الإصدار:** 3.8.0 (`versionCode` 13)
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**Last updated · آخر تحديث:** 2026-12-09
+**Last updated · آخر تحديث:** 2026-12-10
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -189,9 +189,10 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 3.7.x | ✅ Active — security fixes land here (`versionCode` 12; the PIN lock is independent of biometrics, so a device with no sensor can still be locked) |
-| 3.6.x | ⚠️ Critical fixes only — upgrade to 3.7.2 (Royal Emerald identity, tablet layout, launcher shortcuts) |
-| 3.5.x | ⚠️ Critical fixes only — upgrade to 3.7.2 |
+| 3.8.x | ✅ Active — security fixes land here (`versionCode` 13; optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
+| 3.7.x | ⚠️ Critical fixes only — upgrade to 3.8.0 (PIN-first lock, instant entry, direction contract) |
+| 3.6.x | ⚠️ Critical fixes only — upgrade to 3.8.0 (Royal Emerald identity, tablet layout, launcher shortcuts) |
+| 3.5.x | ⚠️ Critical fixes only — upgrade to 3.8.0 |
 | 3.4.x | ⚠️ Critical fixes only — upgrade for the encrypted SQLite engine |
 | 3.3.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
 | 3.2.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
@@ -226,7 +227,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 ### In scope
 
 - The application code in this repository (`src/`, `plugins/`, `scripts/`).
-- The encryption scheme in `src/lib/crypt.ts`, the PIN/`.mfz` implementation in `src/lib/pin-crypto.ts`, and the receipt pipeline in `src/lib/receipts.ts`.
+- The encryption scheme in `src/lib/crypt.ts`, the PIN/`.mfz` implementation in `src/lib/pin-crypto.ts`, the optional key envelope in `src/security/envelope/keyEnvelope.ts` (3.8.0), and the receipt pipeline in `src/lib/receipts.ts`.
 - The folder/SAF layer in `src/lib/mahfazati-folder.ts` and the export/PDF path in `src/lib/share.ts` and `src/lib/pdf-guard.ts`.
 - The Android build configuration in `app.json` (permissions, backup flags, R8 rules).
 - The CI workflows in `.github/workflows/`.
@@ -269,6 +270,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - 257+ unit tests, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
+- **v3.8.0:** data-extraction rules exclude every app domain from cloud backup and device transfer at build time (`plugins/withDataExtractionRules.js`, zero new permissions, fail-safe); the optional key envelope wraps the database keys under PIN + device key without ever replacing them (`keyEnvelopeV1`, opt-in); SAF backups are written atomically with verify-after-write; the session cache is RAM-only and flushed synchronously on lock; and the statistical assistant is 100% offline. Precise wording in section 10.8.
 
 ---
 
@@ -280,6 +282,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - **الترحيل آمن**: معاملة واحدة، تحقق أرصدة بـ`BigInt`، وJSON القديم يبقى **للقراءة فقط** في 3.5.0 (لا يُمسح) وتُستعاد منه عند أي فشل — أي انقطاع ينتهي إما بترحيل مكتمل مُتحقَّق أو بمخزون قديم سليم، بلا نصف نقل.
 - **القفل المزدوج**: رمز ٤–٦ أرقام يُخزَّن **تجزئة PBKDF2-HMAC-SHA256 فقط** (**100,000 دورة** وملح عشوائي ١٦ بايت داخل SecureStore المدعوم بالـ Keystore)، مع بصمة اختيارية، وعدّاد محاولات في SecureStore وقفل **تصاعدي**: ٥ محاولات خاطئة ← ٣٠ ثانية ← دقيقتان ← ١٠ دقائق. سجلّ قديم بـ4000 دورة يُقبل ثم يُرقّى تلقائياً إلى 100,000. الرمز لا يُخزَّن ولا يُسجَّل ولا يخرج من الجهاز. القفل يحمي **باب التطبيق**، لا مفتاح قاعدة البيانات.
 - **قفل التطبيق برمز PIN لا يشترط وجود بصمة على الجهاز (3.7.2)**: يمكن ضبط الرمز وتفعيل القفل على أي جهاز حتى لو لم يكن فيه مستشعر بصمة أو لم تُسجَّل بصمة؛ البصمة **خيار ثانوي** يُعرض فقط إن توفّرت وكانت مسجّلة، وغيابها لا يمنع الحماية إطلاقاً (`computeLockAvailability`).
+- **إضافات 3.8.0 (كلها محلية وصفر صلاحيات جديدة)**: (١) **مغلّف مفاتيح اختياري صريح** (`keyEnvelopeV1` مطفأ افتراضاً) يلفّ مفاتيح قاعدة `SQLite` بمفتاح مشتق من الرمز + مفتاح جهاز في `SecureStore` عبر `HKDF`، والتغليف `AES-256-CTR` + `HMAC-SHA256` — والمفاتيح الأصلية لا تُستبدل أبداً فيبقى التراجع ممكناً، ولا اعتماد على البصمة في أي مسار. (٢) **قواعد استخراج بيانات** (`plugins/withDataExtractionRules.js`) تستثني صراحةً كل نطاقات التطبيق من النسخ السحابي ومن النقل بالكابل على أندرويد 12 فأحدث — صفر بيانات تُنسخ أو تُنقل، و`allowBackup=false` يبقى الحاجز الأول. (٣) **كاتب نسخ ذرّي عبر `SAF`** لا يستبدل نسخة قديمة إلا بعد كتابة جديدة والتحقق منها (ترويسة + `HMAC`)، ومفتاح النسخة يُقرأ من خزانة الجلسة ويربط بحقبة الفتح ويُمحى فوراً عند القفل. (٤) **تذكير نسخ حتمي محلي** بتراجع ٣ ← ٧ ← ١٤ يوماً لا يظهر إذا كان المجلد غير قابل للكتابة. (٥) **كاش جلسة ذاكري** يُفرغ مزامنةً عند القفل والخلفية وتبديل المساحة — لا سرّ مفكوك التشفير يبقى بعد القفل. (٦) **منسّق أسعار متعدد المصادر** بإجماع وسيط وحساب `BigInt` فقط، وحارس إعادة تقييم **لا يطبق شيئاً تلقائياً** — التأكيد صريح منك. (٧) **مساعد إحصائي محلي 100%** بلا إنترنت ولا رفع ولا خدمة خارجية، حتمي بايت-بايت مع دليل `txIds` لكل نتيجة. التفاصيل في القسم ١٠.٨.
 - **نسخ `.mfz`**: حاوية JSON **نصية الترويسة**، باطنها مشفّر AES-256-CTR + HMAC-SHA256 بمفتاح مشتق من **عبارة مرور للنسخ منفصلة عن رمز التطبيق** (`PBKDF2-HMAC-SHA256`، **150,000 دورة** في الملفات الجديدة، `formatVersion: 2` و`kdfIterations` داخل الترويسة)، والملح والـ IV وعدد الدورات داخل الملف حتى يُفكّ على أي هاتف وبعد تغيير رمزك؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تُفتح كما هي. **الحدّ الصادق**: رمز أو عبارة مرور قصيرة قابلة للتخمين بلا إنترنت لمن يسرق الملف — لا خادم ولا استعادة مفاتيح ولا استرجاع من المطوّر، والحماية الحقيقية عبارة مرور قوية (٨ أحرف على الأقل، حروف وأرقام) وقفل شاشة قوي وملف محفوظ في مكان خاص.
 - **مجلد «محفظتي»**: يُمنح مرة واحدة عبر **SAF**، ويُحفظ معرّف الشجرة وحده. **لا وجود لـ`MANAGE_EXTERNAL_STORAGE`**، وصلاحيتا التخزين القديمتان محجوبتان وقت البناء، والـ SAF لا يحتاج أي صلاحية في المانيفست. قاعدة البيانات تبقى مشفّرة في تخزين التطبيق الخاص ولا تُكتب في المجلد.
 - **بطاقة الاسترجاع**: نسخة ثانية مشفّرة من قاعدة البيانات، مفتاحها مشتق داخل التطبيق من بذرة محلية (لا من الـ Keystore) لإنقاذ البيانات إذا ضاع مفتاح الـ Keystore على أجهزة شاومي. تفاصيلها وحدود حمايتها في القسم ٣ — هي تحمي من ضياع المفتاح لا من اختراق الجهاز.
@@ -295,13 +298,13 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (3.7.2)
+## 10. Security standard · معيار الأمان (3.8.0)
 
-Everything below is what `3.7.2` (`versionCode` 12) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.7.2` adds no new cryptographic primitive and no new permission: it makes the **PIN lock independent of biometrics** (the lock is enforceable on a device with no sensor, where the biometric row is optional and appears only when enrolled), removes the entry countdown, pins the language chooser to one appearance, and fixes the direction contract (`dir` is always `'ltr'`; Arabic order comes from `row` alone).
+Everything below is what `3.8.0` (`versionCode` 13) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.8.0` adds no new cryptographic primitive and no new permission: it ships an **optional two-factor key envelope** for the database keys (explicit opt-in, off by default), **data-extraction rules** that exclude all app domains from cloud backup and cable transfer, an **atomic SAF backup writer** with a deterministic local nudge, a **memory-only session cache** flushed synchronously on lock, a **multi-source rate orchestrator** with a never-automatic currency-reform guard, and a **100% offline statistical assistant**. The 3.7.2 guarantees (PIN-first lock, instant entry, direction contract) all remain exactly as written.
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 
-| Record | 3.7.2 standard (unchanged since 3.5.0) | Legacy path still supported |
+| Record | 3.8.0 standard (unchanged since 3.5.0) | Legacy path still supported |
 |---|---|---|
 | `.mfz` backup (new files) | PBKDF2-HMAC-SHA256, **150,000** iterations, written as `kdfIterations` with `formatVersion: 2` | 12,000-iteration files written by 3.2.x / 3.3.0 restore unchanged |
 | App PIN record | PBKDF2-HMAC-SHA256, **100,000** rounds | a 4,000-round record is accepted, then transparently rewritten at 100,000 |
@@ -345,6 +348,16 @@ Everything below is what `3.7.2` (`versionCode` 12) actually does. The figures a
 - Reads only `https://api.github.com/repos/qusaykhadour/mahfazati/releases` — no account, no token, no identifier, no analytics, no cookies.
 - **Can be disabled in Settings**; while disabled, no request is made at all.
 - The check **never downloads or installs an APK**: it opens the official release page in the browser and nothing more. Installing an APK stays a manual action by the user outside the app (Play policy: no in-app APK download or install).
+
+### 10.8 v3.8.0 additions · إضافات 3.8.0
+
+- **Optional two-factor key envelope (opt-in)** (`src/security/envelope/keyEnvelope.ts`, flag `keyEnvelopeV1` in `src/core/flags.ts`, **off by default**): the database key bytes are **wrapped, never regenerated** — `K_pin` derives from the PIN via PBKDF2-HMAC-SHA256, `K_dev` is 32 random bytes in Keystore-backed `SecureStore` that never leave the device, and the two are combined with HKDF-SHA256 (RFC 5869) into a space-bound `KEK`. The wrap is AES-256-CTR + HMAC-SHA256 (encrypt-then-MAC, constant-time compare, canary check), and a wrong PIN and a tampered envelope report the same error. Because the original keys never change, disabling the envelope or rolling back the app stays possible. No biometric dependency anywhere in the path.
+- **Data-extraction rules** (`plugins/withDataExtractionRules.js`, enabled by default via the `dataExtractionRules` flag): the generated `res/xml/data_extraction_rules.xml` (Android 12+) and `res/xml/full_backup_content.xml` (API 23–30) explicitly exclude **all five domains** (`root`, `file`, `database`, `sharedpref`, `external`) from `<cloud-backup>` and `<device-transfer>` — zero app data is copied to Google Drive, device-to-device migration, or `adb backup`. `allowBackup="false"` remains the first barrier; the rules are defense in depth. **Zero new permissions**, and the plugin fails safe (warning + skip, never a broken build).
+- **Atomic SAF backup writer** (`src/backup/saf/safAtomicWriter.ts`): a seven-step write where the previous backup is only replaced after the new `.tmp` file is fully written **and re-read and verified** (header + HMAC) — any failure deletes the temp file and leaves every previous backup intact. The backup key is read from the session key vault bound to the `UnlockEpoch` and is never written to disk; it is wiped on lock/backgrounding, so export stops safely. Trimming (last five + a monthly copy per month) happens **only after** verification and rename succeed.
+- **Deterministic backup nudge** (`src/backup/nudge/nudgePolicy.ts`): a pure, offline function — it triggers on enough new movements since the last nudge, on days elapsed since the last **verified** export, or when records exist with no backup at all; escalating backoff 3 → 7 → 14 days after each dismissal, once per session, and never shown when the granted SAF folder is not writable. No server, no push, no account.
+- **Memory-only session cache** (`src/cache/sessionRecordCache.ts`): RAM-only LRU (capped, lazy per space) that **never touches `AsyncStorage` or `SQLite`**; an `UnlockEpoch` race guard rejects writes from a stale epoch and invalidates **synchronously** on lock, backgrounding and space switch, so decrypted secrets cannot survive the lock. Writes are write-through (database first, cache after).
+- **Multi-source rate orchestrator + reform guard** (`src/fx/`): schema → absolute range → time jump → **median consensus over ≥ 2 sources** → commit, with `BigInt`-only arithmetic (no float in any monetary path), a 2 MB streaming cap, per-provider circuit breakers, and a last-valid-price fallback that **never invents a rate**. The currency-reform guard detects an ≈×100/×1000 move agreed by two sources across two consecutive fetches and raises `CurrencyReformDetected` **without applying anything automatically**; `confirmReform` starts a new `epochId` and historical transactions keep their stored rate, scale and epoch. No new network scope: the current source remains the same public rate page.
+- **100% offline statistical assistant** (`src/insights/`): six deterministic analyses (monthly flow, category breakdown, daily burn + runway, recurring obligations, `μ + 3σ` anomalies with a minimum sample, budget follow-up) reading through the `CacheReader` contract only — **no network, no upload, no external service** — with exact `BigInt` sums, historical rate normalisation per transaction, and an evidence bundle (`txIds`/`window`/`values`) attached to every result. Same inputs ⇒ same outputs byte-for-byte.
 
 ---
 

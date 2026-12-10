@@ -5,7 +5,7 @@
 
 What this folder is
   The Play Console–ready text package for the first store release of «محفظتي — Mahfazati»
-  (package com.mahfazati.app, version 3.7.2, versionCode 12).
+  (package com.mahfazati.app, version 3.8.0, versionCode 13).
   Files here: STORE_LISTING.md (this file), data-safety-mahfazati.csv, REVIEWER_APPEAL_TEMPLATE.md.
   Nothing in this folder is bundled into the APK/AAB.
 
@@ -38,12 +38,12 @@ Answers encoded in the CSV (summary; details in §7 below)
 ================================================================================
 -->
 
-# محفظتي — Mahfazati · Google Play listing package v3.7.2
+# محفظتي — Mahfazati · Google Play listing package v3.8.0
 
-**App:** محفظتي (Mahfazati) · `com.mahfazati.app` · version `3.7.2` · `versionCode` 12
+**App:** محفظتي (Mahfazati) · `com.mahfazati.app` · version `3.8.0` · `versionCode` 13
 **Locales:** `ar` (default) + `en-US`
-**Prepared:** 2026-12-09 · **Scope:** Play Console metadata. The store files themselves carry no code; the app-side
-changes shipped by 3.7.2 are summarised in §1.5 and §2.5.
+**Prepared:** 2026-12-10 · **Scope:** Play Console metadata. The store files themselves carry no code; the app-side
+changes shipped by 3.8.0 are summarised in §1.6 and §2.6 (the 3.7.2 notes in §1.5/§2.5 are history).
 
 Every field below is written into a fenced block so it can be copied verbatim, and each one prints
 its measured length against Google Play's hard limit. The lengths were measured with a script that
@@ -53,8 +53,8 @@ counts Unicode code points (not UTF-16 units), which is how Play counts them.
 |---|---|---|---|
 | App name · اسم التطبيق | 30 | 18 | 18 |
 | Short description · وصف قصير | 80 | 75 | 77 |
-| Full description · وصف كامل | 4 000 | 2 937 | 3 684 |
-| "What's new" · الجديد | 500 | 265 | 331 |
+| Full description · وصف كامل | 4 000 | 3 670 | 3 839 |
+| "What's new" · الجديد | 500 | 432 | 496 |
 | Keyword line (internal, not a Play field) | — | 109 | 128 |
 
 All five fields are **inside** their limits. The two full descriptions are kept well under 4 000 so
@@ -118,6 +118,7 @@ search. No emoji, no "app", no "free", no repeated keywords.
 • التصدير: كشوف PDF (سند قبض/دفع/تحويل، كشف شهري، كشف ديون لشخص)، وتصدير CSV.
 • الاستيراد من CSV مع ربط الأعمدة ومعاينة لكل سطر ورفض المكرّر.
 • بحث عربي يتجاوز الهمزات والتشكيل، وفلاتر بالحساب والتصنيف والعملة والنوع والتاريخ.
+• مساعد إحصائي محلي 100% بلا إنترنت يحلّل إنفاقك (فئات، حرق يومي، مسار كفاية، شذوذات) — لا تغادر بياناتك جهازك.
 • واجهة عربية وإنجليزية كاملة، وتخطيط لوحي بشريط تنقّل جانبي وقائمة وتفاصيل جنباً إلى جنب.
 
 ■ كيف يحمي بياناتك؟
@@ -147,7 +148,7 @@ search. No emoji, no "app", no "free", no repeated keywords.
 للتواصل: qusay.khadoor@gmail.com
 ```
 
-**Measured: 2 937 / 4 000 characters.** Arabic first because the app's default locale is `ar`.
+**Measured: 3 670 / 4 000 characters** (re-measured from the fenced block by Unicode code point on 2026-12-10; the earlier 2 937 figure was stale). Arabic first because the app's default locale is `ar`.
 Kept factual line by line: every sentence is backed by `README.md`, `PRIVACY_POLICY.md` or
 `SECURITY.md`. The "ما الذي لا يفعله" block is deliberate — it is what a reviewer looks for when an
 app is filed under Finance, and it is the same sentence we repeat in the appeal template.
@@ -164,7 +165,7 @@ owner's own ASO planning (which words go into the short description, which into 
 characters of the full description, which into the release notes). Do not paste it into any Play
 field — keyword stuffing is a metadata-policy violation.
 
-### 1.5 الجديد في 3.7.2 — What's new
+### 1.5 الجديد في 3.7.2 (أرشيف) — What's new (history)
 
 <!-- field: whatsnew.ar -->
 ```
@@ -182,6 +183,25 @@ field — keyword stuffing is a metadata-policy violation.
 `flexDirection` alone, §(ج) the entry counter is cancelled, §(د) the language sheet appears once per
 install, §(هـ) default names translated at render time, §(و) `versionCode 12`. The v3.7.0 note («a
 store release with no code change») is history and stays only in `docs/03-decisions.md`.
+
+### 1.6 الجديد في 3.8.0 — What's new (الحقل المعتمد للإصدار الحالي)
+
+<!-- field: whatsnew.ar -->
+```
+ما الجديد في 3.8.0
+• مساعد إحصائي محلي 100% بلا إنترنت: تدفق الفئات، الحرق اليومي، مسار الكفاية، وكشف الشذوذات.
+• نسخ احتياطي ذرّي عبر منتقي النظام مع تذكير ذكي محلي لا يُظهر إلا مجلداً قابلاً للكتابة.
+• منع النقل بالكابل والنسخ السحابي على أندرويد 12 فأحدث (قواعد استخراج بيانات).
+• مغلّف مفاتيح اختياري صريح لقاعدة البيانات (رمز الدخول + مفتاح جهاز).
+• كاش جلسة ذاكري وبحث عربي مُطبَّع، ومنسّق أسعار متعدد المصادر لا يطبق إعادة التقييم تلقائياً.
+• versionCode 13، بلا صلاحيات جديدة ولا جمع بيانات.
+```
+
+**Measured: 432 / 500 characters.** Every line is backed by shipped code (`src/insights/`,
+`src/backup/`, `plugins/withDataExtractionRules.js`, `src/security/envelope/keyEnvelope.ts`,
+`src/cache/` + `src/search/`, `src/fx/`) and by `docs/03-decisions.md` → «قرارات إصدار `v3.8.0`».
+**Data safety is unchanged:** all six capabilities are local-only — nothing is collected, shared or
+transmitted — so the CSV answers in §4/§7 stay exactly as they are.
 
 ---
 
@@ -235,6 +255,7 @@ Everything you enter stays inside an encrypted database on your own phone — no
 • Export: PDF documents (receipt, payment and transfer notes, a monthly statement, a per-person debt statement) and CSV.
 • CSV import with column mapping, a per-row preview and duplicate detection.
 • Arabic-aware search (hamza and diacritics normalised) plus filters by account, category, currency, kind and date.
+• A 100% offline local statistical assistant that analyses your spending (categories, daily burn, runway, anomalies) — your data never leaves your device.
 • Full Arabic and English UI, each with the correct text direction, and a tablet layout.
 
 ■ How your data is protected
@@ -264,7 +285,7 @@ Source code (MIT): https://github.com/qusaykhadour/mahfazati
 Contact: qusay.khadoor@gmail.com
 ```
 
-**Measured: 3 684 / 4 000 characters.** Same facts as the Arabic text; no sentence was added for
+**Measured: 3 839 / 4 000 characters** (re-measured from the fenced block by Unicode code point on 2026-12-10; the earlier 3 684 figure was stale). Same facts as the Arabic text; no sentence was added for
 the English version that the Arabic version does not carry.
 
 ### 2.4 Keyword line (internal only)
@@ -276,9 +297,9 @@ expense tracker, ledger, personal finance, offline, multi-currency, SYP, budgets
 
 **Measured: 128 characters.** For planning only — Play has no keyword field.
 
-### 2.5 What's new in 3.7.0
+### 2.5 What's new in 3.7.0 (history) — الأرشيف
 
-<!-- field: whatsnew.en -->
+<!-- field: whatsnew.en (superseded by §2.6) -->
 ```
 First release on Google Play.
 • No new features compared with 3.6.0: Royal Emerald identity, tablet layout, four launcher shortcuts, encrypted SQLite store.
@@ -287,6 +308,22 @@ First release on Google Play.
 ```
 
 **Measured: 331 / 500 characters.**
+
+### 2.6 What's new in 3.8.0 — the field for the current release
+
+<!-- field: whatsnew.en -->
+```
+What's new in 3.8.0
+• A 100% offline statistical assistant: category flow, daily burn, runway, anomalies.
+• Atomic backups via the system folder picker, with a smart local nudge.
+• Cable transfer and cloud backup blocked on Android 12+ (extraction rules).
+• Optional key envelope for the database (PIN + a device key).
+• Memory-only session cache, normalised Arabic search, and multi-source rates that never auto-apply a currency change.
+• versionCode 13 — no new permissions, no data collection.
+```
+
+**Measured: 496 / 500 characters.** Same facts as the Arabic §1.6, line by line; **Data safety is
+unchanged** — every capability is local-only, so the CSV answers stay exactly as they are.
 
 ---
 
@@ -551,7 +588,7 @@ What Play asks for, and what is still missing:
 ## 9 · Pre-upload checklist for the owner
 
 1. **Version gate — already satisfied, do not edit from here:** `app.json` / `package.json` are
-   `3.7.0` with `versionCode 10`, and `scripts/verify-docs-sync.cjs` expects `versionCode 10` and
+   `3.8.0` with `versionCode 13`, and `scripts/verify-docs-sync.cjs` pins the current `versionCode` and
    reports this folder when it is present. Run `npm run check:docs` and keep it green.
 2. Upload the AAB to **internal testing** first, then a production release on the same versionCode.
 3. Data safety → **Import from CSV** → `data-safety-mahfazati.csv` → read Play's report → compare the

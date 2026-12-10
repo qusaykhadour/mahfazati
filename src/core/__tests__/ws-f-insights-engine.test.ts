@@ -632,12 +632,12 @@ describe('readTransactions — القراءة عبر عقد CacheReader فقط',
 
 /* ==================== ١٠) علم الميزة ==================== */
 
-describe('flags.insightsL1 — الافتراضي مطفأ والتبديل عبر دوال الاختبار', () => {
-  test('مطفي افتراضياً، ويُبدَّل عبر __setFlagsForTests ثم يُعاد ضبطه', () => {
-    expect(flags.insightsL1).toBe(false);
-    __setFlagsForTests({ insightsL1: true });
+describe('flags.insightsL1 — الافتراضي مفعّل (WS-G) والتبديل عبر دوال الاختبار', () => {
+  test('مفعّل افتراضياً، ويُبدَّل عبر __setFlagsForTests ثم يُعاد ضبطه', () => {
     expect(flags.insightsL1).toBe(true);
-    __resetFlagsForTests();
+    __setFlagsForTests({ insightsL1: false });
     expect(flags.insightsL1).toBe(false);
+    __resetFlagsForTests();
+    expect(flags.insightsL1).toBe(true);
   });
 });

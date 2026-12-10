@@ -90,6 +90,8 @@ import {
   type UpdateInfo,
 } from '../lib/updater';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getEnabledSettingsSections } from '../core/registry/settingsSections';
+import { flags } from '../core/flags';
 
 /** العملات القابلة للتعديل (الليرة ثابتة ١/١) */
 const EDITABLE: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
@@ -129,6 +131,29 @@ function passReasonText(
     'weak-symbols': 'backup2.passReason.weakSymbols',
   };
   return reasons.map((reason) => t(map[reason])).join(' · ');
+}
+
+/**
+ * حاجز أخطاء أقسام المزايا: إن رمى مكوّن قسمٍ مسجَّل خطأً أثناء العرض، لا يسقط
+ * معه كل شاشة الإعدادات — تستبدل تلك البطاقة برسالة هادئة واحدة من كتالوغ
+ * الترجمة. (صنف بلا hooks عمداً: النص واللون يصلان كخصائص من الشاشة الأم.)
+ */
+class FeatureSectionBoundary extends React.Component<
+  { children: React.ReactNode; fallback: string; color: string },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return <Text style={{ color: this.props.color, fontSize: 12 }}>{this.props.fallback}</Text>;
+    }
+    return this.props.children;
+  }
 }
 
 function LanguageSwitcher() {
@@ -477,12 +502,16 @@ export default function SettingsScreen() {
   /* ================= النسخ الاحتياطي الموحّد (.mfz) ================= */
   // عدد مساحات المستخدم النشط — يظهر في القسم للتوضيح فقط
   const [spacesCount, setSpacesCount] = useState<number | null>(null);
+  /** معرّف المساحة النشطة — يُمرَّر لأقسام المزايا المسجَّلة في السجل */
+  const [featureSpaceId, setFeatureSpaceId] = useState('');
 
   const refreshUserScope = async () => {
     try {
       const user = await getActiveUser();
+      setFeatureSpaceId(user ? user.id : '');
       setSpacesCount(user ? (await spacesOfUser(user.id)).length : null);
     } catch {
+      setFeatureSpaceId('');
       setSpacesCount(null);
     }
   };
@@ -490,6 +519,17 @@ export default function SettingsScreen() {
   useEffect(() => {
     void refreshUserScope();
   }, []);
+
+  /**
+   * أقسام المزايا المسجَّلة في سجل الإعدادات (WS-0): تُقرأ مرة عند فتح الشاشة،
+   * مرتبة حسب `order` ومفلترة بأعلام الميزات بنفس عقد السجل نفسه — أي علم موطأ
+   * يُخفي قسمه، وأي علم غير معروف (أو غائب) يُعامل كـ«مفعّل». السجل الفارغ
+   * (قبل التهيئة) لا يظهر له شيء إطلاقاً.
+   */
+  const featureSections = useMemo(
+    () => getEnabledSettingsSections({ ...flags } as Record<string, boolean>),
+    []
+  );
 
   // مجلد محفظتي (SAF) — التصريح والملفات
   const [folderPerm, setFolderPerm] = useState<FolderPermission | null>(null);
@@ -1171,6 +1211,63 @@ export default function SettingsScreen() {
               {t('settings.language.note')}
             </Text>
           </Card>
+
+          {/*
+            أقسام المزايا — كلها من السجل: كل وصف مسجَّل في
+            `src/core/registry/settingsSections.ts` يظهر هنا ببطاقة، وعنوانها
+            ووصفها من كتالوغ الترجمة وحده (`settings.sections.<id>.*` — بلا أي نص
+            مثبت في الشاشة)، ومكوّنها من الوصف المسجَّل نفسه. القفل بالأعلام عبر
+            `getEnabledSettingsSections`، وحاجز الأخطاء يُبقي بقية الشاشة سليمة
+            إن رمى مكوّن قسم خطأً. التخطيط عمودي واحد بطول الشاشة — يترابط
+            بشكل نظيف على الهاتف والتابلت مع سقف العرض الموجود في `Screen`.
+          */}
+          {featureSections.length > 0 ? (
+            <>
+              <SectionTitle>{t('settings.featureSections.title')}</SectionTitle>
+              {featureSections.map((section) => {
+                const FeatureComponent = section.component;
+                const titleKey = `settings.sections.${section.id}.title`;
+                const descKey = `settings.sections.${section.id}.description`;
+                const title = t(titleKey);
+                const desc = t(descKey);
+                return (
+                  <Card key={section.id} style={{ gap: 8 }}>
+                    {/* العنوان من الكتالوغ؛ و`label` المسجَّل ملاذ أخير إن غاب المفتاح */}
+                    <Text
+                      style={{
+                        color: theme.text,
+                        fontWeight: '900',
+                        fontSize: 14,
+                        textAlign: alignText,
+                        writingDirection: writingDir,
+                      }}
+                    >
+                      {title === titleKey ? section.label : title}
+                    </Text>
+                    {desc !== descKey ? (
+                      <Text
+                        style={{
+                          color: theme.muted,
+                          fontSize: 11.5,
+                          lineHeight: 18,
+                          textAlign: alignText,
+                          writingDirection: writingDir,
+                        }}
+                      >
+                        {desc}
+                      </Text>
+                    ) : null}
+                    <FeatureSectionBoundary
+                      fallback={t('settings.featureSections.loadFailed')}
+                      color={theme.muted}
+                    >
+                      <FeatureComponent spaceId={featureSpaceId} />
+                    </FeatureSectionBoundary>
+                  </Card>
+                );
+              })}
+            </>
+          ) : null}
 
           <SectionTitle>{t('settings.rates.title')}</SectionTitle>
           <Card style={{ gap: 12 }}>

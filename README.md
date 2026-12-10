@@ -4,7 +4,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-3.7.2-D4AF37?style=flat-square&labelColor=0B0F17)
+![Version](https://img.shields.io/badge/version-3.8.0-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
@@ -15,7 +15,7 @@
 ![License](https://img.shields.io/badge/license-Proprietary_All_Rights_Reserved-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v3.7.2-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Release](https://img.shields.io/badge/release-v3.8.0-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 [![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
 
 <br/>
@@ -121,23 +121,23 @@
 | 📱 | **تخطيط لوحي حقيقي** | `useResponsiveLayout` يصنّف الشاشة إلى **compact / medium / expanded**: شريط سفلي على الهاتف، و**Navigation Rail** على اللوحي (‏600dp فأكثر)، وتخطيط **Master-Detail** على الشاشات العريضة (‏768dp فأكثر) — مع RTL/LTR صحيحين بلا `forceRTL` |
 | ⚡ | **أربعة اختصارات للمشغّل** | ضغط مطوّل على أيقونة «محفظتي»: **مصروف · دخل · تحويل · بحث**. كل اختصار رابط عميق إلى شاشة داخلية فقط (`mahfazati://`)، **بلا مبلغ في الرابط وبلا حفظ تلقائي وبلا أي صلاحية جديدة**، و**LockGate** يبقى بوابة قبل كل شاشة |
 
-### 📦 الإصدار الحالي — 3.7.2 (`versionCode` 12)
+### 📦 الإصدار الحالي — 3.8.0 (`versionCode` 13)
 
-`3.7.2` هو **الإصلاح الجذري**: قفل التطبيق صار **رمز PIN أولاً على كل جهاز** (البصمة خيار ثانوي لا شرط)، وشاشة عدّاد الدخول أُلغيت — مستخدم واحد يدخل فوراً بلا انتظار — ونافذة اللغة تُحفظ قبل إغلاقها فلا تعود، وعقد الاتجاه صار `dir: 'ltr'` دائماً فزال الانعكاس المزدوج، وأسماء الحسابات والتصنيفات الافتراضية تُترجم وقت العرض (والاسم الذي عدّله المستخدم لا يُترجم أبداً) — بلا تغيير في صيغة التخزين ولا في التشفير ولا في الصلاحيات. أما `3.7.1` فكان الإصلاح البصري والهندسي (لوحة فاتحة، شعار موحّد، نافذة لغة)، و`3.7.0` أول إصدار موجّه إلى Play Console (رقم الحزمة `10`) ومادته الكاملة داخل [`docs/play-store/`](docs/play-store/).
+`3.8.0` هو **إصدار القدرات**: ستّ ميزات جديدة كلها على جهازك وحده — مغلّف مفاتيح لقاعدة `SQLite` بمفتاح `PIN` وعامل جهاز (اختياري صريح عبر `keyEnvelopeV1`)، وقواعد استخراج بيانات تمنع النسخ السحابي والنقل بالكابل على أندرويد 12 فأحدث (`dataExtractionRules`)، ونسخ احتياطي ذرّي عبر `SAF` مع تذكير ذكي، وكاش جلسة ذاكري مع بحث عربي مُطبَّع وفهرس معكوس، ومنسّق أسعار صرف متعدد المصادر مع حارس إعادة التقييم/حذف الأصفار (بلا تطبيق تلقائي)، ومساعد إحصائي محلي 100% بلا إنترنت. صفر تبعيات وصلاحيات ونطاقات شبكة جديدة. أما `3.7.2` فكان الإصلاح الجذري (قفل `PIN` أولاً على كل جهاز، دخول فوري، عقد اتجاه `dir: 'ltr'`)، و`3.7.1` الإصلاح البصري والهندسي، و`3.7.0` أول إصدار موجّه إلى Play Console (رقم الحزمة `10`) ومادته الكاملة داخل [`docs/play-store/`](docs/play-store/).
 
 | البند | الحالة |
 |---|---|
-| رقم الإصدار | `3.7.2` مع `versionCode` **12** — زيادة رقم واحد عن 3.7.1، بلا تغيير في صيغة البيانات ولا في منطق الأعمال |
-| قفل التطبيق | **رمز PIN مستقل عن البصمة**: يُضبط ويُفعَّل على أي جهاز؛ البصمة تظهر فقط إن توفّرت وكانت مسجّلة (`computeLockAvailability`) |
-| الدخول | مستخدم واحد ⇒ دخول **فوري ٠ ثانية** بلا شاشة عدّاد وبلا توجيه إلى شاشة المساحات؛ عدة مستخدمين ⇒ دخول صامت، والاختيار من بوابة المستخدمين |
-| اللغة | نافذة الاختيار **مرة واحدة في عمر التثبيت**، تُحفظ قبل الإغلاق (`await updateSettings`) ولا تعود |
-| الوضعان | فاتح عاجي (خلفية `#F2F5F3`، بطاقات `#FFFFFF` بإطار `#C8D5CE`) وداكن زمردي (خلفية `#07110E`، بطاقات `#0E211B`/`#142D25` بإطار `#23473B`) |
-| الاتجاه | `RTL` للعربية و`LTR` للإنجليزية، مفروض من لغة التطبيق وحدها — لا `forceRTL` ولا اعتماد على لغة الهاتف أو التابلت |
+| رقم الإصدار | `3.8.0` مع `versionCode` **13** — بلا تغيير في صيغة البيانات القائمة ولا في التشفير الأساسي |
+| مغلّف المفاتيح (WS-A) | `keyEnvelope.ts`: لفّ مفتاح القاعدة بمفتاح مشتق من `PIN` + مفتاح جهاز في `SecureStore` — **opt-in** والعلم مطفأ افتراضاً، والمفاتيح الأصلية لا تتغير أبداً فيبقى التراجع ممكناً |
+| منع النقل بالكابل (WS-B) | `plugins/withDataExtractionRules.js`: استثناء النطاقات الخمسة صراحةً من `<cloud-backup>` و`<device-transfer>` — صفر بيانات تُنسخ أو تُنقل، مع بقاء `allowBackup=false` |
+| النسخ الذرّي (WS-C) | `safAtomicWriter.ts`: `.tmp` ← تحقّق بعد الكتابة ← إعادة تسمية ذرّية ← تقليم فقط بعد النجاح؛ و`nudgePolicy` نقية حتمية بتراجع ٣ ← ٧ ← ١٤ يوماً |
+| الكاش والبحث (WS-D) | كاش ذاكرة فقط (‏LRU 5000/~8MB) يُفرغ مزامنةً عند القفل، وفهرس معكوس مع تطبيع عربي نقي (تشكيل/همزات/أرقام/فواصل) |
+| أسعار الصرف (WS-E) | إجماع وسيط ≥ مصدرين، حساب `BigInt` فقط، آخر سعر صالح عند الفشل بلا اختلاق، وحارس ×100/×1000 بتأكيد صريح من المستخدم |
+| المساعد الإحصائي (WS-F) | ستّ تحليلات حتمية (تدفق، فئات، حرق وRunway، متكرر، شذوذ `μ + 3σ`، ميزانيات) بلا إنترنت وبلا أي رفع |
 | نص صفحة المتجر | العربية لغة افتراضية والإنجليزية لغة ثانية، في [`docs/play-store/`](docs/play-store/) |
 | إجابات «أمان البيانات» | «لا جمع ولا مشاركة ولا حساب»، ملف `CSV` مطابق لنموذج Play Console |
-| نموذج الاستئناف | قالب جاهز في المجلد نفسه إن رُفض الإرسال |
 | الصفحة العامة | **[https://qusaykhadour.github.io/mahfazati/](https://qusaykhadour.github.io/mahfazati/)** — سياسة الخصوصية وحذف البيانات ودليل الاستعادة |
-| ما لا يفعله هذا الإصدار | لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا تغيير في التشفير أو التخزين |
+| ما لا يفعله هذا الإصدار | لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا لمس للملفات المجمّدة (`crypt.ts` و`pin-crypto.ts` و`sqlite-crypto.ts`) |
 
 ### 🏛️ البنية والتخزين — قاعدة SQLite مشفّرة (3.5.0)
 
@@ -181,6 +181,7 @@ cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 - **إصدار 3.7.0 (`versionCode` 10)**: إصدار متجر فقط — حزمة نشر Play Console (`docs/play-store/`) وترقيم الإصدار، **بلا أي تغيير في الكود** ولا صلاحية جديدة ولا نطاق شبكة جديد ولا جمع بيانات.
 - **إصدار 3.7.1 (`versionCode` 11)**: إصلاح بصري وهندسي فقط — لوحة فاتحة جديدة إلى جانب الداكنة، وشعار `BrandLogo` موحّد في كل الشاشات، ونافذة اختيار لغة تظهر **عند أول تشغيل مرة واحدة فقط** (تُحفظ في الإعدادات ولا تظهر ثانياً)، واتجاه `RTL/LTR` مفروض برمجياً في كل شاشة ونافذة — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا تغيير في التشفير أو التخزين.
 - **إصدار 3.7.2 (`versionCode` 12)**: إصلاح جذري — **قفل التطبيق برمز PIN لا يشترط وجود بصمة على الجهاز** (البصمة خيار ثانوي يظهر فقط إن توفّرت وكانت مسجّلة)، وإلغاء شاشة عدّاد الدخول (مستخدم واحد يدخل فوراً)، وتثبيت نافذة اللغة مرة واحدة، وترجمة الأسماء الافتراضية **وقت العرض** بمعرّفها دون المساس بأي اسم عدّله المستخدم — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا تغيير في صيغة التخزين أو التشفير.
+- **إصدار 3.8.0 (`versionCode` 13)**: إصدار القدرات — **مغلّف مفاتيح `SQLite` بمفتاح `PIN` وعامل جهاز (اختياري صريح** عبر العلم `keyEnvelopeV1` المطفأ افتراضاً، والمفاتيح الأصلية لا تُبدَّل أبداً)، و**قواعد استخراج بيانات** (`plugins/withDataExtractionRules.js`) تمنع النسخ السحابي والنقل بالكابل على أندرويد 12 فأحدث باستثناء النطاقات الخمسة صراحةً، و**نسخ احتياطي ذرّي عبر `SAF`** بتذكير محلي حتمي، و**كاش جلسة ذاكري** يُفرغ مزامنةً عند القفل مع **بحث عربي مُطبَّع** وفهرس معكوس، و**منسّق أسعار متعدد المصادر** بإجماع وسيط وحارس إعادة تقييم **بلا تطبيق تلقائي**، و**مساعد إحصائي محلي 100%** (لا شبكة ولا رفع ولا خدمة خارجية) — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا لمس للملفات المجمّدة.
 - **تشفير كامل قبل الكتابة** بمعيار AES-256 (وضع CTR مع مصادقة HMAC-SHA256)، والمفتاح داخل Android Keystore.
 - **قفل مزدوج**: رمز ٤–٦ أرقام (تجزئته فقط في SecureStore بـ`PBKDF2-HMAC-SHA256` و**100,000 دورة**) — **يُضبط ويعمل على أي جهاز بلا اشتراط بصمة** — وبصمة/وجه **اختيارية** كطبقة ثانية، وقفل **تصاعدي** ٣٠ ثانية ← دقيقتان ← ١٠ دقائق بعد ٥ محاولات.
 - **نسخ `.mfz` مشفّرة بعبارة مرور منفصلة عن الرمز** — ملف واحد لكل مستخدم، ترويسته مقروءة (`formatVersion: 2` و`kdfIterations: 150000`) وحمولته مشفّرة AES-256-CTR + HMAC-SHA256، ولا خادم ولا استعادة مفاتيح؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تبقى مقروءة.
@@ -252,23 +253,23 @@ An **proprietary** Android personal-finance app built for the Syrian context: it
 | 📱 | **Real tablet layout** | `useResponsiveLayout` classifies the screen as **compact / medium / expanded**: a bottom tab bar on phones, a **Navigation Rail** on tablets (600dp and up), and a **Master-Detail** split on wide screens (768dp and up) — with correct RTL/LTR and no `forceRTL` |
 | ⚡ | **Four launcher shortcuts** | Long-press the Mahfazati icon: **expense · income · transfer · search**. Each one is only a deep link into an in-app screen (`mahfazati://`) — **no amount in the link, no auto-save, no new permission** — and **LockGate** still stands in front of every screen |
 
-### 📦 Current release — 3.7.2 (`versionCode` 12)
+### 📦 Current release — 3.8.0 (`versionCode` 13)
 
-`3.7.2` is the **root-cause release**: the app lock is **PIN-first on every device** (biometrics are an optional second layer, never a requirement), the entry countdown screen is gone so one user lands on Home instantly, the language chooser is persisted before it closes and never returns, the direction contract is fixed at the source (`dir` is always `'ltr'`, so the double reflection is gone), and the default account/category names are translated at display time while any name the user edited is left untouched — with no change to the storage format, the encryption or the permissions. `3.7.1` was the visual and layout overhaul (light palette, one logo, language chooser); `3.7.0` was the first Play-Console-ready release (bundle number `10`), with its full material under [`docs/play-store/`](docs/play-store/).
+`3.8.0` is the **capabilities release**: six new features, all on your device alone — an optional two-factor **key envelope** for the `SQLite` database key (`PIN` + a device key in `SecureStore`, off by default behind `keyEnvelopeV1`), **data-extraction rules** that block cloud backup and cable device-transfer on Android 12+ (`dataExtractionRules`), an **atomic SAF backup** writer with a deterministic local nudge, a **memory-only session cache** with a **normalised Arabic search** over an inverted index, a **multi-source rate orchestrator** with median consensus and a currency-reform guard that never applies anything automatically, and a **100% offline statistical assistant**. Zero new dependencies, permissions or network scopes. `3.7.2` was the root-cause release (PIN-first lock on every device, instant entry, `dir: 'ltr'` contract); `3.7.1` the visual overhaul; `3.7.0` the first Play-Console-ready release (bundle number `10`), with its full material under [`docs/play-store/`](docs/play-store/).
 
 | Item | Status |
 |---|---|
-| Version | `3.7.2` with `versionCode` **12** — one number above 3.7.1, with no change to the data format or the business logic |
-| App lock | **PIN independent of biometrics**: settable and enable-able on any device; the fingerprint/face row appears only when it exists and is enrolled (`computeLockAvailability`) |
-| Entry | one user ⇒ **instant entry, 0 seconds**, no countdown screen and no `/profiles` route; several users ⇒ silent auto-entry, with the choice moved to the user gate |
-| Language | the chooser appears **once per installation**, is persisted before it closes (`await updateSettings`) and never returns |
-| Two themes | light ivory (`#F2F5F3` canvas, `#FFFFFF` cards with a `#C8D5CE` border) and royal emerald dark (`#07110E` canvas, `#0E211B`/`#142D25` cards with a `#23473B` border) |
-| Direction | `RTL` for Arabic and `LTR` for English, forced from the app language alone — no `forceRTL`, no dependence on the phone or tablet locale |
+| Version | `3.8.0` with `versionCode` **13** — no change to the existing data format or the base encryption |
+| Key envelope (WS-A) | `keyEnvelope.ts`: the database key is wrapped under a key derived from the `PIN` plus a device key — **opt-in**, the flag is off by default, and the original keys never change, so a rollback stays possible |
+| No cable transfer (WS-B) | `plugins/withDataExtractionRules.js`: all five domains are explicitly excluded from `<cloud-backup>` and `<device-transfer>` — zero data copied or transferred, with `allowBackup=false` still the first barrier |
+| Atomic backup (WS-C) | `safAtomicWriter.ts`: `.tmp` → verify-after-write → atomic rename → trim only after success; `nudgePolicy` is a pure deterministic function with a 3 → 7 → 14-day backoff |
+| Cache and search (WS-D) | Memory-only LRU cache (5000 records / ~8 MB) flushed synchronously on lock, plus a pure Arabic normaliser and an inverted index with binary prefix search |
+| Exchange rates (WS-E) | Median consensus over ≥ 2 sources, `BigInt`-only arithmetic, last-valid-price fallback that never invents a rate, and a ×100/×1000 reform guard that requires explicit user confirmation |
+| Statistical assistant (WS-F) | Six deterministic analyses (flow, categories, burn and Runway, recurring, `μ + 3σ` anomalies, budgets) — offline, with no upload and no external service |
 | Store listing copy | Arabic as the default language and English as the second, under [`docs/play-store/`](docs/play-store/) |
 | Data-safety answers | “Nothing collected, nothing shared, no account”, as a CSV that matches the Play Console form |
-| Reviewer appeal | a ready template in the same folder, in case a submission is rejected |
 | Public site | **[https://qusaykhadour.github.io/mahfazati/](https://qusaykhadour.github.io/mahfazati/)** — privacy policy, data deletion and the recovery guide |
-| What this release does not do | no new permission, no new network scope, no data collection, and no change to encryption or storage |
+| What this release does not do | no new permission, no new network scope, no data collection, and no touch on the frozen files (`crypt.ts`, `pin-crypto.ts`, `sqlite-crypto.ts`) |
 
 ### 🏛️ Architecture and storage — encrypted SQLite (3.5.0)
 
@@ -355,6 +356,7 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 - **3.7.0 (`versionCode` 10)**: a store-only release — the Play Console package (`docs/play-store/`) and the version bump, with **no code change**, no new permission, no new network scope and no data collection.
 - **3.7.1 (`versionCode` 11)**: a visual and layout release only — a new light palette beside the dark one, one `BrandLogo` across every screen, a language chooser shown **once on the very first launch** (stored in settings and never shown again), and `RTL/LTR` forced in code on every screen and modal. No new permission, no new network scope, no data collection, no change to encryption or storage.
 - **3.7.2 (`versionCode` 12)**: a root-cause release — **the app lock is PIN-based and does not require a biometric sensor on the device** (the fingerprint/face row appears only when the hardware exists and is enrolled), the entry countdown screen is gone (one user enters instantly), the language chooser is persisted once per installation, and the default account/category names are translated at display time without touching any name the user edited. No new permission, no new network scope, no data collection, and no change to the storage format or the encryption.
+- **3.8.0 (`versionCode` 13)**: the capabilities release — an **optional two-factor key envelope** for the database key (`PIN` + a device key, off by default behind `keyEnvelopeV1`; the original keys are never replaced), **data-extraction rules** (`plugins/withDataExtractionRules.js`) that exclude all five domains from cloud backup and device transfer on Android 12+, an **atomic SAF backup** writer with a deterministic local nudge, a **memory-only session cache** flushed synchronously on lock plus a **normalised Arabic search** over an inverted index, a **multi-source rate orchestrator** with median consensus and a reform guard that never applies automatically, and a **100% offline statistical assistant** (no network, no upload, no external service). No new permission, no new network scope, no data collection, and no touch on the frozen files.
 - **Everything is encrypted before it touches disk** with AES-256 (CTR + HMAC-SHA256 authentication), keyed from the Android Keystore.
 - **Dual lock**: a 4–6 digit PIN whose hash alone lives in SecureStore (`PBKDF2-HMAC-SHA256`, **100,000 rounds**) — **set and used on any device, with no biometric requirement** — plus **optional** fingerprint/face as a second layer, and an **escalating lockout** (30 s → 2 min → 10 min after 5 failures).
 - **`.mfz` backups are encrypted with a passphrase separate from the PIN** — one file per user (`formatVersion: 2`, `kdfIterations: 150000`), readable header, AES-256-CTR + HMAC-SHA256 payload, no server and no key recovery; 3.2.x / 3.3.0 files with 12000 iterations still restore.

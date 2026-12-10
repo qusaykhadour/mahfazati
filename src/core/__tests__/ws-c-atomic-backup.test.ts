@@ -1124,11 +1124,11 @@ describe('J) درزة getAtomicSnapshotWriter', () => {
 /* ==================== K) العلم backupNudgeV1 ==================== */
 
 describe('K) علم backupNudgeV1', () => {
-  test('مطفي افتراضياً وتتجاوزه دالة الاختبار', () => {
-    expect(flags.backupNudgeV1).toBe(false);
-    __setFlagsForTests({ backupNudgeV1: true });
+  test('مفعّل افتراضياً (WS-G) وتتجاوزه دالة الاختبار', () => {
     expect(flags.backupNudgeV1).toBe(true);
-    __resetFlagsForTests();
+    __setFlagsForTests({ backupNudgeV1: false });
     expect(flags.backupNudgeV1).toBe(false);
+    __resetFlagsForTests();
+    expect(flags.backupNudgeV1).toBe(true);
   });
 });

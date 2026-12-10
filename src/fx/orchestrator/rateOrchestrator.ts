@@ -2,7 +2,7 @@
  * منسّق مصادر أسعار الصرف والإجماع (Rate Orchestrator) — WS-E
  *
  * خط التحقق بالترتيب (مواصفة WS-E):
- *   schema → نطاق مطلق معقول (0.01 .. 100000 بعد التحويل)
+ *   schema → نطاق مطلق معقول (0.000001 .. 100000000 بعد التحويل)
  *   → قفزة زمنية (لا تغيير > X% عن آخر سعر معتمد خلال فترة قصيرة إلا بوسيط مصادر)
  *   → إجماع بين المصادر (وسيط ≥ 2 مصادر متوافقين ضمن هامش)
  *   → commit
@@ -36,11 +36,17 @@ export type { FxMarket, ReformDetection };
 
 /* ==================== ثوابت المواصفة ==================== */
 
-/** النطاق المطلق المعقول بعد التحويل: 0.01 .. 100000 */
-export const MIN_ABS_RATE = 0.01;
-export const MAX_ABS_RATE = 100000;
-export const MIN_ABS_RATE_SCALED = (RATE_SCALE * 1n) / 100n; // 10000n
-export const MAX_ABS_RATE_SCALED = RATE_SCALE * 100000n; // 1e11
+/**
+ * النطاق المطلق المعقول بعد التحويل: 0.000001 .. 100000000
+ * (WS-G: وُسّع من 0.01..100000 لدعم عملات عالية الأصفار العشرية قبل إعادة
+ * التقييم وبعدها — حد أدنى يغطي أسعار ما قبل التقييم وكبداية يغطي ما بعده)
+ */
+export const MIN_ABS_RATE = 0.000001;
+export const MAX_ABS_RATE = 100_000_000;
+/** 0.000001 × RATE_SCALE (1e6) = 1 */
+export const MIN_ABS_RATE_SCALED = (RATE_SCALE * 1n) / 1_000_000n; // 1n
+/** 100000000 × RATE_SCALE (1e6) = 1e14 */
+export const MAX_ABS_RATE_SCALED = RATE_SCALE * 100_000_000n; // 1e14
 
 /** حدّ القفزة الزمنية: > 25% عن آخر سعر معتمد */
 export const DEFAULT_MAX_JUMP_PCT = 25;
@@ -196,7 +202,7 @@ export function extractQuotesPayload(data: unknown):
   return { ok: true, quotes };
 }
 
-/** النطاق المطلق المعقول بعد التحويل (0.01 .. 100000) — مقارنة BigInt */
+/** النطاق المطلق المعقول بعد التحويل (0.000001 .. 100000000) — مقارنة BigInt */
 export function inAbsoluteRange(scaled: bigint): boolean {
   return scaled >= MIN_ABS_RATE_SCALED && scaled <= MAX_ABS_RATE_SCALED;
 }

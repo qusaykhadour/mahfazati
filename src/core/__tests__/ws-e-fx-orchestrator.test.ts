@@ -245,11 +245,11 @@ describe('BigInt — parsing عشري إلى rateScaled وعكسه', () => {
     expect(jumpExceedsThreshold(1300n * RATE_SCALE, 1500n * RATE_SCALE, 25)).toBe(false);
   });
 
-  test('النطاق المطلق: 0.01 .. 100000 بعد التحويل', () => {
-    expect(inAbsoluteRange(10000n)).toBe(true); // 0.01
-    expect(inAbsoluteRange(9999n)).toBe(false); // تحت الحد الأدنى
-    expect(inAbsoluteRange(RATE_SCALE * 100000n)).toBe(true); // 100000
-    expect(inAbsoluteRange(RATE_SCALE * 100000n + 1n)).toBe(false);
+  test('النطاق المطلق: 0.000001 .. 100000000 بعد التحويل (WS-G وسّع النطاق)', () => {
+    expect(inAbsoluteRange(1n)).toBe(true); // 0.000001
+    expect(inAbsoluteRange(0n)).toBe(false); // تحت الحد الأدنى
+    expect(inAbsoluteRange(RATE_SCALE * 100_000_000n)).toBe(true); // 100000000
+    expect(inAbsoluteRange(RATE_SCALE * 100_000_000n + 1n)).toBe(false);
   });
 });
 
@@ -649,8 +649,8 @@ describe('RateOrchestrator — خط التحقق والإجماع وlast-good', 
       { currency: '', market: 'parallel', buy: '1300', sell: '1310' },
       { currency: 'USD', market: 'parallel', buy: '1e3', sell: '1310' },
       { currency: 'USD', market: 'parallel', buy: 'NaN', sell: '1310' },
-      { currency: 'USD', market: 'parallel', buy: '0.001', sell: '1310' },
-      { currency: 'USD', market: 'parallel', buy: '200000', sell: '1310' },
+      { currency: 'USD', market: 'parallel', buy: '0.000000', sell: '1310' },
+      { currency: 'USD', market: 'parallel', buy: '200000000', sell: '1310' },
       { currency: 'USD', market: 'parallel', buy: '1300', sell: '1310' },
     ];
     const orchestrator = new RateOrchestrator({
@@ -1028,11 +1028,11 @@ describe('التكامل — httpProviderAsFxSource والsingleton والأعل
   });
 
   test('العلم fxMultiSourceV1 يُبدَّل عبر __setFlagsForTests فقط ويُعاد ضبطه', () => {
-    expect(flags.fxMultiSourceV1).toBe(false); // DEFAULT_FLAGS كما هو
-    __setFlagsForTests({ fxMultiSourceV1: true });
-    expect(flags.fxMultiSourceV1).toBe(true);
-    __resetFlagsForTests();
+    expect(flags.fxMultiSourceV1).toBe(true); // DEFAULT_FLAGS بعد تفعيل WS-G
+    __setFlagsForTests({ fxMultiSourceV1: false });
     expect(flags.fxMultiSourceV1).toBe(false);
+    __resetFlagsForTests();
+    expect(flags.fxMultiSourceV1).toBe(true);
   });
 });
 

@@ -484,7 +484,8 @@ function sampleQuery(spaceId: string = SPACE): NormalizedQuery {
 }
 
 describe('seams/cacheReader — الافتراضي والآمن والمحقون', () => {
-  test('العلم مطفأ (افتراضي): مرور دون كاش — get ⇒ null وset/invalidate لا عملية', async () => {
+  test('العلم مطفأ صراحةً (WS-G فعّله افتراضياً): مرور دون كاش — get ⇒ null وset/invalidate لا عملية', async () => {
+    __setFlagsForTests({ sessionCacheV1: false });
     const reader = getCacheReader();
     expect(await reader.get(sampleQuery())).toBeNull();
     await expect(reader.set(sampleQuery(), makeRecord('r1') as CachedRecord)).resolves.toBeUndefined();

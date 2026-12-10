@@ -1,8 +1,8 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.7.2 (`versionCode` 12)
-**تاريخ السريان · Effective date:** 2026-12-09
+**الإصدار · Version:** 3.8.0 (`versionCode` 13)
+**تاريخ السريان · Effective date:** 2026-12-10
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
 > هذه الوثيقة هي النصّ الرسمي المعتمد لسياسة الخصوصية في صفحة Google Play. النسخة العربية والإنجليزية متطابقتان في المعنى، وأي تعارض يُحسم بالنصّ العربي.
@@ -232,6 +232,20 @@ profileId / profileName / exportedAt
 - **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
 - الإصدار المعلن في `app.json` و`package.json`: **3.7.2**، و`versionCode` **12**.
 
+### ٢١. ما تغيّر في 3.8.0 — ولا بيانات جديدة
+
+هذا الإصدار **إصدار قدرات كاملة محلية**: لا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد يُجمع أو يُشارَك، ولا تغيير في صيغة التخزين القائمة. وكل ما أضيف يعزّز مبدأ «على جهازك وحده» ولا يستثني منه:
+
+- **مغلّف مفاتيح القاعدة (اختياري صريح)**: يمكنك تفعيل تشفير مغلّف لمفاتيح قاعدة `SQLite` بمفتاح مشتق من رمز الدخول **وعامل جهاز** محفوظ في `Android Keystore`. التفعيل **اختياري صريح** (علم `keyEnvelopeV1` مطفأ افتراضاً)، ومفاتيحك الأصلية لا تُستبدل ولا تُعاد توليدها — فالتراجع يبقى ممكناً. الرمز والمفتاح والجهاز لا يغادرون جهازك في أي مسار.
+- **منع النقل بالكابل والنسخ السحابي**: قواعد استخراج البيانات المولّدة وقت البناء (`dataExtractionRules`) تستثني صراحةً كل نطاقات تخزين التطبيق من النسخ الاحتياطي السحابي ومن النقل بين الأجهزة (الكابل) على أندرويد 12 وأحدث — أي **صفر بيانات تُنسخ أو تُنقل**، وهذا حزام أمان ثانٍ فوق `allowBackup=false` المعطّل أصلاً.
+- **النسخ الاحتياطي الذرّي والتذكير**: الكاتب الذرّي عبر `SAF` لا يستبدل نسخة قديمة إلا بعد كتابة نسخة جديدة والتحقق منها (ترويسة و`HMAC`) بالكامل؛ والتذكير بالنسخ **دالة محلية حتمية على جهازك** — لا خادم ولا حساب ولا إشعارات دفع، ولا يُقترح التذكير إلا إذا كان المجلد الممنوح قابلاً للكتابة فعلاً.
+- **كاش الجلسة الذاكري**: الكاش الجديد **في الذاكرة فقط** (لا على القرص ولا في `AsyncStorage`)، ويُفرغ **مزامنةً** عند القفل أو خروج التطبيق إلى الخلفية أو تبديل المساحة — فلا يبقى أي سرّ مفكوك التشفير بعد القفل.
+- **البحث العربي المُطبَّع**: التطبيع والفهرس المعكوس يُحسبان **على جهازك فقط** لأجل البحث، والبيانات الأصلية في قاعدتك لا تُعدَّل ولا تُنسخ إلى أي جهة.
+- **أسعار الصرف المتعددة**: بنية جديدة تجلب الأسعار وتتفق بينها محلياً؛ **لا نطاق شبكة جديد** — المصدر الحالي هو نفسه صفحة الأسعار العامة (`sp-today.com`) بطلب HTTPS بلا حساب ولا معرّف، وبقيت العودة لآخر سعر صالح عند الفشل. حارس إعادة التقييم (حذف الأصفار) **لا يطبق شيئاً تلقائياً** — أي تغيير عملة يحتاج تأكيدك الصريح.
+- **المساعد الإحصائي المحلي**: التحليلات الست (تدفق الإنفاق، الفئات، الحرق اليومي ومسار الكفاية، الالتزامات المتكررة، الشذوذات، متابعة الموازنات) **تعمل بلا إنترنت 100%** — تقرأ سجلاتك من جهازك فقط، ولا يُرسل أي مبلغ أو تصنيف أو نتيجة إلى أي مكان، ولا توجد أي خدمة تحليل خارجية.
+- **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
+- الإصدار المعلن في `app.json` و`package.json`: **3.8.0**، و`versionCode` **13**.
+
 ---
 
 <!-- ENGLISH -->
@@ -454,6 +468,20 @@ This is a **root-cause behavioural fix, not a data change**: no new permission, 
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
 - Declared version in `app.json` and `package.json`: **3.7.2**, `versionCode` **12**.
 
+### 20. What changed in 3.8.0 — and no new data collected
+
+This is an **entirely local capabilities release**: no new permission, no new network scope, no new data type collected or shared, and no change to the existing storage format. Everything added here strengthens the “on your device alone” principle rather than making an exception to it:
+
+- **An optional, explicit key envelope**: you can enable a wrapper around your `SQLite` database keys under a key derived from your unlock PIN **plus a device factor** held in the **Android Keystore**. Enabling is an **explicit opt-in** (the `keyEnvelopeV1` flag is off by default), and your original keys are never replaced or regenerated, so a rollback stays possible. The PIN, the keys and the device factor never leave your device on any path.
+- **No cable transfer and no cloud backup**: the data-extraction rules generated at build time (`dataExtractionRules`) explicitly exclude every app-storage domain from cloud backup and from device-to-device (cable) transfer on Android 12 and newer — **zero data copied or transferred**. This is a second belt over the already-disabled `allowBackup=false`.
+- **Atomic backups and the nudge**: the atomic `SAF` writer never replaces an old backup until the new one is fully written and verified (header and `HMAC`); and the backup nudge is a **deterministic local function on your device** — no server, no account and no push service — and it is only offered when the granted folder is actually writable.
+- **A memory-only session cache**: the new cache lives **in RAM only** (never on disk, never in `AsyncStorage`) and is flushed **synchronously** on lock, on backgrounding and on space switch — no decrypted secret survives the lock.
+- **Normalised Arabic search**: normalisation and the inverted index are computed **on your device only** for search; your original data in the database is never modified or copied anywhere.
+- **Multi-source exchange rates**: a new structure fetches and reconciles rates locally; **no new network scope** — the current source is still the same public rate page (`sp-today.com`) over a plain HTTPS request with no account and no identifier, and the last-valid-price fallback remains. The currency-reform guard (zero-stripping) **never applies anything automatically** — a currency change requires your explicit confirmation.
+- **The local statistical assistant**: all six analyses (spending flow, categories, daily burn and runway, recurring obligations, anomalies, budget tracking) run **100% offline** — they read your records on your device only, no amount, category or result is sent anywhere, and there is no external analytics service.
+- **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
+- Declared version in `app.json` and `package.json`: **3.8.0**, `versionCode` **13**.
+
 ---
 
 ## Data safety — quick answers for the Play Console form · إجابات نموذج «أمان البيانات»
@@ -500,6 +528,9 @@ This is a **root-cause behavioural fix, not a data change**: no new permission, 
 | Optional update check over `api.github.com` (disableable) · فحص تحديث اختياري | ✅ Never downloads or installs an APK |
 | Analytics, ads, trackers · تحليلات وإعلانات | ✅ None |
 | Launcher shortcuts (3.6.0): deep links only, no amount / no save / no permission · اختصارات المشغّل | ✅ LockGate still gates every link; the pending route lives in memory only |
+| Data-extraction rules (3.8.0): all domains excluded from cloud backup and device transfer · قواعد الاستخراج | ✅ Generated at build time, zero new permissions |
+| Optional key envelope (3.8.0): DB keys wrapped under PIN + device key, original keys never replaced · مغلّف المفاتيح الاختياري | ✅ Explicit opt-in — `keyEnvelopeV1` off by default |
+| Memory-only session cache + offline insights (3.8.0) · الكاش الذاكري والرؤى المحلية | ✅ Cache flushed on lock; insights run 100% offline, nothing uploaded |
 
 ---
 
