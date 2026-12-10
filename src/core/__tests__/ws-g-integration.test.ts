@@ -17,6 +17,9 @@
  *     «تحليل إحصائي محلي».
  *  ٧) منسّق FX (WS-E) يقبل 0.000001 و100000000 بعد توسيع النطاق المطلق،
  *     ويرفض NaN/الأسية/float/ما خارج النطاق — وحارس إعادة التقييم سليم.
+ *  ٨) إصلاح أمني WS-G: معالج دورة الحياة عند `background` يمسح **جميع**
+ *     مفاتيح الجلسة (`clearAll`) — كل المساحات والأغراض — متزامناً، لا
+ *     مساحة باسم 'background' (كان العطل المسجّل في lifecycle.ts).
  *
  * ملاحظات jest: لا expo-sqlite حقيقي — `FakeSqlite` من اختبارات db، والنقل
  * SAF وهمي في الذاكرة (نمط ws-c)، و`react-native` مُموَّح بـ AppState ضيّق
@@ -111,6 +114,7 @@ import {
   type FxSourceResult,
 } from '../../fx/orchestrator/rateOrchestrator';
 import { SecuritySettingsSection } from '../../features/security/settingsSection';
+import { installSecurityLifecycle, uninstallSecurityLifecycle } from '../lifecycle';
 import { BackupSettingsSection } from '../../features/backup/settingsSection';
 import { SearchSettingsSection } from '../../features/search/settingsSection';
 import { FxSettingsSection } from '../../features/fx/settingsSection';
@@ -691,4 +695,52 @@ test('bump مباشر (خارج AppState) يفعّل نفس الإبطال — �
 
   expect(__getVaultSizeForTests()).toBe(0);
   expect(cache.size()).toBe(0);
+});
+
+/* ====== ٨) إصلاح أمني: مسح شامل لمخزن المفاتيح عند الخلفية (lifecycle) ====== */
+
+describe('٨) lifecycle — الانتقال للخلفية يمسح جميع مفاتيح الجلسة فعلياً (إصلاح أمني WS-G)', () => {
+  test('معالج دورة الحياة ينادي clearAll: كل المساحات والأغراض (حتى مادة حقبة مستقبلية) تُمسح متزامناً', () => {
+    // عزل تام: أزل أي مثبت سابق ثم ثبّت دورة الحياة بمفرداتها
+    uninstallSecurityLifecycle();
+    installSecurityLifecycle();
+    expect(appState.__handlerCount()).toBe(1);
+
+    const epochBefore = current();
+    // زرعة مفاتيح في ثلاث مساحات وأغراض الأربعة + مادة بحقبة مستقبلية:
+    // مستمعو الإيبوك في المخزن يحذفون ما حقبتُه < الحقبة الجديدة فقط،
+    // فمادة epochBefore+1 تنجو منه — لكن clearAll تمسحها كلها. وجودها
+    // صفراً متزامناً بعد الإرسال يثبت أن المسح مصدره معالج دورة الحياة
+    // نفسه (clearAll) لا التنظيف الحقبة-الاعتمادي.
+    sessionKeyVault.set('space-a', 'encrypt', makeMaterial(epochBefore));
+    sessionKeyVault.set('space-a', 'decrypt', makeMaterial(epochBefore));
+    sessionKeyVault.set('space-b', 'sign', makeMaterial(epochBefore));
+    sessionKeyVault.set('space-b', 'verify', makeMaterial(epochBefore));
+    sessionKeyVault.set('space-c', 'encrypt', makeMaterial(epochBefore + 1));
+    expect(__getVaultSizeForTests()).toBe(5);
+
+    appState.__emit('background');
+
+    // المسح شامل ومتزامن — بلا انتظار أي microtask
+    expect(__getVaultSizeForTests()).toBe(0);
+    expect(sessionKeyVault.get('space-a', 'encrypt')).toBeNull();
+    expect(sessionKeyVault.get('space-c', 'encrypt')).toBeNull();
+    // رفع الإيبوك كما هو محفوظ: bump('background')
+    expect(current()).toBe(epochBefore + 1);
+
+    uninstallSecurityLifecycle();
+  });
+
+  test('بلا مثبت دورة حياة لا يُرسَل أي bump ولا مسح — إثبات أن مصدر الإصلاح هو lifecycle', () => {
+    uninstallSecurityLifecycle();
+    expect(appState.__handlerCount()).toBe(0);
+
+    const epochBefore = current();
+    sessionKeyVault.set('space-x', 'encrypt', makeMaterial(epochBefore));
+    expect(__getVaultSizeForTests()).toBe(1);
+
+    appState.__emit('background'); // لا معالِجات مثبتة ⇒ لا شيء يحدث
+    expect(current()).toBe(epochBefore);
+    expect(__getVaultSizeForTests()).toBe(1);
+  });
 });

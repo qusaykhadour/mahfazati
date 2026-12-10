@@ -15,7 +15,8 @@ let isInstalled = false;
 /**
  * يثبّت مستمع حالة التطبيق.
  * عند الانتقال من `active` إلى أي حالة أخرى (background/inactive):
- *  - يُمسح `sessionKeyVault` للسبب `background` (متزامن، بلا await)
+ *  - يُمسح `sessionKeyVault` مسحًا شاملًا (`clearAll`) للسبب `background`
+ *    (متزامن، بلا await) — كل المساحات وكل الأغراض، لا مساحة باسم الحالة
  *  - يُرفع `UnlockEpoch` بالسبب `background` (متزامن، بلا await)
  *
  * ملاحظة: لا نستخدم `await` هنا عمداً — المسح والرفع يجب أن يكونا فوريين
@@ -26,8 +27,10 @@ export function installSecurityLifecycle(): void {
 
   const handleChange = (nextState: AppStateStatus) => {
     if (nextState !== 'active') {
-      // مسح فوري لمخزن مفاتيح الجلسة
-      sessionKeyVault.clear('background');
+      // مسح فوري شامل لمخزن مفاتيح الجلسة (كل المساحات والأغراض)
+      // إصلاح أمني WS-G: كان `clear('background')` يمسح مساحة اسمها
+      // 'background' بدل المسح الفعلي — الصيغة الصحيحة clearAll(reason)
+      sessionKeyVault.clearAll('background');
       // رفع الإيبوك فوراً
       bump('background');
     }
