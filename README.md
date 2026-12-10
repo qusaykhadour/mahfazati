@@ -12,7 +12,7 @@
 ![Storage](https://img.shields.io/badge/storage-encrypted_SQLite-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Tests](https://img.shields.io/badge/tests-369%2B_passing-3FCE7E?style=flat-square&labelColor=0B0F17)
 ![Privacy](https://img.shields.io/badge/data_collected-none-3FCE7E?style=flat-square&labelColor=0B0F17)
-![License](https://img.shields.io/badge/license-MIT-D4AF37?style=flat-square&labelColor=0B0F17)
+![License](https://img.shields.io/badge/license-Proprietary_All_Rights_Reserved-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/badge/release-v3.7.2-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
@@ -69,7 +69,7 @@
 
 ## 💰 محفظتي — دفتر حساباتك المشفّر على هاتفك، بلا إنترنت وبلا خوادم
 
-تطبيق أندرويد مفتوح المصدر لإدارة المال الشخصي، مصمّم لواقع السوق السوري: يعمل **بالكامل دون إنترنت**، ويحفظ كل بياناتك **مشفّرة على جهازك وحده**، ويفهم التعامل بعملات متعددة مع أسعار صرف متغيّرة.
+تطبيق أندرويد **مملوك ملكيةً حصرية** لإدارة المال الشخصي، مصمّم لواقع السوق السوري: يعمل **بالكامل دون إنترنت**، ويحفظ كل بياناتك **مشفّرة على جهازك وحده**، ويفهم التعامل بعملات متعددة مع أسعار صرف متغيّرة.
 
 > **المبدأ المقدّس:** بياناتك لا تغادر جهازك أبداً. لا حساب، لا تسجيل دخول، لا خادم، لا تتبّع.
 
@@ -202,7 +202,7 @@ cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 
 ## 💰 Mahfazati — Your encrypted ledger, on your phone, fully offline
 
-An open-source Android personal-finance app built for the Syrian context: it works **completely offline**, keeps every bit of your data **encrypted on your own device**, and understands multi-currency money with shifting exchange rates.
+An **proprietary** Android personal-finance app built for the Syrian context: it works **completely offline**, keeps every bit of your data **encrypted on your own device**, and understands multi-currency money with shifting exchange rates.
 
 > **Non-negotiable:** your data never leaves your phone. No account, no sign-in, no server, no tracking.
 
@@ -376,6 +376,6 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 
 <br/><b>Mahfazati · محفظتي</b> — Data stays on your device. Always.
 
-<br/>MIT licensed · Built with React Native 0.88 + Expo SDK 58
+<br/>Proprietary · All Rights Reserved · Built with React Native 0.88 + Expo SDK 58
 
 </div>

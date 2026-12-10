@@ -1,21 +1,210 @@
-The MIT License (MIT)
+Copyright (c) 2026 Qusay Khadour (قصي خضور). All Rights Reserved.
 
-Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)
+=====================================================================
+MAHFAZATI · محفظتي — PROPRIETARY LICENSE
+رخصة ملكية فكرية حصرية
+=====================================================================
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This is NOT open-source software.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+This repository and every part of it — the application «Mahfazati · محفظتي»,
+its source code, screens, design system, database schema, documentation, text,
+graphics, logos and build configuration (together, "the Software") — is
+proprietary software owned exclusively by Qusay Khadour (the "Owner").
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+The Software is not distributed under any open-source or free-software license.
+No license, express or implied, is granted to the public. All rights not
+expressly granted in this file are reserved by the Owner.
+
+---------------------------------------------------------------------
+1. EXCLUSIVE OWNERSHIP
+---------------------------------------------------------------------
+The Owner holds the sole and exclusive copyright in the Software. Nothing in
+this repository, in its public availability, or in the act of installing or
+using a copy of the Software transfers any ownership, title, or
+intellectual-property right to any other person.
+
+---------------------------------------------------------------------
+2. NOT OPEN SOURCE
+---------------------------------------------------------------------
+This is NOT open-source software. The presence of this source tree in a public
+or private repository does not make it open source and does not grant
+permission to reuse any part of it.
+
+---------------------------------------------------------------------
+3. PROHIBITED ACTS
+---------------------------------------------------------------------
+Without the prior written permission of the Owner, you may NOT:
+
+  a. copy the Software, in whole or in part, or create copies of it;
+
+  b. modify, adapt, translate, or create derivative works of the Software,
+     including patching, rebranding, or re-skinning it;
+
+  c. redistribute the Software in any form — including sharing it, publishing
+     it, uploading it, bundling it, selling it, or making it available for
+     download on any store, website, or device;
+
+  d. reverse engineer, decompile, disassemble, or otherwise attempt to derive
+     the source code, algorithms, file formats, or cryptographic design of the
+     Software, except to the limited extent such a restriction is prohibited
+     by applicable mandatory law;
+
+  e. use the Software, or any part of it, for commercial purposes — including
+     selling it, renting it, offering it as a paid service, or using it to
+     provide services to third parties for a fee;
+
+  f. remove, obscure, or alter any copyright, ownership, or attribution notice
+     contained in the Software.
+
+---------------------------------------------------------------------
+4. PERMITTED USE
+---------------------------------------------------------------------
+The only permitted use is: a single installed copy of the official build of
+the Software, obtained from the Owner's official distribution channel and
+installed on a device you own or control, used for your own personal,
+non-commercial purposes, as delivered and without modification.
+
+This limited permission is a permission to use, not a license to the Software.
+It grants no right to copy, share, transfer, sublicense, or distribute the
+Software, and it does not make your copy available to any other person. It ends
+automatically if you breach any term of this file.
+
+---------------------------------------------------------------------
+5. NO WARRANTY
+---------------------------------------------------------------------
+The Software is provided "AS IS", without warranty of any kind, express or
+implied, including but not limited to the warranties of merchantability,
+fitness for a particular purpose, accuracy, and non-infringement. The Owner
+does not warrant that the Software will be uninterrupted, error-free, or free
+of data loss.
+
+---------------------------------------------------------------------
+6. LIMITATION OF LIABILITY
+---------------------------------------------------------------------
+To the maximum extent permitted by applicable law, the Owner shall not be
+liable for any claim, damage, loss, or other liability — whether in contract,
+tort, or otherwise — arising from, out of, or in connection with the Software
+or the use of, or inability to use, the Software.
+
+---------------------------------------------------------------------
+7. INFRINGEMENT
+---------------------------------------------------------------------
+Any copy, fork, mirror, derivative work, or redistribution of the Software, or
+of any part of it, that does not comply with this file is an unauthorized act
+and constitutes an infringement of the Owner's copyright. The Owner reserves
+the right to pursue all available legal remedies.
+
+---------------------------------------------------------------------
+8. PERMISSION REQUESTS AND CONTACT
+---------------------------------------------------------------------
+Permission requests must be made in writing to the Owner through the project
+repository:
+
+  https://github.com/qusaykhadour/mahfazati
+
+or its Issues page:
+
+  https://github.com/qusaykhadour/mahfazati/issues
+
+No permission is granted until the Owner confirms it in writing.
+
+
+=====================================================================
+القسم العربي — رخصة ملكية فكرية حصرية (نصّ مكافئ مُلزِم)
+=====================================================================
+
+هذا ليس برنامجاً مفتوح المصدر.
+
+هذا المستودع وكل ما فيه — تطبيق «محفظتي» وشيفرته المصدرية وشاشاته ونظام
+تصميمه ومخطط قاعدته ووثائقه ونصوصه ورسوماته وشعاراته وإعدادات بنائه (ويُسمّى
+مجموع ذلك «البرنامج») — برنامج مملوك ملكيةً حصرية لقصي خضور («المالك»).
+
+البرنامج غير موزَّع تحت أي رخصة مفتوحة المصدر أو حرة. ولا يُمنح الجمهور أي
+رخصة، صريحة كانت أو ضمنية. وكل الحقوق غير الممنوحة صراحةً في هذا الملف محفوظة
+للمالك.
+
+---------------------------------------------------------------------
+١. الملكية الحصرية
+---------------------------------------------------------------------
+حق المؤلف على البرنامج حقّ خالص وحصري للمالك. ولا ينقل أي شيء في هذا المستودع،
+ولا إتاحته للعامة، ولا مجرّد تثبيت نسخة من البرنامج أو استعمالها، أي ملكية أو
+حق ملكية فكرية إلى أي شخص آخر.
+
+---------------------------------------------------------------------
+٢. ليس مفتوح المصدر
+---------------------------------------------------------------------
+هذا ليس برنامجاً مفتوح المصدر. ووجود هذه الشجرة المصدرية في مستودع عام أو خاص
+لا يجعله مفتوح المصدر، ولا يمنح إذناً بإعادة استعمال أي جزء منه.
+
+---------------------------------------------------------------------
+٣. الأفعال المحظورة
+---------------------------------------------------------------------
+دون إذن خطّي مسبق من المالك، يُحظر عليك:
+
+  أ. نسخ البرنامج كلياً أو جزئياً، أو إنشاء نسخ منه؛
+
+  ب. تعديل البرنامج أو تكييفه أو ترجمته أو إنشاء أعمال مشتقة منه، بما في ذلك
+     ترقيعه أو إعادة وسمه بعلامة تجارية أخرى أو تغيير واجهته؛
+
+  ج. إعادة توزيع البرنامج بأي صورة — بما في ذلك مشاركته أو نشره أو رفعه أو
+     تضمينه أو بيعه أو إتاحته للتنزيل في أي متجر أو موقع أو جهاز؛
+
+  د. الهندسة العكسية أو التفكيك أو محاولة استخراج الشيفرة المصدرية أو
+     الخوارزميات أو صيغ الملفات أو التصميم التشفيري، إلا في الحدّ الضيّق الذي
+     يحظره القانون الآمر؛
+
+  هـ. استعمال البرنامج أو أي جزء منه لأغراض تجارية — بما في ذلك بيعه أو تأجيره
+     أو تقديمه خدمةً مدفوعة أو استعماله لتقديم خدمات للغير بمقابل؛
+
+  و. حذف أي إشعار بحق المؤلف أو الملكية أو النسبة، أو إخفاؤه، أو تعديله.
+
+---------------------------------------------------------------------
+٤. الاستعمال المسموح
+---------------------------------------------------------------------
+الاستعمال الوحيد المسموح هو: نسخة مثبّتة واحدة من الإصدار الرسمي للبرنامج،
+تُؤخذ من قناة التوزيع الرسمية للمالك وتُثبَّت على جهاز تملكه أو تتحكّم به،
+للاستعمال الشخصي غير التجاري، كما هي ودون تعديل.
+
+هذا الإذن المحدود إذنٌ بالاستعمال، لا رخصة على البرنامج. ولا يمنح أي حق في نسخ
+البرنامج أو مشاركته أو نقله أو الترخيص من الباطن أو توزيعه، ولا يجعل نسختك
+متاحة لأي شخص آخر. وينتهي تلقائياً إذا خالفت أي بند من هذا الملف.
+
+---------------------------------------------------------------------
+٥. إخلاء المسؤولية (بلا أي ضمان)
+---------------------------------------------------------------------
+يُقدَّم البرنامج «كما هو» (AS IS) دون أي ضمان من أي نوع، صريحاً كان أو ضمنياً،
+بما في ذلك ضمانات الصلاحية للسوق أو الملاءمة لغرض معيّن أو الدقة أو عدم التعدّي.
+ولا يضمن المالك أن يكون البرنامج متصلاً بلا انقطاع أو خالياً من الأخطاء أو من
+فقدان البيانات.
+
+---------------------------------------------------------------------
+٦. حصر المسؤولية
+---------------------------------------------------------------------
+إلى أقصى حدّ يسمح به القانون المطبَّق، لا يتحمّل المالك أي مطالبة أو ضرر أو
+خسارة أو أي مسؤولية أخرى — عقدية كانت أو تقصيرية أو غيرها — تنشأ عن البرنامج
+أو عن استعماله أو تعذّر استعماله.
+
+---------------------------------------------------------------------
+٧. الانتهاك
+---------------------------------------------------------------------
+أي نسخة أو تفريع أو مرآة أو عمل مشتق أو إعادة توزيع للبرنامج أو لأي جزء منه،
+لا يلتزم بهذا الملف، هو فعل غير مصرّح به ويُعدّ انتهاكاً لحق المؤلف. ويحتفظ
+المالك بكل سبل الانتصاف القانونية المتاحة.
+
+---------------------------------------------------------------------
+٨. طلب الإذن والتواصل
+---------------------------------------------------------------------
+تُقدَّم طلبات الإذن كتابةً إلى المالك عبر مستودع المشروع:
+
+  https://github.com/qusaykhadour/mahfazati
+
+أو عبر صفحة المشكلات (Issues):
+
+  https://github.com/qusaykhadour/mahfazati/issues
+
+ولا يُعدّ أي إذن ممنوحاً قبل أن يؤكّده المالك كتابةً.
+
+=====================================================================
+End of license — نهاية الرخصة
+=====================================================================

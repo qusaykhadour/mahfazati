@@ -5,7 +5,7 @@
 
 What this folder is
   The Play Console–ready text package for the first store release of «محفظتي — Mahfazati»
-  (package com.mahfazati.app, version 3.7.0, versionCode 10).
+  (package com.mahfazati.app, version 3.7.2, versionCode 12).
   Files here: STORE_LISTING.md (this file), data-safety-mahfazati.csv, REVIEWER_APPEAL_TEMPLATE.md.
   Nothing in this folder is bundled into the APK/AAB.
 
@@ -38,11 +38,12 @@ Answers encoded in the CSV (summary; details in §7 below)
 ================================================================================
 -->
 
-# محفظتي — Mahfazati · Google Play listing package v3.7.0
+# محفظتي — Mahfazati · Google Play listing package v3.7.2
 
-**App:** محفظتي (Mahfazati) · `com.mahfazati.app` · version `3.7.0` · `versionCode` 10
+**App:** محفظتي (Mahfazati) · `com.mahfazati.app` · version `3.7.2` · `versionCode` 12
 **Locales:** `ar` (default) + `en-US`
-**Prepared:** 2026-12-09 · **Scope:** Play Console metadata only — this release contains no app code change.
+**Prepared:** 2026-12-09 · **Scope:** Play Console metadata. The store files themselves carry no code; the app-side
+changes shipped by 3.7.2 are summarised in §1.5 and §2.5.
 
 Every field below is written into a fenced block so it can be copied verbatim, and each one prints
 its measured length against Google Play's hard limit. The lengths were measured with a script that
@@ -92,6 +93,11 @@ search. No emoji, no "app", no "free", no repeated keywords.
 
 كل ما تكتبه يبقى في ذاكرة هاتفك، داخل قاعدة بيانات مشفّرة، بلا حساب ولا تسجيل دخول ولا خادم. لا يوجد في التطبيق إعلان، ولا تتبّع، ولا أداة تحليلات، ولا أداة إبلاغ عن الأعطال.
 
+■ الواجهة
+• وضعان كاملان: الوضع الداكن الملكي (Royal Emerald) والوضع الفاتح الملكي (Royal Ivory) — لوحتان كاملتان لا فلتر ألوان، والتبديل فوري من الإعدادات.
+• الواجهة العربية أصلية: التخطيط مبني من اليمين بلا انعكاس ولا forceRTL، والاتجاه من لغة التطبيق وحدها لا من لغة الجهاز، فلا تنقلب الصفوف مرتين.
+• مستخدم واحد يدخل فوراً: لا شاشة عدّاد دخول، ونافذة اللغة تظهر مرة واحدة في عمر التثبيت.
+
 ■ لمن هذا التطبيق؟
 • لك إن كنت تسجّل مصاريفك ودخلك على هاتفك وتريد أرقامك بعيدة عن أي خادم.
 • لك إن كنت تتعامل بأكثر من عملة في الوقت نفسه.
@@ -112,11 +118,11 @@ search. No emoji, no "app", no "free", no repeated keywords.
 • التصدير: كشوف PDF (سند قبض/دفع/تحويل، كشف شهري، كشف ديون لشخص)، وتصدير CSV.
 • الاستيراد من CSV مع ربط الأعمدة ومعاينة لكل سطر ورفض المكرّر.
 • بحث عربي يتجاوز الهمزات والتشكيل، وفلاتر بالحساب والتصنيف والعملة والنوع والتاريخ.
-• واجهة عربية وإنجليزية كاملة، باتجاه صحيح لكل لغة، وتخطيط لوحي.
+• واجهة عربية وإنجليزية كاملة، وتخطيط لوحي بشريط تنقّل جانبي وقائمة وتفاصيل جنباً إلى جنب.
 
 ■ كيف يحمي بياناتك؟
 • تشفير AES-256 بمفتاح داخل Android Keystore، وقاعدة SQLite مشفّرة على مستوى الحقل وبتوقيع لكل صف.
-• قفل مزدوج: رمز ٤–٦ أرقام تُخزَّن تجزئته فقط (PBKDF2-HMAC-SHA256)، وبصمة أو وجه إن أردت.
+• قفل مستقل تماماً عن البصمة: رمز PIN من ٤–٦ أرقام تُخزَّن تجزئته فقط (PBKDF2-HMAC-SHA256)، يُضبط ويعمل على كل جهاز بلا شرط مستشعر — بما فيه الأجهزة اللوحية بلا مستشعر بصمة (Redmi Pad 2 مثال توافق، لا إعلان). البصمة أو الوجه خيار ثانوي إضافي يظهر فقط إن توفّر وسُجّل، وغيابه لا يمنع الحماية.
 • قفل تصاعدي بعد خمس محاولات خاطئة: ٣٠ ثانية، ثم دقيقتان، ثم ١٠ دقائق.
 • منع لقطات الشاشة، ووضع إخفاء المبالغ، وحارس لا يسمح بتصدير أرقام حقيقية بلا تأكيد صريح.
 • نسخ احتياطية مشفّرة بملف واحد بامتداد mfz، بعبارة مرور منفصلة عن الرمز.
@@ -158,20 +164,24 @@ owner's own ASO planning (which words go into the short description, which into 
 characters of the full description, which into the release notes). Do not paste it into any Play
 field — keyword stuffing is a metadata-policy violation.
 
-### 1.5 الجديد في 3.7.0 — What's new
+### 1.5 الجديد في 3.7.2 — What's new
 
 <!-- field: whatsnew.ar -->
 ```
-أول إصدار على Google Play.
-• لا ميزات جديدة مقارنة بـ3.6.0: هوية Royal Emerald، تخطيط لوحي، أربعة اختصارات، قاعدة SQLite مشفّرة.
-• لا صلاحيات جديدة، ولا نطاق شبكة جديد، ولا جمع بيانات.
-• تحضير المتجر: نسخ أمان بيانات مطابقة، وسياسة خصوصية منشورة، وأيقونة وصورة عرض.
+ما الجديد في 3.7.2
+• قفل برمز PIN مستقل تماماً عن البصمة: يُضبط ويعمل على أي جهاز، بما فيه الأجهزة اللوحية بلا مستشعر (Redmi Pad 2).
+• إلغاء شاشة عدّاد الدخول: مستخدم واحد يدخل فوراً.
+• نافذة اللغة مرة واحدة في عمر التثبيت.
+• إصلاح الانعكاس المزدوج: الاتجاه يُفرض من لغة التطبيق وحدها، والترتيب من flexDirection.
+• الأسماء الافتراضية تُترجم وقت العرض، وأسماؤك كما كتبتها لا تُلمس.
+• versionCode 12، بلا صلاحيات جديدة ولا جمع بيانات.
 ```
 
-**Measured: 265 / 500 characters.** Honest about what 3.7.0 is: a store release, not a feature
-release — `docs/03-decisions.md` → «قرارات إصدار `v3.7.0` — Google Play» states «`v3.7.0` لا يحمل
-تغييراً برمجياً», and `CHANGELOG.md` `[3.7.0]` records that `src/`, `plugins/` and `assets/` are
-untouched.
+**Measured: → / 500 characters.** Mirrors `docs/03-decisions.md` → «قرارات إصدار `v3.7.2` — الإصلاح
+الجذري» clause by clause: §(أ) PIN independent of biometrics, §(ب) `dir: 'ltr'` and ordering from
+`flexDirection` alone, §(ج) the entry counter is cancelled, §(د) the language sheet appears once per
+install, §(هـ) default names translated at render time, §(و) `versionCode 12`. The v3.7.0 note («a
+store release with no code change») is history and stays only in `docs/03-decisions.md`.
 
 ---
 

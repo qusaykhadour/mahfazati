@@ -1,6 +1,7 @@
 {
   "name": "mahfazati",
   "version": "3.7.2",
+  "license": "SEE LICENSE IN LICENSE",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
@@ -53,6 +54,7 @@
     "typecheck": "tsc --noEmit",
     "check:i18n": "node scripts/check-i18n.js",
     "check:docs": "node scripts/verify-docs-sync.cjs",
+    "check:headers": "node scripts/check-headers.cjs",
     "test": "jest"
   },
   "private": true,
