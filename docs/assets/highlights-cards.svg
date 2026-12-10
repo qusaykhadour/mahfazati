@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 140" width="900" height="140" role="img" aria-label="Mahfazati highlights: AES-256 encryption, 100% offline, 221 passing tests, multi-currency">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 140" width="900" height="140" role="img" aria-label="Mahfazati highlights: AES-256 encryption, 100% offline, 1,070+ passing tests, multi-currency">
   <defs>
     <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#161E2E"/>
@@ -40,8 +40,8 @@
       <path d="M-3.5,4 a5,5 0 0 1 7,0"/>
       <circle cx="0" cy="8" r="1.3" fill="#3FCE7E" stroke="none"/>
     </g>
-    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F0EAD8">100% Offline-First</text>
-    <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10" fill="#9A9483">Zero Servers, No Tracking</text>
+    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11" font-weight="700" fill="#F0EAD8" textLength="141" lengthAdjust="spacingAndGlyphs">100% Offline · Zero Servers</text>
+    <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10" fill="#9A9483">No Tracking, No Accounts</text>
     <path d="M20,72 H191" stroke="#3FCE7E" stroke-opacity="0.12"/>
     <text x="20" y="92" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="10.5" fill="#B7B0A0">يعمل بلا إنترنت ولا حسابات</text>
   </g>
@@ -54,10 +54,10 @@
       <circle cx="0" cy="0" r="10"/>
       <path d="M-4.5,0.5 L-1,4 L5,-4"/>
     </g>
-    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F0EAD8">221 Passing Tests</text>
+    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#F0EAD8" textLength="141" lengthAdjust="spacingAndGlyphs">1,070+ Passing Tests</text>
     <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10.5" fill="#9A9483">Verified Quality &amp; CI</text>
     <path d="M20,72 H191" stroke="#D4AF37" stroke-opacity="0.12"/>
-    <text x="20" y="92" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="10.5" fill="#B7B0A0">٢٣ مجموعة اختبار على كل دفعة</text>
+    <text x="20" y="92" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="10.5" fill="#B7B0A0">٥٨ مجموعة اختبار على كل دفعة</text>
   </g>
 
   <!-- بطاقة ٤: العملات -->
@@ -69,7 +69,7 @@
       <circle cx="5" cy="-2" r="8"/>
       <path d="M-9,-2 h6 M-8,1 h6 M1,-5 h6 M2,-2 h6"/>
     </g>
-    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#F0EAD8">Multi-Currency</text>
+    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#F0EAD8" textLength="124" lengthAdjust="spacingAndGlyphs">Multi-Currency + Reform Guard</text>
     <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10" fill="#9A9483">5 currencies + live FX</text>
     <path d="M20,72 H174" stroke="#D4AF37" stroke-opacity="0.12"/>
     <text x="20" y="92" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#B7B0A0">SYP · USD · EUR · TRY · CNY</text>

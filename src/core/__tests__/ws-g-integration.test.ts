@@ -20,6 +20,10 @@
  *  ٨) إصلاح أمني WS-G: معالج دورة الحياة عند `background` يمسح **جميع**
  *     مفاتيح الجلسة (`clearAll`) — كل المساحات والأغراض — متزامناً، لا
  *     مساحة باسم 'background' (كان العطل المسجّل في lifecycle.ts).
+ *  ٩) تأكيد التوصيل الفعلي: `bindLegacy` عند الإقلاع يوصل دوال `crypt.ts`
+ *     الست (`sha256Hex`, `hmacSha256Hex`, `pbkdf2Hex`, `toHex`, `fromHex`,
+ *     `utf8ToBytes`) ودالتي مفاتيح `sqlite-crypto.ts` — نفس التصديرية
+ *     لا نسخ، والمربوطة تعمل فعلياً.
  *
  * ملاحظات jest: لا expo-sqlite حقيقي — `FakeSqlite` من اختبارات db، والنقل
  * SAF وهمي في الذاكرة (نمط ws-c)، و`react-native` مُموَّح بـ AppState ضيّق
@@ -115,6 +119,16 @@ import {
 } from '../../fx/orchestrator/rateOrchestrator';
 import { SecuritySettingsSection } from '../../features/security/settingsSection';
 import { installSecurityLifecycle, uninstallSecurityLifecycle } from '../lifecycle';
+import { requireBinding } from '../adapters/legacy';
+import {
+  sha256Hex,
+  hmacSha256Hex,
+  pbkdf2Hex,
+  toHex,
+  fromHex,
+  utf8ToBytes,
+} from '../../lib/crypt';
+import { spaceCryptoKeyNames, loadSpaceCryptoKeys } from '../../db/sqlite-crypto';
 import { BackupSettingsSection } from '../../features/backup/settingsSection';
 import { SearchSettingsSection } from '../../features/search/settingsSection';
 import { FxSettingsSection } from '../../features/fx/settingsSection';
@@ -742,5 +756,46 @@ describe('٨) lifecycle — الانتقال للخلفية يمسح جميع م
     appState.__emit('background'); // لا معالِجات مثبتة ⇒ لا شيء يحدث
     expect(current()).toBe(epochBefore);
     expect(__getVaultSizeForTests()).toBe(1);
+  });
+});
+
+/* ========== ٩) تأكيد التوصيل: bindLegacy فعّال عند الإقلاع ========== */
+
+describe('٩) الربط القديم — requireBinding يعيد دوال crypt.ts وsqlite-crypto.ts الحقيقية بعد الإقلاع', () => {
+  test('بعد bootstrapCore الربط فعّال: دوال التشفير الست ودالتا المفاتيح هي نفس التصديرية (لا نسخ)', async () => {
+    const db = createFakeSqlite();
+    await bootstrapCore(db);
+
+    const binding = requireBinding();
+    expect(binding.sha256Hex).toBe(sha256Hex);
+    expect(binding.hmacSha256Hex).toBe(hmacSha256Hex);
+    expect(binding.pbkdf2Hex).toBe(pbkdf2Hex);
+    expect(binding.toHex).toBe(toHex);
+    expect(binding.fromHex).toBe(fromHex);
+    expect(binding.utf8ToBytes).toBe(utf8ToBytes);
+    expect(binding.spaceCryptoKeyNames).toBe(spaceCryptoKeyNames);
+    expect(binding.loadSpaceCryptoKeys).toBe(loadSpaceCryptoKeys);
+    expect(typeof binding.listSpaceIds).toBe('function');
+  });
+
+  test('الدوال المربوطة تعمل فعلياً: تجزئة hex حتمية ودوران utf8 سليم', async () => {
+    const db = createFakeSqlite();
+    await bootstrapCore(db);
+    const binding = requireBinding();
+
+    // دوران utf8: 'abc' => 616263 => [97,98,99]
+    const bytes = binding.utf8ToBytes('abc');
+    expect(binding.toHex(bytes)).toBe('616263');
+    expect(Array.from(binding.fromHex('616263'))).toEqual([97, 98, 99]);
+
+    // SHA-256: حتمية، hex سفلي 64 خانة، ومطابقة للتصديرية المباشرة
+    const digest = await binding.sha256Hex('abc');
+    expect(digest).toMatch(/^[0-9a-f]{64}$/);
+    expect(digest).toBe(await sha256Hex('abc'));
+
+    // HMAC-SHA256: حتمية لنفس المفتاح/الرسالة
+    const mac = await binding.hmacSha256Hex(bytes, digest);
+    expect(mac).toMatch(/^[0-9a-f]{64}$/);
+    expect(await binding.hmacSha256Hex(bytes, digest)).toBe(mac);
   });
 });

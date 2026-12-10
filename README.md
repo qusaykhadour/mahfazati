@@ -10,7 +10,7 @@
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
 ![Encryption](https://img.shields.io/badge/AES--256-Keystore-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Storage](https://img.shields.io/badge/storage-encrypted_SQLite-D4AF37?style=flat-square&labelColor=0B0F17)
-![Tests](https://img.shields.io/badge/tests-369%2B_passing-3FCE7E?style=flat-square&labelColor=0B0F17)
+![Tests](https://img.shields.io/badge/tests-1%2C070%2B_passing-3FCE7E?style=flat-square&labelColor=0B0F17)
 ![Privacy](https://img.shields.io/badge/data_collected-none-3FCE7E?style=flat-square&labelColor=0B0F17)
 ![License](https://img.shields.io/badge/license-Proprietary_All_Rights_Reserved-D4AF37?style=flat-square&labelColor=0B0F17)
 
@@ -26,7 +26,7 @@
 
 <br/>
 
-<img src="docs/assets/highlights-cards.svg" alt="Highlights: AES-256 encryption, 100% offline, 221 passing tests, multi-currency" width="900" />
+<img src="docs/assets/highlights-cards.svg" alt="Highlights: AES-256 encryption, 100% offline, 1,070+ passing tests, multi-currency" width="900" />
 
 <br/>
 
