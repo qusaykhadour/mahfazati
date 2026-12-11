@@ -1,5 +1,25 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Current state
+
+- Version `3.8.1`, `versionCode 14` (`app.json` is the single source of truth), release commit `06c8444` on `main` (documentation sync commits sit on top of it).
+- Offline-first personal finance app (`com.mahfazati.app`): expo-router, TypeScript, Hermes, `expo-sqlite` + WAL with field-level encryption (no SQLCipher).
+- RTL/LTR comes from the app language only (`src/lib/rtl.ts`); never call `I18nManager.forceRTL`.
+- Read `PROJECT_HANDOVER.md` §15 first: current state, ecosystem, frozen files, hard rules, cloud-QA results, roadmap (`v3.9.0` recovery key, `v4.0.0` post-quantum).
+
+## Frozen files (🔴 never edit)
+
+`src/lib/crypt.ts` · `src/lib/pin-crypto.ts` · `src/db/sqlite-crypto.ts` — new crypto work goes in new modules that consume their interfaces unchanged (see `docs/09-recovery-key.md`).
+
+## Hard compatibility rules
+
+- Never grant `MANAGE_EXTERNAL_STORAGE`. Files go through SAF only; the prebuild guard in `plugins/withTabletFeatures.js` and `scripts/verify-docs-sync.cjs` both fail on it.
+- Hardware stays optional: `android:required="false"` for fingerprint, biometrics, camera, telephony, camera.autofocus.
+- PIN and biometrics are 100% separate: a PIN works on any device, biometrics are an optional second layer only when a sensor exists. No `biometric.enrolled` condition on any core path.
+- No camera and no QR while the `CAMERA` permission stays blocked.
+- Fail closed: on an encryption failure, never fall back to plaintext and never generate a new key.
+
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
