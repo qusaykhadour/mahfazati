@@ -1,6 +1,10 @@
 <div align="center">
 
-<img src="docs/assets/hero-banner.svg" alt="Mahfazati · محفظتي — Offline-first encrypted multi-currency personal finance for Android" width="900" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/hero-banner-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/brand/hero-banner-light.svg">
+  <img src="assets/brand/hero-banner-dark.svg" alt="Mahfazati · محفظتي — offline-first encrypted personal finance for Android, in Royal Emerald with gold accents" width="900">
+</picture>
 
 <br/>
 
@@ -30,7 +34,7 @@
 
 <br/>
 
-<img src="docs/assets/architecture-flow.svg" alt="Encrypted data flow: transaction with frozen FX rate, receipt compression and AES-256, Android Keystore vault, offline PDF and CSV reports" width="900" />
+<img src="assets/brand/security-architecture.svg" alt="Security architecture: a 4–6 digit PIN hashed with PBKDF2-HMAC-SHA256 over 100,000 rounds → an Android Keystore key that is never exported → field-level AES-256-CTR + HMAC-SHA256 with a per-row MAC → an encrypted expo-sqlite database in WAL mode inside the app sandbox; LockGate in front of every screen, no cloud backup, no broad storage access" width="900" />
 <br/>
 
 <div align="center">
@@ -58,6 +62,39 @@
     </td>
   </tr>
 </table>
+
+<br/>
+
+### 🖼️ Device gallery · معرض الأجهزة
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="assets/showcase/phone-dark-home.png" width="180" alt="Home screen in the dark Royal Emerald theme on a phone · الرئيسية بالوضع الداكن"/>
+      <br/><b>📱 Phone · Royal Emerald</b>
+      <br/><sub>Home, Arabic RTL · الرئيسية</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/showcase/phone-light-home.png" width="180" alt="Home screen in the light Royal Ivory theme with a 475,000 SYP balance on a phone · الرئيسية بالوضع الفاتح"/>
+      <br/><b>📱 Phone · Royal Ivory</b>
+      <br/><sub>Home, Arabic RTL · الرئيسية</sub>
+    </td>
+    <td align="center" width="50%" colspan="2">
+      <img src="assets/showcase/tablet-dark-accounts.png" width="420" alt="Tablet account list in the dark theme with the master-detail pane · الحسابات على اللوحي"/>
+      <br/><b>💻 Tablet · Royal Emerald (landscape)</b>
+      <br/><sub>Accounts, master-detail · الحسابات</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="4">
+      <img src="assets/showcase/tablet-light-home.png" width="640" alt="Tablet home screen in the light theme with the navigation rail, English LTR · الرئيسية على اللوحي بالوضع الفاتح"/>
+      <br/><b>💻 Tablet · Royal Ivory (landscape)</b>
+      <br/><sub>Home with navigation rail, English LTR · الرئيسية</sub>
+    </td>
+  </tr>
+</table>
+
+<sub>Real captures from the cloud QA emulators (run <code>48800091535</code>), with dummy test data only — <code>QA User</code> · <code>Test Wallet</code>. The dark phone was a fresh space (0 balance); the light phone carried 475,000 SYP of test movements. No real account, name or amount appears in any image.</sub>
 
 </div>
 

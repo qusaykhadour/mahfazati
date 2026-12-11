@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-labelledby="hbTitle hbDesc">
+  <title id="hbTitle">محفظتي · Mahfazati — offline-first encrypted personal finance</title>
+  <desc id="hbDesc">Dark Royal Emerald banner: a gold shield-and-wallet emblem beside the Arabic and English wordmark, with the offline, no-account and no-tracking promises.</desc>
+
+  <defs>
+    <linearGradient id="hbBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#123026"/>
+      <stop offset="0.45" stop-color="#0B1914"/>
+      <stop offset="1" stop-color="#06100C"/>
+    </linearGradient>
+    <radialGradient id="hbGlow" cx="0.16" cy="0.22" r="0.72">
+      <stop offset="0" stop-color="#F5D061" stop-opacity="0.16"/>
+      <stop offset="0.55" stop-color="#F5D061" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#F5D061" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="hbGlow2" cx="0.92" cy="0.9" r="0.6">
+      <stop offset="0" stop-color="#2A7352" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#2A7352" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hbGold" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#C9A449"/>
+      <stop offset="0.5" stop-color="#F5D061"/>
+      <stop offset="1" stop-color="#E8C255"/>
+    </linearGradient>
+    <linearGradient id="hbCrest" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#F7DE8C" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#C9A449" stop-opacity="0.05"/>
+    </linearGradient>
+    <pattern id="hbGrid" width="46" height="46" patternUnits="userSpaceOnUse">
+      <path d="M46 0H0v46" fill="none" stroke="#F5D061" stroke-opacity="0.055" stroke-width="1"/>
+    </pattern>
+    <clipPath id="hbFrame">
+      <rect x="0" y="0" width="1280" height="360" rx="0"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#hbFrame)">
+    <rect width="1280" height="360" fill="url(#hbBg)"/>
+    <rect width="1280" height="360" fill="url(#hbGrid)"/>
+    <rect width="1280" height="360" fill="url(#hbGlow)"/>
+    <rect width="1280" height="360" fill="url(#hbGlow2)"/>
+
+    <!-- gold hairline frame -->
+    <rect x="14.5" y="14.5" width="1251" height="331" rx="22" fill="none" stroke="#F5D061" stroke-opacity="0.22"/>
+    <path d="M14 76h70" stroke="url(#hbGold)" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
+    <path d="M14 284h70" stroke="url(#hbGold)" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>
+
+    <!-- emblem -->
+    <g transform="translate(178 180)">
+      <circle r="132" fill="none" stroke="#F5D061" stroke-opacity="0.10"/>
+      <circle r="112" fill="none" stroke="#F5D061" stroke-opacity="0.16" stroke-dasharray="2 7"/>
+      <path d="M0-104c44 19 78 29 100 35v78c0 51-38 86-100 109-62-23-100-58-100-109v-78c22-6 56-16 100-35Z"
+            fill="url(#hbCrest)" stroke="url(#hbGold)" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M0-86c36 16 63 24 81 29v64c0 42-31 71-81 90-50-19-81-48-81-90v-64c18-5 45-13 81-29Z"
+            fill="#08150F" fill-opacity="0.55"/>
+      <!-- keyhole -->
+      <circle cx="0" cy="-16" r="21" fill="none" stroke="url(#hbGold)" stroke-width="3"/>
+      <path d="M0-16v52" stroke="url(#hbGold)" stroke-width="3" stroke-linecap="round"/>
+      <path d="M-13 44h26" stroke="url(#hbGold)" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+      <!-- coins -->
+      <g opacity="0.85">
+        <ellipse cx="104" cy="52" rx="30" ry="9" fill="none" stroke="#F5D061" stroke-width="2.2" stroke-opacity="0.75"/>
+        <ellipse cx="104" cy="40" rx="30" ry="9" fill="none" stroke="#F5D061" stroke-width="2.2" stroke-opacity="0.55"/>
+        <ellipse cx="104" cy="28" rx="30" ry="9" fill="none" stroke="#F5D061" stroke-width="2.2" stroke-opacity="0.35"/>
+      </g>
+    </g>
+
+    <!-- wordmark -->
+    <g font-family="'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif">
+      <text x="360" y="104" fill="#F5D061" fill-opacity="0.92" font-size="13" font-weight="700" letter-spacing="3.6">OFFLINE-FIRST · AES-256 · ANDROID</text>
+
+      <text x="357" y="176" font-size="54" font-weight="800">
+        <tspan fill="url(#hbGold)">محفظتي</tspan>
+        <tspan fill="#F2F5F3" font-size="46"> · Mahfazati</tspan>
+      </text>
+
+      <text x="360" y="220" fill="#CBD8D0" font-size="21" font-weight="600">دفتر حساباتك المشفّر على هاتفك — بلا إنترنت وبلا خوادم</text>
+      <text x="360" y="254" fill="#8FA79B" font-size="15" letter-spacing="0.3">Your encrypted ledger, fully offline — no account, no server, no tracking.</text>
+
+      <g font-size="13.5" font-weight="700">
+        <rect x="360" y="288" width="196" height="40" rx="20" fill="#F5D061" fill-opacity="0.09" stroke="#F5D061" stroke-opacity="0.32"/>
+        <text x="458" y="313" fill="#F0D677" text-anchor="middle">100% offline</text>
+
+        <rect x="572" y="288" width="186" height="40" rx="20" fill="#F5D061" fill-opacity="0.09" stroke="#F5D061" stroke-opacity="0.32"/>
+        <text x="665" y="313" fill="#F0D677" text-anchor="middle">No account</text>
+
+        <rect x="774" y="288" width="190" height="40" rx="20" fill="#F5D061" fill-opacity="0.09" stroke="#F5D061" stroke-opacity="0.32"/>
+        <text x="869" y="313" fill="#F0D677" text-anchor="middle">No tracking</text>
+      </g>
+
+      <text x="1238" y="313" fill="#7F978B" font-size="12.5" text-anchor="end" letter-spacing="0.6">v3.8.1 · versionCode 14</text>
+    </g>
+  </g>
+</svg>

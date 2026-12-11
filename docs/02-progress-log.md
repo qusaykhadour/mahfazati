@@ -881,3 +881,27 @@
 - **`docs/04-file-map.md`:** أُضيفت خريطة وحدات الأمان القائمة (مغلّف · ترحيل · تطبيع) وخريطة `src\security\recovery\` **المخطّطة لـ`v3.9.0` فقط** بحالة صريحة «لم يُنشأ» — المجلد غير موجود في `v3.8.1` وتحقّق ذلك بالفحص.
 - **البوابات الأربع على هذه الشجرة:** `npx tsc --noEmit` ✅ · `npm run check:i18n` ✅ (992/992 مفتاحاً) · `npm run check:docs` ✅ (13/13 فحصاً) · `npm test` ✅ (57 من 58 حزمة، 1072 اختباراً ناجحاً، 4 متجاوَزة).
 - **النظافة:** لا `UTF-8 BOM` في أي ملف مُعدَّل، وسطر أخير (LF) في كل ملفات الوثائق. حُذف `scripts/apply-showcase.mjs` الزائد (سكربت تجريبي غير مُتعقَّب ولم يُشغَّل)، ونُظّف `mahfazati-qa-agents` من أربعة سكربتات مؤقتة (`.collect_run.sh` · `.decrypt_run.sh` · `.buildlog_run.sh` · `.summary_run.sh`) فصار `git status` فيه **نظيفاً**.
+
+## 2026-12-11 — تشخيص عطل القفل `P0` + الهوية البصرية للمستودع والموقع (فوق `2e9784c`) *(المنفّذ: منسّق الجلسة، تسلسلي بلا وكلاء فرعيين)*
+
+- **حكم `P0`: العطل ليس في كود التطبيق، ولا هو التباس رؤية — بل خطأ في نص الحزمة المُسلَّم للشخصية.**
+  - **الكود:** `src/lib/security.ts` سطر 8: `AUTO_LOCK_MS = 15 * 60 * 1000` (ربع ساعة). و`src/lib/lock-guard.ts` سطور 13–14 و27 توثّق أن `AUTH_GRACE_MS = 4000` **نافذة تُهمَل فيها أحداث `AppState` الانتقالية بعد نافذة البصمة** — لا مهلة إعادة قفل. و`decideAppStateEvent` (سطور 91–116) يحسب `relock = now - backgroundedAt > autoLockMs`، و`shouldRelockAfterReturn` (سطور 77–85) الشرط نفسه. و`LockGate.tsx` سطور 713–753 تنفّذ القرار حرفياً: `RELOCK` ← `setLocked(true)`، وسطر 184 يبدأ الحالة من `isSessionUnlocked()` لا من الزمن المنقضي.
+  - **الأدلة الخام:** شجرة الواجهة `30.xml` و`31.xml` و`143.xml` **لا تحوي أي عقدة قفل** (لا `Enter your lock PIN` ولا لوحة أرقام)، بينما `32.xml` (إقلاع بارد بعد `force-stop`) تحويها — فالسلوك حقيقي ومطابق للتصميم، وليس التباساً من نموذج الرؤية.
+  - **السبب الجذري:** `AGENT_BRIEF.md` سطر 27 في مستودع المعمل قال: «The re-lock grace after an unlock is 4 seconds (AUTH_GRACE_MS)»، فأمر الشخصية بالانتظار 10 ثوانٍ وتوقّع شاشة قفل. على أي إصدار فيه `AUTO_LOCK_MS = 15` دقيقة لا يمكن لهذا الفحص أن ينجح.
+  - **قرار مفتوح للمالك (لم يُنفَّذ أي تغيير):** إما تصحيح نص الحزمة إلى «15 دقيقة»، أو تقصير `AUTO_LOCK_MS` (خيار أشدّ حزماً لتطبيق مالي: 30–60 ثانية) مع تحديث الوثائق والاختبارات. لا تعديل في الكود أو الإعدادات حتى الآن.
+
+- **الهوية البصرية الجديدة في `assets/brand/`** (SVG متجه، UTF-8 بلا `BOM`، لوحة Royal Emerald `#0B1914` + Gold `#F5D061` + Royal Ivory `#F2F5F3`):
+  - `hero-banner-dark.svg` و`hero-banner-light.svg` (`1280×360`): درع ومحفظة ذهبيان، الاسم بالعربية والإنجليزية، وشرائح «100% offline · No account · No tracking» و`v3.8.1 · versionCode 14`.
+  - `security-architecture.svg` (`1200×380`): أربع مراحل (PIN ← Keystore ← ختم الحقل ← القرص) بثوابت الكود نفسها: `PBKDF2-HMAC-SHA256` `100,000` دورة، `AES-256-CTR` + `HMAC-SHA256` + `row_mac`، `expo-sqlite` `WAL`، بلا SQLCipher، ومعه ضمانات `LockGate` و`allowBackup=false` وغياب `MANAGE_EXTERNAL_STORAGE`.
+
+- **معرض الأجهزة في `assets/showcase/`** (4 لقطات حقيقية من الجولة `48800091535`، ببيانات وهمية فقط `QA User` · `Test Wallet`، مضغوطة بـ`Python/PIL`: تصغير + تكميم 256 لوناً + `optimize`):
+  - `phone-dark-home.png` (`540×1200` ← `480×1067`، 77,615 ← 30,369 بايت) من `ar-phone-dark/01.png` — الرئيسية الزمردية بالعربية.
+  - `phone-light-home.png` (`171,349 ← 63,625`) من `ar-phone-light/82.png` — الرئيسية العاجية برصيد تجريبي `475,000` ل.س.
+  - `tablet-dark-accounts.png` (`1280×800` ← `1100×688`، 95,405 ← 37,146) من `ar-tablet-dark/47.png` — الحسابات بنمط Master-Detail الأفقي.
+  - `tablet-light-home.png` (`73,656 ← 30,301`) من `ar-tablet-light/21.png` — الرئيسية العاجية على اللوحي مع `Navigation Rail`.
+  - إجمالي المعرض `161,441` بايت (كان `417,925`) بنسبة `38.6%` من الحجم الأصلي، والتحقّق من محتوى كل لقطة تمّ من شجرة الواجهة المقترنة بها لا بالعين.
+
+- **الوثائق:** `README.md` صار يفتتح ببانر `<picture>` مزدوج (`prefers-color-scheme: dark/light`) ويحمل مخطط الأمان ومعرض الأجهزة؛ و`docs/index.html` أُضيف فيه بانر `<picture>` وقسمان جديدان (`#showcase` و`#architecture`) وروابط في شريط التنقّل، مع حزمة خطوط `IBM Plex Sans Arabic` + `Plus Jakarta Sans` + `JetBrains Mono` **محلياً بلا أي طلب خارجي** (لم تُلمس سياسة `CSP` ولم يُضَف أي نطاق شبكة). **كل رقم وحقيقة في `2e9784c` باقية حرفياً.**
+- **نسخ لـ GitHub Pages:** جذر النشر هو `docs/`، فأُنسخت الملفات إلى `docs/assets/brand/` و`docs/assets/showcase/` (SHA256 مطابق للأصل) كي لا تُكسر مسارات الصور على الموقع الحيّ.
+- **البوابات الأربع على هذه الشجرة:** `npx tsc --noEmit` ✅ 0 · `npm run check:i18n` ✅ 992/992 · `npm run check:docs` ✅ **13/13** · `npm test` ✅ 57 من 58 حزمة، 1072 اختباراً ناجحاً، 4 متجاوزة. وفحص `BOM` على كل ملف مُعدَّل أو جديد: **نظيف** (LF).
+- **لم يُمسّ:** `src/lib/crypt.ts` · `src/lib/pin-crypto.ts` · `src/db/sqlite-crypto.ts` · أي كود تشغيل · ومستودع `mahfazati-qa-agents`.

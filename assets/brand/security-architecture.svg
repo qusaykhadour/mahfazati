@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="380" viewBox="0 0 1200 380" role="img" aria-labelledby="saTitle saDesc">
+  <title id="saTitle">Mahfazati security architecture — from the PIN to the disk</title>
+  <desc id="saDesc">Four sealed stages: a 4–6 digit PIN hashed with PBKDF2-HMAC-SHA256 over 100,000 rounds, a key that lives in the Android Keystore, field-level sealing with AES-256-CTR plus HMAC-SHA256 and a per-row MAC, and an encrypted expo-sqlite database in WAL mode inside the app sandbox. Below: LockGate in front of every screen, no cloud backup, no broad storage access.</desc>
+
+  <defs>
+    <linearGradient id="saBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0E211A"/>
+      <stop offset="0.55" stop-color="#0B1914"/>
+      <stop offset="1" stop-color="#07110D"/>
+    </linearGradient>
+    <radialGradient id="saGlow" cx="0.5" cy="0" r="0.8">
+      <stop offset="0" stop-color="#F5D061" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#F5D061" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="saGold" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#C9A449"/>
+      <stop offset="0.5" stop-color="#F5D061"/>
+      <stop offset="1" stop-color="#E8C255"/>
+    </linearGradient>
+    <linearGradient id="saCard" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#16342A"/>
+      <stop offset="1" stop-color="#0F241C"/>
+    </linearGradient>
+    <marker id="saArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 1 8 5 0 9" fill="none" stroke="#F5D061" stroke-opacity="0.55" stroke-width="1.6"/>
+    </marker>
+  </defs>
+
+  <g font-family="'Plus Jakarta Sans','Segoe UI',Roboto,Arial,sans-serif">
+    <rect width="1200" height="380" fill="url(#saBg)"/>
+    <rect width="1200" height="380" fill="url(#saGlow)"/>
+    <rect x="0.5" y="0.5" width="1199" height="379" fill="none" stroke="#F5D061" stroke-opacity="0.14"/>
+
+    <text x="56" y="56" fill="#F5D061" font-size="12.5" font-weight="700" letter-spacing="3.4">SECURITY ARCHITECTURE · MAHFAZATI</text>
+    <text x="56" y="94" fill="#F2F5F3" font-size="27" font-weight="800">من الرمز إلى القرص: كيف تُختم كل قيمة</text>
+    <text x="1144" y="94" fill="#84988C" font-size="13" text-anchor="end">AES-256 · HMAC-SHA256 · expo-sqlite · WAL</text>
+
+    <!-- stage cards -->
+    <g>
+      <rect x="56" y="126" width="252" height="150" rx="18" fill="url(#saCard)" stroke="#F5D061" stroke-opacity="0.20"/>
+      <path d="M56 144a18 18 0 0 1 18-18h216" fill="none"/>
+      <path d="M74 126h234" stroke="url(#saGold)" stroke-width="2.5" stroke-linecap="round" opacity="0.85"/>
+      <g transform="translate(88 168)" fill="none" stroke="#F5D061" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2 3.5 5.2v6c0 5.4 3.5 8.6 8.5 10.3 5-1.7 8.5-4.9 8.5-10.3v-6L12 2Z"/>
+        <path d="M12 9v5"/>
+      </g>
+      <text x="124" y="176" fill="#F2F5F3" font-size="16.5" font-weight="700">1 · PIN</text>
+      <text x="88" y="206" fill="#CBD8D0" font-size="14">4–6 digits, hashed on device</text>
+      <text x="88" y="230" fill="#F0D677" font-size="14" font-weight="700">PBKDF2-HMAC-SHA256</text>
+      <text x="88" y="252" fill="#84988C" font-size="13">100,000 rounds · hash only in SecureStore</text>
+    </g>
+
+    <path d="M316 201h28" stroke="#F5D061" stroke-opacity="0.45" stroke-width="2" marker-end="url(#saArrow)"/>
+
+    <g>
+      <rect x="352" y="126" width="252" height="150" rx="18" fill="url(#saCard)" stroke="#F5D061" stroke-opacity="0.20"/>
+      <path d="M370 126h234" stroke="url(#saGold)" stroke-width="2.5" stroke-linecap="round" opacity="0.72"/>
+      <g transform="translate(384 162)" fill="none" stroke="#F5D061" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="8" cy="8" r="4.6"/>
+        <path d="M8 12.6V22M8 14.5l6 2.5v-4"/>
+        <path d="M14 17v-6.5"/>
+      </g>
+      <text x="420" y="176" fill="#F2F5F3" font-size="16.5" font-weight="700">2 · Keystore</text>
+      <text x="384" y="206" fill="#CBD8D0" font-size="14">Android Keystore key</text>
+      <text x="384" y="230" fill="#F0D677" font-size="14" font-weight="700">never exported</text>
+      <text x="384" y="252" fill="#84988C" font-size="13">no key is ever written inside the file</text>
+    </g>
+
+    <path d="M612 201h28" stroke="#F5D061" stroke-opacity="0.45" stroke-width="2" marker-end="url(#saArrow)"/>
+
+    <g>
+      <rect x="648" y="126" width="252" height="150" rx="18" fill="url(#saCard)" stroke="#F5D061" stroke-opacity="0.20"/>
+      <path d="M666 126h234" stroke="url(#saGold)" stroke-width="2.5" stroke-linecap="round" opacity="0.72"/>
+      <g transform="translate(680 162)" fill="none" stroke="#F5D061" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.5" y="9" width="17" height="12" rx="2.6"/>
+        <path d="M6 9V6.6a5 5 0 0 1 10 0V9"/>
+        <circle cx="11" cy="15" r="1.6" fill="#F5D061" stroke="none"/>
+      </g>
+      <text x="716" y="176" fill="#F2F5F3" font-size="16.5" font-weight="700">3 · Seal</text>
+      <text x="680" y="206" fill="#CBD8D0" font-size="14">column-level encryption</text>
+      <text x="680" y="230" fill="#F0D677" font-size="14" font-weight="700">AES-256-CTR + HMAC-SHA256</text>
+      <text x="680" y="252" fill="#84988C" font-size="13">per-row MAC verified before any read</text>
+    </g>
+
+    <path d="M908 201h28" stroke="#F5D061" stroke-opacity="0.45" stroke-width="2" marker-end="url(#saArrow)"/>
+
+    <g>
+      <rect x="944" y="126" width="200" height="150" rx="18" fill="url(#saCard)" stroke="#F5D061" stroke-opacity="0.20"/>
+      <path d="M962 126h182" stroke="url(#saGold)" stroke-width="2.5" stroke-linecap="round" opacity="0.72"/>
+      <g transform="translate(974 162)" fill="none" stroke="#F5D061" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <ellipse cx="11" cy="5" rx="8.5" ry="3.2"/>
+        <path d="M2.5 5v13c0 1.8 3.8 3.2 8.5 3.2s8.5-1.4 8.5-3.2V5"/>
+        <path d="M2.5 11.5c0 1.8 3.8 3.2 8.5 3.2s8.5-1.4 8.5-3.2"/>
+      </g>
+      <text x="1010" y="176" fill="#F2F5F3" font-size="16.5" font-weight="700">4 · Disk</text>
+      <text x="974" y="206" fill="#CBD8D0" font-size="14">expo-sqlite · WAL</text>
+      <text x="974" y="230" fill="#F0D677" font-size="14" font-weight="700">private sandbox</text>
+      <text x="974" y="252" fill="#84988C" font-size="13">no sync, no server, no SQLCipher</text>
+    </g>
+
+    <!-- guarantees -->
+    <g font-size="12.5" font-weight="600">
+      <rect x="56" y="300" width="300" height="42" rx="21" fill="#F5D061" fill-opacity="0.07" stroke="#F5D061" stroke-opacity="0.24"/>
+      <text x="206" y="326" fill="#CFE0D5" text-anchor="middle">LockGate in front of every screen</text>
+
+      <rect x="376" y="300" width="286" height="42" rx="21" fill="#F5D061" fill-opacity="0.07" stroke="#F5D061" stroke-opacity="0.24"/>
+      <text x="519" y="326" fill="#CFE0D5" text-anchor="middle">Cloud backup disabled · allowBackup=false</text>
+
+      <rect x="682" y="300" width="330" height="42" rx="21" fill="#F5D061" fill-opacity="0.07" stroke="#F5D061" stroke-opacity="0.24"/>
+      <text x="847" y="326" fill="#CFE0D5" text-anchor="middle">No MANAGE_EXTERNAL_STORAGE · SAF only</text>
+
+      <rect x="1032" y="300" width="112" height="42" rx="21" fill="#F5D061" fill-opacity="0.07" stroke="#F5D061" stroke-opacity="0.24"/>
+      <text x="1088" y="326" fill="#F0D677" text-anchor="middle">v3.8.1</text>
+    </g>
+
+    <text x="56" y="370" fill="#6F8578" font-size="11.5">Every figure on this diagram is the constant shipped in src/lib — PBKDF2 100,000 rounds (PIN), AES-256-CTR + HMAC-SHA256 per field, expo-sqlite with WAL, no SQLCipher.</text>
+  </g>
+</svg>

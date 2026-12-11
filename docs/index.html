@@ -13,12 +13,14 @@
 :root{--bg:#0B1914;--deep:#07110d;--card:#11261E;--card2:#163026;--gold:#D4AF37;--gold2:#f0d677;--text:#f4f1e8;--muted:#b6c5bc;--soft:#84988c;--line:rgba(212,175,55,.18);--ok:#67d69a;--warn:#efc66c;--bad:#ff8b83;--r:22px;--hh:68px}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:calc(var(--hh) + 16px)}
-body{margin:0;min-width:320px;overflow-x:hidden;color:var(--text);background:radial-gradient(circle at 12% 8%,rgba(212,175,55,.08),transparent 26rem),radial-gradient(circle at 88% 30%,rgba(42,115,82,.12),transparent 28rem),var(--bg);font-family:Tahoma,"Segoe UI",Arial,sans-serif;line-height:1.8}
-html[lang=en] body{line-height:1.65;font-family:"Segoe UI",Roboto,Arial,sans-serif}
+body{margin:0;min-width:320px;overflow-x:hidden;color:var(--text);background:radial-gradient(circle at 12% 8%,rgba(212,175,55,.08),transparent 26rem),radial-gradient(circle at 88% 30%,rgba(42,115,82,.12),transparent 28rem),var(--bg);font-family:"IBM Plex Sans Arabic","Plus Jakarta Sans","Segoe UI",Tahoma,Arial,sans-serif;line-height:1.8;font-feature-settings:"kern" 1,"liga" 1}
+html[lang=en] body{line-height:1.65;font-family:"Plus Jakarta Sans","IBM Plex Sans Arabic","Segoe UI",Roboto,Arial,sans-serif}
+h1,h2,h3{font-family:"Plus Jakarta Sans","IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif}
+html[lang=ar] h1,html[lang=ar] h2,html[lang=ar] h3{font-family:"IBM Plex Sans Arabic","Plus Jakarta Sans","Segoe UI",Tahoma,Arial,sans-serif}
 html[lang=ar] [data-lang=en],html[lang=en] [data-lang=ar]{display:none!important}
 a{color:inherit}svg{display:block;flex:0 0 auto}
 h1,h2,h3,p{margin-top:0}
-code{direction:ltr;unicode-bidi:isolate;padding:1px 6px;color:var(--gold2);background:rgba(212,175,55,.08);border-radius:6px;font-size:.9em}
+code{direction:ltr;unicode-bidi:isolate;padding:1px 6px;color:var(--gold2);background:rgba(212,175,55,.08);border-radius:6px;font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86em;letter-spacing:-.01em}
 .wrap{width:min(calc(100% - 32px),1160px);margin-inline:auto}
 .skip{position:fixed;z-index:99;top:8px;inset-inline-start:8px;padding:8px 14px;color:var(--bg);background:var(--gold2);border-radius:10px;transform:translateY(-160%)}
 .skip:focus{transform:none}
@@ -112,6 +114,22 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 .fgrid a{display:block;width:fit-content;margin-bottom:7px;color:var(--muted);text-decoration:none}
 .fgrid a:hover{color:var(--gold2)}
 .fb{display:flex;justify-content:space-between;gap:12px;padding-top:20px;border-top:1px solid rgba(255,255,255,.06);color:var(--soft);font-size:.78rem}
+.banner{margin-top:clamp(16px,3vw,26px)}
+.banner picture{display:block}
+.banner img{display:block;width:100%;height:auto;border-radius:18px;border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.3)}
+.gal{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:26px;align-items:start}
+.shot{margin:0;padding:10px;background:linear-gradient(160deg,rgba(22,48,38,.92),rgba(13,30,23,.98));border:1px solid rgba(212,175,55,.16);border-radius:18px;transition:transform .18s,border-color .18s}
+.shot:hover{transform:translateY(-3px);border-color:rgba(212,175,55,.36)}
+.shot img{display:block;width:100%;height:auto;border-radius:11px;background:#07110d}
+.shot.ph img{width:auto;max-width:100%;max-height:390px;margin-inline:auto}
+.shot figcaption{margin-top:9px;color:var(--muted);font-size:.78rem;line-height:1.55}
+.shot figcaption b{display:block;color:var(--text);font-size:.84rem}
+.shot figcaption small{color:var(--soft);font-size:.72rem}
+.arch{margin-top:24px}
+.arch img{display:block;width:100%;height:auto;border-radius:18px;border:1px solid var(--line);box-shadow:0 18px 46px rgba(0,0,0,.22)}
+@media(max-width:980px){.gal{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.gal{grid-template-columns:1fr}.shot.ph img{max-height:none}}
+@supports (font-variation-settings:normal){h1,h2{letter-spacing:-.015em}}
 @media(max-width:980px){.links{display:none}#menuBtn{display:grid}.grid3{grid-template-columns:repeat(2,1fr)}.sgrid{grid-template-columns:repeat(2,1fr)}.si:nth-child(2){border:0}}
 @media(max-width:720px){
 .hgrid,.grid3,.grid2,.fgrid{grid-template-columns:1fr}
@@ -143,6 +161,8 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 </a>
 <nav class="links" aria-label="Main">
 <a href="#about"><span data-lang="ar">عن التطبيق</span><span data-lang="en">About</span></a>
+<a href="#showcase"><span data-lang="ar">المعرض</span><span data-lang="en">Gallery</span></a>
+<a href="#architecture"><span data-lang="ar">الأمان</span><span data-lang="en">Security</span></a>
 <a href="#privacy"><span data-lang="ar">الخصوصية</span><span data-lang="en">Privacy</span></a>
 <a href="#deletion"><span data-lang="ar">حذف البيانات</span><span data-lang="en">Data deletion</span></a>
 <a href="#recovery"><span data-lang="ar">الاستعادة</span><span data-lang="en">Recovery</span></a>
@@ -159,6 +179,8 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 
 <nav class="mmenu" id="mmenu" aria-label="Mobile">
 <a href="#about"><span data-lang="ar">عن التطبيق</span><span data-lang="en">About the app</span></a>
+<a href="#showcase"><span data-lang="ar">معرض اللقطات</span><span data-lang="en">Device gallery</span></a>
+<a href="#architecture"><span data-lang="ar">مخطط الأمان</span><span data-lang="en">Security architecture</span></a>
 <a href="#privacy"><span data-lang="ar">سياسة الخصوصية</span><span data-lang="en">Privacy Policy</span></a>
 <a href="#deletion"><span data-lang="ar">سياسة حذف البيانات</span><span data-lang="en">Data Deletion Policy</span></a>
 <a href="#recovery"><span data-lang="ar">فقدان PIN والاستعادة</span><span data-lang="en">PIN loss and recovery</span></a>
@@ -166,6 +188,13 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 </nav>
 
 <main id="main">
+<div class="wrap banner">
+<picture>
+<source media="(prefers-color-scheme: light)" srcset="assets/brand/hero-banner-light.svg">
+<source media="(prefers-color-scheme: dark)" srcset="assets/brand/hero-banner-dark.svg">
+<img src="assets/brand/hero-banner-dark.svg" width="1280" height="360" alt="محفظتي · Mahfazati — offline-first encrypted personal finance in Royal Emerald with gold accents" />
+</picture>
+</div>
 <section class="hero" id="top">
 <div class="wrap hgrid">
 <div>
@@ -259,6 +288,53 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 <p data-lang="ar">ستّ تحليلات حتمية لإنفاقك — التدفق الشهري، الفئات، الحرق اليومي ومسار الكفاية، الالتزامات المتكررة، الشذوذات، والمتابعة الموازنية — تعمل على جهازك بلا إنترنت 100%، ولا تُرسل أي نتيجة إلى أي مكان.</p>
 <p data-lang="en">Six deterministic analyses of your spending — monthly flow, categories, daily burn and runway, recurring obligations, anomalies and budget follow-up — running on your device, 100% offline, with no result ever sent anywhere.</p></article>
 </div>
+</div>
+</section>
+
+<section class="sec alt" id="showcase">
+<div class="wrap">
+<div class="head c">
+<span class="kick"><span data-lang="ar">لقطات الأجهزة</span><span data-lang="en">Device gallery</span></span>
+<h2 data-lang="ar">شاشات حقيقية، لا رسوم توضيحية</h2>
+<h2 data-lang="en">Real screens, not illustrations</h2>
+<p data-lang="ar">لقطات مأخوذة من محاكيات الاختبار السحابي في الجولة <code>48800091535</code>، ببيانات وهمية فقط (<code>QA User</code> · <code>Test Wallet</code>). تُبيّن الهويتين: الزمردية الداكنة والعاجية الفاتحة، على الهاتف واللوحي الأفقي.</p>
+<p data-lang="en">Captures from the cloud QA emulators in run <code>48800091535</code>, with dummy data only (<code>QA User</code> · <code>Test Wallet</code>). They show both identities — dark Royal Emerald and light Royal Ivory — on a phone and a landscape tablet.</p>
+</div>
+<div class="gal">
+<figure class="shot ph">
+<img src="assets/showcase/phone-dark-home.png" width="480" height="1067" loading="lazy" alt="Home on a phone in the dark Royal Emerald theme · الرئيسية على هاتف بالوضع الداكن" />
+<figcaption><b>Phone · Royal Emerald</b><small data-lang="ar">الرئيسية · عربي RTL</small><small data-lang="en">Home · Arabic RTL</small></figcaption>
+</figure>
+<figure class="shot ph">
+<img src="assets/showcase/phone-light-home.png" width="480" height="1067" loading="lazy" alt="Home on a phone in the light Royal Ivory theme, balance 475,000 SYP · الرئيسية بالوضع الفاتح" />
+<figcaption><b>Phone · Royal Ivory</b><small data-lang="ar">الرئيسية · رصيد تجريبي 475,000 ل.س</small><small data-lang="en">Home · test balance 475,000 SYP</small></figcaption>
+</figure>
+<figure class="shot">
+<img src="assets/showcase/tablet-dark-accounts.png" width="1100" height="688" loading="lazy" alt="Accounts on a landscape tablet in the dark theme, with the master-detail pane · الحسابات على اللوحي" />
+<figcaption><b>Tablet · Royal Emerald</b><small data-lang="ar">الحسابات · قائمة وتفاصيل</small><small data-lang="en">Accounts · master-detail</small></figcaption>
+</figure>
+<figure class="shot">
+<img src="assets/showcase/tablet-light-home.png" width="1100" height="688" loading="lazy" alt="Home on a landscape tablet in the light theme with the navigation rail, English LTR · الرئيسية على اللوحي" />
+<figcaption><b>Tablet · Royal Ivory</b><small data-lang="ar">الرئيسية · شريط تنقّل جانبي</small><small data-lang="en">Home · navigation rail</small></figcaption>
+</figure>
+</div>
+<div class="note"><span data-lang="ar"><b>لماذا هذه اللقطات؟</b> لأنها من جهاز حقيقي بمقاس حقيقي: لا اسم مستخدم ولا رصيد حقيقي فيها، والتقرير الكامل للجولة منشور في المستودع. والوضع الداكن للهاتف كان مساحة جديدة (رصيد صفر)، والفاتح حمل حركات تجريبية بقيمة 475,000 ل.س.</span><span data-lang="en"><b>Why these captures?</b> Because they come from a real device at its real size: no user name and no real balance in any of them, and the full run report is published in the repository. The dark phone was a fresh space (zero balance); the light one carried 475,000 SYP of test movements.</span></div>
+</div>
+</section>
+
+<section class="sec" id="architecture">
+<div class="wrap">
+<div class="head">
+<span class="kick"><span data-lang="ar">مخطط الأمان</span><span data-lang="en">Security architecture</span></span>
+<h2 data-lang="ar">من الرمز إلى القرص: كيف تُختم كل قيمة</h2>
+<h2 data-lang="en">From the PIN to the disk: how every value is sealed</h2>
+<p data-lang="ar">أربع مراحل مغلقة: رمز من ٤–٦ أرقام تُخزَّن تجزئته وحدها (‏<code>PBKDF2-HMAC-SHA256</code> بـ<code>100,000</code> دورة)، ومفتاح داخل <code>Android Keystore</code> لا يُصدَّر، ثم ختم كل حقل بـ<code>AES-256-CTR</code> مع <code>HMAC-SHA256</code> و<code>row_mac</code> يُتحقق منه قبل أي قراءة، وأخيراً قاعدة <code>expo-sqlite</code> بوضع <code>WAL</code> داخل صندوق التطبيق الخاص — بلا SQLCipher وبلا مزامنة.</p>
+<p data-lang="en">Four closed stages: a 4–6 digit PIN whose hash alone is stored (<code>PBKDF2-HMAC-SHA256</code>, <code>100,000</code> rounds), a key inside the <code>Android Keystore</code> that is never exported, then each field sealed with <code>AES-256-CTR</code> plus <code>HMAC-SHA256</code> and a <code>row_mac</code> verified before any read, and finally an <code>expo-sqlite</code> database in <code>WAL</code> mode inside the private app sandbox — no SQLCipher, no sync.</p>
+</div>
+<div class="arch">
+<img src="assets/brand/security-architecture.svg" width="1200" height="380" loading="lazy" alt="Security architecture diagram: PIN → Keystore → AES-256-CTR seal → encrypted SQLite in WAL mode, with LockGate before every screen, no cloud backup and no broad storage access" />
+</div>
+<div class="note"><span data-lang="ar"><b>حدود صادقة:</b> البصمة طبقة اختيارية ولا تُشترط في أي مسار أساسي، وإعادة القفل التلقائي بعد غياب <b>١٥ دقيقة</b> (<code>AUTO_LOCK_MS</code>)، وفترة السماح <code>AUTH_GRACE_MS</code> (٤ ثوانٍ) ليست مهلة إعادة القفل بل نافذة تُهمَل فيها أحداث النظام الانتقالية بعد نافذة البصمة وحدها.</span><span data-lang="en"><b>Honest limits:</b> biometrics are an optional layer and are never required on a core path, automatic re-lock follows <b>15 minutes</b> of absence (<code>AUTO_LOCK_MS</code>), and the 4-second <code>AUTH_GRACE_MS</code> is not the re-lock delay but the window in which transitional system events right after a biometric prompt are ignored.</span></div>
 </div>
 </section>
 
