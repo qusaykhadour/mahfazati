@@ -132,6 +132,16 @@ jobs:
           fi
 
           echo "Android config verified: arm64-v8a present · no broad storage access · optional hardware declared"
+      # GitHub's ubuntu runner image sometimes ships a half-extracted NDK
+      # directory (no `source.properties`), and AGP then aborts the build with
+      # `[CXX1101] NDK at ... did not have a source.properties file`. This step
+      # deletes every broken NDK directory, installs the revision the generated
+      # project asks for through `sdkmanager`, and proves the toolchain payload
+      # (source.properties + android.toolchain.cmake + a runnable clang) before
+      # Gradle is allowed to start. Logic: scripts/verify-android-ndk.sh.
+      - name: Verify / repair Android NDK
+        shell: bash
+        run: bash scripts/verify-android-ndk.sh
       # ترتيب الخطوات هنا مقصود لأسباب أمنية: نبني APK الاختباري قبل خطوة توقيع
       # الإصدار، فيبقى موقّعاً بمفتاح debug الافتراضي ولا يلمس مفتاح الإصدار الرسمي.
       # قيمة ALLOW_SCREENSHOTS في BuildConfig تُقرأ من متغيّر البيئة أدناه وقت Gradle
@@ -273,6 +283,11 @@ jobs:
           java-version: 17
           cache: 'gradle' # تسريع البناء وتقليل الاعتماد على شبكة Gradle في كل مرة
       - run: npx expo prebuild -p android --no-install
+      # Same NDK guard as the `apk` job — the tagged build must not die on a
+      # half-extracted NDK directory either (see scripts/verify-android-ndk.sh).
+      - name: Verify / repair Android NDK
+        shell: bash
+        run: bash scripts/verify-android-ndk.sh
       - name: Configure release signing (optional)
         shell: bash
         run: |
@@ -408,6 +423,12 @@ jobs:
           cache: 'gradle' # same caching as the `apk` job — faster builds
       - name: Expo prebuild (android)
         run: npx expo prebuild -p android --no-install
+      # Same NDK guard as the other two Gradle jobs — a corrupt NDK directory on
+      # the runner must never be the reason a QA APK is missing
+      # (see scripts/verify-android-ndk.sh).
+      - name: Verify / repair Android NDK
+        shell: bash
+        run: bash scripts/verify-android-ndk.sh
       # DECISION: scripts/enforce-android-abis.cjs is intentionally NOT run here.
       # It pins reactNativeArchitectures/abiFilters to the arm-only Play policy
       # (armeabi-v7a,arm64-v8a) — the opposite of an emulator QA APK. However,
