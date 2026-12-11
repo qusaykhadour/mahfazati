@@ -5,6 +5,14 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  # Manual, opt-in trigger for the QA build job below (qa-x86_64-apk).
+  # Normal push/tag/PR events never build the QA APK — the job is skipped.
+  workflow_dispatch:
+    inputs:
+      build_qa_apk:
+        description: 'Build the x86_64 QA APK for cloud emulator testing'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -372,3 +380,121 @@ jobs:
             android/release-assets/*.apk
             android/release-assets/*.aab
             android/release-assets/*-mapping.txt
+
+  # ===========================================================================
+  # QA job — manual, opt-in only (workflow_dispatch with build_qa_apk=true).
+  # Builds a release APK that ALSO contains x86_64 for cloud emulator testing.
+  # Skipped on every push/tag/PR event, so the normal CI pipeline is untouched.
+  # Contract with the QA repo's downloader (do not rename):
+  #   artifact name : mahfazati-qa-x86_64-apk
+  #   single file   : mahfazati-qa-x86_64.apk
+  # ===========================================================================
+  qa-x86_64-apk:
+    name: QA APK (x86_64, manual dispatch only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: github.event_name == 'workflow_dispatch' && inputs.build_qa_apk == true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: 'gradle' # same caching as the `apk` job — faster builds
+      - name: Expo prebuild (android)
+        run: npx expo prebuild -p android --no-install
+      # DECISION: scripts/enforce-android-abis.cjs is intentionally NOT run here.
+      # It pins reactNativeArchitectures/abiFilters to the arm-only Play policy
+      # (armeabi-v7a,arm64-v8a) — the opposite of an emulator QA APK. However,
+      # `expo prebuild` applies the withTabletFeatures config plugin (see app.json),
+      # which already injects that same arm-only pinning into the generated files,
+      # so the pinning must be NEUTRALIZED below regardless of the enforce script.
+      - name: QA ABI setup (force x86_64 into generated Gradle files)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 1) gradle.properties → reactNativeArchitectures=arm64-v8a,x86_64
+          #    (the -P flag on the gradle command line overrides this anyway, but
+          #    keeping the file consistent removes any arm-only ambiguity).
+          if [ -f android/gradle.properties ]; then
+            sed -i 's/^[[:space:]]*reactNativeArchitectures[[:space:]]*=.*/reactNativeArchitectures=arm64-v8a,x86_64/' android/gradle.properties
+            grep -q '^reactNativeArchitectures=' android/gradle.properties \
+              || echo 'reactNativeArchitectures=arm64-v8a,x86_64' >> android/gradle.properties
+          else
+            echo 'reactNativeArchitectures=arm64-v8a,x86_64' > android/gradle.properties
+          fi
+          # 2) app/build.gradle → rewrite every abiFilters line to include x86_64.
+          #    First the exact line written by withTabletFeatures / enforce script,
+          #    then a defensive fallback for any other arm-only variant.
+          if [ -f android/app/build.gradle ] && grep -q 'abiFilters' android/app/build.gradle; then
+            sed -i 's/abiFilters "armeabi-v7a", "arm64-v8a"/abiFilters "arm64-v8a", "x86_64"/g' android/app/build.gradle
+            if ! grep 'abiFilters' android/app/build.gradle | grep -q 'x86_64'; then
+              sed -i -E 's/abiFilters.*/abiFilters "arm64-v8a", "x86_64"/g' android/app/build.gradle
+            fi
+          fi
+          echo '--- QA ABI state ---'
+          grep -E '^[[:space:]]*reactNativeArchitectures' android/gradle.properties || true
+          grep -n 'abiFilters' android/app/build.gradle || true
+      # MANDATORY env: plugins/withFlagSecure.js injects FLAG_SECURE unless
+      # MAHFAZATI_ALLOW_SCREENSHOTS=true — without it cloud emulator screenshots
+      # would come out BLACK. No release signing is configured here on purpose:
+      # without keystore.properties the build falls back to the debug signing key.
+      # NOTE: the `apk` job's store-config verification step is deliberately NOT
+      # replicated — it asserts the arm64-only Play policy, which contradicts QA.
+      - name: Build QA APK (x86_64 + arm64-v8a, screenshots allowed)
+        working-directory: android
+        env:
+          MAHFAZATI_ALLOW_SCREENSHOTS: 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Same retry helper as the `apk` job (3 attempts, 15s apart) — protects
+          # against transient plugins.gradle.org network failures.
+          run_gradle() {
+            local attempt=1
+            while true; do
+              if "$@"; then return 0; fi
+              if [ "$attempt" -ge 3 ]; then
+                echo "::error::gradle failed after $attempt attempts"
+                return 1
+              fi
+              attempt=$((attempt + 1))
+              echo "::warning::gradle failed — retrying in 15s (attempt $attempt of 3)"
+              sleep 15
+            done
+          }
+          run_gradle ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
+      # Verify the BUILT apk really contains x86_64 (not just what the config
+      # asked for), assert arm64-v8a is still there too, then stage the artifact
+      # under the fixed contract file name.
+      - name: Verify QA APK ABIs + stage artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          apk="$(ls android/app/build/outputs/apk/release/*.apk 2>/dev/null | head -n1 || true)"
+          [ -n "$apk" ] || fail "no APK found under android/app/build/outputs/apk/release/"
+          echo "built APK: $apk"
+          listing="$(unzip -l "$apk")"
+          # Diagnostics: which lib/ ABIs are actually packaged in the APK
+          found_abis="$(printf '%s\n' "$listing" | awk '$4 ~ /^lib\// { split($4, a, "/"); print a[2] }' | sort -u | tr '\n' ' ')"
+          printf '%s\n' "$listing" | grep -q 'lib/x86_64/libreactnative.so' \
+            || fail "lib/x86_64/libreactnative.so missing from $apk — ABIs found: ${found_abis:-<none>}"
+          printf '%s\n' "$listing" | grep -q 'lib/arm64-v8a/libreactnative.so' \
+            || fail "lib/arm64-v8a/libreactnative.so missing from $apk — ABIs found: ${found_abis:-<none>}"
+          echo "QA APK verified: x86_64 + arm64-v8a present (ABIs found: ${found_abis:-<none>})"
+          # Stage with the FIXED file name the QA downloader expects
+          mkdir -p qa-dist
+          cp "$apk" qa-dist/mahfazati-qa-x86_64.apk
+          ls -lh qa-dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mahfazati-qa-x86_64-apk
+          path: qa-dist/mahfazati-qa-x86_64.apk
+          retention-days: 7
+          if-no-files-found: error
