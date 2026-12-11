@@ -48,6 +48,13 @@ export default function OnboardingScreen() {
    */
   const dirText: TextStyle = layout.textStyle;
 
+  /**
+   * v3.8.1: سهم «التالي» مرتبط صراحةً بـ `isRTL` — كان المحرف `‹` مدفوناً في نص
+   * الترجمة نفسه متطابقاً في اللغتين، فيبدو السهم معكوساً في الإنجليزية.
+   * الآن: `›` يشير لليمين في LTR و`‹` يشير لليسار في RTL.
+   */
+  const nextArrow = layout.isRTL ? ' ‹' : ' ›';
+
   /* ================= مجلد محفظتي (اختياري تماماً) ================= */
   const [folderBusy, setFolderBusy] = useState(false);
   const [folderGranted, setFolderGranted] = useState(false);
@@ -148,7 +155,7 @@ export default function OnboardingScreen() {
               <Text style={[{ color: theme.muted, fontSize: 12.5, lineHeight: 22 }, dirText]}>
                 {t('onboarding.features')}
               </Text>
-              <Btn label={t('onboarding.next')} onPress={() => setStep(1)} />
+              <Btn label={`${t('onboarding.next')}${nextArrow}`} onPress={() => setStep(1)} />
             </Card>
 
             {/*
@@ -228,7 +235,7 @@ export default function OnboardingScreen() {
             </View>
             <View style={[layout.rowStyle, { gap: 8 }]}>
               <Btn label={t('common.back')} variant="soft" style={{ flex: 1 }} onPress={() => setStep(0)} />
-              <Btn label={t('onboarding.next')} style={{ flex: 1 }} onPress={() => setStep(2)} />
+              <Btn label={`${t('onboarding.next')}${nextArrow}`} style={{ flex: 1 }} onPress={() => setStep(2)} />
             </View>
           </Card>
         ) : null}

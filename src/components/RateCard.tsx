@@ -383,7 +383,7 @@ export function RateCard() {
             </Text>
           ) : null}
 
-          {/* زر طيّ الحاسبة — مطويّة افتراضياً، وهدفه اللمسي ≥ 40dp */}
+          {/* زر طيّ الحاسبة — مطويّة افتراضياً، وهدفه اللمسي 48dp (v3.8.1) */}
           <View style={{ ...rowStyle }}>
             <Pressable
               onPress={() => setCalcOpen((open) => !open)}
@@ -394,7 +394,8 @@ export function RateCard() {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 6,
-                minHeight: 40,
+                // v3.8.1: كان 40dp — رُفع إلى 48dp لمعيار Google Play Accessibility
+                minHeight: 48,
                 paddingHorizontal: 12,
                 paddingVertical: 9,
                 borderRadius: radius.pill,

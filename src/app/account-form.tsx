@@ -74,7 +74,8 @@ export default function AccountFormScreen() {
   };
 
   return (
-    <Screen>
+    // v3.8.1: keyboardAvoiding — زر الحفظ يبقى مرئياً فوق الكيبورد/شريط الإيماءات
+    <Screen keyboardAvoiding>
       <BackBar title={existing ? t('accounts.form.editTitle') : t('accounts.form.newTitle')} onBack={() => router.back()} />
 
       <Card style={{ gap: 12 }}>

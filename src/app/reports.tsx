@@ -278,7 +278,12 @@ export default function ReportsScreen() {
               numberOfLines={1}
               adjustsFontSizeToFit
             >
-              {formatMoney(net, 'SYP', { hidden: hide })}
+              {/*
+                v3.8.1: علامة «+» صريحة عند القيمة الموجبة — مطابقة 100% لقسم
+                المقارنة (netChange) الذي يستهلك `formatMoney(..., { sign: true })`.
+                `sign: net > 0` حتى لا تُوسم القيمة الصفرية بـ«+».
+              */}
+              {formatMoney(net, 'SYP', { sign: net > 0, hidden: hide })}
             </Text>
           </Card>
         </View>

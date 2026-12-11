@@ -99,7 +99,7 @@
   "onboarding.ready": "Ready to launch 🚀",
   "onboarding.intro": "Expenses, debts and savings — in one place, on your device only.",
   "onboarding.features": "• Accounts in any currency: SYP, USD, EUR, TRY, CNY\n• Live exchange rates from the parallel market\n• Debts, savings and monthly reports\n• Automatic backups and data that never leaves your device",
-  "onboarding.next": "Next ‹",
+  "onboarding.next": "Next",
   "onboarding.nameLabel": "Your name — optional",
   "onboarding.namePlaceholder": "e.g. Abu Ahmed",
   "onboarding.nameNote": "We will use it on the welcome screen later. You can leave it empty.",

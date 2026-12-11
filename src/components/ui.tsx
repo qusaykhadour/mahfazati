@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleProp,
@@ -169,11 +170,18 @@ export function Screen({
   scroll = true,
   padded = true,
   style,
+  keyboardAvoiding = false,
 }: {
   children: React.ReactNode;
   scroll?: boolean;
   padded?: boolean;
   style?: StyleProp<ViewStyle>;
+  /**
+   * v3.8.1: النماذج (الحساب/الحركة) تمرّر true حتى يبقى زر الحفظ مرئياً وقابلاً
+   * للضغط عند فتح الكيبورد — خصوصاً على التابلت الأفقي 1280x800 مع شريط الإيماءات.
+   * `behavior="padding"` على أندرويد (mode = resize في app.json) وiOS كما هو متعارف.
+   */
+  keyboardAvoiding?: boolean;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -198,11 +206,15 @@ export function Screen({
     <>{children}</>
   );
 
-  return (
+  // v3.8.1: الهامش السفلي يحترم منطقة الأمان + 24dp على الأقل فوق القيمة القديمة،
+  // حتى لا يستقر أي زر تحت شريط الإيماءات (خصوصاً على التابلت).
+  const bottomPad = Math.max(130, insets.bottom + 24);
+
+  const body = (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
       {scroll ? (
         <ScrollView
-          contentContainerStyle={{ paddingBottom: 130 }}
+          contentContainerStyle={{ paddingBottom: bottomPad }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
@@ -213,6 +225,14 @@ export function Screen({
         <View style={{ flex: 1 }}>{inner}</View>
       )}
     </View>
+  );
+
+  if (!keyboardAvoiding) return body;
+  return (
+    // v3.8.1: "padding" على المنصتين — أندرويد مضبوط على resize في app.json
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      {body}
+    </KeyboardAvoidingView>
   );
 }
 
@@ -642,9 +662,13 @@ export function Segmented<T extends string>({
               {
                 flex: 1,
                 paddingVertical: 9,
+                // v3.8.1: هدف لمس 48dp (معيار Google Play Accessibility) — كان
+                // الضغط العمودي وحده يعطي ~37dp على الخط القياسي
+                minHeight: 48,
                 borderRadius: 11,
                 backgroundColor: active ? theme.card : 'transparent',
                 alignItems: 'center',
+                justifyContent: 'center',
               },
               active && cardShadow(theme),
             ]}
@@ -691,8 +715,8 @@ export function Chip({
       style={{
         paddingVertical: 9,
         paddingHorizontal: 13,
-        // هدف لمس 40dp: كان 35dp تقريباً فأصبح أصغر من الحدّ الأدنى للإجراءات
-        minHeight: 40,
+        // v3.8.1: هدف لمس 48dp (معيار Google Play Accessibility) — كان 40dp
+        minHeight: 48,
         justifyContent: 'center',
         borderRadius: radius.pill,
         borderWidth: borderWidth.default,

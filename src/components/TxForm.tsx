@@ -344,7 +344,8 @@ export function TxForm({
   }
 
   return (
-    <Screen>
+    // v3.8.1: keyboardAvoiding — زر الحفظ يبقى مرئياً فوق الكيبورد/شريط الإيماءات
+    <Screen keyboardAvoiding>
       <BackBar title={initial ? t('tx.editTitle') : t('tx.newTitle')} onBack={() => router.back()} />
 
       <Segmented

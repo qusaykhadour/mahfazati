@@ -1,8 +1,8 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.8.0 (`versionCode` 13)
-**تاريخ السريان · Effective date:** 2026-12-10
+**الإصدار · Version:** 3.8.1 (`versionCode` 14)
+**تاريخ السريان · Effective date:** 2026-12-11
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
 > هذه الوثيقة هي النصّ الرسمي المعتمد لسياسة الخصوصية في صفحة Google Play. النسخة العربية والإنجليزية متطابقتان في المعنى، وأي تعارض يُحسم بالنصّ العربي.
@@ -246,6 +246,18 @@ profileId / profileName / exportedAt
 - **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
 - الإصدار المعلن في `app.json` و`package.json`: **3.8.0**، و`versionCode` **13**.
 
+### ٢٢. ما تغيّر في 3.8.1 — ولا بيانات جديدة
+
+هذا إصدار **ضبط وإثبات** لا إضافة قدرات: لا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد، ولا تغيير في صيغة التخزين أو التشفير. كل ما فيه تحسين للواجهة والتخطيط، وتحقّق فعلي على أجهزة:
+
+- **تحقّق سحابي على ٨ أجهزة**: مرّت شاشات التطبيق على فحص فعلي في مصفوفة أجهزة (هواتف ولوايح، كثافات شاشة مختلفة، عربي وإنجليزي) للتأكد من صحة التخطيط والاتجاه وعدم حجب الحقول — **لا يُجمع ولا يُرسَل أي شيء** لأجل هذا الفحص، فهو فحص تطوير على أجهزة الاختبار لا ميزة في التطبيق.
+- **بطاقة الرصيد بهوية الذهب الطارئ في الوضع الفاتح وحده**: تدرّج `#EBF3EF ← #E3ECE6 ← #F7F1E1` مع إطار ذهبي `#C9A449` وتباين **AAA** حسب WCAG — **تغيير بصري فقط**؛ لا يُقرأ ولا يُخزَّن ولا يُرسَل أي بيانات بسبب اللون، والوضع الداكن `Royal Emerald` **لم يتغير**.
+- **إصلاحات تخطيط اللوحي (`1280×800`)**: نماذج تتفادى لوحة المفاتيح فلا تحجب الحقل الذي تكتب فيه، وحواف آمنة لشريط الإيماءات حول أزرار النسخ والاستعادة — **تحسين عرض ولمس فقط**.
+- **أهداف لمس 48dp**: رُفع الحدّ الأدنى لهدف اللمس في `Chip` و`Segmented` إلى **48dp** — تجربة لمسية أدقّ، وبلا أي بيانات جديدة.
+- **وثيقة «مفتاح الاسترداد الطوارئ» (`docs/09-recovery-key.md`)**: مواصفة معيارية **مجمّدة** لإصدار `3.9.0` القادم. هذه الوثيقة **توثيق فقط ولا كود فيها**، ولا تغيّر أي شيء في هذا الإصدار: لا مفاتيح جديدة تُنشأ، ولا بيانات تُخزَّن، ولا خادم ولا مزامنة. وحدودها المعلنة أن المفتاح المطبوع **سرّ مادي على الورق** — من يقرأه يستطيع محاولة فك التغليف، والحماية الحقيقية تكون بحفظ الورقة في مكان خاص.
+- **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
+- الإصدار المعلن في `app.json` و`package.json`: **3.8.1**، و`versionCode` **14**.
+
 ---
 
 <!-- ENGLISH -->
@@ -481,6 +493,18 @@ This is an **entirely local capabilities release**: no new permission, no new ne
 - **The local statistical assistant**: all six analyses (spending flow, categories, daily burn and runway, recurring obligations, anomalies, budget tracking) run **100% offline** — they read your records on your device only, no amount, category or result is sent anywhere, and there is no external analytics service.
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
 - Declared version in `app.json` and `package.json`: **3.8.0**, `versionCode` **13**.
+
+### 21. What changed in 3.8.1 — and no new data collected
+
+This is a **hardening and proof release**, not a capabilities release: no new permission, no new network scope, no new data type, and no change to the storage format or the encryption. Everything in it is interface and layout work plus a real device verification pass:
+
+- **Cloud verification on 8 devices**: the app screens went through an actual pass over a device matrix (phones and tablets, several density buckets, Arabic and English) to confirm correct layout, direction and that no field is hidden. **Nothing is collected or transmitted** for this pass — it is development verification on test devices, not a feature of the app.
+- **An emergency-gold balance card in light mode only**: a `#EBF3EF → #E3ECE6 → #F7F1E1` gradient with a `#C9A449` gold border and **AAA** WCAG contrast — a **visual change only**; no data is read, stored or transmitted because of a colour, and the dark `Royal Emerald` mode is **unchanged**.
+- **Tablet layout fixes (`1280×800`)**: forms that avoid the keyboard so the field you type in is never hidden, and gesture-bar-safe padding around the backup and restore buttons — **presentation and touch only**.
+- **48dp touch targets**: the minimum touch target for `Chip` and `Segmented` is now **48dp** — a more precise touch experience, with no new data.
+- **The Emergency Recovery Key specification (`docs/09-recovery-key.md`)**: a **frozen** normative spec for the upcoming `3.9.0`. This document is **documentation only and contains no code**; it changes nothing in this release — no new key is created, nothing new is stored, and there is no server and no sync. Its stated limit is that a printed key is a **physical secret on paper**: whoever reads it can attempt to unseal the wrap, so the real protection is keeping the paper somewhere private.
+- **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
+- Declared version in `app.json` and `package.json`: **3.8.1**, `versionCode` **14**.
 
 ---
 

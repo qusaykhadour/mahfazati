@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.8.0 (`versionCode` 13)
+**Version · الإصدار:** 3.8.1 (`versionCode` 14)
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**Last updated · آخر تحديث:** 2026-12-10
+**Last updated · آخر تحديث:** 2026-12-11
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -189,10 +189,10 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 3.8.x | ✅ Active — security fixes land here (`versionCode` 13; optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
-| 3.7.x | ⚠️ Critical fixes only — upgrade to 3.8.0 (PIN-first lock, instant entry, direction contract) |
-| 3.6.x | ⚠️ Critical fixes only — upgrade to 3.8.0 (Royal Emerald identity, tablet layout, launcher shortcuts) |
-| 3.5.x | ⚠️ Critical fixes only — upgrade to 3.8.0 |
+| 3.8.x | ✅ Active — security fixes land here (`versionCode` 14; optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
+| 3.7.x | ⚠️ Critical fixes only — upgrade to 3.8.1 (PIN-first lock, instant entry, direction contract) |
+| 3.6.x | ⚠️ Critical fixes only — upgrade to 3.8.1 (Royal Emerald identity, tablet layout, launcher shortcuts) |
+| 3.5.x | ⚠️ Critical fixes only — upgrade to 3.8.1 |
 | 3.4.x | ⚠️ Critical fixes only — upgrade for the encrypted SQLite engine |
 | 3.3.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
 | 3.2.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
@@ -271,6 +271,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 - **v3.8.0:** data-extraction rules exclude every app domain from cloud backup and device transfer at build time (`plugins/withDataExtractionRules.js`, zero new permissions, fail-safe); the optional key envelope wraps the database keys under PIN + device key without ever replacing them (`keyEnvelopeV1`, opt-in); SAF backups are written atomically with verify-after-write; the session cache is RAM-only and flushed synchronously on lock; and the statistical assistant is 100% offline. Precise wording in section 10.8.
+- **v3.8.1:** no cryptographic, permission or storage change at all — a verified release. Eight-device cloud QA over layout, direction and keyboard avoidance; the light-mode balance card moves to the emergency-gold `#EBF3EF → #E3ECE6 → #F7F1E1` treatment with a `#C9A449` border at **WCAG AAA** contrast while the dark palette stays identical; `1280×800` tablet fixes; 48dp minimum touch targets; and the frozen `docs/09-recovery-key.md` spec for `3.9.0`, which is documentation only. Precise wording in section 10.9.
 
 ---
 
@@ -283,6 +284,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - **القفل المزدوج**: رمز ٤–٦ أرقام يُخزَّن **تجزئة PBKDF2-HMAC-SHA256 فقط** (**100,000 دورة** وملح عشوائي ١٦ بايت داخل SecureStore المدعوم بالـ Keystore)، مع بصمة اختيارية، وعدّاد محاولات في SecureStore وقفل **تصاعدي**: ٥ محاولات خاطئة ← ٣٠ ثانية ← دقيقتان ← ١٠ دقائق. سجلّ قديم بـ4000 دورة يُقبل ثم يُرقّى تلقائياً إلى 100,000. الرمز لا يُخزَّن ولا يُسجَّل ولا يخرج من الجهاز. القفل يحمي **باب التطبيق**، لا مفتاح قاعدة البيانات.
 - **قفل التطبيق برمز PIN لا يشترط وجود بصمة على الجهاز (3.7.2)**: يمكن ضبط الرمز وتفعيل القفل على أي جهاز حتى لو لم يكن فيه مستشعر بصمة أو لم تُسجَّل بصمة؛ البصمة **خيار ثانوي** يُعرض فقط إن توفّرت وكانت مسجّلة، وغيابها لا يمنع الحماية إطلاقاً (`computeLockAvailability`).
 - **إضافات 3.8.0 (كلها محلية وصفر صلاحيات جديدة)**: (١) **مغلّف مفاتيح اختياري صريح** (`keyEnvelopeV1` مطفأ افتراضاً) يلفّ مفاتيح قاعدة `SQLite` بمفتاح مشتق من الرمز + مفتاح جهاز في `SecureStore` عبر `HKDF`، والتغليف `AES-256-CTR` + `HMAC-SHA256` — والمفاتيح الأصلية لا تُستبدل أبداً فيبقى التراجع ممكناً، ولا اعتماد على البصمة في أي مسار. (٢) **قواعد استخراج بيانات** (`plugins/withDataExtractionRules.js`) تستثني صراحةً كل نطاقات التطبيق من النسخ السحابي ومن النقل بالكابل على أندرويد 12 فأحدث — صفر بيانات تُنسخ أو تُنقل، و`allowBackup=false` يبقى الحاجز الأول. (٣) **كاتب نسخ ذرّي عبر `SAF`** لا يستبدل نسخة قديمة إلا بعد كتابة جديدة والتحقق منها (ترويسة + `HMAC`)، ومفتاح النسخة يُقرأ من خزانة الجلسة ويربط بحقبة الفتح ويُمحى فوراً عند القفل. (٤) **تذكير نسخ حتمي محلي** بتراجع ٣ ← ٧ ← ١٤ يوماً لا يظهر إذا كان المجلد غير قابل للكتابة. (٥) **كاش جلسة ذاكري** يُفرغ مزامنةً عند القفل والخلفية وتبديل المساحة — لا سرّ مفكوك التشفير يبقى بعد القفل. (٦) **منسّق أسعار متعدد المصادر** بإجماع وسيط وحساب `BigInt` فقط، وحارس إعادة تقييم **لا يطبق شيئاً تلقائياً** — التأكيد صريح منك. (٧) **مساعد إحصائي محلي 100%** بلا إنترنت ولا رفع ولا خدمة خارجية، حتمي بايت-بايت مع دليل `txIds` لكل نتيجة. التفاصيل في القسم ١٠.٨.
+- **إصدار 3.8.1 (`versionCode` 14) — ضبط وإثبات بلا أي تغيير أمني**: صفر تغيير في أي مسار تشفير أو صلاحية أو صيغة تخزين. ما تغيّر هو ما يراه المستخدم ويلامسه: **تحقّق سحابي فعلي على ٨ أجهزة** (تخطيط واتجاه وتفادي لوحة المفاتيح)، وبطاقة الرصيد في **الوضع الفاتح وحده** بهوية الذهب الطارئ (تدرّج `#EBF3EF ← #E3ECE6 ← #F7F1E1` وإطار `#C9A449` وتباين **AAA** حسب WCAG) مع بقاء اللوحة الداكنة `Royal Emerald` مطابقة تماماً، وإصلاحات اللوحي على `1280×800`، و**48dp** حداً أدنى لأهداف اللمس في `Chip` و`Segmented`. وأُضيفت المواصفة المجمّدة **`docs/09-recovery-key.md`** (مفتاح الاسترداد الطوارئ، الهدف `3.9.0`) — **توثيق فقط بلا كود**: ‏160 بت تُطبع بـ`Base32 Crockford` في ٨ مجموعات × ٥ أحرف مع رقم تحقّق mod-37 وتطبيع تلقائي للأرقام العربية-الهندية عند الإدخال، ولفّ **نفس `KeyRing` (‏64 بايت)** في **فتحة استرداد مستقلة** عبر `PBKDF2-HMAC-SHA256` (‏100,000 دورة) + `HKDF-SHA256` **غير مربوطة بـ`K_dev`**. الملفات المجمّدة (`src/lib/crypt.ts` و`src/lib/pin-crypto.ts` و`src/db/sqlite-crypto.ts`) **لم تُمسّ**. حدّها الصادق: المفتاح المطبوع **سرّ مادي على الورق** — من يقرأه يستطيع محاولة الفك، فتبقى حماية الورقة وحدها هي الحماية. التفاصيل في القسم ١٠.٩.
 - **نسخ `.mfz`**: حاوية JSON **نصية الترويسة**، باطنها مشفّر AES-256-CTR + HMAC-SHA256 بمفتاح مشتق من **عبارة مرور للنسخ منفصلة عن رمز التطبيق** (`PBKDF2-HMAC-SHA256`، **150,000 دورة** في الملفات الجديدة، `formatVersion: 2` و`kdfIterations` داخل الترويسة)، والملح والـ IV وعدد الدورات داخل الملف حتى يُفكّ على أي هاتف وبعد تغيير رمزك؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تُفتح كما هي. **الحدّ الصادق**: رمز أو عبارة مرور قصيرة قابلة للتخمين بلا إنترنت لمن يسرق الملف — لا خادم ولا استعادة مفاتيح ولا استرجاع من المطوّر، والحماية الحقيقية عبارة مرور قوية (٨ أحرف على الأقل، حروف وأرقام) وقفل شاشة قوي وملف محفوظ في مكان خاص.
 - **مجلد «محفظتي»**: يُمنح مرة واحدة عبر **SAF**، ويُحفظ معرّف الشجرة وحده. **لا وجود لـ`MANAGE_EXTERNAL_STORAGE`**، وصلاحيتا التخزين القديمتان محجوبتان وقت البناء، والـ SAF لا يحتاج أي صلاحية في المانيفست. قاعدة البيانات تبقى مشفّرة في تخزين التطبيق الخاص ولا تُكتب في المجلد.
 - **بطاقة الاسترجاع**: نسخة ثانية مشفّرة من قاعدة البيانات، مفتاحها مشتق داخل التطبيق من بذرة محلية (لا من الـ Keystore) لإنقاذ البيانات إذا ضاع مفتاح الـ Keystore على أجهزة شاومي. تفاصيلها وحدود حمايتها في القسم ٣ — هي تحمي من ضياع المفتاح لا من اختراق الجهاز.
@@ -298,9 +300,9 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (3.8.0)
+## 10. Security standard · معيار الأمان (3.8.1)
 
-Everything below is what `3.8.0` (`versionCode` 13) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.8.0` adds no new cryptographic primitive and no new permission: it ships an **optional two-factor key envelope** for the database keys (explicit opt-in, off by default), **data-extraction rules** that exclude all app domains from cloud backup and cable transfer, an **atomic SAF backup writer** with a deterministic local nudge, a **memory-only session cache** flushed synchronously on lock, a **multi-source rate orchestrator** with a never-automatic currency-reform guard, and a **100% offline statistical assistant**. The 3.7.2 guarantees (PIN-first lock, instant entry, direction contract) all remain exactly as written.
+Everything below is what `3.8.1` (`versionCode` 14) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.8.1` adds no new cryptographic primitive and no new permission: it is a **hardening and proof release** — a cloud verification pass on eight devices, an emergency-gold balance card in light mode only, `1280×800` tablet layout fixes, 48dp touch targets, and the frozen `docs/09-recovery-key.md` specification for `3.9.0` (documentation only). Every `3.8.0` capability (the optional two-factor key envelope, data-extraction rules, the atomic SAF backup writer, the memory-only session cache, the multi-source rate orchestrator and the offline statistical assistant) remains **exactly as written below**, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 
@@ -358,6 +360,16 @@ Everything below is what `3.8.0` (`versionCode` 13) actually does. The figures a
 - **Memory-only session cache** (`src/cache/sessionRecordCache.ts`): RAM-only LRU (capped, lazy per space) that **never touches `AsyncStorage` or `SQLite`**; an `UnlockEpoch` race guard rejects writes from a stale epoch and invalidates **synchronously** on lock, backgrounding and space switch, so decrypted secrets cannot survive the lock. Writes are write-through (database first, cache after).
 - **Multi-source rate orchestrator + reform guard** (`src/fx/`): schema → absolute range → time jump → **median consensus over ≥ 2 sources** → commit, with `BigInt`-only arithmetic (no float in any monetary path), a 2 MB streaming cap, per-provider circuit breakers, and a last-valid-price fallback that **never invents a rate**. The currency-reform guard detects an ≈×100/×1000 move agreed by two sources across two consecutive fetches and raises `CurrencyReformDetected` **without applying anything automatically**; `confirmReform` starts a new `epochId` and historical transactions keep their stored rate, scale and epoch. No new network scope: the current source remains the same public rate page.
 - **100% offline statistical assistant** (`src/insights/`): six deterministic analyses (monthly flow, category breakdown, daily burn + runway, recurring obligations, `μ + 3σ` anomalies with a minimum sample, budget follow-up) reading through the `CacheReader` contract only — **no network, no upload, no external service** — with exact `BigInt` sums, historical rate normalisation per transaction, and an evidence bundle (`txIds`/`window`/`values`) attached to every result. Same inputs ⇒ same outputs byte-for-byte.
+
+### 10.9 v3.8.1 additions · إضافات 3.8.1
+
+`3.8.1` (`versionCode` 14) changes **no cryptographic path, no permission, no network scope and no storage format**. What it does change is what a user can actually see and touch, plus a frozen specification for the next release:
+
+- **Cloud QA verification on 8 devices**: every screen was exercised on a real device matrix — phones and tablets across density buckets, in Arabic and English — to confirm layout, RTL/LTR direction and that no input field is hidden behind the keyboard. This is development verification on test devices; it collects, transmits and stores **nothing** about the user.
+- **Emergency-gold balance card, light mode only** (`Royal Ivory`): a `#EBF3EF → #E3ECE6 → #F7F1E1` gradient with a `#C9A449` gold border and **WCAG AAA** text contrast, so the balance reads as the most sensitive number on the screen without losing legibility on a bright panel. The dark `Royal Emerald` palette is **byte-identical to 3.8.0** — no colour token outside `src/theme/design-tokens.ts` was introduced, and the AAA figure is a contrast measurement, not a new secret.
+- **Tablet layout fixes at `1280×800`**: forms on that width now avoid the keyboard instead of hiding the focused field, and the backup/restore buttons carry gesture-bar-safe padding so no control sits under the system navigation gesture area.
+- **48dp minimum touch targets** for `Chip` and `Segmented` on their smaller axis — the accessibility floor for a fingertip on a tablet, with no visual regression on phones.
+- **Frozen specification `docs/09-recovery-key.md`** (the **Emergency Recovery Key**, target `3.9.0`): a normative, **locked** document only — **no code ships in 3.8.1**. It specifies 160 bits of entropy printed as Base32 Crockford in 8 groups of 5 characters with a mod-37 check digit and automatic Indic-digit normalisation on input, and a wrap of the **same 64-byte KeyRing** into an **independent Recovery Slot** under PBKDF2-HMAC-SHA256 (100,000 iterations) + HKDF-SHA256 that is **not tied to `K_dev`**. `src/lib/crypt.ts`, `src/lib/pin-crypto.ts` and `src/db/sqlite-crypto.ts` stay **frozen and untouched**. Its honest limit, stated in the spec: a printed key is a **physical secret on paper** — anyone who reads it can attempt the unseal, so protection depends on where the paper is kept.
 
 ---
 

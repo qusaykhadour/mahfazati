@@ -19,6 +19,17 @@
 //    اتجاه على مستوى مدير الاتجاهات (`I18nManager`) في أي مكان.
 //  - تابلت: العرض محدود بـ`contentMaxWidth` من رموز التصميم، والخط من مقياس
 //    `getTypeScale(width)` مع سقف تكبير `maxFontSizeMultiplier` وأرقام جدولية.
+//
+// v3.8.1 — LIGHT MODE ONLY (dark Royal Emerald is byte-identical):
+//  - Light mode renders the balance card on the "Royal Ivory" gradient
+//    (#EBF3EF -> #E3ECE6 -> #F7F1E1) with a clear 1.5dp gold frame (#C9A449),
+//    dark emerald primary text (#0B1914), secondary text (#3B5248) and deep
+//    gold accents (#856419) — all from dedicated `lightColors.balance*` tokens
+//    (measured WCAG AAA/AA ratios are documented in design-tokens.ts).
+//  - Every light value sits behind an `isLight` branch whose dark fallback is
+//    the exact token the card used before, so the dark theme cannot drift.
+//  - Net profit uses `formatMoney(..., { sign: true })` so positive values show
+//    an explicit "+", matching the reports comparison section formatting.
 // ============================================================
 
 import React from 'react';
@@ -38,6 +49,7 @@ import {
   getContentMaxWidth,
   getTypeScale,
   gradients,
+  lightColors,
   palette,
   radius,
   spacing,
@@ -239,6 +251,29 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
   const { db, updateSettings } = useStore();
   const label = useFallbackLabel();
   const theme = useTheme();
+
+  /**
+   * v3.8.1 theme-aware card tokens. Light mode uses the dedicated Royal Ivory
+   * `lightColors.balance*` tokens; every dark fallback below is the exact token
+   * this card rendered with before v3.8.1, so the dark appearance is unchanged.
+   */
+  const isLight = theme.name === 'light';
+  const cardGradient = isLight ? lightColors.balanceGradient : gradients.balance;
+  const cardEdgeColor = isLight ? lightColors.balanceBorder : palette.gold[500];
+  // Clear 1.5dp gold frame in light mode; the dark card keeps its 1dp gold edge.
+  const cardEdgeWidth = isLight ? 1.5 : components.balanceCard.borderWidth;
+  const headerText = isLight ? lightColors.onBalance : colors.onHeader;
+  const headerTextSub = isLight ? lightColors.onBalanceSub : colors.onHeaderMuted;
+  const chipSurface = isLight ? lightColors.balanceChip : colors.headerCard;
+  const chipEdge = isLight ? lightColors.balanceChipBorder : colors.headerCardAlt;
+  const accentText = isLight ? lightColors.onBalanceAccent : colors.gold;
+  // Net profit colors: a deeper green reads on the ivory gradient (the shared
+  // light income #0F7A49 measures 4.46 on the middle stop); dark stays exact.
+  const netPositive = isLight ? lightColors.onBalanceIncome : colors.income;
+  const netNegative = isLight ? lightColors.expense : colors.expense;
+  // Eye toggle control: frosted sand in light, the same translucent gold in dark.
+  const eyeSurface = theme.goldSoft;
+  const eyeEdge = isLight ? lightColors.goldBorder : colors.goldBorder;
   // الاتجاه من العقد وحده: `rowStyle` للصفوف و`textStyle` للنصوص — لا `direction` ثابت
   const { rowStyle, textStyle } = useAppLayout();
   // المحاذاة واتجاه الكتابة من `textStyle` (لغة التطبيق) — لا حرف اتجاه ثابت
@@ -287,7 +322,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
       }}
     >
       <LinearGradient
-        colors={gradients.balance}
+        colors={cardGradient}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[
@@ -298,34 +333,39 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
             minHeight,
             justifyContent: 'center',
             overflow: 'hidden',
-            borderWidth: components.balanceCard.borderWidth,
-            // الإطار الذهبي الوحيد في الشاشة — موحّد مع بطاقة المدّخرات الملكية:
-            // #D4AF37 بسماكة 1dp في الوضعين الفاتح والداكن
-            borderColor: palette.gold[500],
+            borderWidth: cardEdgeWidth,
+            // v3.8.1: light mode gets the clear #C9A449 gold frame at 1.5dp;
+            // dark keeps the previous #D4AF37 1dp edge exactly.
+            borderColor: cardEdgeColor,
           },
           cardShadow(theme),
         ]}
       >
-        {/* لمعة ذهبية داخلية علوية (≤ ١٣٪ شفافية) — لا تغطّي النص ولا تُحرّك الأرقام */}
-        <LinearGradient
-          colors={gradients.balanceHighlight}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: '46%',
-          }}
-        />
+        {/* لمعة ذهبية داخلية علوية (≤ ١٣٪ شفافية) — لا تغطّي النص ولا تُحرّك الأرقام.
+            v3.8.1: dark mode only — the Royal Ivory card stays pure gradient so its
+            documented contrast ratios hold against every stop. */}
+        {isLight ? null : (
+          <LinearGradient
+            colors={gradients.balanceHighlight}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: '46%',
+            }}
+          />
+        )}
 
         {/* الترويسة: العنوان + عدد الحسابات + زر العين */}
         <View style={{ ...rowStyle, alignItems: 'center', gap: spacing[2] }}>
           <Text
             style={{
-              color: colors.onHeaderMuted,
+              // v3.8.1: light mode reads on the ivory card, dark keeps onHeaderMuted
+              color: headerTextSub,
               fontSize: typeScale.label.fontSize,
               fontWeight: '800',
               flex: 1,
@@ -342,12 +382,12 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
               paddingHorizontal: spacing[2] + 2,
               paddingVertical: 4,
               borderRadius: radius.pill,
-              backgroundColor: colors.headerCard,
+              backgroundColor: chipSurface,
             }}
           >
             <Text
               style={{
-                color: colors.onHeader,
+                color: headerText,
                 fontSize: 10.5,
                 fontWeight: '800',
                 textAlign: alignText,
@@ -375,9 +415,9 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
               borderRadius: radius.pill,
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: colors.goldSoft,
+              backgroundColor: eyeSurface,
               borderWidth: 1,
-              borderColor: colors.goldBorder,
+              borderColor: eyeEdge,
               opacity: pressed ? 0.7 : 1,
             })}
           >
@@ -401,7 +441,8 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
         >
           <Text
             style={{
-              color: colors.onHeader,
+              // v3.8.1: light mode primary figure is dark emerald on ivory (#0B1914)
+              color: headerText,
               fontSize: amountSize,
               lineHeight: Math.round(amountSize * 1.22),
               fontWeight: '900',
@@ -420,7 +461,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
 
           <Text
             style={{
-              color: colors.onHeaderMuted,
+              color: headerTextSub,
               fontSize: typeScale.body.fontSize - 1,
               fontWeight: '700',
               textAlign: alignText,
@@ -442,7 +483,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
         <View style={{ ...rowStyle, alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <Text
             style={{
-              color: colors.onHeaderMuted,
+              color: headerTextSub,
               fontSize: typeScale.caption.fontSize,
               fontWeight: '700',
               textAlign: alignText,
@@ -454,7 +495,8 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
           </Text>
           <Text
             style={{
-              color: netMinor >= 0 ? colors.income : colors.expense,
+              // v3.8.1: light mode uses the deeper income green that reads on ivory
+              color: netMinor >= 0 ? netPositive : netNegative,
               fontSize: typeScale.caption.fontSize,
               fontWeight: '900',
               textAlign: alignText,
@@ -497,14 +539,14 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
                     paddingHorizontal: spacing[2],
                     paddingVertical: 5,
                     borderRadius: radius.pill,
-                    backgroundColor: colors.headerCard,
+                    backgroundColor: chipSurface,
                     borderWidth: 1,
-                    borderColor: colors.headerCardAlt,
+                    borderColor: chipEdge,
                   }}
                 >
                   <Text
                     style={{
-                      color: colors.onHeaderMuted,
+                      color: headerTextSub,
                       fontSize: 10,
                       fontWeight: '900',
                       textAlign: alignText,
@@ -516,7 +558,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
                   </Text>
                   <Text
                     style={{
-                      color: colors.onHeader,
+                      color: headerText,
                       fontSize: 10.5,
                       fontWeight: '800',
                       textAlign: alignText,
@@ -533,7 +575,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
                   {row.sharePct !== null && !hidden ? (
                     <Text
                       style={{
-                        color: colors.gold,
+                        color: accentText,
                         fontSize: 9.5,
                         fontWeight: '800',
                         textAlign: alignText,
@@ -563,12 +605,12 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
                   paddingHorizontal: spacing[2] + 2,
                   paddingVertical: 5,
                   borderRadius: radius.pill,
-                  backgroundColor: colors.headerCard,
+                  backgroundColor: chipSurface,
                 }}
               >
                 <Text
                   style={{
-                    color: colors.onHeader,
+                    color: headerText,
                     fontSize: 10.5,
                     fontWeight: '700',
                     textAlign: alignText,
@@ -589,12 +631,12 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
               paddingHorizontal: spacing[2] + 2,
               paddingVertical: 5,
               borderRadius: radius.pill,
-              backgroundColor: colors.headerCard,
+              backgroundColor: chipSurface,
             }}
           >
             <Text
               style={{
-                color: colors.onHeader,
+                color: headerText,
                 fontSize: 10.5,
                 fontWeight: '700',
                 textAlign: alignText,

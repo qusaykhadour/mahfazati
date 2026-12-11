@@ -268,6 +268,28 @@ export type ColorSchemeLight = ColorScheme & {
   readonly cardBorder: string;
   readonly controlBorder: string;
   readonly transfer: string;
+  // ── v3.8.1: light-mode balance card (Royal Ivory) — dedicated tokens ──
+  // These live beside (never replace) `gradient`/`onHeader` so SplashIntro's
+  // white-on-emerald light splash and the whole dark scheme stay untouched.
+  // Measured WCAG 2.2 ratios against the three gradient stops
+  // (#EBF3EF / #E3ECE6 / #F7F1E1):
+  //   onBalance       #0B1914  15.99 / 14.96 / 16.01  → AAA (>= 7:1, ~15:1 goal)
+  //   onBalanceSub    #3B5248   7.48 /  7.00 /  7.49  → AAA normal text
+  //   onBalanceAccent #856419   4.85 /  4.54 /  4.86  → AA normal text
+  //   onBalanceIncome #0B6B3F   5.83 /  5.46 /  5.84  → AA normal text. The
+  //     shared light income #0F7A49 measures only 4.46 on the middle stop, so
+  //     the net-profit figure on the card uses this deeper green (dark mode
+  //     keeps its exact semantic colors via the component's isLight branch).
+  //   balanceChip rgba(255,255,255,0.66): over every stop the composited chip
+  //     keeps onBalance >= 17.0, onBalanceSub >= 7.9, onBalanceAccent >= 5.1.
+  readonly balanceGradient: readonly [string, string, string];
+  readonly balanceBorder: string;
+  readonly onBalance: string;
+  readonly onBalanceSub: string;
+  readonly onBalanceAccent: string;
+  readonly onBalanceIncome: string;
+  readonly balanceChip: string;
+  readonly balanceChipBorder: string;
 };
 
 // نسب التباين المقاسة للوضع الفاتح
@@ -355,6 +377,18 @@ export const lightColors: ColorSchemeLight = {
   /** ذهبي عميق لرقم التحويل: 7.14 على الأبيض و6.04 على cardAlt */
   transfer: '#6E5415',
 
+  // ── v3.8.1 Royal Ivory balance card (light mode only) ────────
+  // Distinct from `gradient`/`onHeader` above, which keep serving SplashIntro.
+  // Border is a clear gold frame at 1.5dp (width applied by RoyalBalanceCard).
+  balanceGradient: ['#EBF3EF', '#E3ECE6', '#F7F1E1'],
+  balanceBorder: '#C9A449',
+  onBalance: '#0B1914',
+  onBalanceSub: '#3B5248',
+  onBalanceAccent: '#856419',
+  onBalanceIncome: '#0B6B3F',
+  balanceChip: 'rgba(255,255,255,0.66)',
+  balanceChipBorder: 'rgba(201,164,73,0.50)',
+
   // الترويسة فوق التدرّج الزمردي (يبقى داكناً في الوضع الفاتح أيضاً)
   onHeader: '#FFFFFF',
   headerCard: 'rgba(212,175,55,0.14)',
@@ -373,7 +407,9 @@ export const lightColors: ColorSchemeLight = {
     grid: 'rgba(11,25,20,0.10)',
   },
 
-  // تدرّج الترويسة/الرصيد: زمردي عميق يُقرأ عليه النصّ الأبيض (12.16 و8.68)
+  // تدرّج الترويسة/السبلاش: زمردي عميق يُقرأ عليه النصّ الأبيض (12.16 و8.68).
+  // ملاحظة v3.8.1: بطاقة الرصيد الفاتحة لم تعد تستهلك هذا التدرّج — انظر
+  // `balanceGradient` أعلاه (Royal Ivory)، حتى لا يتغيّر شكل السبلاش الفاتح.
   gradient: ['#0F3D2E', '#1B5540', '#24513F'] as const,
   // زر ذهبي متدرّج: كل محطاته تُقرأ بـonGold (12.10 / 8.58 / 6.22)
   goldButton: ['#F5D061', '#D4AF37', '#B89326'] as const,

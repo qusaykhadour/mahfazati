@@ -18,6 +18,7 @@ import {
   useAppLayout,
 } from '../components/ui';
 import { CURRENCIES, rateQuote, MAX_RATE } from '../lib/money';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getContentMaxWidth } from '../theme/design-tokens';
 import Constants from 'expo-constants';
 import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, type StoredBackup } from '../lib/backups';
@@ -177,6 +178,9 @@ export default function SettingsScreen() {
   const writingDir = textStyle.writingDirection;
   const { width } = useWindowDimensions();
   const contentMaxWidth = getContentMaxWidth(width);
+  // v3.8.1: هامش سفلي يحترم شريط الإيماءات — أزرار النسخ الاحتياطي/الاستعادة
+  // وآخر المحتوى لا تستقر تحت الـ gesture bar على التابلت/الهاتف.
+  const insets = useSafeAreaInsets();
   const {
     db,
     theme,
@@ -1157,7 +1161,7 @@ export default function SettingsScreen() {
             maxWidth: contentMaxWidth > 0 ? contentMaxWidth : undefined,
             alignSelf: 'center',
           }}
-          extraBottom={130}
+          extraBottom={Math.max(130, insets.bottom + 32)}
         >
           <Header title={t('settings.title')} subtitle={t('settings.subtitle')} showSettings={false} />
           {migrationStatus === 'done' ? (
@@ -2165,7 +2169,12 @@ export default function SettingsScreen() {
           </Card>
 
           <SectionTitle>{t('danger.title')}</SectionTitle>
-          <Card style={{ gap: 10 }}>
+          {/*
+            v3.8.1: مسافة أمان إضافية فوق منطقة الخطر — تفصل بصرياً عن حقول
+            إعداد الـ PIN وأزرار النسخ الاحتياطي أي فصل عادي (فجوة 14dp الافتراضية
+            + 10dp هنا)، وزر «Wipe all data» تدميري ولا يجب أن يقترب باللمس منها.
+          */}
+          <Card style={{ gap: 10, marginTop: 10 }}>
             {/* نطاق المسح صريح: المساحة الحالية فقط، لا بقية مساحات المستخدم */}
             <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('danger.scopeNote')}

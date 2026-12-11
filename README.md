@@ -4,7 +4,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-3.8.0-D4AF37?style=flat-square&labelColor=0B0F17)
+![Version](https://img.shields.io/badge/version-3.8.1-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
@@ -15,7 +15,7 @@
 ![License](https://img.shields.io/badge/license-Proprietary_All_Rights_Reserved-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v3.8.0-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Release](https://img.shields.io/badge/release-v3.8.1-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 [![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
 
 <br/>
@@ -121,7 +121,21 @@
 | 📱 | **تخطيط لوحي حقيقي** | `useResponsiveLayout` يصنّف الشاشة إلى **compact / medium / expanded**: شريط سفلي على الهاتف، و**Navigation Rail** على اللوحي (‏600dp فأكثر)، وتخطيط **Master-Detail** على الشاشات العريضة (‏768dp فأكثر) — مع RTL/LTR صحيحين بلا `forceRTL` |
 | ⚡ | **أربعة اختصارات للمشغّل** | ضغط مطوّل على أيقونة «محفظتي»: **مصروف · دخل · تحويل · بحث**. كل اختصار رابط عميق إلى شاشة داخلية فقط (`mahfazati://`)، **بلا مبلغ في الرابط وبلا حفظ تلقائي وبلا أي صلاحية جديدة**، و**LockGate** يبقى بوابة قبل كل شاشة |
 
-### 📦 الإصدار الحالي — 3.8.0 (`versionCode` 13)
+### 📦 الإصدار الحالي — 3.8.1 (`versionCode` 14)
+
+`3.8.1` هو **إصدار ضبط وإثبات**: صفر ميزة جديدة وصفر صلاحية وصفر نطاق شبكة، لكن كل شاشة التطبيق مرّ على تحقّق فعلي على **ثمانية أجهزة** في الفحص السحابي (هواتف ولوايح، أرشيفيتارات مختلفة، واتجاه RTL/LTR)، وصُلحت نتائج الفحص البصري واللمسي: بطاقة الرصيد تأخذ بهوية **الذهب الطارئ** في الوضع الفاتح وحدها (`Royal Ivory`) بتدرّج `#EBF3EF ← #E3ECE6 ← #F7F1E1` وإطار ذهبي `#C9A449` وتباين **AAA** حسب WCAG — والوضع الداكن `Royal Emerald` **لم يتغير**؛ وأُصلح تخطيط اللوحي على `1280×800` (نماذج تتفادى لوحة المفاتيح، وحواف آمنة لشريط الإيماءات حول أزرار النسخ والاستعادة)، ورُفع كل هدف لمسي إلى **48dp** في `Chip` و`Segmented`. وأُضيفت الوثيقة المجمّدة **`docs/09-recovery-key.md`** (مفتاح الاسترداد الطوارئ) كمواصفة معيارية لإصدار `3.9.0` القادم — **مواصفة فقط، بلا أي كود**.
+
+| البند | الحالة |
+|---|---|
+| رقم الإصدار | `3.8.1` مع `versionCode` **14** (كان `3.8.0` / `13`) — بلا تغيير في صيغة البيانات ولا في التشفير |
+| تحقّق سحابي على ٨ أجهزة | فحص فعلي على مصفوفة أجهزة (هاتف/لوحي، مقاييس مختلفة، عربي وإنجليزي) — النتائج المسجّلة في `CHANGELOG.md` |
+| بطاقة الرصيد — ذهب طارئ (فاتح) | تدرّج `#EBF3EF ← #E3ECE6 ← #F7F1E1` وإطار `#C9A449` وتباين **AAA**؛ الوضع الداكن `Royal Emerald` **بلا تغيير** |
+| اللوحي `1280×800` | نماذج لا تحجبها لوحة المفاتيح، وحواف آمنة لشريط الإيماءات على أزرار النسخ/الاستعادة |
+| أهداف لمس 48dp | `Chip` و`Segmented` صارا بحدّ أدنى 48dp في البعد الأصغر — لا هدف أصغر من إصبع على اللوحي |
+| المواصفة المجمّدة | `docs/09-recovery-key.md` — مفتاح الاسترداد الطوارئ لإصدار `3.9.0` (توثيق فقط) |
+| ما لا يفعله هذا الإصدار | لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا لمس للملفات المجمّدة (`crypt.ts` و`pin-crypto.ts` و`sqlite-crypto.ts`) |
+
+### 📦 الإصدار السابق — 3.8.0 (`versionCode` 13)
 
 `3.8.0` هو **إصدار القدرات**: ستّ ميزات جديدة كلها على جهازك وحده — مغلّف مفاتيح لقاعدة `SQLite` بمفتاح `PIN` وعامل جهاز (اختياري صريح عبر `keyEnvelopeV1`)، وقواعد استخراج بيانات تمنع النسخ السحابي والنقل بالكابل على أندرويد 12 فأحدث (`dataExtractionRules`)، ونسخ احتياطي ذرّي عبر `SAF` مع تذكير ذكي، وكاش جلسة ذاكري مع بحث عربي مُطبَّع وفهرس معكوس، ومنسّق أسعار صرف متعدد المصادر مع حارس إعادة التقييم/حذف الأصفار (بلا تطبيق تلقائي)، ومساعد إحصائي محلي 100% بلا إنترنت. صفر تبعيات وصلاحيات ونطاقات شبكة جديدة. أما `3.7.2` فكان الإصلاح الجذري (قفل `PIN` أولاً على كل جهاز، دخول فوري، عقد اتجاه `dir: 'ltr'`)، و`3.7.1` الإصلاح البصري والهندسي، و`3.7.0` أول إصدار موجّه إلى Play Console (رقم الحزمة `10`) ومادته الكاملة داخل [`docs/play-store/`](docs/play-store/).
 
@@ -182,6 +196,7 @@ cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 - **إصدار 3.7.1 (`versionCode` 11)**: إصلاح بصري وهندسي فقط — لوحة فاتحة جديدة إلى جانب الداكنة، وشعار `BrandLogo` موحّد في كل الشاشات، ونافذة اختيار لغة تظهر **عند أول تشغيل مرة واحدة فقط** (تُحفظ في الإعدادات ولا تظهر ثانياً)، واتجاه `RTL/LTR` مفروض برمجياً في كل شاشة ونافذة — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا تغيير في التشفير أو التخزين.
 - **إصدار 3.7.2 (`versionCode` 12)**: إصلاح جذري — **قفل التطبيق برمز PIN لا يشترط وجود بصمة على الجهاز** (البصمة خيار ثانوي يظهر فقط إن توفّرت وكانت مسجّلة)، وإلغاء شاشة عدّاد الدخول (مستخدم واحد يدخل فوراً)، وتثبيت نافذة اللغة مرة واحدة، وترجمة الأسماء الافتراضية **وقت العرض** بمعرّفها دون المساس بأي اسم عدّله المستخدم — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا تغيير في صيغة التخزين أو التشفير.
 - **إصدار 3.8.0 (`versionCode` 13)**: إصدار القدرات — **مغلّف مفاتيح `SQLite` بمفتاح `PIN` وعامل جهاز (اختياري صريح** عبر العلم `keyEnvelopeV1` المطفأ افتراضاً، والمفاتيح الأصلية لا تُبدَّل أبداً)، و**قواعد استخراج بيانات** (`plugins/withDataExtractionRules.js`) تمنع النسخ السحابي والنقل بالكابل على أندرويد 12 فأحدث باستثناء النطاقات الخمسة صراحةً، و**نسخ احتياطي ذرّي عبر `SAF`** بتذكير محلي حتمي، و**كاش جلسة ذاكري** يُفرغ مزامنةً عند القفل مع **بحث عربي مُطبَّع** وفهرس معكوس، و**منسّق أسعار متعدد المصادر** بإجماع وسيط وحارس إعادة تقييم **بلا تطبيق تلقائي**، و**مساعد إحصائي محلي 100%** (لا شبكة ولا رفع ولا خدمة خارجية) — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا لمس للملفات المجمّدة.
+- **إصدار 3.8.1 (`versionCode` 14)**: إصدار ضبط وإثبات — **تحقّق سحابي فعلي على ٨ أجهزة** (هواتف ولوايح، مقاييس وكثافات مختلفة، عربي وإنجليزي)، وبطاقة رصيد بهوية **الذهب الطارئ** في **الوضع الفاتح وحده** (تدرّج `#EBF3EF ← #E3ECE6 ← #F7F1E1` وإطار `#C9A449` وتباين **AAA** حسب WCAG) مع بقاء الوضع الداكن `Royal Emerald` **بلا تغيير**، وإصلاحات تخطيط اللوحي على `1280×800` (نماذج تتفادى لوحة المفاتيح، وحواف آمنة لشريط الإيماءات حول أزرار النسخ/الاستعادة)، و**48dp** كحدّ أدنى لأهداف اللمس في `Chip` و`Segmented`، والوثيقة المجمّدة `docs/09-recovery-key.md` (مفتاح الاسترداد الطوارئ، `3.9.0` — توثيق فقط بلا كود) — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا لمس للملفات المجمّدة.
 - **تشفير كامل قبل الكتابة** بمعيار AES-256 (وضع CTR مع مصادقة HMAC-SHA256)، والمفتاح داخل Android Keystore.
 - **قفل مزدوج**: رمز ٤–٦ أرقام (تجزئته فقط في SecureStore بـ`PBKDF2-HMAC-SHA256` و**100,000 دورة**) — **يُضبط ويعمل على أي جهاز بلا اشتراط بصمة** — وبصمة/وجه **اختيارية** كطبقة ثانية، وقفل **تصاعدي** ٣٠ ثانية ← دقيقتان ← ١٠ دقائق بعد ٥ محاولات.
 - **نسخ `.mfz` مشفّرة بعبارة مرور منفصلة عن الرمز** — ملف واحد لكل مستخدم، ترويسته مقروءة (`formatVersion: 2` و`kdfIterations: 150000`) وحمولته مشفّرة AES-256-CTR + HMAC-SHA256، ولا خادم ولا استعادة مفاتيح؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تبقى مقروءة.
@@ -253,7 +268,21 @@ An **proprietary** Android personal-finance app built for the Syrian context: it
 | 📱 | **Real tablet layout** | `useResponsiveLayout` classifies the screen as **compact / medium / expanded**: a bottom tab bar on phones, a **Navigation Rail** on tablets (600dp and up), and a **Master-Detail** split on wide screens (768dp and up) — with correct RTL/LTR and no `forceRTL` |
 | ⚡ | **Four launcher shortcuts** | Long-press the Mahfazati icon: **expense · income · transfer · search**. Each one is only a deep link into an in-app screen (`mahfazati://`) — **no amount in the link, no auto-save, no new permission** — and **LockGate** still stands in front of every screen |
 
-### 📦 Current release — 3.8.0 (`versionCode` 13)
+### 📦 Current release — 3.8.1 (`versionCode` 14)
+
+`3.8.1` is a **hardening and proof release**: no new feature, no new permission and no new network scope — but every screen went through a real verification pass on **eight devices** in the cloud QA matrix (phones and tablets, several density buckets, Arabic and English), and the visual and touch findings were fixed. The balance card now carries the **emergency-gold** identity in **light mode only** (`Royal Ivory`): a `#EBF3EF → #E3ECE6 → #F7F1E1` gradient with a `#C9A449` gold border and **WCAG AAA** contrast, while the dark `Royal Emerald` palette is **unchanged**. The `1280×800` tablet layout was corrected (forms that avoid the keyboard, gesture-bar-safe padding around the backup/restore buttons), and every `Chip` and `Segmented` touch target is now at least **48dp**. The frozen specification **`docs/09-recovery-key.md`** (the Emergency Recovery Key) also landed — **documentation only, no code**.
+
+| Item | Status |
+|---|---|
+| Version | `3.8.1` with `versionCode` **14** (was `3.8.0` / `13`) — no change to the data format or the base encryption |
+| Cloud QA on 8 devices | A real pass over a device matrix (phone/tablet, mixed densities, Arabic and English); the results are recorded in `CHANGELOG.md` |
+| Balance card — emergency gold (light) | `#EBF3EF → #E3ECE6 → #F7F1E1` gradient, `#C9A449` border, **AAA** contrast; the dark `Royal Emerald` mode is **unchanged** |
+| Tablet `1280×800` | Keyboard-avoiding forms, and gesture-bar-safe padding on the backup/restore buttons |
+| 48dp touch targets | `Chip` and `Segmented` now have a 48dp minimum on their smaller axis — no target smaller than a fingertip on a tablet |
+| Frozen spec | `docs/09-recovery-key.md` — the Emergency Recovery Key for `3.9.0` (documentation only) |
+| What this release does not do | no new permission, no new network scope, no data collection, and no touch on the frozen files (`crypt.ts`, `pin-crypto.ts`, `sqlite-crypto.ts`) |
+
+### 📦 Previous release — 3.8.0 (`versionCode` 13)
 
 `3.8.0` is the **capabilities release**: six new features, all on your device alone — an optional two-factor **key envelope** for the `SQLite` database key (`PIN` + a device key in `SecureStore`, off by default behind `keyEnvelopeV1`), **data-extraction rules** that block cloud backup and cable device-transfer on Android 12+ (`dataExtractionRules`), an **atomic SAF backup** writer with a deterministic local nudge, a **memory-only session cache** with a **normalised Arabic search** over an inverted index, a **multi-source rate orchestrator** with median consensus and a currency-reform guard that never applies anything automatically, and a **100% offline statistical assistant**. Zero new dependencies, permissions or network scopes. `3.7.2` was the root-cause release (PIN-first lock on every device, instant entry, `dir: 'ltr'` contract); `3.7.1` the visual overhaul; `3.7.0` the first Play-Console-ready release (bundle number `10`), with its full material under [`docs/play-store/`](docs/play-store/).
 
@@ -343,6 +372,7 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 | [`CHANGELOG.md`](CHANGELOG.md) | Version-by-version history |
 | [`PROJECT_HANDOVER.md`](PROJECT_HANDOVER.md) | Full engineering handover for any future maintainer |
 | [`docs/`](docs/) | Workplan, decisions, progress log, file map, AI-agent system prompts |
+| [`docs/09-recovery-key.md`](docs/09-recovery-key.md) | Frozen v3.9.0 spec: the printed **Emergency Recovery Key** (160-bit, Base32 Crockford, an independent Recovery Slot) — documentation only, no code |
 | [`docs/play-store/`](docs/play-store/) | Google Play package: bilingual listing copy, data-safety CSV, reviewer appeal template |
 | [`docs/index.html`](docs/index.html) | Official GitHub Pages site (privacy policy, data deletion and recovery guide, Arabic) |
 
@@ -357,6 +387,7 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 - **3.7.1 (`versionCode` 11)**: a visual and layout release only — a new light palette beside the dark one, one `BrandLogo` across every screen, a language chooser shown **once on the very first launch** (stored in settings and never shown again), and `RTL/LTR` forced in code on every screen and modal. No new permission, no new network scope, no data collection, no change to encryption or storage.
 - **3.7.2 (`versionCode` 12)**: a root-cause release — **the app lock is PIN-based and does not require a biometric sensor on the device** (the fingerprint/face row appears only when the hardware exists and is enrolled), the entry countdown screen is gone (one user enters instantly), the language chooser is persisted once per installation, and the default account/category names are translated at display time without touching any name the user edited. No new permission, no new network scope, no data collection, and no change to the storage format or the encryption.
 - **3.8.0 (`versionCode` 13)**: the capabilities release — an **optional two-factor key envelope** for the database key (`PIN` + a device key, off by default behind `keyEnvelopeV1`; the original keys are never replaced), **data-extraction rules** (`plugins/withDataExtractionRules.js`) that exclude all five domains from cloud backup and device transfer on Android 12+, an **atomic SAF backup** writer with a deterministic local nudge, a **memory-only session cache** flushed synchronously on lock plus a **normalised Arabic search** over an inverted index, a **multi-source rate orchestrator** with median consensus and a reform guard that never applies automatically, and a **100% offline statistical assistant** (no network, no upload, no external service). No new permission, no new network scope, no data collection, and no touch on the frozen files.
+- **3.8.1 (`versionCode` 14)**: a hardening and proof release — a **real cloud verification pass on 8 devices** (phones and tablets, mixed densities, Arabic and English), a balance card with the **emergency-gold** identity in **light mode only** (a `#EBF3EF → #E3ECE6 → #F7F1E1` gradient, a `#C9A449` border and **AAA** WCAG contrast) with the dark `Royal Emerald` mode **unchanged**, `1280×800` tablet fixes (keyboard-avoiding forms, gesture-bar-safe padding around the backup/restore buttons), a **48dp** minimum for `Chip` and `Segmented` touch targets, and the frozen `docs/09-recovery-key.md` spec (the Emergency Recovery Key for `3.9.0` — documentation only, no code). No new permission, no new network scope, no data collection, and no touch on the frozen files.
 - **Everything is encrypted before it touches disk** with AES-256 (CTR + HMAC-SHA256 authentication), keyed from the Android Keystore.
 - **Dual lock**: a 4–6 digit PIN whose hash alone lives in SecureStore (`PBKDF2-HMAC-SHA256`, **100,000 rounds**) — **set and used on any device, with no biometric requirement** — plus **optional** fingerprint/face as a second layer, and an **escalating lockout** (30 s → 2 min → 10 min after 5 failures).
 - **`.mfz` backups are encrypted with a passphrase separate from the PIN** — one file per user (`formatVersion: 2`, `kdfIterations: 150000`), readable header, AES-256-CTR + HMAC-SHA256 payload, no server and no key recovery; 3.2.x / 3.3.0 files with 12000 iterations still restore.
