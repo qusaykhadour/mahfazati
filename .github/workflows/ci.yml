@@ -483,9 +483,13 @@ jobs:
           listing="$(unzip -l "$apk")"
           # Diagnostics: which lib/ ABIs are actually packaged in the APK
           found_abis="$(printf '%s\n' "$listing" | awk '$4 ~ /^lib\// { split($4, a, "/"); print a[2] }' | sort -u | tr '\n' ' ')"
-          printf '%s\n' "$listing" | grep -q 'lib/x86_64/libreactnative.so' \
+          # SIGPIPE-safe checks: under "set -o pipefail", "printf ... | grep -q" can
+          # report a FALSE miss — grep -q exits at the first match and printf then dies
+          # on the closed pipe (141), which pipefail propagates even though the lib IS
+          # listed. Here-strings read from a variable, so no pipe, no SIGPIPE.
+          grep -q 'lib/x86_64/libreactnative.so' <<<"$listing" \
             || fail "lib/x86_64/libreactnative.so missing from $apk — ABIs found: ${found_abis:-<none>}"
-          printf '%s\n' "$listing" | grep -q 'lib/arm64-v8a/libreactnative.so' \
+          grep -q 'lib/arm64-v8a/libreactnative.so' <<<"$listing" \
             || fail "lib/arm64-v8a/libreactnative.so missing from $apk — ABIs found: ${found_abis:-<none>}"
           echo "QA APK verified: x86_64 + arm64-v8a present (ABIs found: ${found_abis:-<none>})"
           # Stage with the FIXED file name the QA downloader expects
