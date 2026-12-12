@@ -82,6 +82,25 @@ export {
   type SealRecoveryKeyInput,
 } from './recovery-slot';
 
+/* Atomic per-space storage of the slot (expo-secure-store) — WS-G2 */
+export {
+  RECOVERY_META_KEY_SUFFIX,
+  RECOVERY_SLOT_KEY_SUFFIX,
+  RecoveryStoreError,
+  isRecoveryStoreError,
+  loadRecoverySlotMetadata,
+  provisionRecoveryKey,
+  recoverKeyRingWithRecoveryKey,
+  recoveryStorageKeyNames,
+  revokeRecoveryKey,
+  rotateRecoveryKey,
+  type PinVerifier,
+  type ProvisionedRecoveryKey,
+  type RecoverySlotMetadata,
+  type RecoveryStorageKeyNames,
+  type RecoveryStoreErrorCode,
+} from './recovery-store';
+
 /* Byte helpers are exported because the UI layer needs base64/hex for the slot record */
 export {
   concatBytes,
