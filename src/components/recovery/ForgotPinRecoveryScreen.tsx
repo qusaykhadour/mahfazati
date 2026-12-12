@@ -1,6 +1,6 @@
 /**
  * ForgotPinRecoveryScreen — standalone "I forgot my PIN, recover with the paper key"
- * screen (WS-H1, v3.9.0)
+ * screen (WS-H1, v3.9.0 — wired in WS-H2)
  *
  * Flow (docs/09-recovery-key.md §5.2):
  *   1. eight fields (5 Crockford characters each) with Latin-only input,
@@ -14,9 +14,12 @@
  *      through `rotateRecoveryKey` and the fresh key is shown once with the
  *      reassurance that the encrypted records were never rewritten.
  *
- * Self-contained by design: it does not touch `settings.tsx`, `LockGate.tsx`,
- * `package.json` or the three frozen crypto files. `onApplyNewPin` is the only
- * persistence door — this screen never writes a PIN or a KeyRing itself.
+ * `onApplyNewPin` is the only persistence door — this screen never writes a PIN or
+ * a KeyRing itself. In WS-H2 the host behind that door is
+ * `applyRecoveredSpaceKeyAndPin`, which refuses a KeyRing that does not match this
+ * device's stored space keys before writing anything.
+ *
+ * Every string comes from `useI18n()` (`recovery.*` keys, identical in `ar`/`en`).
  *
  * The recovered KeyRing buffer is handed to `onApplyNewPin` and is deliberately
  * NOT zeroized here: the host may keep that reference as the active space key,
@@ -31,6 +34,7 @@ import {
   PIN_MIN_LENGTH,
   validatePinFormat,
 } from '../../lib/pin-crypto';
+import { useI18n } from '../../lib/i18n';
 import { SafeClipboard, useTemporaryClipboard } from '../../lib/safe-clipboard';
 import { useScreenCaptureGuard } from '../../lib/safe-screen-capture';
 import {
@@ -69,41 +73,59 @@ const GROUP_COLUMNS_TABLET = 4;
 const GROUP_COLUMNS_PHONE = 2;
 const TABLET_BREAKPOINT = 768;
 
-/** Arabic-first copy (see the file header for the i18n migration note). */
-const COPY = {
-  title: 'استعادة رمز PIN',
-  intro:
-    'أدخل مفتاح الطوارئ الورقي كاملاً: 8 مجموعات × 5 محارف. تُطبَّع الأرقام العربية والفارسية تلقائياً، والتدقيق يحدث قبل أي محاولة فكّ تغليف.',
-  paste: 'لصق المفتاح كاملاً',
-  pasteEmpty: 'الحافظة فارغة أو غير متاحة — الصق المفتاح أو أدخله يدوياً.',
-  pasteDone: 'تم لصق المفتاح كاملاً — راجعه ثم تابع.',
-  submit: 'فكّ المفتاح واستعد الوصول',
-  working: 'جارٍ تدقيق المفتاح وفكّ التغليف…',
-  workingNote: 'كل شيء على هذا الجهاز — لا خادم ولا اتصال.',
-  newPinTitle: 'اختر رمز PIN جديداً',
-  newPinNote: `رمز من ${PIN_MIN_LENGTH} إلى ${PIN_MAX_LENGTH} أرقام. يعمل على أي جهاز، ولا يعتمد على وجود مستشعر بصمة.`,
-  newPinLabel: 'رمز PIN الجديد',
-  confirmLabel: 'تأكيد الرمز الجديد',
-  pinInvalid: `أدخل أرقاماً فقط، من ${PIN_MIN_LENGTH} إلى ${PIN_MAX_LENGTH} رقماً.`,
-  pinMismatch: 'الرمزان غير متطابقين.',
-  noKeyRing: 'لا يوجد مفتاح مستعاد في الذاكرة — أعد إدخال مفتاح الورق.',
-  applyPin: 'تعيين الرمز ومتابعة',
-  rotating: 'جارٍ تعيين الرمز وتدوير مفتاح الورق…',
-  dataSafe:
-    'بياناتك المشفّرة سليمة 100%: الاستعادة أعادت فتح نفس مفتاح التشفير، ولم تُعَد كتابة أي سجل ولم يُفقد أي شيء.',
-  newKeyTitle: 'مفتاح الورق الجديد',
-  newKeyNote: 'ورقتك القديمة أصبحت بلا قيمة بعد التدوير — احفظ هذه الورقة الجديدة في مكان خاص.',
-  rotateFailedTitle: 'تمت الاستعادة، وفشل تدوير الورق',
-  rotateFailedBody:
-    'أُعيد الوصول إلى بياناتك وحُفظ رمز PIN الجديد، لكن تدوير مفتاح الورق لم يكتمل. مفتاحك القديم ما زال صالحاً — أعد المحاولة الآن أو لاحقاً من الإعدادات.',
-  retryRotation: 'إعادة محاولة تدوير مفتاح الورق',
-  finish: 'إنهاء',
-  cancel: 'إلغاء',
-  copied: 'منسوخ — يُمسح بعد',
-  copy: 'نسخ مؤقت لمدة 60 ثانية',
-  copyUnavailable: 'النسخ غير متاح على هذا الجهاز — انقل المفتاح يدوياً.',
-  readHint: 'المجموعات مرقّمة من 1 إلى 8، وتُقرأ من اليسار إلى اليمين.',
-} as const;
+/** Every string of this screen, resolved from the active locale (WS-H2). */
+function buildCopy(t: (key: string, vars?: Record<string, string | number>) => string) {
+  return {
+    title: t('recovery.forgot.title'),
+    intro: t('recovery.forgot.intro'),
+    paste: t('recovery.forgot.paste'),
+    pasteEmpty: t('recovery.forgot.pasteEmpty'),
+    pasteDone: t('recovery.forgot.pasteDone'),
+    pastePartial: (n: number, total: number) => t('recovery.forgot.pastePartial', { n, total }),
+    keyIncomplete: (n: number, total: number) => t('recovery.forgot.keyIncomplete', { n, total }),
+    keyLength: t('recovery.error.keyLength', { total: RECOVERY_PRINTED_CHARS }),
+    submit: t('recovery.forgot.submit'),
+    working: t('recovery.forgot.working'),
+    workingNote: t('recovery.forgot.workingNote'),
+    newPinTitle: t('recovery.forgot.newPinTitle'),
+    newPinNote: t('recovery.forgot.newPinNote', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH }),
+    newPinLabel: t('recovery.forgot.newPinLabel'),
+    confirmLabel: t('recovery.forgot.confirmLabel'),
+    pinInvalid: t('recovery.pinInvalid', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH }),
+    pinMismatch: t('recovery.pinMismatch'),
+    noKeyRing: t('recovery.forgot.noKeyRing'),
+    applyPin: t('recovery.forgot.applyPin'),
+    dataSafe: t('recovery.forgot.dataSafe'),
+    newKeyTitle: t('recovery.forgot.newKeyTitle'),
+    newKeyNote: t('recovery.forgot.newKeyNote'),
+    rotateFailedTitle: t('recovery.forgot.rotateFailedTitle'),
+    rotateFailedBody: t('recovery.forgot.rotateFailedBody'),
+    retryRotation: t('recovery.forgot.retryRotation'),
+    pinSaveFailed: t('recovery.forgot.pinSaveFailed'),
+    spaceMismatch: t('recovery.forgot.spaceMismatch'),
+    finish: t('recovery.finish'),
+    cancel: t('common.cancel'),
+    copied: (secondsLeft: number) => t('recovery.clipboard.copiedSeconds', { n: secondsLeft }),
+    copy: t('recovery.clipboard.copy'),
+    copyUnavailable: t('recovery.clipboard.unavailable'),
+    readHint: t('recovery.key.readHint'),
+    groupLabel: (index: number) => `${t('recovery.challenge.group')} ${index}`,
+    // error surface used by describeRecoveryError
+    keyEmpty: t('recovery.error.keyEmpty'),
+    keyExcludedU: t('recovery.error.keyExcludedU'),
+    keyInvalidChar: t('recovery.error.keyInvalidChar'),
+    keyCheckFailed: t('recovery.error.keyCheckFailed'),
+    keyInvalid: t('recovery.error.keyInvalid'),
+    slotMissing: t('recovery.error.slotMissing'),
+    storageUnavailable: t('recovery.error.storageUnavailable'),
+    invalidSpace: t('recovery.error.invalidSpace'),
+    slotCorrupt: t('recovery.error.slotCorrupt'),
+    slotForeign: t('recovery.error.slotForeign'),
+    unlockFailed: t('recovery.error.unlockFailed'),
+  };
+}
+
+type RecoveryCopy = ReturnType<typeof buildCopy>;
 
 type RecoveryStep = 'key' | 'working' | 'newPin' | 'rotating' | 'done';
 
@@ -138,42 +160,42 @@ function groupStatus(value: string, groupIndex: number): GroupFieldStatus {
   }
 }
 
-function describeRecoveryError(error: unknown): string {
+function describeRecoveryError(error: unknown, copy: RecoveryCopy): string {
   if (isRecoveryKeyError(error)) {
     switch (error.code) {
       case 'empty':
-        return 'لم تُدخل أي محرف.';
+        return copy.keyEmpty;
       case 'wrong-length':
-        return `المفتاح غير كامل — يجب أن يكون ${RECOVERY_PRINTED_CHARS} محرفاً.`;
+        return copy.keyLength;
       case 'excluded-u':
-        return 'الحرف U غير موجود في مفتاح الاسترداد — راجع الورقة.';
+        return copy.keyExcludedU;
       case 'invalid-character':
-        return 'أحد المحارف ليس من أبجدية المفتاح (Base32 Crockford).';
+        return copy.keyInvalidChar;
       case 'check-failed':
-        return 'فشل تدقيق mod-37 — أحد المحارف مكتوب خطأً.';
+        return copy.keyCheckFailed;
       default:
-        return 'المفتاح غير صحيح.';
+        return copy.keyInvalid;
     }
   }
   if (isRecoveryStoreError(error)) {
     switch (error.code) {
       case 'slot-missing':
-        return 'لا يوجد مفتاح طوارئ محفوظ لهذه المساحة على هذا الجهاز.';
+        return copy.slotMissing;
       case 'storage-unavailable':
-        return 'مخزن الجهاز الآمن غير متاح الآن — أعد المحاولة.';
+        return copy.storageUnavailable;
       case 'invalid-space-id':
-        return 'معرّف المساحة غير صالح.';
+        return copy.invalidSpace;
       case 'metadata-malformed':
       case 'verification-failed':
-        return 'سجلّ مفتاح الطوارئ على هذا الجهاز تالف — تعذّر فتحه.';
+        return copy.slotCorrupt;
       default:
-        return 'تعذّر فكّ المفتاح على هذا الجهاز.';
+        return copy.unlockFailed;
     }
   }
   if (isRecoverySlotError(error)) {
-    return 'سجلّ مفتاح الطوارئ على هذا الجهاز غير صالح أو لا ينتمي لهذه المساحة.';
+    return copy.slotForeign;
   }
-  return 'تعذّر فكّ المفتاح على هذا الجهاز.';
+  return copy.unlockFailed;
 }
 
 export function ForgotPinRecoveryScreen({
@@ -185,6 +207,8 @@ export function ForgotPinRecoveryScreen({
   const theme = useTheme();
   const layout = useAppLayout();
   const { textAlign: alignText, writingDirection } = layout;
+  const { t } = useI18n();
+  const copy = React.useMemo(() => buildCopy(t), [t]);
   const { width } = useWindowDimensions();
   const columns = width >= TABLET_BREAKPOINT ? GROUP_COLUMNS_TABLET : GROUP_COLUMNS_PHONE;
 
@@ -244,7 +268,7 @@ export function ForgotPinRecoveryScreen({
     const text = await SafeClipboard.readText();
     const normalized = normalizeRecoveryInput(text ?? '');
     if (normalized.length === 0) {
-      setNotice(COPY.pasteEmpty);
+      setNotice(copy.pasteEmpty);
       return;
     }
     const keyChars = normalized.slice(0, RECOVERY_PRINTED_CHARS);
@@ -255,8 +279,8 @@ export function ForgotPinRecoveryScreen({
     setKeyError(null);
     setNotice(
       keyChars.length === RECOVERY_PRINTED_CHARS
-        ? COPY.pasteDone
-        : `اللصق أعطى ${keyChars.length} من ${RECOVERY_PRINTED_CHARS} محرفاً — أكمل الباقي يدوياً.`
+        ? copy.pasteDone
+        : copy.pastePartial(keyChars.length, RECOVERY_PRINTED_CHARS)
     );
   }, []);
 
@@ -270,7 +294,7 @@ export function ForgotPinRecoveryScreen({
           .filter((value) => value > 0)
       );
       setKeyError(
-        `المفتاح غير مكتمل: ${joined.length} من ${RECOVERY_PRINTED_CHARS} محرفاً — أكمل المجموعات الناقصة.`
+        copy.keyIncomplete(joined.length, RECOVERY_PRINTED_CHARS)
       );
       return;
     }
@@ -289,7 +313,7 @@ export function ForgotPinRecoveryScreen({
       if (isRecoveryKeyError(error) && error.groupIndex !== null) {
         setBadGroups([error.groupIndex]);
       }
-      setKeyError(describeRecoveryError(error));
+      setKeyError(describeRecoveryError(error, copy));
       setStep('key');
     }
   }, [fields, spaceId, step]);
@@ -322,15 +346,15 @@ export function ForgotPinRecoveryScreen({
   const applyNewPin = React.useCallback(async () => {
     const keyRing = keyRingRef.current;
     if (!keyRing) {
-      setPinError(COPY.noKeyRing);
+      setPinError(copy.noKeyRing);
       return;
     }
     if (!validatePinFormat(newPin)) {
-      setPinError(COPY.pinInvalid);
+      setPinError(copy.pinInvalid);
       return;
     }
     if (newPin !== confirmPin) {
-      setPinError(COPY.pinMismatch);
+      setPinError(copy.pinMismatch);
       return;
     }
     setPinError(null);
@@ -339,7 +363,7 @@ export function ForgotPinRecoveryScreen({
       await onApplyNewPin(keyRing, newPin);
     } catch {
       if (!mountedRef.current) return;
-      setPinError('تعذّر حفظ رمز PIN الجديد — لم يتغيّر شيء، أعد المحاولة.');
+      setPinError(copy.pinSaveFailed);
       setStep('newPin');
       return;
     }
@@ -429,7 +453,7 @@ export function ForgotPinRecoveryScreen({
                       writingDirection,
                     }}
                   >
-                    {`المجموعة ${index + 1}`}
+                    {copy.groupLabel(index + 1)}
                   </Text>
                   <TextInput
                     ref={(node) => {
@@ -444,7 +468,7 @@ export function ForgotPinRecoveryScreen({
                     autoComplete="off"
                     spellCheck={false}
                     maxLength={5}
-                    accessibilityLabel={`المجموعة ${index + 1}`}
+                    accessibilityLabel={copy.groupLabel(index + 1)}
                     style={[
                       fieldBase,
                       {
@@ -468,9 +492,9 @@ export function ForgotPinRecoveryScreen({
 
   const renderKeyStep = () => (
     <>
-      <SectionTitle>{COPY.title}</SectionTitle>
+      <SectionTitle>{copy.title}</SectionTitle>
       <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 21, textAlign: alignText, writingDirection }}>
-        {COPY.intro}
+        {copy.intro}
       </Text>
       <Card style={{ gap: spacing[3] }}>
         {renderKeyFields()}
@@ -484,10 +508,10 @@ export function ForgotPinRecoveryScreen({
             {notice}
           </Text>
         ) : null}
-        <Btn label={COPY.paste} variant="soft" icon="📋" onPress={() => void pasteWholeKey()} />
+        <Btn label={copy.paste} variant="soft" icon="📋" onPress={() => void pasteWholeKey()} />
       </Card>
-      <Btn label={COPY.submit} onPress={() => void submitKey()} icon="🔓" />
-      <Btn label={COPY.cancel} variant="ghost" onPress={onCancel} />
+      <Btn label={copy.submit} onPress={() => void submitKey()} icon="🔓" />
+      <Btn label={copy.cancel} variant="ghost" onPress={onCancel} />
     </>
   );
 
@@ -495,23 +519,23 @@ export function ForgotPinRecoveryScreen({
     <Card style={{ gap: spacing[4], alignItems: 'center', paddingVertical: spacing[8] }}>
       <ActivityIndicator color={theme.primary} size="large" />
       <Text style={{ color: theme.text, fontSize: 15, fontWeight: '800', textAlign: 'center', writingDirection }}>
-        {COPY.working}
+        {copy.working}
       </Text>
       <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'center', writingDirection }}>
-        {COPY.workingNote}
+        {copy.workingNote}
       </Text>
     </Card>
   );
 
   const renderNewPin = () => (
     <>
-      <SectionTitle>{COPY.newPinTitle}</SectionTitle>
+      <SectionTitle>{copy.newPinTitle}</SectionTitle>
       <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 21, textAlign: alignText, writingDirection }}>
-        {COPY.newPinNote}
+        {copy.newPinNote}
       </Text>
       <Card style={{ gap: spacing[3] }}>
         <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
-          {COPY.newPinLabel}
+          {copy.newPinLabel}
         </Text>
         <TextInput
           value={newPin}
@@ -524,11 +548,11 @@ export function ForgotPinRecoveryScreen({
           secureTextEntry
           keyboardType="number-pad"
           maxLength={PIN_MAX_LENGTH}
-          accessibilityLabel={COPY.newPinLabel}
+          accessibilityLabel={copy.newPinLabel}
           style={[pinFieldBase, { borderColor: pinError ? theme.danger : (theme.cardBorder ?? theme.border) }]}
         />
         <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
-          {COPY.confirmLabel}
+          {copy.confirmLabel}
         </Text>
         <TextInput
           value={confirmPin}
@@ -541,7 +565,7 @@ export function ForgotPinRecoveryScreen({
           secureTextEntry
           keyboardType="number-pad"
           maxLength={PIN_MAX_LENGTH}
-          accessibilityLabel={COPY.confirmLabel}
+          accessibilityLabel={copy.confirmLabel}
           style={[pinFieldBase, { borderColor: pinError ? theme.danger : (theme.cardBorder ?? theme.border) }]}
         />
         {pinError ? (
@@ -549,7 +573,7 @@ export function ForgotPinRecoveryScreen({
             {pinError}
           </Text>
         ) : null}
-        <Btn label={COPY.applyPin} onPress={() => void applyNewPin()} icon="✓" />
+        <Btn label={copy.applyPin} onPress={() => void applyNewPin()} icon="✓" />
       </Card>
     </>
   );
@@ -559,21 +583,21 @@ export function ForgotPinRecoveryScreen({
       <>
         <Card tone="primary" style={{ gap: spacing[3], borderRadius: radius.cardLarge, padding: spacing[5] }}>
           <Text style={{ color: theme.onPrimary, fontSize: 19, fontWeight: '900', textAlign: alignText, writingDirection }}>
-            {COPY.dataSafe}
+            {copy.dataSafe}
           </Text>
         </Card>
-        <SectionTitle>{COPY.newKeyTitle}</SectionTitle>
+        <SectionTitle>{copy.newKeyTitle}</SectionTitle>
         <Card style={{ gap: spacing[3], borderColor: theme.gold }}>
           <RecoveryKeyGroups groups={renderedGroups} highlightedGroups={[]} />
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection }}>
-            {COPY.readHint}
+            {copy.readHint}
           </Text>
           <Text style={{ color: theme.gold, fontSize: 12.5, fontWeight: '800', lineHeight: 20, textAlign: alignText, writingDirection }}>
-            {COPY.newKeyNote}
+            {copy.newKeyNote}
           </Text>
         </Card>
         <Btn
-          label={clipboard.copied ? `${COPY.copied} ${clipboard.secondsLeft} ثانية` : COPY.copy}
+          label={clipboard.copied ? copy.copied(clipboard.secondsLeft) : copy.copy}
           variant={clipboard.copied ? 'soft' : 'primary'}
           icon={clipboard.copied ? '⏳' : '📋'}
           onPress={clipboard.copy}
@@ -583,37 +607,37 @@ export function ForgotPinRecoveryScreen({
         ) : null}
         {clipboard.unavailable ? (
           <Text style={{ color: theme.danger, fontSize: 12.5, textAlign: alignText, writingDirection }}>
-            {COPY.copyUnavailable}
+            {copy.copyUnavailable}
           </Text>
         ) : null}
-        <Btn label={COPY.finish} onPress={finish} />
+        <Btn label={copy.finish} onPress={finish} />
       </>
     ) : (
       <>
         <Card style={{ gap: spacing[3], borderColor: theme.danger }}>
           <Text style={{ color: theme.danger, fontSize: 17, fontWeight: '900', textAlign: alignText, writingDirection }}>
-            {COPY.rotateFailedTitle}
+            {copy.rotateFailedTitle}
           </Text>
           <Text style={{ color: theme.text, fontSize: 13, lineHeight: 21, textAlign: alignText, writingDirection }}>
-            {COPY.rotateFailedBody}
+            {copy.rotateFailedBody}
           </Text>
         </Card>
         <Btn
-          label={COPY.retryRotation}
+          label={copy.retryRotation}
           onPress={() => {
             const keyRing = keyRingRef.current;
             if (keyRing) void rotateKey(keyRing);
           }}
           icon="🔄"
         />
-        <Btn label={COPY.finish} variant="ghost" onPress={finish} />
+        <Btn label={copy.finish} variant="ghost" onPress={finish} />
       </>
     );
 
   return (
     <Screen keyboardAvoiding>
       <BackBar
-        title={COPY.title}
+        title={copy.title}
         onBack={step === 'working' || step === 'rotating' ? () => undefined : handleBack}
       />
       {step === 'key' ? renderKeyStep() : null}

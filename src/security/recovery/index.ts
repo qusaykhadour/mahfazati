@@ -94,6 +94,8 @@ export {
   recoveryStorageKeyNames,
   revokeRecoveryKey,
   rotateRecoveryKey,
+  setAnnualReminderEnabled,
+  hasRecoveryKey,
   type PinVerifier,
   type ProvisionedRecoveryKey,
   type RecoverySlotMetadata,
@@ -118,3 +120,36 @@ export {
   randomBytes,
   type RandomBytesFn,
 } from './random';
+
+/* Flow policy: the PIN-only gate and the opt-in annual reminder - WS-H2 */
+export {
+  RECOVERY_CHALLENGE_GROUP_COUNT,
+  RECOVERY_CHALLENGE_GROUP_SIZE,
+  RECOVERY_REMINDER_DAYS,
+  RECOVERY_REMINDER_MS,
+  RecoveryFlowError,
+  formatGroupNumbers,
+  isRecoveryFlowError,
+  pickRecoveryChallengeGroups,
+  recoveryReminderDue,
+  recoveryReminderState,
+  runPinGatedRecoveryAction,
+  verifyRecoveryChallenge,
+  type PinGatedRecoveryAction,
+  type RecoveryChallengeResult,
+  type RecoveryFlowErrorCode,
+  type RecoveryGatedAction,
+  type RecoveryPinVerifier,
+  type RecoveryReminderMetadata,
+  type RecoveryReminderState,
+} from './recovery-flow';
+
+/* Host glue: the live Space KeyRing and the new-PIN hand-off - WS-H2 */
+export {
+  RecoveryHostError,
+  applyRecoveredSpaceKeyAndPin,
+  hasRecoveryGatePin,
+  isRecoveryHostError,
+  loadSpaceKeyRing,
+  type RecoveryHostErrorCode,
+} from './recovery-host';

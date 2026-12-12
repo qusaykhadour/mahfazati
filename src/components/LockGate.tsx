@@ -5,6 +5,9 @@ import { Btn, useAppLayout, useTheme } from './ui';
 import { BrandLogo } from './BrandLogo';
 import { UserGate } from './UserGate';
 import { UndoSnackbar } from './UndoSnackbar';
+import ForgotPinRecoveryScreen from './recovery/ForgotPinRecoveryScreen';
+import { applyRecoveredSpaceKeyAndPin, hasRecoveryKey } from '../security/recovery';
+import { getProfileScope } from '../lib/storage';
 import {
   AUTO_LOCK_MS,
   authenticate,
@@ -215,6 +218,19 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const [pinMsg, setPinMsg] = useState<{ kind: 'wrong' | 'locked'; n: number } | null>(null);
   /** ساعة العد التنازلي (تُحدَّث كل ثانية أثناء القفل المؤقت) */
   const [nowTick, setNowTick] = useState(() => Date.now());
+  /**
+   * 🗝️ مسار «نسيت رمز PIN؟» (WS-H2): شاشة استعادة بمفتاح الطوارئ فوق شاشة القفل.
+   * لا تُبنى إلا بضغطة صريحة، ولا تُفتح تلقائياً أبداً، والقفل يبقى قائماً حتى
+   * ينجح الاسترداد فعلياً (`onApplyNewPin`).
+   */
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  /**
+   * هل توجد فتحة مفتاح طوارئ محفوظة لهذه المساحة؟ يحدد نص الزر التوضيحي فقط:
+   * وجود المفتاح = دعوة مباشرة للاسترداد، وغيابه = إرشاد لإنشائه من الإعدادات.
+   */
+  const [recoveryKeyAvailable, setRecoveryKeyAvailable] = useState(false);
+  /** معرّف المساحة النشطة — مصدره `getProfileScope` بعد اكتمال الإقلاع */
+  const [recoverySpaceId, setRecoverySpaceId] = useState('');
 
   /**
    * عقد توفّر القفل الوحيد (`computeLockAvailability` من `lock-guard`):
@@ -392,6 +408,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       setPin('');
       setPinMsg(null);
       setFailedOnce(false);
+      // تسجيل الخروج يُغلق شاشة الاسترداد: مساحة أخرى = مفتاح طوارئ آخر
+      setRecoveryOpen(false);
       setLocked(true);
       setGateChecked(true);
       // مع مستخدم واحد لا بوابة: يبقى القفل العادي فقط.
@@ -469,6 +487,32 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       alive = false;
     };
   }, []);
+
+  /**
+   * 🗝️ قراءة وجود مفتاح الطوارئ لهذه المساحة (WS-H2) — قراءة فقط لهيكل السجل،
+   * بلا أي `KDF` وبلا فكّ تغليف، فلا تُبطئ شاشة القفل ولا تلمس أي مفتاح.
+   * أي فشل (مساحة بلا معرّف، أو مخزن غير متاح) = «لا مفتاح معروف»: النص يرشد
+   * المستخدم إلى الإعدادات، ولا يُعرض زر استرداد كاذب.
+   */
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const scope = getProfileScope();
+      if (!alive || !mountedRef.current) return;
+      setRecoverySpaceId(scope ?? '');
+      if (!scope) {
+        setRecoveryKeyAvailable(false);
+        return;
+      }
+      const present = await hasRecoveryKey(scope).catch(() => false);
+      if (!alive || !mountedRef.current) return;
+      setRecoveryKeyAvailable(present);
+    })();
+    return () => {
+      alive = false;
+    };
+    // `ready`/`pinSet` تتغيّر بعد الإقلاع، و`getProfileScope` لا يُضبط قبله
+  }, [pinSet, ready]);
 
   // تفعيل القفل (أو إقلاع بارد) = قفل حقيقي جديد — إلا إن كانت الجلسة مفتوحة بالفعل
   useEffect(() => {
@@ -615,6 +659,55 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     }
   }, [handleUnlocked, pin]);
 
+  /* ---------- 🗝️ مسار استرداد «نسيت رمز PIN؟» (WS-H2) ---------- */
+
+  /**
+   * فتح شاشة الاسترداد: ضغطة صريحة فقط، ولا تُفتح بلا معرّف مساحة (فلا مفتاح
+   * طوارئ يُقرأ ولا `KeyRing` يُفكّ). القفل يبقى قائماً أثناءها: الشاشة طبقة
+   * ملء الشاشة فوق المحتوى المقفول، ولا شيء من بيانات المستخدم يظهر تحتها.
+   */
+  const openRecovery = useCallback(() => {
+    if (pinBusyRef.current || isAuthenticatingRef.current) return;
+    if (!recoverySpaceId) return;
+    trace('RECOVERY_OPEN');
+    setPin('');
+    setPinMsg(null);
+    setRecoveryOpen(true);
+  }, [recoverySpaceId]);
+
+  /**
+   * تعيين رمز PIN الجديد بعد نجاح استرداد مفتاح الورق.
+   *
+   * هذا هو الباب الوحيد للكتابة: `applyRecoveredSpaceKeyAndPin` يقارن الـ`KeyRing`
+   * المستعاد بمفاتيح هذا الجهاز **قبل** أي كتابة، فمفتاح ورقي من مساحة أخرى
+   * يُرفض بلا مساس بأي سجل. وبعد النجاح: عدّاد محاولات نظيف + جلسة مفتوحة +
+   * `setLocked(false)` — فيبقى المستخدم داخل الشاشة (ليرا مفتاحه الجديد) ثم
+   * يخرج منها إلى المحفظة مفتوحة بلا خطوة إضافية.
+   */
+  const applyRecoveredPin = useCallback(
+    async (keyRing: Uint8Array, newPin: string) => {
+      if (!recoverySpaceId) throw new Error('recovery-space-missing');
+      await applyRecoveredSpaceKeyAndPin(recoverySpaceId, keyRing, newPin);
+      if (!mountedRef.current) return;
+      pinBusyRef.current = false;
+      isAuthenticatingRef.current = false;
+      backgroundedAtRef.current = null;
+      authEndedAtRef.current = Date.now();
+      setPin('');
+      setPinMsg(null);
+      setAttempts(PIN_ATTEMPTS_FALLBACK);
+      setPinSet(true);
+      trace('RECOVERY_PIN_APPLIED');
+      handleUnlocked();
+    },
+    [handleUnlocked, recoverySpaceId]
+  );
+
+  /** إغلاق شاشة الاسترداد: المحتوى يظهر فقط إن كان القفل قد فُكّ فعلاً */
+  const closeRecovery = useCallback(() => {
+    setRecoveryOpen(false);
+  }, []);
+
   /**
    * اختيار مستخدم من البوابة:
    *  ١) `signInUser` يفعّل أول مساحة له ويُعيد معرّفها.
@@ -737,6 +830,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         void clearPersistedUnlock();
         setPin('');
         setPinMsg(null);
+        // خمول فعلي: تُغلق شاشة الاسترداد أيضاً حتى لا تبقى مفتوحة فوق قفل جديد
+        setRecoveryOpen(false);
         setLocked(true);
         // لو كانت بوابة المستخدمين هي الظاهرة: أعد قفل الجهاز قبل إعادة كشف الأسماء
         // (هذه ليست حلقة: لا تدخل هنا إلا بعد خمول فعلي تجاوز ربع ساعة)
@@ -835,11 +930,13 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const gateCounterCover = deviceGateChecking && !deviceGatePending;
   const showGate = gateChecked && gateNeeded && !deviceGatePending && !gateCounterCover;
   // قفل الجهاز يظهر حتى لو كان قفل المساحة مطفأً (أسماء المستخدمين محمية بقفل النظام)
-  const showLock = deviceGate || (enabled && locked && !showGate && !gateCounterCover);
+  // 🗝️ وأثناء شاشة الاسترداد تُخفى بطاقة القفل: الشاشة نفسها هي الواجهة الظاهرة.
+  const lockCardVisible = deviceGate || (enabled && locked && !showGate && !gateCounterCover);
+  const showLock = !recoveryOpen && lockCardVisible;
   /** قبل معرفة شرط البوابة (أو أثناء قراءة قفل الجهاز): غطاء معتم قصير فلا يظهر محتوى أحد */
   const showBootCover = !gateChecked || gateCounterCover;
   /** هل يغطي أي غطاء ملء الشاشة محتوى التطبيق الآن؟ (يُخفي شريط التراجع بلا تفكيكه) */
-  const appCovered = showGate || showBootCover || showLock;
+  const appCovered = showGate || showBootCover || lockCardVisible || recoveryOpen;
 
   /* ---------- اختصارات المشغّل: استئناف الوجهة بعد الفتح فقط ---------- */
 
@@ -1144,6 +1241,27 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                   style={{ alignSelf: 'stretch' }}
                 />
               ) : null}
+              {/* 🗝️ «نسيت رمز PIN؟» (WS-H2): يظهر دائماً مع لوحة الرمز، فالمستخدم
+                  المقفل لا يعرف مسبقاً إن كان له مفتاح طوارئ أم لا. النص وحده يوضّح:
+                  مفتاح موجود ⇒ استرداد مباشر، وإلا ⇒ إرشاد لإنشائه من الإعدادات
+                  (بعد الدخول برمز PIN الذي يتذكّره). لا يُفتح شيء تلقائياً. */}
+              <Btn
+                label={t('lock.recoveryForgot')}
+                icon="🗝️"
+                variant="ghost"
+                onPress={openRecovery}
+                disabled={pinBusy || checking}
+                small
+                style={{ alignSelf: 'stretch' }}
+              />
+              <Text
+                style={[
+                  layout.textStyle,
+                  { color: theme.muted, fontSize: 10.5, textAlign: 'center' },
+                ]}
+              >
+                {recoveryKeyAvailable ? t('lock.recoveryHint') : t('lock.recoveryNone')}
+              </Text>
               {/* 👥 مع أكثر من مستخدم على الجهاز: مخرج فوري من شاشة الرمز إلى بوابة
                   اختيار المستخدمين. `logoutToUserGate` ترفع علم البوابة فيظهر
                   `UserGate` فوراً — بلا أي حذف لبيانات أي مستخدم وبلا خروج من البيانات. */}
@@ -1196,6 +1314,36 @@ export function LockGate({ children }: { children: React.ReactNode }) {
           >
             {t('lock.note')}
           </Text>
+        </View>
+      ) : null}
+
+      {/*
+        🗝️ طبقة استرداد «نسيت رمز PIN؟» (WS-H2) — ملء الشاشة فوق المحتوى المقفول:
+         - تُركّب فقط بعد ضغطة صريحة على الزر، وبمعرّف مساحة معروف.
+         - `onApplyNewPin` هو الباب الوحيد للكتابة، وهو يمرّ بـ`applyRecoveredSpaceKeyAndPin`
+           الذي يرفض أي `KeyRing` لا يطابق مفاتيح هذا الجهاز قبل أي حفظ.
+         - النجاح يفتح الجلسة (`handleUnlocked`) ويُبقي الشاشة ظاهرة كي يرى المستخدم
+           مفتاح الورق الجديد، ثم يخرج بـ`onComplete` إلى المحفظة مفتوحة بلا خطوة زائدة.
+      */}
+      {recoveryOpen && recoverySpaceId ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: theme.bg,
+            zIndex: 80,
+            elevation: 80,
+          }}
+        >
+          <ForgotPinRecoveryScreen
+            spaceId={recoverySpaceId}
+            onApplyNewPin={applyRecoveredPin}
+            onCancel={closeRecovery}
+            onComplete={closeRecovery}
+          />
         </View>
       ) : null}
 

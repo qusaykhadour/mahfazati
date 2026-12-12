@@ -24,6 +24,18 @@ import { Clipboard } from 'react-native';
 /** How long a copied recovery key stays in the clipboard before auto-clearing. */
 export const TEMPORARY_CLIPBOARD_TTL_MS = 60_000;
 
+/**
+ * Whole seconds left before `deadlineMs` — the visible countdown of the copy
+ * window. Pure so it can be tested without a running timer: `60_000` ms left
+ * reads `60`, and anything at or past the deadline reads `0` (never negative,
+ * never `NaN`), which is exactly the moment the guarded clear may run.
+ */
+export function clipboardSecondsLeft(deadlineMs: number, nowMs: number): number {
+  const remainingMs = deadlineMs - nowMs;
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return 0;
+  return Math.ceil(remainingMs / 1000);
+}
+
 /** Optional canonical form used to compare two clipboard values. */
 export type ClipboardNormalizer = (value: string) => string;
 
@@ -206,15 +218,15 @@ export function useTemporaryClipboard(
     stopTimer();
     const deadline = Date.now() + ttlMs;
     timerRef.current = setInterval(() => {
-      const remainingMs = deadline - Date.now();
-      if (remainingMs <= 0) {
+      const seconds = clipboardSecondsLeft(deadline, Date.now());
+      if (seconds <= 0) {
         stopTimer();
         clearArmed();
         setSecondsLeft(0);
         setCopiedValue(null);
         return;
       }
-      setSecondsLeft(Math.ceil(remainingMs / 1000));
+      setSecondsLeft(seconds);
     }, 250);
   }, [clearArmed, stopTimer, ttlMs, totalSeconds]);
 

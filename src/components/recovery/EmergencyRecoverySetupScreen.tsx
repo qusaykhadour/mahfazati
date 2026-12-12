@@ -1,5 +1,5 @@
 /**
- * EmergencyRecoverySetupScreen — standalone "create my paper key" screen (WS-H1)
+ * EmergencyRecoverySetupScreen — standalone "create my paper key" screen (WS-H1/WS-H2)
  *
  * Flow (docs/09-recovery-key.md §5.1, decisions 3/4):
  *   1. PIN-only gate — the current PIN is verified by the host BEFORE any key is
@@ -11,26 +11,30 @@
  *   4. mandatory write-down challenge — three random groups typed back;
  *   5. `onSuccess` fires exactly once, then the host closes the screen.
  *
- * Deliberately self-contained: it does not touch `settings.tsx`,
- * `LockGate.tsx`, `package.json` or the three frozen crypto files. All copy is
- * Arabic-first, the app's primary language (identifier/comment language stays
- * English); the strings move to i18n keys when the screen is wired to a route.
+ * WS-H2: every string now comes from `useI18n()` (`recovery.*` keys, identical in
+ * `ar` and `en`) instead of a local Arabic-only `COPY` table, so the screen follows
+ * the app language like the rest of the UI. It still does not touch `settings.tsx`,
+ * `LockGate.tsx`, `package.json` or the three frozen crypto files.
  */
 
 import React from 'react';
 import { ActivityIndicator, Alert, Platform, Text, TextInput, View } from 'react-native';
 
 import { PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../../lib/pin-crypto';
+import { useI18n } from '../../lib/i18n';
 import { useTemporaryClipboard } from '../../lib/safe-clipboard';
 import { useScreenCaptureGuard } from '../../lib/safe-screen-capture';
 import {
+  RECOVERY_CHALLENGE_GROUP_COUNT,
   RECOVERY_GROUPS,
+  formatGroupNumbers,
   isRecoveryKeyError,
   isRecoveryStoreError,
   normalizeRecoveryInput,
   normalizeToGroups,
+  pickRecoveryChallengeGroups,
   provisionRecoveryKey,
-  randomBytes,
+  verifyRecoveryChallenge,
   type ProvisionedRecoveryKey,
 } from '../../security/recovery';
 import {
@@ -53,52 +57,59 @@ import { RecoveryKeyGroups } from './RecoveryKeyGroups';
 
 /** Protection key used by `SafeScreenCapture` while the paper key is on screen. */
 const SCREEN_CAPTURE_KEY = 'mahfazati.recovery.setup';
-/** How many groups the user must type back before the key counts as saved. */
-const CHALLENGE_GROUP_COUNT = 3;
-/** Arabic-first copy (see the file header for the i18n migration note). */
-const COPY = {
-  title: 'مفتاح الطوارئ',
-  pinTitle: 'بوابة PIN إلزامية',
-  pinNote:
-    'لإصدار مفتاح طوارئ أو تدويره يجب إدخال رمز PIN الحالي أولاً. لا تُقبل البصمة في هذا المسار، ولا يوجد أي طريق مختصر.',
-  pinLabel: `رمز PIN الحالي (${PIN_MIN_LENGTH}–${PIN_MAX_LENGTH} أرقام)`,
-  pinPlaceholder: '••••••',
-  pinWrong: 'رمز PIN الحالي غير صحيح.',
-  pinInvalid: `أدخل أرقاماً فقط، من ${PIN_MIN_LENGTH} إلى ${PIN_MAX_LENGTH} رقماً.`,
-  generate: 'تحقّق وأصدر المفتاح',
-  generating: 'جارٍ توليد مفتاح 160 بت…',
-  generatingNote: 'يُشتق المفتاح على هذا الجهاز فقط — لا خادم ولا إنترنت.',
-  pinCheckFailed: 'تعذّر التحقق من رمز PIN الآن. أعد المحاولة.',
-  replaceNote: 'إن كان لديك مفتاح طوارئ سابق فسيصبح بلا قيمة بعد إصدار الجديد.',
-  revealTitle: 'اكتب هذا المفتاح على ورق',
-  revealIntro:
-    'هذا المفتاح هو نسختك الوحيدة خارج الجهاز. من يجد الورقة يستطيع محاولة فتح نسخة من بياناتك — احفظها في مكان خاص.',
-  readHint: 'المجموعات مرقّمة من 1 إلى 8، وتُقرأ من اليسار إلى اليمين.',
-  copy: 'نسخ مؤقت لمدة 60 ثانية',
-  copied: 'منسوخ — يُمسح بعد',
-  copyLimit:
-    'النسخ مؤقت للتسهيل فقط: بعد 60 ثانية تُمسح الحافظة إن كانت ما زالت تحمل المفتاح، والورق يبقى النسخة الوحيدة.',
-  copyUnavailable: 'النسخ غير متاح على هذا الجهاز — انقل المفتاح يدوياً.',
-  challengeTitle: 'تأكيد الحفظ خارج الجهاز',
-  challengeIntro: 'أدخل المجموعات الثلاث التالية من الورقة لتأكيد أنك حفظتها فعلاً:',
-  challengeGroup: 'المجموعة',
-  challengeIncomplete: 'أكمل المجموعات الثلاث (5 محارف لكل مجموعة).',
-  challengeWrong: 'هذه المجموعات لا تطابق المفتاح:',
-  showKeyAgain: 'أظهر المفتاح مرة أخرى',
-  confirm: 'تحقّق من الحفظ',
-  saved: 'حفظت المفتاح — تابع',
-  doneTitle: 'تم تأكيد حفظ مفتاح الطوارئ',
-  doneNote:
-    'الآن تستطيع استعادة نفس مفتاح المساحة على أي جهاز بمفتاح الورق هذا، حتى لو فُقد الجهاز أو تلف.',
-  doneButton: 'تم',
-  cancel: 'إلغاء',
-  exitTitle: 'لم تُكمل تأكيد الحفظ',
-  exitBody:
-    'سيبقى مفتاح الطوارئ محفوظاً، لكنك لم تُثبت أنك حفظت الورقة. تستطيع معاودة التأكيد لاحقاً من الإعدادات.',
-  exitStay: 'بقاء',
-  exitLeave: 'خروج',
-  failureGeneric: 'تعذّر إنشاء مفتاح الطوارئ. لم يتغيّر شيء.',
-} as const;
+
+/** Every string of this screen, resolved from the active locale (WS-H2). */
+function buildCopy(t: (key: string, vars?: Record<string, string | number>) => string) {
+  return {
+    title: t('recovery.setup.title'),
+    pinTitle: t('recovery.setup.pinTitle'),
+    pinNote: t('recovery.setup.pinNote'),
+    pinLabel: t('recovery.gate.pinLabel', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH }),
+    pinPlaceholder: t('recovery.pin.placeholder'),
+    pinWrong: t('recovery.gate.pinWrong'),
+    pinInvalid: t('recovery.gate.pinInvalid', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH }),
+    generate: t('recovery.setup.generate'),
+    generating: t('recovery.setup.generating'),
+    generatingNote: t('recovery.setup.generatingNote'),
+    pinCheckFailed: t('recovery.gate.checkFailed'),
+    replaceNote: t('recovery.setup.replaceNote'),
+    revealTitle: t('recovery.setup.revealTitle'),
+    revealIntro: t('recovery.setup.revealIntro'),
+    readHint: t('recovery.key.readHint'),
+    keyLabel: t('recovery.key.label'),
+    copy: t('recovery.clipboard.copy'),
+    copied: (secondsLeft: number) => t('recovery.clipboard.copiedSeconds', { n: secondsLeft }),
+    copyLimit: t('recovery.clipboard.limit'),
+    copyUnavailable: t('recovery.clipboard.unavailable'),
+    challengeTitle: t('recovery.challenge.title'),
+    challengeIntro: t('recovery.challenge.intro'),
+    challengeGroup: t('recovery.challenge.group'),
+    challengeIncomplete: t('recovery.challenge.incomplete'),
+    challengeWrong: (groups: string) => t('recovery.challenge.wrong', { groups }),
+    showKeyAgain: t('recovery.challenge.showAgain'),
+    confirm: t('recovery.challenge.confirm'),
+    saved: t('recovery.challenge.saved'),
+    doneTitle: t('recovery.setup.doneTitle'),
+    doneNote: t('recovery.setup.doneNote'),
+    doneButton: t('recovery.done'),
+    cancel: t('common.cancel'),
+    exitTitle: t('recovery.setup.exitTitle'),
+    exitBody: t('recovery.setup.exitBody'),
+    exitStay: t('recovery.setup.exitStay'),
+    exitLeave: t('recovery.setup.exitLeave'),
+    failureGeneric: t('recovery.setup.failureGeneric'),
+    keyRingInvalid: t('recovery.error.keyRingInvalid'),
+    pinRequiredError: t('recovery.error.pinRequired'),
+    storageUnavailableError: t('recovery.error.storageUnavailable'),
+    writeFailedError: t('recovery.error.writeFailed'),
+    rollbackFailedError: t('recovery.error.rollbackFailed'),
+    invalidSpaceError: t('recovery.error.invalidSpace'),
+    generatedKeyReadFailed: t('recovery.error.generatedKeyReadFailed'),
+    captureNote: t('recovery.setup.captureNote'),
+  };
+}
+
+type SetupCopy = ReturnType<typeof buildCopy>;
 
 type SetupStep = 'pin' | 'generating' | 'reveal' | 'challenge' | 'done';
 
@@ -115,30 +126,30 @@ export interface EmergencyRecoverySetupScreenProps {
   onSuccess?: (provisioned: ProvisionedRecoveryKey) => void;
 }
 
-function describeProvisionError(error: unknown): string {
+function describeProvisionError(error: unknown, copy: SetupCopy): string {
   if (isRecoveryStoreError(error)) {
     switch (error.code) {
       case 'pin-required':
       case 'invalid-pin-verifier':
-        return 'لم يُتحقّق من رمز PIN، فلم يُنشأ أي مفتاح.';
+        return copy.pinRequiredError;
       case 'storage-unavailable':
-        return 'مخزن الجهاز الآمن غير متاح الآن. لم يُنشأ أي مفتاح.';
+        return copy.storageUnavailableError;
       case 'write-failed':
-        return 'فشلت الكتابة في مخزن الجهاز، فأُعيدت الحالة السابقة. لم يُحفظ المفتاح.';
+        return copy.writeFailedError;
       case 'rollback-failed':
-        return 'فشلت الكتابة وتعذّرت استعادة الحالة السابقة — راجع حالة مفتاح الطوارئ في الإعدادات قبل أي محاولة جديدة.';
+        return copy.rollbackFailedError;
       case 'invalid-space-id':
-        return 'معرّف المساحة غير صالح — لم يُنشأ أي مفتاح.';
+        return copy.invalidSpaceError;
       case 'key-ring-invalid':
-        return 'مفتاح المساحة غير صالح (يجب أن يكون 64 بايت) — لم يُنشأ أي مفتاح.';
+        return copy.keyRingInvalid;
       default:
-        return COPY.failureGeneric;
+        return copy.failureGeneric;
     }
   }
   if (isRecoveryKeyError(error)) {
-    return 'قُرئ المفتاح المولّد خطأً — أعد المحاولة. لم يُحفظ شيء.';
+    return copy.generatedKeyReadFailed;
   }
-  return COPY.failureGeneric;
+  return copy.failureGeneric;
 }
 
 /**
@@ -146,24 +157,10 @@ function describeProvisionError(error: unknown): string {
  * This is a usability challenge, not a secret: the fallback stays deterministic
  * enough and never touches any key material.
  */
-async function pickChallengeGroups(count: number): Promise<number[]> {
-  const order = Array.from({ length: RECOVERY_GROUPS }, (_, index) => index);
-  let entropy: Uint8Array | null = null;
-  try {
-    entropy = await randomBytes(RECOVERY_GROUPS);
-  } catch {
-    entropy = null;
-  }
-  for (let index = order.length - 1; index > 0; index -= 1) {
-    const draw = entropy !== null ? entropy[index] : Math.floor(Math.random() * 256);
-    const swapWith = draw % (index + 1);
-    const current = order[index];
-    order[index] = order[swapWith];
-    order[swapWith] = current;
-  }
-  return order.slice(0, Math.min(count, RECOVERY_GROUPS)).sort((a, b) => a - b);
-}
-
+/**
+ * The three groups to type back come from `pickRecoveryChallengeGroups` (tested in
+ * `recovery-ui-flow.test.ts`); this screen only drives the state around it.
+ */
 export function EmergencyRecoverySetupScreen({
   spaceId,
   keyRing,
@@ -174,6 +171,9 @@ export function EmergencyRecoverySetupScreen({
   const theme = useTheme();
   const layout = useAppLayout();
   const { textAlign: alignText, writingDirection } = layout;
+  const { t } = useI18n();
+  // Every string comes from the active locale catalog - no fixed Arabic inside the component
+  const copy = React.useMemo(() => buildCopy(t), [t]);
 
   const [step, setStep] = React.useState<SetupStep>('pin');
   const [pin, setPin] = React.useState('');
@@ -212,11 +212,11 @@ export function EmergencyRecoverySetupScreen({
   const submitPin = React.useCallback(async () => {
     if (step !== 'pin') return;
     if (!/^\d+$/.test(pin) || pin.length < PIN_MIN_LENGTH || pin.length > PIN_MAX_LENGTH) {
-      setPinError(COPY.pinInvalid);
+      setPinError(copy.pinInvalid);
       return;
     }
     if (!(keyRing instanceof Uint8Array) || keyRing.length !== 64) {
-      setFatalError('مفتاح المساحة غير صالح (يجب أن يكون 64 بايت) — لم يُنشأ أي مفتاح.');
+      setFatalError(copy.keyRingInvalid);
       return;
     }
 
@@ -228,14 +228,14 @@ export function EmergencyRecoverySetupScreen({
       verified = (await verifyCurrentPin(pin)) === true;
     } catch {
       if (!mountedRef.current) return;
-      setPinError(COPY.pinCheckFailed);
+      setPinError(copy.pinCheckFailed);
       setStep('pin');
       return;
     }
     pinGateRef.current = verified;
     if (!verified) {
       if (!mountedRef.current) return;
-      setPinError(COPY.pinWrong);
+      setPinError(copy.pinWrong);
       setStep('pin');
       return;
     }
@@ -248,7 +248,7 @@ export function EmergencyRecoverySetupScreen({
     } catch (error) {
       if (!mountedRef.current) return;
       pinGateRef.current = false;
-      setFatalError(describeProvisionError(error));
+      setFatalError(describeProvisionError(error, copy));
       setPinError(null);
       setStep('pin');
     }
@@ -258,27 +258,21 @@ export function EmergencyRecoverySetupScreen({
     setChallengeError(null);
     setBadChallengeGroups([]);
     setAnswers({});
-    setChallenge(await pickChallengeGroups(CHALLENGE_GROUP_COUNT));
+    setChallenge(await pickRecoveryChallengeGroups(RECOVERY_CHALLENGE_GROUP_COUNT));
     if (mountedRef.current) setStep('challenge');
   }, []);
 
   const verifyChallenge = React.useCallback(() => {
     if (!provisioned) return;
-    const expected = normalizeToGroups(provisioned.formatted);
-    const incomplete = challenge.filter(
-      (index) => normalizeRecoveryInput(answers[index] ?? '').length !== 5
-    );
-    if (incomplete.length > 0) {
+    const result = verifyRecoveryChallenge(provisioned.formatted, challenge, answers);
+    if (result.incomplete.length > 0) {
       setBadChallengeGroups([]);
-      setChallengeError(COPY.challengeIncomplete);
+      setChallengeError(copy.challengeIncomplete);
       return;
     }
-    const wrong = challenge.filter(
-      (index) => normalizeRecoveryInput(answers[index] ?? '') !== expected[index]
-    );
-    if (wrong.length > 0) {
-      setBadChallengeGroups(wrong);
-      setChallengeError(`${COPY.challengeWrong} ${wrong.map((index) => index + 1).join('، ')}.`);
+    if (result.wrong.length > 0) {
+      setBadChallengeGroups(result.wrong.map((group) => group - 1));
+      setChallengeError(copy.challengeWrong(formatGroupNumbers(result.wrong)));
       return;
     }
     setBadChallengeGroups([]);
@@ -288,12 +282,12 @@ export function EmergencyRecoverySetupScreen({
       successSentRef.current = true;
       onSuccess?.(provisioned);
     }
-  }, [answers, challenge, onSuccess, provisioned]);
+  }, [answers, challenge, copy, onSuccess, provisioned]);
 
   const requestExit = React.useCallback(() => {
-    Alert.alert(COPY.exitTitle, COPY.exitBody, [
-      { text: COPY.exitStay, style: 'cancel' },
-      { text: COPY.exitLeave, style: 'destructive', onPress: onClose },
+    Alert.alert(copy.exitTitle, copy.exitBody, [
+      { text: copy.exitStay, style: 'cancel' },
+      { text: copy.exitLeave, style: 'destructive', onPress: onClose },
     ]);
   }, [onClose]);
 
@@ -325,13 +319,13 @@ export function EmergencyRecoverySetupScreen({
     <>
       <Card style={{ gap: spacing[3], borderColor: theme.gold }}>
         <Text style={{ color: theme.text, fontSize: 18, fontWeight: '900', textAlign: alignText, writingDirection }}>
-          {COPY.pinTitle}
+          {copy.pinTitle}
         </Text>
         <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 21, textAlign: alignText, writingDirection }}>
-          {COPY.pinNote}
+          {copy.pinNote}
         </Text>
         <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
-          {COPY.pinLabel}
+          {copy.pinLabel}
         </Text>
         <TextInput
           value={pin}
@@ -340,13 +334,13 @@ export function EmergencyRecoverySetupScreen({
             setPinError(null);
             setFatalError(null);
           }}
-          placeholder={COPY.pinPlaceholder}
+          placeholder={copy.pinPlaceholder}
           placeholderTextColor={theme.muted}
           secureTextEntry
           keyboardType="number-pad"
           maxLength={PIN_MAX_LENGTH}
           autoFocus={Platform.OS !== 'web'}
-          accessibilityLabel={COPY.pinLabel}
+          accessibilityLabel={copy.pinLabel}
           style={[
             fieldBase,
             {
@@ -370,10 +364,10 @@ export function EmergencyRecoverySetupScreen({
           </Text>
         ) : null}
         <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 19, textAlign: alignText, writingDirection }}>
-          {COPY.replaceNote}
+          {copy.replaceNote}
         </Text>
-        <Btn label={COPY.generate} onPress={submitPin} icon="🔑" />
-        <Btn label={COPY.cancel} variant="ghost" onPress={onClose} />
+        <Btn label={copy.generate} onPress={submitPin} icon="🔑" />
+        <Btn label={copy.cancel} variant="ghost" onPress={onClose} />
       </Card>
     </>
   );
@@ -382,10 +376,10 @@ export function EmergencyRecoverySetupScreen({
     <Card style={{ gap: spacing[4], alignItems: 'center', paddingVertical: spacing[8] }}>
       <ActivityIndicator color={theme.primary} size="large" />
       <Text style={{ color: theme.text, fontSize: 15, fontWeight: '800', textAlign: 'center', writingDirection }}>
-        {COPY.generating}
+        {copy.generating}
       </Text>
       <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: 'center', writingDirection }}>
-        {COPY.generatingNote}
+        {copy.generatingNote}
       </Text>
     </Card>
   );
@@ -393,14 +387,14 @@ export function EmergencyRecoverySetupScreen({
   const renderReveal = () =>
     provisioned ? (
       <>
-        <SectionTitle>{COPY.revealTitle}</SectionTitle>
+        <SectionTitle>{copy.revealTitle}</SectionTitle>
         <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 21, textAlign: alignText, writingDirection }}>
-          {COPY.revealIntro}
+          {copy.revealIntro}
         </Text>
         <Card style={{ gap: spacing[3], borderColor: theme.gold }}>
           <Row justify="space-between">
             <Text style={{ color: theme.gold, fontSize: 12, fontWeight: '900', letterSpacing: 1 }}>
-              EMERGENCY RECOVERY KEY
+              {copy.keyLabel}
             </Text>
             <Text style={{ color: theme.muted, fontSize: 10.5, fontFamily: typography.fontFamily.mono }}>
               {provisioned.keyId}
@@ -408,12 +402,12 @@ export function EmergencyRecoverySetupScreen({
           </Row>
           <RecoveryKeyGroups groups={groups} />
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection }}>
-            {COPY.readHint}
+            {copy.readHint}
           </Text>
         </Card>
 
         <Btn
-          label={clipboard.copied ? `${COPY.copied} ${clipboard.secondsLeft} ثانية` : COPY.copy}
+          label={clipboard.copied ? copy.copied(clipboard.secondsLeft) : copy.copy}
           variant={clipboard.copied ? 'soft' : 'primary'}
           icon={clipboard.copied ? '⏳' : '📋'}
           onPress={clipboard.copy}
@@ -423,23 +417,23 @@ export function EmergencyRecoverySetupScreen({
         ) : null}
         {clipboard.unavailable ? (
           <Text style={{ color: theme.danger, fontSize: 12.5, textAlign: alignText, writingDirection }}>
-            {COPY.copyUnavailable}
+            {copy.copyUnavailable}
           </Text>
         ) : null}
         <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 19, textAlign: alignText, writingDirection }}>
-          {COPY.copyLimit}
+          {copy.copyLimit}
         </Text>
 
-        <Btn label={COPY.saved} onPress={() => void startChallenge()} icon="✓" />
-        <Btn label={COPY.cancel} variant="ghost" onPress={requestExit} />
+        <Btn label={copy.saved} onPress={() => void startChallenge()} icon="✓" />
+        <Btn label={copy.cancel} variant="ghost" onPress={requestExit} />
       </>
     ) : null;
 
   const renderChallenge = () => (
     <>
-      <SectionTitle>{COPY.challengeTitle}</SectionTitle>
+      <SectionTitle>{copy.challengeTitle}</SectionTitle>
       <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 21, textAlign: alignText, writingDirection }}>
-        {COPY.challengeIntro}
+        {copy.challengeIntro}
       </Text>
       <Card style={{ gap: spacing[4] }}>
         {challenge.map((groupIndex, position) => {
@@ -447,7 +441,7 @@ export function EmergencyRecoverySetupScreen({
           return (
             <View key={`challenge-${groupIndex}`} style={{ gap: 6 }}>
               <Text style={{ color: isBad ? theme.danger : theme.muted, fontSize: 12.5, fontWeight: '700', textAlign: alignText, writingDirection }}>
-                {`${COPY.challengeGroup} ${groupIndex + 1}`}
+                {`${copy.challengeGroup} ${groupIndex + 1}`}
               </Text>
               <TextInput
                 ref={(node) => {
@@ -470,7 +464,7 @@ export function EmergencyRecoverySetupScreen({
                 autoComplete="off"
                 spellCheck={false}
                 maxLength={5}
-                accessibilityLabel={`${COPY.challengeGroup} ${groupIndex + 1}`}
+                accessibilityLabel={`${copy.challengeGroup} ${groupIndex + 1}`}
                 style={[
                   fieldBase,
                   {
@@ -492,8 +486,8 @@ export function EmergencyRecoverySetupScreen({
           </Text>
         ) : null}
       </Card>
-      <Btn label={COPY.confirm} onPress={verifyChallenge} icon="✓" />
-      <Btn label={COPY.showKeyAgain} variant="soft" onPress={() => setStep('reveal')} />
+      <Btn label={copy.confirm} onPress={verifyChallenge} icon="✓" />
+      <Btn label={copy.showKeyAgain} variant="soft" onPress={() => setStep('reveal')} />
     </>
   );
 
@@ -501,27 +495,27 @@ export function EmergencyRecoverySetupScreen({
     <>
       <Card tone="primary" style={{ gap: spacing[3], borderRadius: radius.cardLarge, padding: spacing[5] }}>
         <Text style={{ color: theme.onPrimary, fontSize: 20, fontWeight: '900', textAlign: alignText, writingDirection }}>
-          {COPY.doneTitle}
+          {copy.doneTitle}
         </Text>
         <Text style={{ color: theme.onPrimary, fontSize: 13, lineHeight: 21, textAlign: alignText, writingDirection, opacity: 0.9 }}>
-          {COPY.doneNote}
+          {copy.doneNote}
         </Text>
       </Card>
-      <Btn label={COPY.doneButton} onPress={onClose} />
+      <Btn label={copy.doneButton} onPress={onClose} />
     </>
   );
 
   return (
     <Screen keyboardAvoiding>
-      <BackBar title={COPY.title} onBack={step === 'generating' ? () => undefined : handleBack} />
+      <BackBar title={copy.title} onBack={step === 'generating' ? () => undefined : handleBack} />
       {step === 'pin' ? renderPinStep() : null}
       {step === 'generating' ? renderGenerating() : null}
       {step === 'reveal' ? renderReveal() : null}
       {step === 'challenge' ? renderChallenge() : null}
       {step === 'done' ? renderDone() : null}
       {keyVisible ? (
-        <Text style={styles.footnote(theme.muted)}>
-          الحماية من لقطات الشاشة مفعّلة عبر FLAG_SECURE في بناء التطبيق الرسمي.
+        <Text style={styles.footnote(theme.muted, writingDirection)}>
+          {copy.captureNote}
         </Text>
       ) : null}
     </Screen>
@@ -529,12 +523,12 @@ export function EmergencyRecoverySetupScreen({
 }
 
 const styles = {
-  footnote: (color: string) => ({
+  footnote: (color: string, writingDirection: 'rtl' | 'ltr') => ({
     color,
     fontSize: 11,
     lineHeight: 17,
     textAlign: 'center' as const,
-    writingDirection: 'rtl' as const,
+    writingDirection,
     marginTop: spacing[2],
   }),
 };

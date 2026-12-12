@@ -204,6 +204,20 @@ function parseMetadata(raw: string, spaceId: string): RecoverySlotMetadata {
   };
 }
 
+/**
+ * The reminder preference survives a rotation: re-provisioning a paper key must
+ * not silently switch an opted-in reminder off. Unreadable metadata is treated as
+ * "off" (decision 2 — the safe default), never as an excuse to fail the rotation.
+ */
+function readReminderPreference(rawMeta: string | null, spaceId: string): boolean {
+  if (rawMeta === null) return false;
+  try {
+    return parseMetadata(rawMeta, spaceId).annualReminderEnabled === true;
+  } catch {
+    return false;
+  }
+}
+
 /* ==================== SecureStore access ==================== */
 
 interface SecureStoreLike {
@@ -379,6 +393,8 @@ async function writeNewRecoveryKey(
   if (mode === 'rotate' && previous.slotRaw === null) {
     throw new RecoveryStoreError('slot-missing', 'there is no recovery slot to rotate');
   }
+  // Decision 2: the opt-in flag belongs to the user, not to the rotation - keep it.
+  const reminderOptIn = readReminderPreference(previous.metaRaw, spaceId);
 
   const generated: GeneratedRecoveryKey = await generateRecoveryKey();
   let verifiedRing: Uint8Array | null = null;
@@ -389,7 +405,7 @@ async function writeNewRecoveryKey(
       keyRing,
       createdAt: now,
       rotatedAt: mode === 'rotate' ? now : null,
-      reminderOptIn: false,
+      reminderOptIn,
     });
 
     // Spec §4.3 + task contract: unwrap and compare byte for byte BEFORE saving.
@@ -403,7 +419,7 @@ async function writeNewRecoveryKey(
       createdAt: now,
       slotVersion: slot.version,
       lastVerifiedAt: now,
-      annualReminderEnabled: false,
+      annualReminderEnabled: reminderOptIn,
     };
 
     await replaceSnapshotAtomically(
@@ -549,4 +565,57 @@ export async function loadRecoverySlotMetadata(
   const raw = await readRaw(names.meta);
   if (raw === null) return null;
   return parseMetadata(raw, spaceId);
+}
+
+/**
+ * Does this space have a stored recovery slot?
+ *
+ * Cheap and KDF-free: it asks the store for the slot record and stops there, so
+ * the lock screen can offer "forgot your PIN?" without unwrapping anything. A
+ * malformed record still counts as present - the answer is about existence, and
+ * `recoverKeyRingWithRecoveryKey` reports the damage with a real error code.
+ */
+export async function hasRecoveryKey(spaceId: string): Promise<boolean> {
+  assertSpaceId(spaceId);
+  const names = recoveryStorageKeyNames(spaceId);
+  return (await readRaw(names.slot)) !== null;
+}
+
+/**
+ * Switch the opt-in annual reminder on or off (decision 2 - default off).
+ *
+ * Only the descriptive metadata changes: the sealed slot, the KeyRing and the
+ * printed paper are untouched, so no KDF runs and nothing can be lost. The write
+ * is verified by reading the record back; a store that answers with different
+ * text has the previous value restored and the call fails with `write-failed`
+ * instead of pretending the preference was saved.
+ */
+export async function setAnnualReminderEnabled(
+  spaceId: string,
+  enabled: boolean
+): Promise<RecoverySlotMetadata> {
+  assertSpaceId(spaceId);
+  if (typeof enabled !== 'boolean') {
+    throw new RecoveryStoreError('metadata-malformed', 'bad-reminder-flag');
+  }
+  const names = recoveryStorageKeyNames(spaceId);
+  const raw = await readRaw(names.meta);
+  if (raw === null) {
+    throw new RecoveryStoreError('slot-missing', 'there is no recovery slot to configure');
+  }
+  const metadata = parseMetadata(raw, spaceId);
+  const next = serializeMetadata({ ...metadata, annualReminderEnabled: enabled });
+  if (next === raw) return { ...metadata, annualReminderEnabled: enabled };
+
+  await writeRaw(names.meta, next);
+  const back = await readRaw(names.meta);
+  if (back !== next) {
+    try {
+      await writeRaw(names.meta, raw);
+    } catch {
+      // Best effort: the original text may then be gone, and the error below says so.
+    }
+    throw new RecoveryStoreError('write-failed', 'reminder-read-back-mismatch');
+  }
+  return { ...metadata, annualReminderEnabled: enabled };
 }

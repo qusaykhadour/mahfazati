@@ -25,7 +25,7 @@ import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, typ
 import { checkBiometric, type BiometricStatus } from '../lib/security';
 import { computeLockAvailability } from '../lib/lock-guard';
 import { fetchRatesSafe, type FetchedRates } from '../lib/rates';
-import { parseImportedDB } from '../lib/storage';
+import { getProfileScope, parseImportedDB } from '../lib/storage';
 import { preservePrivacySettings } from '../lib/privacy-settings';
 import {
   buildMfzFileName,
@@ -35,6 +35,8 @@ import {
   encryptBackupToMfz,
   hasPinSet,
   MFZ_KDF_ITERATIONS,
+  PIN_MAX_LENGTH,
+  PIN_MIN_LENGTH,
   passphraseStrength,
   setPin,
   validateBackupPassphrase,
@@ -93,6 +95,22 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getEnabledSettingsSections } from '../core/registry/settingsSections';
 import { flags } from '../core/flags';
+import EmergencyRecoverySetupScreen from '../components/recovery/EmergencyRecoverySetupScreen';
+import {
+  isRecoveryFlowError,
+  isRecoveryHostError,
+  isRecoveryStoreError,
+  hasRecoveryKey,
+  loadRecoverySlotMetadata,
+  loadSpaceKeyRing,
+  recoverKeyRingWithRecoveryKey,
+  recoveryReminderState,
+  revokeRecoveryKey,
+  runPinGatedRecoveryAction,
+  setAnnualReminderEnabled,
+  timingSafeEqualBytes,
+  type RecoverySlotMetadata,
+} from '../security/recovery';
 
 /** العملات القابلة للتعديل (الليرة ثابتة ١/١) */
 const EDITABLE: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
@@ -183,6 +201,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const {
     db,
+    ready,
     theme,
     setTheme,
     updateSettings,
@@ -484,6 +503,193 @@ export default function SettingsScreen() {
    * قفل بلا أي وسيلة فتح.
    */
   const [lockPinPending, setLockPinPending] = useState(false);
+
+  /* ================= 🗝️ مفتاح استرداد الطوارئ (WS-H2) ================= */
+
+  /** معرّف المساحة النشطة — كل مفاتيح الطوارئ معزولة لكل مساحة */
+  const [recoverySpaceId, setRecoverySpaceId] = useState('');
+  /** هل توجد فتحة مفتاح طوارئ محفوظة لهذه المساحة؟ */
+  const [recoveryHasKey, setRecoveryHasKey] = useState(false);
+  /** البيانات الوصفية (تاريخ الإنشاء/آخر تحقق + تفضيل التذكير) — بلا أسرار */
+  const [recoveryMeta, setRecoveryMeta] = useState<RecoverySlotMetadata | null>(null);
+  /** رسالة الحالة تحت البطاقة (نجاح/فشل موجز) */
+  const [recoveryMsg, setRecoveryMsg] = useState('');
+  /** عملية طوارئ جارية (إنشاء/إلغاء/اختبار) — تُعطّل الأزرار */
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  /** نوع الشاشة/اللوحة المفتوحة الآن */
+  const [recoveryPanel, setRecoveryPanel] = useState<'none' | 'provision' | 'rotate' | 'revoke' | 'test'>('none');
+  /** المفتاح الحالي للـ`KeyRing` — يُقرأ عند الحاجة فقط ولا يُحفظ في حالة دائمة */
+  const [recoveryKeyRing, setRecoveryKeyRing] = useState<Uint8Array | null>(null);
+  /** بوابة `PIN` فقط: الرمز الحالي المكتوب ورسالته */
+  const [recoveryPin, setRecoveryPin] = useState('');
+  const [recoveryPinMsg, setRecoveryPinMsg] = useState('');
+  /** مفتاح الورق المكتوب في لوحة الاختبار */
+  const [recoveryTestKey, setRecoveryTestKey] = useState('');
+  /** نتيجة اختبار المفتاح */
+  const [recoveryTestMsg, setRecoveryTestMsg] = useState('');
+
+  /**
+   * قراءة حالة مفتاح الطوارئ (قراءة فقط، بلا `KDF`): وجود السجل + بياناته الوصفية.
+   * أي فشل = «لا مفتاح» فقط، ولا يمنع بقية شاشة الإعدادات.
+   */
+  const refreshRecoveryState = async () => {
+    const spaceId = getProfileScope() ?? '';
+    setRecoverySpaceId(spaceId);
+    if (!spaceId) {
+      setRecoveryHasKey(false);
+      setRecoveryMeta(null);
+      return;
+    }
+    const [present, meta] = await Promise.all([
+      hasRecoveryKey(spaceId).catch(() => false),
+      loadRecoverySlotMetadata(spaceId).catch(() => null),
+    ]);
+    setRecoveryHasKey(present);
+    setRecoveryMeta(meta);
+  };
+
+  /**
+   * تُقرأ الحالة مرة عند الإقلاع ومرة عند تغيّر المساحة النشطة: `getProfileScope`
+   * لا يُضبط إلا بعد اكتمال الإقلاع، وقراءته قبل ذلك تعطي مساحة فارغة.
+   */
+  useEffect(() => {
+    if (!ready) return;
+    void refreshRecoveryState();
+  }, [ready]);
+
+  /** تذكير سنوي اختياري (معطّل افتراضياً): الحالة المحسوبة من البيانات الوصفية */
+  const recoveryReminder = useMemo(() => recoveryReminderState(recoveryMeta), [recoveryMeta]);
+
+  /**
+   * تنبيه لطيف داخل التطبيق عند مرور ٣٦٥ يوماً على آخر تحقق — **لا يُطلق إلا**
+   * إذا فعّل المستخدم التذكير صراحةً، ولا يظهران معاً في كل مرة يفتح فيها الشاشة.
+   */
+  const [recoveryDueDismissed, setRecoveryDueDismissed] = useState(false);
+  useEffect(() => {
+    if (!recoveryReminder.due || recoveryDueDismissed) return;
+    setRecoveryDueDismissed(true);
+    Alert.alert(
+      t('recovery.reminder.dueTitle'),
+      t('recovery.reminder.dueBody', { days: recoveryReminder.daysSinceVerified ?? 0 }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('recovery.reminder.dueCta'),
+          onPress: () => {
+            setRecoveryTestMsg('');
+            setRecoveryTestKey('');
+            setRecoveryPanel('test');
+          },
+        },
+      ]
+    );
+  }, [recoveryDueDismissed, recoveryReminder.daysSinceVerified, recoveryReminder.due, t]);
+
+  /** جلب الـ`KeyRing` الحي (قراءة فقط) قبل فتح شاشة الإنشاء/التدوير */
+  const openRecoverySetup = async (mode: 'provision' | 'rotate') => {
+    if (recoveryBusy) return;
+    if (pinSet !== true && !(await hasPinSet().catch(() => false))) {
+      // بوابة PIN فقط: بلا رمز مضبوط لا يوجد تحقق ممكن — ولا يُنشأ مفتاح بلا بوابة
+      setRecoveryMsg(t('recovery.gate.noPin'));
+      return;
+    }
+    setRecoveryMsg('');
+    setRecoveryPin('');
+    setRecoveryPinMsg('');
+    setRecoveryBusy(true);
+    try {
+      const ring = await loadSpaceKeyRing(recoverySpaceId);
+      setRecoveryKeyRing(ring);
+      setRecoveryPanel(mode);
+    } catch {
+      setRecoveryMsg(t('recovery.loadFailed'));
+    } finally {
+      setRecoveryBusy(false);
+    }
+  };
+
+  /** مفتاح ترجمة رسالة بوابة `PIN` (الرموز من الطبقة الأمنية لا من الواجهة) */
+  const recoveryPinErrorKey = (code: string) =>
+    code === 'pin-invalid' ? 'pinInvalid' : code === 'pin-unavailable' ? 'checkFailed' : 'pinWrong';
+
+  /**
+   * إلغاء المفتاح: بوابة `PIN` فقط **قبل** الحذف، ثم تأكيد صريح.
+   * `runPinGatedRecoveryAction` هي الدالة الوحيدة التي تنفّذ الحذف، ولا استدعاء
+   * لـ`revokeRecoveryKey` خارجها في هذا الملف.
+   */
+  const submitRecoveryGate = async () => {
+    if (recoveryBusy) return;
+    setRecoveryPinMsg('');
+    setRecoveryBusy(true);
+    try {
+      await runPinGatedRecoveryAction({
+        action: 'revoke',
+        pin: recoveryPin,
+        verifyPin: (value) => verifyPin(value),
+        run: async () => {
+          await revokeRecoveryKey(recoverySpaceId);
+        },
+      });
+      setRecoveryPin('');
+      setRecoveryPanel('none');
+      setRecoveryMsg(t('recovery.revoke.done'));
+      await refreshRecoveryState();
+    } catch (error) {
+      if (isRecoveryFlowError(error)) setRecoveryPinMsg(t(`recovery.gate.${recoveryPinErrorKey(error.code)}`));
+      else if (isRecoveryStoreError(error)) setRecoveryMsg(t('recovery.revoke.failed'));
+      else setRecoveryMsg(t('recovery.revoke.failed'));
+    } finally {
+      setRecoveryBusy(false);
+    }
+  };
+
+  /** تفعيل/تعطيل التذكير السنوي — يغيّر البيانات الوصفية فقط، بلا لمس أي مفتاح */
+  const toggleRecoveryReminder = async (enabled: boolean) => {
+    if (recoveryBusy || !recoverySpaceId) return;
+    setRecoveryBusy(true);
+    setRecoveryMsg('');
+    try {
+      const next = await setAnnualReminderEnabled(recoverySpaceId, enabled);
+      setRecoveryMeta(next);
+    } catch {
+      setRecoveryMsg(t('recovery.reminder.toggleFailed'));
+    } finally {
+      setRecoveryBusy(false);
+    }
+  };
+
+  /**
+   * اختبار المفتاح الورقي **دون المساس بأي `KeyRing`**: يُفكّ المفتاح ويُقارن
+   * بمفاتيح هذا الجهاز بايتاً ببايت، ولا يُكتب أي شيء إلا ختم `lastVerifiedAt`
+   * الوصفي الذي يقوم به المخزن نفسه بعد نجاح الفك.
+   */
+  const submitRecoveryTest = async () => {
+    if (recoveryBusy || !recoverySpaceId) return;
+    setRecoveryBusy(true);
+    setRecoveryTestMsg('');
+    try {
+      const recovered = await recoverKeyRingWithRecoveryKey(recoverySpaceId, recoveryTestKey);
+      const stored = await loadSpaceKeyRing(recoverySpaceId);
+      if (!timingSafeEqualBytes(recovered, stored)) {
+        setRecoveryTestMsg(t('recovery.forgot.spaceMismatch'));
+        return;
+      }
+      setRecoveryTestKey('');
+      setRecoveryPanel('none');
+      setRecoveryMsg(t('recovery.forgot.dataSafe'));
+      await refreshRecoveryState();
+    } catch (error) {
+      if (isRecoveryStoreError(error) && error.code === 'slot-missing') {
+        setRecoveryTestMsg(t('recovery.error.slotMissing'));
+      } else if (isRecoveryHostError(error)) {
+        setRecoveryTestMsg(t('recovery.loadFailed'));
+      } else {
+        setRecoveryTestMsg(t('recovery.error.keyInvalid'));
+      }
+    } finally {
+      setRecoveryBusy(false);
+    }
+  };
 
   useEffect(() => {
     checkBiometric().then(setBiometric);
@@ -1529,6 +1735,194 @@ export default function SettingsScreen() {
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{pinMsg}</Text>
             ) : null}
 
+            <Divider />
+            {/*
+              🗝️ بطاقة مفتاح استرداد الطوارئ (WS-H2):
+              - الحالة من البيانات الوصفية وحدها (بلا فكّ أي مفتاح)؛
+              - الإنشاء والتدوير يمرّان عبر بوابة `PIN` داخل شاشة الإعداد نفسها،
+                والإلغاء عبر `runPinGatedRecoveryAction` قبل أي حذف؛
+              - التذكير السنوي اختياري ومعطّل افتراضياً (القرار ٢).
+            */}
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
+              {t('recovery.title')}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, lineHeight: 18, textAlign: alignText, writingDirection: writingDir }}>
+              {t('recovery.card.note')}
+            </Text>
+            <Text
+              style={{
+                color: recoveryHasKey ? theme.primary : theme.muted,
+                fontSize: 12,
+                fontWeight: '800',
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              {recoveryHasKey ? t('recovery.status.enabled') : t('recovery.status.disabled')}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
+              {recoveryHasKey
+                ? recoveryMeta?.lastVerifiedAt
+                  ? t('recovery.status.lastVerified', { date: formatDate(recoveryMeta.lastVerifiedAt, t) })
+                  : t('recovery.status.neverVerified')
+                : t('recovery.status.neverVerified')}
+            </Text>
+
+            {recoveryPanel === 'none' ? (
+              <View style={{ ...rowStyle, gap: 8, flexWrap: 'wrap' }}>
+                <Btn
+                  label={recoveryHasKey ? t('recovery.action.rotate') : t('recovery.action.create')}
+                  variant="soft"
+                  style={{ flex: 1 }}
+                  disabled={recoveryBusy || pinBusy}
+                  onPress={() => void openRecoverySetup(recoveryHasKey ? 'rotate' : 'provision')}
+                />
+                {recoveryHasKey ? (
+                  <>
+                    <Btn
+                      label={t('recovery.action.verify')}
+                      variant="ghost"
+                      style={{ flex: 1 }}
+                      disabled={recoveryBusy}
+                      onPress={() => {
+                        setRecoveryTestKey('');
+                        setRecoveryTestMsg('');
+                        setRecoveryPanel('test');
+                      }}
+                    />
+                    <Btn
+                      label={t('recovery.action.revoke')}
+                      variant="ghost"
+                      style={{ flex: 1 }}
+                      disabled={recoveryBusy}
+                      onPress={() => {
+                        // تأكيد صريح أولاً، ثم بوابة `PIN` فقط — لا حذف بضغطة واحدة
+                        Alert.alert(t('recovery.revoke.warnTitle'), t('recovery.revoke.warnBody'), [
+                          { text: t('common.cancel'), style: 'cancel' },
+                          {
+                            text: t('common.confirm'),
+                            style: 'destructive',
+                            onPress: () => {
+                              setRecoveryPin('');
+                              setRecoveryPinMsg('');
+                              setRecoveryPanel('revoke');
+                            },
+                          },
+                        ]);
+                      }}
+                    />
+                  </>
+                ) : null}
+              </View>
+            ) : recoveryPanel === 'revoke' ? (
+              <View style={{ gap: 8 }}>
+                <Field
+                  label={t('recovery.gate.pinLabel', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH })}
+                  value={recoveryPin}
+                  onChangeText={(text) => {
+                    setRecoveryPin(text.replace(/[^0-9]/g, ''));
+                    setRecoveryPinMsg('');
+                  }}
+                  keyboardType="number-pad"
+                  secureTextEntry
+                  maxLength={PIN_MAX_LENGTH}
+                  placeholder={t('recovery.pin.placeholder')}
+                />
+                {recoveryPinMsg ? (
+                  <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
+                    {recoveryPinMsg}
+                  </Text>
+                ) : null}
+                <View style={{ ...rowStyle, gap: 8 }}>
+                  <Btn
+                    label={t('recovery.gate.confirm')}
+                    variant="danger"
+                    style={{ flex: 1 }}
+                    disabled={recoveryBusy}
+                    onPress={() => void submitRecoveryGate()}
+                  />
+                  <Btn
+                    label={t('common.cancel')}
+                    variant="soft"
+                    style={{ flex: 1 }}
+                    onPress={() => {
+                      setRecoveryPin('');
+                      setRecoveryPinMsg('');
+                      setRecoveryPanel('none');
+                    }}
+                  />
+                </View>
+              </View>
+            ) : recoveryPanel === 'test' ? (
+              <View style={{ gap: 8 }}>
+                <Field
+                  label={t('recovery.forgot.paste')}
+                  value={recoveryTestKey}
+                  onChangeText={(text) => {
+                    setRecoveryTestKey(text);
+                    setRecoveryTestMsg('');
+                  }}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  placeholder="XXXXX XXXXX XXXXX …"
+                />
+                {recoveryTestMsg ? (
+                  <Text style={{ color: theme.expense, fontSize: 11.5, lineHeight: 18, textAlign: alignText, writingDirection: writingDir }}>
+                    {recoveryTestMsg}
+                  </Text>
+                ) : null}
+                <View style={{ ...rowStyle, gap: 8 }}>
+                  <Btn
+                    label={t('recovery.action.verify')}
+                    style={{ flex: 1 }}
+                    disabled={recoveryBusy || recoveryTestKey.trim().length === 0}
+                    onPress={() => void submitRecoveryTest()}
+                  />
+                  <Btn
+                    label={t('common.cancel')}
+                    variant="soft"
+                    style={{ flex: 1 }}
+                    onPress={() => {
+                      setRecoveryTestKey('');
+                      setRecoveryTestMsg('');
+                      setRecoveryPanel('none');
+                    }}
+                  />
+                </View>
+              </View>
+            ) : (
+              // provision/rotate: الشاشة الكاملة نفسها تتولى بوابة `PIN` وتحقق الحفظ
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
+                {recoveryBusy ? t('recovery.busy') : t('recovery.setup.pinNote')}
+              </Text>
+            )}
+
+            {recoveryHasKey ? (
+              <>
+                <Divider />
+                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
+                  {t('recovery.reminder.title')}
+                </Text>
+                <Text style={{ color: theme.muted, fontSize: 11, lineHeight: 18, textAlign: alignText, writingDirection: writingDir }}>
+                  {t('recovery.reminder.note')}
+                </Text>
+                <Segmented
+                  value={recoveryReminder.reminderEnabled ? 'true' : 'false'}
+                  onChange={(value) => void toggleRecoveryReminder(value === 'true')}
+                  options={[
+                    { value: 'false', label: t('recovery.reminder.off'), emoji: '🔕' },
+                    { value: 'true', label: t('recovery.reminder.on'), emoji: '🔔' },
+                  ]}
+                />
+              </>
+            ) : null}
+
+            {recoveryMsg ? (
+              <Text style={{ color: theme.muted, fontSize: 11.5, lineHeight: 18, textAlign: alignText, writingDirection: writingDir }}>
+                {recoveryMsg}
+              </Text>
+            ) : null}
+
             {securityMsg ? (
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{securityMsg}</Text>
             ) : null}
@@ -2295,6 +2689,29 @@ export default function SettingsScreen() {
         </KeyboardAwareScrollView>
       </Screen>
       <TabBar />
+      {/*
+        🗝️ شاشة إنشاء/تدوير مفتاح الطوارئ — ملء الشاشة، تُركّب فقط بعد قراءة
+        الـ`KeyRing` الحي وبضغطة صريحة. الشاشة نفسها تفرض بوابة `PIN` فقط داخلها
+        (`verifyCurrentPin`) ولا تكتب شيئاً قبل نجاحها.
+      */}
+      {recoveryKeyRing !== null && (recoveryPanel === 'provision' || recoveryPanel === 'rotate') ? (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: theme.bg, zIndex: 90, elevation: 90 }}>
+          <EmergencyRecoverySetupScreen
+            spaceId={recoverySpaceId}
+            keyRing={recoveryKeyRing}
+            verifyCurrentPin={(value) => verifyPin(value)}
+            onClose={() => {
+              setRecoveryKeyRing(null);
+              setRecoveryPanel('none');
+              void refreshRecoveryState();
+            }}
+            onSuccess={() => {
+              setRecoveryMsg('');
+              void refreshRecoveryState();
+            }}
+          />
+        </View>
+      ) : null}
       </View>
     </ResponsiveNavigation>
   );
