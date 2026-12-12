@@ -8,7 +8,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-3.8.1-D4AF37?style=flat-square&labelColor=0B0F17)
+![Version](https://img.shields.io/badge/version-3.9.0-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
@@ -19,7 +19,7 @@
 ![License](https://img.shields.io/badge/license-Proprietary_All_Rights_Reserved-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v3.8.1-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Release](https://img.shields.io/badge/release-v3.9.0-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 [![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
 
 <br/>
@@ -41,27 +41,9 @@
 
 <a id="shots"></a>
 
-### 📸 Screenshots · لقطات من التطبيق
+### 📸 Screenshots · لقطات التطبيق — `v3.9.0`
 
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="docs/screenshots-v3/welcome.jpg" width="240" alt="Welcome screen · شاشة الترحيب"/>
-      <br/><b>👋 Welcome · الترحيب</b>
-      <br/>The dark-gold banking identity · الهوية المصرفية الداكنة الذهبية
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots-v3/home.jpg" width="240" alt="Home screen · الشاشة الرئيسية"/>
-      <br/><b>🏠 Home · الرئيسية</b>
-      <br/>Balance, quick actions, currency exposure · الرصيد ومؤشر التعرض
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots-v3/reports.jpg" width="240" alt="Reports screen · شاشة التقارير والمقارنة"/>
-      <br/><b>📊 Reports · التقارير والمقارنة</b>
-      <br/>Monthly comparison and exposure per currency · المقارنة الشهرية والتعرض لكل عملة
-    </td>
-  </tr>
-</table>
+<sub>The gallery below is the only screenshot set in this page: the newest real captures (cloud QA run <code>48800091535</code>). The older <code>docs/screenshots-v3/</code> set is no longer shown.</sub>
 
 <br/>
 
@@ -114,6 +96,11 @@
 
 ### ✨ المزايا
 
+<details>
+<summary><b>جدول المزايا الكامل — اضغط للتوسيع</b></summary>
+
+<br/>
+
 | | الميزة | الوصف |
 |:--:|---|---|
 | 🎨 | **أيقونة وهوية** | أيقونة درع ومحفظة ذهبية على خلفية زمردية `#0B1914`، والشعار داخل الواجهة وملفات PDF مرسوم من الأصل البصري نفسه |
@@ -149,8 +136,14 @@
 | ⌨️ | **لوحة المفاتيح** | `softwareKeyboardLayoutMode: resize` مع نوافذ تراعي لوحة المفاتيح فلا تحجب الحقول |
 | 🌍 | **عربية وإنجليزية** | واجهة كاملة باللغتين باتجاه صحيح RTL/LTR، وتسميات عملات وأشهر تتبع لغتك |
 
+</details>
 
 ### ✨ جديد 3.6.0 — نظام Royal Emerald واللوحي وأربعة اختصارات
+
+<details>
+<summary><b>تفاصيل هجرة الهوية والتخطيط اللوحي والاختصارات</b></summary>
+
+<br/>
 
 | | الجديد | التفصيل |
 |:--:|---|---|
@@ -158,7 +151,41 @@
 | 📱 | **تخطيط لوحي حقيقي** | `useResponsiveLayout` يصنّف الشاشة إلى **compact / medium / expanded**: شريط سفلي على الهاتف، و**Navigation Rail** على اللوحي (‏600dp فأكثر)، وتخطيط **Master-Detail** على الشاشات العريضة (‏768dp فأكثر) — مع RTL/LTR صحيحين بلا `forceRTL` |
 | ⚡ | **أربعة اختصارات للمشغّل** | ضغط مطوّل على أيقونة «محفظتي»: **مصروف · دخل · تحويل · بحث**. كل اختصار رابط عميق إلى شاشة داخلية فقط (`mahfazati://`)، **بلا مبلغ في الرابط وبلا حفظ تلقائي وبلا أي صلاحية جديدة**، و**LockGate** يبقى بوابة قبل كل شاشة |
 
-### 📦 الإصدار الحالي — 3.8.1 (`versionCode` 14)
+</details>
+
+### 📦 الإصدار الحالي — 3.9.0 (`versionCode` 15)
+
+`3.9.0` هو **إصدار مفتاح الاسترداد الطوارئ**: أول طبقة استعادة حقيقية في التطبيق — **مفتاح مطبوع على الورق** يعيد **نفس `KeyRing` (٦٤ بايت)** على هاتف بديل، ومعه **مسار استعادة رمز `PIN` المنسي** (بطاقة في الإعدادات + دليل على شاشة القفل). صفر تبعية جديدة، صفر صلاحية جديدة، صفر نطاق شبكة جديد، والملفات المجمّدة الثلاثة (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **لم تُمسّ**.
+
+**المفتاح في سطور:** ٤٠ محرفاً من `Base32 Crockford` في **٨ مجموعات × ٥ محارف** (٤ بيانات + ١ تدقيق `mod-37` مربوط برقم المجموعة)، مع تطبيع تلقائي للأرقام العربية-الهندية والفارسية ومحارف الاتجاه عند الإدخال، ورفض الحرف `U` دائماً. التغليف `MFZREC01` = `PBKDF2-HMAC-SHA256` (100,000 دورة) ← `HKDF-SHA256` ← `AES-256-CTR` + `HMAC-SHA256`، والفتحة **مستقلة تماماً عن `K_dev`**. التوليد والتدوير والإبطال خلف **بوابة `PIN` فقط**، والتدوير يستبدل الفتحة **ذرّياً** فيموت الورق القديم فوراً.
+
+<details>
+<summary><b>بند-ببند: ما الذي دخل 3.9.0</b></summary>
+
+<br/>
+
+| البند | الحالة |
+|---|---|
+| رقم الإصدار | `3.9.0` مع `versionCode` **15** (كان `3.8.1` / `14`) — بلا تغيير في صيغة البيانات ولا في تشفير الحقول |
+| مفتاح الاسترداد الطوارئ | `src/security/recovery/` — ترميز وتدقيق وتغليف `MFZREC01` + تخزين ذرّي في `SecureStore` + تدفّق كامل (توليد · تحقّق · تدوير · إبطال) |
+| مسار `PIN` المنسي | المفتاح الورقي ← استعادة `KeyRing` ← رمز `PIN` جديد، ثم التحقّق من تطابق الحلقة مع المساحة الحالية قبل أي كتابة (‏fail-closed) |
+| بوابة `PIN` فقط (`القرار ٤`) | التوليد والتدوير والإبطال **تُرفض** بلا `PIN` صحيح صريح، والبصمة **غائبة** عن مسار المفتاح كله (يعمل على أي جهاز بلا مستشعر) |
+| تذكير سنوي `opt-in` (`القرار ٢`) | مطفأ افتراضياً، ولا يظهر إلا بطلب صريح؛ لا إشعارات نظام خارجية إطلاقاً |
+| لا كاميرا ولا `QR` (`القرار ٣`) | مؤجَّل إلى `v4.0` — لا صلاحية كاميرا ولا مسح ولا صورة للمفتاح |
+| `Base32 Crockford` وحدها (`القرار ١`) | لا `Base58` ولا `Hex` ولا `Base64` في هذا المسار، و`I`/`L`/`O`/`U` خارج الأبجدية |
+| إصلاح فشل `CI #108` | اختبار تبديل المحرفين صار **حتمياً 100%**: تبديل محرفين متشابهين ليس خطأً، فالاختبار يثبت أولاً أنهما مختلفان ثم يبدّلهما |
+| الوثائق والموقع | `README` · `docs/index.html` (تبويبات تفاعلية) · `CHANGELOG` · قرارات الإصدار · سجل التقدّم · خريطة الملفات · سياسات الخصوصية والأمان — كلها على `3.9.0` |
+| ما لا يفعله هذا الإصدار | لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا لمس للملفات المجمّدة |
+| الحدّ الصادق | المفتاح المطبوع **سرّ مادي على الورق**: من يقرأه يستطيع محاولة الفك على أي جهاز يملكه — لا استعادة من خادم ولا من المطوّر، والحماية الحقيقية هي حفظ الورقة في مكان خاص |
+
+</details>
+
+### 📦 الإصدار السابق — 3.8.1 (`versionCode` 14)
+
+<details>
+<summary><b>تفصيل 3.8.1 — ضبط وإثبات، ونتائج الجولة السحابية</b></summary>
+
+<br/>
 
 `3.8.1` هو **إصدار ضبط وإثبات**: صفر ميزة جديدة وصفر صلاحية وصفر نطاق شبكة. ما تغيّر في الواجهة: بطاقة الرصيد تأخذ بهوية **الذهب الطارئ** في الوضع الفاتح وحدها (`Royal Ivory`) بتدرّج `#EBF3EF ← #E3ECE6 ← #F7F1E1` وإطار ذهبي `#C9A449` وتباين **AAA** حسب WCAG — والوضع الداكن `Royal Emerald` **لم يتغير**؛ وأُصلح تخطيط اللوحي على `1280×800` (نماذج تتفادى لوحة المفاتيح، وحواف آمنة لشريط الإيماءات حول أزرار النسخ والاستعادة)، ورُفع كل هدف لمسي إلى **48dp** في `Chip` و`Segmented`. وأُضيفت الوثيقة المجمّدة **`docs/09-recovery-key.md`** (مفتاح الاسترداد الطوارئ) كمواصفة معيارية لإصدار `3.9.0` القادم — **مواصفة فقط، بلا أي كود**.
 
@@ -174,7 +201,14 @@
 | المواصفة المجمّدة | `docs/09-recovery-key.md` — مفتاح الاسترداد الطوارئ لإصدار `3.9.0` (توثيق فقط) |
 | ما لا يفعله هذا الإصدار | لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا لمس للملفات المجمّدة (`crypt.ts` و`pin-crypto.ts` و`sqlite-crypto.ts`) |
 
-### 📦 الإصدار السابق — 3.8.0 (`versionCode` 13)
+</details>
+
+### 📦 الإصدار الأسبق — 3.8.0 (`versionCode` 13)
+
+<details>
+<summary><b>تفصيل 3.8.0 — إصدار القدرات الستّ</b></summary>
+
+<br/>
 
 `3.8.0` هو **إصدار القدرات**: ستّ ميزات جديدة كلها على جهازك وحده — مغلّف مفاتيح لقاعدة `SQLite` بمفتاح `PIN` وعامل جهاز (اختياري صريح عبر `keyEnvelopeV1`)، وقواعد استخراج بيانات تمنع النسخ السحابي والنقل بالكابل على أندرويد 12 فأحدث (`dataExtractionRules`)، ونسخ احتياطي ذرّي عبر `SAF` مع تذكير ذكي، وكاش جلسة ذاكري مع بحث عربي مُطبَّع وفهرس معكوس، ومنسّق أسعار صرف متعدد المصادر مع حارس إعادة التقييم/حذف الأصفار (بلا تطبيق تلقائي)، ومساعد إحصائي محلي 100% بلا إنترنت. صفر تبعيات وصلاحيات ونطاقات شبكة جديدة. أما `3.7.2` فكان الإصلاح الجذري (قفل `PIN` أولاً على كل جهاز، دخول فوري، عقد اتجاه `dir: 'ltr'`)، و`3.7.1` الإصلاح البصري والهندسي، و`3.7.0` أول إصدار موجّه إلى Play Console (رقم الحزمة `10`) ومادته الكاملة داخل [`docs/play-store/`](docs/play-store/).
 
@@ -192,7 +226,14 @@
 | الصفحة العامة | **[https://qusaykhadour.github.io/mahfazati/](https://qusaykhadour.github.io/mahfazati/)** — سياسة الخصوصية وحذف البيانات ودليل الاستعادة |
 | ما لا يفعله هذا الإصدار | لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا لمس للملفات المجمّدة (`crypt.ts` و`pin-crypto.ts` و`sqlite-crypto.ts`) |
 
+</details>
+
 ### 🏛️ البنية والتخزين — قاعدة SQLite مشفّرة (3.5.0)
+
+<details>
+<summary><b>كيف صار المخزون قاعدة SQLite مشفّرة بدل كتلة JSON</b></summary>
+
+<br/>
 
 منذ **3.5.0** (`versionCode` 8) لم يبقَ المخزون كتلة JSON واحدة داخل `AsyncStorage`، بل **قاعدة `SQLite` مشفّرة** داخل صندوق التطبيق الخاص:
 
@@ -208,6 +249,8 @@
 | الحزمة | `arm64-v8a` مع بقية المعماريات، ومتوافقة مع صفحات الذاكرة 16 كيلوبايت (CI يتحقق من الحزمة المبنية) |
 
 الشاشات لا تعرف المحرّك: الطبقة الجديدة تعيش تحت واجهات Repository، وكل المبالغ تبقى **وحدات صغرى صحيحة (integer minor units)** بلا حساب عائم. التفاصيل الكاملة في [`SECURITY.md`](SECURITY.md) القسمين ١١ و١٢، و[`docs/08-sqlite-architecture.md`](docs/08-sqlite-architecture.md).
+
+</details>
 
 ### 🔨 البناء من المصدر
 
@@ -229,6 +272,13 @@ cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 ### 🔒 الخصوصية والأمان
 
 - **لا تجميع ولا مشاركة ولا تتبّع** — لا يوجد خادم أصلاً، ولا حزم تحليلات.
+- **إصدار 3.9.0 (`versionCode` 15)**: **مفتاح الاسترداد الطوارئ** — المفتاح المطبوع **سرّ مادي على الورق** لا يُرسل ولا يُخزَّن كصورة ولا يُمسح بـ`QR`، وفتحة الاسترداد `MFZREC01` تُحفظ **على الجهاز وحده** (‏`PBKDF2-HMAC-SHA256` بـ100,000 دورة ← `HKDF-SHA256` ← `AES-256-CTR` + `HMAC-SHA256`)، والفتحة **مستقلة عن `K_dev`** فتعمل على هاتف بديل، والتوليد والتدوير والإبطال خلف **بوابة `PIN` فقط** بلا بصمة — لا كاميرا، لا صلاحية جديدة، لا نطاق شبكة جديد، ولا جمع بيانات.
+
+<details>
+<summary><b>سجل الإصدارات الأمنية 3.5.0 ← 3.8.1 (تاريخ فقط)</b></summary>
+
+<br/>
+
 - **إصدار 3.5.0 (`versionCode` 8)**: المخزون قاعدة `SQLite` مشفّرة على **`expo-sqlite` القياسي** بوضع `WAL`، بتشفير **على مستوى الحقل** (`AES-256-CTR` + `HMAC-SHA256` + `row_mac`) و**بلا SQLCipher**؛ المفاتيح في `SecureStore` **لا تغادر الجهاز**، وملف القاعدة يبقى في صندوق التطبيق الخاص بلا مزامنة سحابية ولا خادم.
 - **إصدار 3.6.0 (`versionCode` 9)**: هوية **Royal Emerald** وتخطيط لوحي (‏Navigation Rail ثم Master-Detail)، و**أربعة اختصارات مشغّل** (مصروف · دخل · تحويل · بحث) لا تفعل شيئاً أكثر من فتح شاشة داخلية عبر رابط عميق `mahfazati://`: **لا مبلغ في الرابط، ولا ملاحظة، ولا أمر حفظ، ولا صلاحية إضافية**، و**LockGate** يبقى قبل كل شاشة — الوجهة المعلّقة تُحفظ في الذاكرة فقط وتُستهلك مرّة واحدة بعد نجاح الفتح. لا نطاق شبكة جديد ولا جمع بيانات.
 - **إصدار 3.7.0 (`versionCode` 10)**: إصدار متجر فقط — حزمة نشر Play Console (`docs/play-store/`) وترقيم الإصدار، **بلا أي تغيير في الكود** ولا صلاحية جديدة ولا نطاق شبكة جديد ولا جمع بيانات.
@@ -236,6 +286,9 @@ cd android && ./gradlew assembleRelease bundleRelease --no-daemon
 - **إصدار 3.7.2 (`versionCode` 12)**: إصلاح جذري — **قفل التطبيق برمز PIN لا يشترط وجود بصمة على الجهاز** (البصمة خيار ثانوي يظهر فقط إن توفّرت وكانت مسجّلة)، وإلغاء شاشة عدّاد الدخول (مستخدم واحد يدخل فوراً)، وتثبيت نافذة اللغة مرة واحدة، وترجمة الأسماء الافتراضية **وقت العرض** بمعرّفها دون المساس بأي اسم عدّله المستخدم — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا تغيير في صيغة التخزين أو التشفير.
 - **إصدار 3.8.0 (`versionCode` 13)**: إصدار القدرات — **مغلّف مفاتيح `SQLite` بمفتاح `PIN` وعامل جهاز (اختياري صريح** عبر العلم `keyEnvelopeV1` المطفأ افتراضاً، والمفاتيح الأصلية لا تُبدَّل أبداً)، و**قواعد استخراج بيانات** (`plugins/withDataExtractionRules.js`) تمنع النسخ السحابي والنقل بالكابل على أندرويد 12 فأحدث باستثناء النطاقات الخمسة صراحةً، و**نسخ احتياطي ذرّي عبر `SAF`** بتذكير محلي حتمي، و**كاش جلسة ذاكري** يُفرغ مزامنةً عند القفل مع **بحث عربي مُطبَّع** وفهرس معكوس، و**منسّق أسعار متعدد المصادر** بإجماع وسيط وحارس إعادة تقييم **بلا تطبيق تلقائي**، و**مساعد إحصائي محلي 100%** (لا شبكة ولا رفع ولا خدمة خارجية) — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا لمس للملفات المجمّدة.
 - **إصدار 3.8.1 (`versionCode` 14)**: إصدار ضبط وإثبات — بطاقة رصيد بهوية **الذهب الطارئ** في **الوضع الفاتح وحده** (تدرّج `#EBF3EF ← #E3ECE6 ← #F7F1E1` وإطار `#C9A449` وتباين **AAA** حسب WCAG) مع بقاء الوضع الداكن `Royal Emerald` **بلا تغيير**، وإصلاحات تخطيط اللوحي على `1280×800` (نماذج تتفادى لوحة المفاتيح، وحواف آمنة لشريط الإيماءات حول أزرار النسخ/الاستعادة)، و**48dp** كحدّ أدنى لأهداف اللمس في `Chip` و`Segmented`، والوثيقة المجمّدة `docs/09-recovery-key.md` (مفتاح الاسترداد الطوارئ، `3.9.0` — توثيق فقط بلا كود) — لا صلاحية جديدة، لا نطاق شبكة جديد، لا جمع بيانات، ولا لمس للملفات المجمّدة. **أما جولة التحقّق السحابي فلم تكتمل**: أربع شخصيات عربية نفّذت على المحاكيات وتقرير كامل واحد وصل، وأربع إنجليزية لم تبدأ، والسبب `unrecognized_model` من مزوّد مجاني — والحزمة المفحوصة كانت `3.8.0` لا هذا الإصدار.
+
+</details>
+
 - **تشفير كامل قبل الكتابة** بمعيار AES-256 (وضع CTR مع مصادقة HMAC-SHA256)، والمفتاح داخل Android Keystore.
 - **قفل مزدوج**: رمز ٤–٦ أرقام (تجزئته فقط في SecureStore بـ`PBKDF2-HMAC-SHA256` و**100,000 دورة**) — **يُضبط ويعمل على أي جهاز بلا اشتراط بصمة** — وبصمة/وجه **اختيارية** كطبقة ثانية، وقفل **تصاعدي** ٣٠ ثانية ← دقيقتان ← ١٠ دقائق بعد ٥ محاولات.
 - **نسخ `.mfz` مشفّرة بعبارة مرور منفصلة عن الرمز** — ملف واحد لكل مستخدم، ترويسته مقروءة (`formatVersion: 2` و`kdfIterations: 150000`) وحمولته مشفّرة AES-256-CTR + HMAC-SHA256، ولا خادم ولا استعادة مفاتيح؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تبقى مقروءة.
@@ -262,6 +315,11 @@ An **proprietary** Android personal-finance app built for the Syrian context: it
 > **Non-negotiable:** your data never leaves your phone. No account, no sign-in, no server, no tracking.
 
 ### ✨ Features
+
+<details>
+<summary><b>Full feature table — click to expand</b></summary>
+
+<br/>
 
 | | Feature | Description |
 |:--:|---|---|
@@ -298,8 +356,14 @@ An **proprietary** Android personal-finance app built for the Syrian context: it
 | ⌨️ | **Keyboard handling** | `softwareKeyboardLayoutMode: resize` plus keyboard-aware modals, so the keyboard never hides the field you are typing in |
 | 🌍 | **Arabic & English** | Fully localized UI with correct RTL/LTR direction, and currency/month names that follow your language |
 
+</details>
 
 ### ✨ What's new in 3.6.0 — Royal Emerald, tablet layout, four shortcuts
+
+<details>
+<summary><b>Identity migration, tablet layout and shortcut details</b></summary>
+
+<br/>
 
 | | New | Detail |
 |:--:|---|---|
@@ -307,7 +371,41 @@ An **proprietary** Android personal-finance app built for the Syrian context: it
 | 📱 | **Real tablet layout** | `useResponsiveLayout` classifies the screen as **compact / medium / expanded**: a bottom tab bar on phones, a **Navigation Rail** on tablets (600dp and up), and a **Master-Detail** split on wide screens (768dp and up) — with correct RTL/LTR and no `forceRTL` |
 | ⚡ | **Four launcher shortcuts** | Long-press the Mahfazati icon: **expense · income · transfer · search**. Each one is only a deep link into an in-app screen (`mahfazati://`) — **no amount in the link, no auto-save, no new permission** — and **LockGate** still stands in front of every screen |
 
-### 📦 Current release — 3.8.1 (`versionCode` 14)
+</details>
+
+### 📦 Current release — 3.9.0 (`versionCode` 15)
+
+`3.9.0` is the **Emergency Recovery Key release**: the first real recovery layer in the app — a **paper key** that restores the **same `KeyRing` (64 bytes)** on a replacement phone, together with a **forgotten-PIN recovery path** (a card in Settings plus guidance on the lock screen). Zero new dependency, zero new permission, zero new network scope, and the three frozen files (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **untouched**.
+
+**The key in one breath:** 40 characters of `Base32 Crockford` in **8 groups × 5 characters** (4 data + 1 `mod-37` check bound to the group number), with automatic normalization of Arabic-Indic and Persian digits and bidi marks on input, and `U` always refused. The `MFZREC01` seal = `PBKDF2-HMAC-SHA256` (100,000 rounds) → `HKDF-SHA256` → `AES-256-CTR` + `HMAC-SHA256`, and the slot is **fully independent of `K_dev`**. Provisioning, rotation and revocation sit behind a **PIN-only gate**, and rotation replaces the slot **atomically**, so the old paper dies immediately.
+
+<details>
+<summary><b>Item by item: what landed in 3.9.0</b></summary>
+
+<br/>
+
+| Item | Status |
+|---|---|
+| Version | `3.9.0` with `versionCode` **15** (was `3.8.1` / `14`) — no change to the data format or to field encryption |
+| Emergency Recovery Key | `src/security/recovery/`: encoding, `mod-37` checking, the `MFZREC01` seal, atomic `SecureStore` storage and the full flow (provision · verify · rotate · revoke) |
+| Forgotten-PIN path | paper key → `KeyRing` → a new `PIN`, after proving the recovered ring matches the current space before any write (fail closed) |
+| PIN-only gate (decision 4) | provisioning, rotation and revocation are **refused** without an explicit correct `PIN`; biometrics are **absent** from every path of the key (works on any device with no sensor) |
+| Opt-in annual reminder (decision 2) | off by default; only shown when the user explicitly asks, and never through an external system notification |
+| No camera, no `QR` (decision 3) | deferred to `v4.0` — no camera permission, no scanning, no photo of the key |
+| `Base32 Crockford` only (decision 1) | no `Base58`, `Hex` or `Base64` on this path; `I`/`L`/`O`/`U` are outside the alphabet |
+| `CI #108` flake fixed | the transposition test is now **100% deterministic**: swapping two equal characters is not an error, so the test first proves the two positions differ, then swaps them |
+| Docs and site | `README` · `docs/index.html` (interactive tabs) · `CHANGELOG` · release decisions · progress log · file map · privacy and security policies — all on `3.9.0` |
+| What this release does not do | no new permission, no new network scope, no data collection, and no touch on the frozen files |
+| Stated honest limit | a printed key is a **physical secret on paper**: anyone who reads it can try to unwrap it on any device they own — there is no server-side and no developer recovery, and the real protection is keeping the paper private |
+
+</details>
+
+### 📦 Previous release — 3.8.1 (`versionCode` 14)
+
+<details>
+<summary><b>Detail: 3.8.1 — hardening and proof, plus the cloud-QA results</b></summary>
+
+<br/>
 
 `3.8.1` is a **hardening and proof release**: no new feature, no new permission and no new network scope. In the UI: the balance card now carries the **emergency-gold** identity in **light mode only** (`Royal Ivory`) — a `#EBF3EF → #E3ECE6 → #F7F1E1` gradient with a `#C9A449` gold border and **WCAG AAA** contrast — while the dark `Royal Emerald` palette is **unchanged**; the `1280×800` tablet layout was corrected (forms that avoid the keyboard, gesture-bar-safe padding around the backup/restore buttons); and every `Chip` and `Segmented` touch target is now at least **48dp**. The frozen specification **`docs/09-recovery-key.md`** (the Emergency Recovery Key) also landed — **documentation only, no code**.
 
@@ -323,7 +421,14 @@ An **proprietary** Android personal-finance app built for the Syrian context: it
 | Frozen spec | `docs/09-recovery-key.md` — the Emergency Recovery Key for `3.9.0` (documentation only) |
 | What this release does not do | no new permission, no new network scope, no data collection, and no touch on the frozen files (`crypt.ts`, `pin-crypto.ts`, `sqlite-crypto.ts`) |
 
-### 📦 Previous release — 3.8.0 (`versionCode` 13)
+</details>
+
+### 📦 Older release — 3.8.0 (`versionCode` 13)
+
+<details>
+<summary><b>Detail: 3.8.0 — the six-capability release</b></summary>
+
+<br/>
 
 `3.8.0` is the **capabilities release**: six new features, all on your device alone — an optional two-factor **key envelope** for the `SQLite` database key (`PIN` + a device key in `SecureStore`, off by default behind `keyEnvelopeV1`), **data-extraction rules** that block cloud backup and cable device-transfer on Android 12+ (`dataExtractionRules`), an **atomic SAF backup** writer with a deterministic local nudge, a **memory-only session cache** with a **normalised Arabic search** over an inverted index, a **multi-source rate orchestrator** with median consensus and a currency-reform guard that never applies anything automatically, and a **100% offline statistical assistant**. Zero new dependencies, permissions or network scopes. `3.7.2` was the root-cause release (PIN-first lock on every device, instant entry, `dir: 'ltr'` contract); `3.7.1` the visual overhaul; `3.7.0` the first Play-Console-ready release (bundle number `10`), with its full material under [`docs/play-store/`](docs/play-store/).
 
@@ -341,7 +446,14 @@ An **proprietary** Android personal-finance app built for the Syrian context: it
 | Public site | **[https://qusaykhadour.github.io/mahfazati/](https://qusaykhadour.github.io/mahfazati/)** — privacy policy, data deletion and the recovery guide |
 | What this release does not do | no new permission, no new network scope, no data collection, and no touch on the frozen files (`crypt.ts`, `pin-crypto.ts`, `sqlite-crypto.ts`) |
 
+</details>
+
 ### 🏛️ Architecture and storage — encrypted SQLite (3.5.0)
+
+<details>
+<summary><b>How the store became encrypted SQLite instead of one JSON blob</b></summary>
+
+<br/>
 
 Since **3.5.0** (`versionCode` 8) the store is no longer one JSON blob in `AsyncStorage`; it is an **encrypted `SQLite` database** inside the private app sandbox:
 
@@ -357,6 +469,8 @@ Since **3.5.0** (`versionCode` 8) the store is no longer one JSON blob in `Async
 | Bundle | `arm64-v8a` alongside the other ABIs, compatible with 16 KB memory pages (CI verifies the built artifact) |
 
 Screens never know the engine: the new layer sits **under** Repository interfaces, and every amount stays an **integer in minor units** with no floating-point balance math. Full detail in [`SECURITY.md`](SECURITY.md) sections 11 and 12, and in [`docs/08-sqlite-architecture.md`](docs/08-sqlite-architecture.md).
+
+</details>
 
 ### 🔨 Building from source
 
@@ -413,7 +527,7 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 | [`CHANGELOG.md`](CHANGELOG.md) | Version-by-version history |
 | [`PROJECT_HANDOVER.md`](PROJECT_HANDOVER.md) | Full engineering handover for any future maintainer |
 | [`docs/`](docs/) | Workplan, decisions, progress log, file map, AI-agent system prompts |
-| [`docs/09-recovery-key.md`](docs/09-recovery-key.md) | Frozen v3.9.0 spec: the printed **Emergency Recovery Key** (160-bit, Base32 Crockford, an independent Recovery Slot) — documentation only, no code |
+| [`docs/09-recovery-key.md`](docs/09-recovery-key.md) | Frozen `v3.9.0` spec of the printed **Emergency Recovery Key** (Base32 Crockford · 8 groups × 5 characters · an independent `MFZREC01` Recovery Slot) — implemented in [`src/security/recovery/`](src/security/recovery/) |
 | [`docs/play-store/`](docs/play-store/) | Google Play package: bilingual listing copy, data-safety CSV, reviewer appeal template |
 | [`docs/index.html`](docs/index.html) | Official GitHub Pages site (privacy policy, data deletion and recovery guide, Arabic) |
 
@@ -422,6 +536,13 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 ### 🔒 Privacy & Security
 
 - **No collection, no sharing, no tracking** — there is no server and no analytics SDK in the app.
+- **3.9.0 (`versionCode` 15)**: the **Emergency Recovery Key** — the printed key is a **physical secret on paper** that is never sent, never stored as an image and never scanned by `QR`, and the `MFZREC01` recovery slot lives **on the device alone** (`PBKDF2-HMAC-SHA256` at 100,000 rounds → `HKDF-SHA256` → `AES-256-CTR` + `HMAC-SHA256`). The slot is **independent of `K_dev`**, so it opens on a replacement phone, and provisioning, rotation and revocation sit behind a **PIN-only gate** with no biometrics — no camera, no new permission, no new network scope, no data collection.
+
+<details>
+<summary><b>Security history 3.5.0 ← 3.8.1 (for the record)</b></summary>
+
+<br/>
+
 - **3.5.0 (`versionCode` 8)**: the store is an encrypted `SQLite` database on **standard `expo-sqlite`** (`WAL` journaling, **column-level** `AES-256-CTR` + `HMAC-SHA256` plus a per-row MAC, **no SQLCipher**); the keys live in `SecureStore` and **never leave the device**, and the database file stays in the private app sandbox with no cloud sync and no server.
 - **3.6.0 (`versionCode` 9)**: the **Royal Emerald** identity and a tablet layout (Navigation Rail, then Master-Detail), plus **four launcher shortcuts** (expense · income · transfer · search) that do nothing more than open an in-app screen through a `mahfazati://` deep link: **no amount in the link, no note, no save command, no extra permission**, and **LockGate** still stands in front of every screen — the pending destination is kept in memory only and consumed once, after a successful unlock. No new network scope and no data collection.
 - **3.7.0 (`versionCode` 10)**: a store-only release — the Play Console package (`docs/play-store/`) and the version bump, with **no code change**, no new permission, no new network scope and no data collection.
@@ -429,6 +550,9 @@ Before any Gradle work, the `Verify generated Android config` step fails the run
 - **3.7.2 (`versionCode` 12)**: a root-cause release — **the app lock is PIN-based and does not require a biometric sensor on the device** (the fingerprint/face row appears only when the hardware exists and is enrolled), the entry countdown screen is gone (one user enters instantly), the language chooser is persisted once per installation, and the default account/category names are translated at display time without touching any name the user edited. No new permission, no new network scope, no data collection, and no change to the storage format or the encryption.
 - **3.8.0 (`versionCode` 13)**: the capabilities release — an **optional two-factor key envelope** for the database key (`PIN` + a device key, off by default behind `keyEnvelopeV1`; the original keys are never replaced), **data-extraction rules** (`plugins/withDataExtractionRules.js`) that exclude all five domains from cloud backup and device transfer on Android 12+, an **atomic SAF backup** writer with a deterministic local nudge, a **memory-only session cache** flushed synchronously on lock plus a **normalised Arabic search** over an inverted index, a **multi-source rate orchestrator** with median consensus and a reform guard that never applies automatically, and a **100% offline statistical assistant** (no network, no upload, no external service). No new permission, no new network scope, no data collection, and no touch on the frozen files.
 - **3.8.1 (`versionCode` 14)**: a hardening and proof release — a balance card with the **emergency-gold** identity in **light mode only** (a `#EBF3EF → #E3ECE6 → #F7F1E1` gradient, a `#C9A449` border and **AAA** WCAG contrast) with the dark `Royal Emerald` mode **unchanged**, `1280×800` tablet fixes (keyboard-avoiding forms, gesture-bar-safe padding around the backup/restore buttons), a **48dp** minimum for `Chip` and `Segmented` touch targets, and the frozen `docs/09-recovery-key.md` spec (the Emergency Recovery Key for `3.9.0` — documentation only, no code). No new permission, no new network scope, no data collection, and no touch on the frozen files. **The cloud QA pass did not complete**: four Arabic personas ran on emulators and only one complete report landed, the four English personas never started because the free provider returned `unrecognized_model`, and the audited package was `3.8.0`, not this release.
+
+</details>
+
 - **Everything is encrypted before it touches disk** with AES-256 (CTR + HMAC-SHA256 authentication), keyed from the Android Keystore.
 - **Dual lock**: a 4–6 digit PIN whose hash alone lives in SecureStore (`PBKDF2-HMAC-SHA256`, **100,000 rounds**) — **set and used on any device, with no biometric requirement** — plus **optional** fingerprint/face as a second layer, and an **escalating lockout** (30 s → 2 min → 10 min after 5 failures).
 - **`.mfz` backups are encrypted with a passphrase separate from the PIN** — one file per user (`formatVersion: 2`, `kdfIterations: 150000`), readable header, AES-256-CTR + HMAC-SHA256 payload, no server and no key recovery; 3.2.x / 3.3.0 files with 12000 iterations still restore.

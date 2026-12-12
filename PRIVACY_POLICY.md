@@ -1,8 +1,8 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.8.1 (`versionCode` 14)
-**تاريخ السريان · Effective date:** 2026-12-11
+**الإصدار · Version:** 3.9.0 (`versionCode` 15)
+**تاريخ السريان · Effective date:** 2026-12-12
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
 > هذه الوثيقة هي النصّ الرسمي المعتمد لسياسة الخصوصية في صفحة Google Play. النسخة العربية والإنجليزية متطابقتان في المعنى، وأي تعارض يُحسم بالنصّ العربي.
@@ -258,6 +258,17 @@ profileId / profileName / exportedAt
 - **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
 - الإصدار المعلن في `app.json` و`package.json`: **3.8.1**، و`versionCode` **14**.
 
+### ٢٣. ما تغيّر في 3.9.0 — مفتاح استرداد على ورقك وحده، ولا بيانات جديدة
+
+هذا إصدار **ميزة استعادة محلية**: لا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد يُجمع، ولا خادم ولا مزامنة.
+
+- **مفتاح الاسترداد الطوارئ صار يعمل**: التطبيق يولّد **مفتاحاً مطبوعاً** من ٤٠ محرفاً (`Base32 Crockford`، ٨ مجموعات × ٥ محارف مع تدقيق `mod-37`) **تعرضه عليك مرة واحدة** لتكتبه على ورق. المفتاح **لا يُرسل إلى أي جهة** ولا يُخزَّن كصورة ولا يُمسح بـ`QR` (لا كاميرا)، ولا يخرج من جهازك شيء منه. المفتاح هو **سرّ مادي على الورق** وأنت وحدك من يحفظه.
+- **أين تُحفظ الفتحة المشفّرة؟** داخل مخزن الجهاز الآمن (`expo-secure-store`) سجلّ واحد لكل مساحة، مشفّراً بـ`PBKDF2-HMAC-SHA256` (100,000 دورة) ← `HKDF-SHA256` ← `AES-256-CTR` + `HMAC-SHA256`. **لا يمرّ عبر قاعدة البيانات المشفّرة ولا يُرسل إلى أي مكان**، والفتحة **مستقلة عن مفتاح الجهاز** فتعمل على هاتف بديل.
+- **ما يُدخله المستخدم عند الاستعادة**: الـ٤٠ محرفاً. يُطبَّع الإدخال محلياً (أرقام عربية-هندية/فارسية، حروف صغيرة، محارف اتجاه، فواصل) ويُدقَّق `mod-37` **قبل** أي اشتقاق، فلا استنزاف ولا إرسال.
+- **بوابة `PIN` فقط**: التوليد والتدوير والإبطال تُرفض بلا رمز صحيح صريح، ولا بصمة في أي مسار من مسارات المفتاح. وتذكير الاختبار السنوي **اختياري ومطفأ افتراضياً**، وداخل التطبيق فقط — **لا إشعار نظام خارجي**.
+- **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
+- الإصدار المعلن في `app.json` و`package.json`: **3.9.0**، و`versionCode` **15**.
+
 ---
 
 <!-- ENGLISH -->
@@ -505,6 +516,17 @@ This is a **hardening and proof release**, not a capabilities release: no new pe
 - **The Emergency Recovery Key specification (`docs/09-recovery-key.md`)**: a **frozen** normative spec for the upcoming `3.9.0`. This document is **documentation only and contains no code**; it changes nothing in this release — no new key is created, nothing new is stored, and there is no server and no sync. Its stated limit is that a printed key is a **physical secret on paper**: whoever reads it can attempt to unseal the wrap, so the real protection is keeping the paper somewhere private.
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
 - Declared version in `app.json` and `package.json`: **3.8.1**, `versionCode` **14**.
+
+### 22. What changed in 3.9.0 — a recovery key on your paper alone, no new data
+
+This is a **local recovery feature** release: no new permission, no new network scope, no new data type collected, and no server and no sync.
+
+- **The Emergency Recovery Key now works**: the app generates a **printed key** of 40 characters (`Base32 Crockford`, 8 groups × 5 characters with a `mod-37` check) and **shows it to you once** so you can write it on paper. The key is **never transmitted anywhere**, never stored as an image and never scanned by `QR` (there is no camera), and nothing of it leaves your device. The key is a **physical secret on paper**, and you alone hold it.
+- **Where is the sealed slot kept?** In the device secure store (`expo-secure-store`), one record per space, sealed with `PBKDF2-HMAC-SHA256` (100,000 rounds) → `HKDF-SHA256` → `AES-256-CTR` plus `HMAC-SHA256`. It **never passes through the encrypted database and is never sent anywhere**, and the slot is **independent of the device key**, so it works on a replacement phone.
+- **What you type during recovery**: the 40 characters. Input is normalised locally (Arabic-Indic and Persian digits, lowercase, bidi marks, separators) and checked with `mod-37` **before** any derivation, so nothing is burned and nothing is sent.
+- **PIN-only gate**: provisioning, rotation and revocation are refused without an explicit correct PIN, and biometrics are absent from every path of the key. The yearly test reminder is **opt-in and off by default**, and it lives **inside the app only** — never an external system notification.
+- **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
+- Declared version in `app.json` and `package.json`: **3.9.0**, `versionCode` **15**.
 
 ---
 

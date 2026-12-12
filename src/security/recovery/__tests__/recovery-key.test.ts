@@ -89,6 +89,38 @@ function findUnprintableEntropy(): Uint8Array {
   throw new Error('no unprintable entropy found');
 }
 
+/**
+ * One fixed, printable entropy draw for the mutation tests below (seed 0 yields
+ * the key `K2GSRN424GKYCFYF4Q414H0CHX1K67H5FBC5P1E5`, whose third group holds
+ * the four distinct data characters `KYCF`).
+ *
+ * CI #108 flake, root cause: the old transposition test drew a *random* key and
+ * always swapped printed positions 11 and 12. When that draw happened to put the
+ * same character in both positions (1 chance in 32), the swap left the group
+ * byte-identical, the mod-37 check rightly passed, `verifyPrintedGroups` returned
+ * ok and the test failed for the wrong reason. A fixed draw plus the explicit
+ * "the two swapped characters differ" assertion makes the test deterministic.
+ */
+const FIXED_ENTROPY_SEED = 0;
+
+/** A key generated from the fixed draw — never from the device CSPRNG. */
+async function fixedRecoveryKey() {
+  return generateRecoveryKey({ random: async () => entropyFor(FIXED_ENTROPY_SEED) });
+}
+
+/**
+ * Two *different* data-character positions inside one printed group, or a hard
+ * failure: swapping two equal characters is not a transposition error at all.
+ */
+function distinctDataPositions(chars: string[], offset: number): [number, number] {
+  for (let left = offset; left < offset + RECOVERY_GROUP_SIZE - 1; left++) {
+    for (let right = left + 1; right < offset + RECOVERY_GROUP_SIZE - 1; right++) {
+      if (chars[left] !== chars[right]) return [left, right];
+    }
+  }
+  throw new Error('the fixed draw has a group whose data characters are all identical');
+}
+
 /** Replace every ASCII digit of a key with Arabic-Indic / Persian digits. */
 function toArabicIndic(text: string): string {
   return text.replace(/[0-9]/g, (digit) => String.fromCharCode(0x0660 + Number(digit)));
@@ -212,19 +244,29 @@ describe('mod-37 group check', () => {
   });
 
   test('transposing two characters inside one group is detected', async () => {
-    const gen = await generateRecoveryKey();
+    const gen = await fixedRecoveryKey();
     const chars = gen.key.split('');
-    // swap positions 1 and 2 of the third group (both data characters)
-    const offset = 10;
-    [chars[offset + 1], chars[offset + 2]] = [chars[offset + 2], chars[offset + 1]];
+    // two data characters of the third group (printed positions 10..13)
+    const offset = 2 * RECOVERY_GROUP_SIZE;
+    const [left, right] = distinctDataPositions(chars, offset);
+    expect(chars[left]).not.toBe(chars[right]);
+    [chars[left], chars[right]] = [chars[right], chars[left]];
     const result = verifyPrintedGroups(normalizeToGroups(chars.join('')));
     expect(result.ok).toBe(false);
     expect(result.badGroup).toBe(3);
+    expect(result.reason).toBe('check-mismatch');
+    // and the typed-key path refuses the same paper with the group named
+    expect(() => parseRecoveryKey(chars.join(''))).toThrow(
+      expect.objectContaining({ code: 'check-failed', groupIndex: 3 })
+    );
   });
 
   test('swapping two whole groups is detected (the +g term)', async () => {
-    const gen = await generateRecoveryKey();
+    const gen = await fixedRecoveryKey();
     const groups = gen.groups.slice();
+    // swapping two identical groups would be no error at all; the fixed draw
+    // guarantees the first two groups differ
+    expect(groups[0]).not.toBe(groups[1]);
     [groups[0], groups[1]] = [groups[1], groups[0]];
     const result = verifyPrintedGroups(groups);
     expect(result.ok).toBe(false);

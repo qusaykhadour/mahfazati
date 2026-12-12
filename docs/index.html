@@ -12,7 +12,7 @@
 <style>
 :root{--bg:#0B1914;--deep:#07110d;--card:#11261E;--card2:#163026;--gold:#D4AF37;--gold2:#f0d677;--text:#f4f1e8;--muted:#b6c5bc;--soft:#84988c;--line:rgba(212,175,55,.18);--ok:#67d69a;--warn:#efc66c;--bad:#ff8b83;--r:22px;--hh:68px}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:calc(var(--hh) + 16px)}
+html{scroll-behavior:smooth;scroll-padding-top:calc(var(--hh) + 76px)}
 body{margin:0;min-width:320px;overflow-x:hidden;color:var(--text);background:radial-gradient(circle at 12% 8%,rgba(212,175,55,.08),transparent 26rem),radial-gradient(circle at 88% 30%,rgba(42,115,82,.12),transparent 28rem),var(--bg);font-family:"IBM Plex Sans Arabic","Plus Jakarta Sans","Segoe UI",Tahoma,Arial,sans-serif;line-height:1.8;font-feature-settings:"kern" 1,"liga" 1}
 html[lang=en] body{line-height:1.65;font-family:"Plus Jakarta Sans","IBM Plex Sans Arabic","Segoe UI",Roboto,Arial,sans-serif}
 h1,h2,h3{font-family:"Plus Jakarta Sans","IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif}
@@ -127,6 +127,15 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 .shot figcaption small{color:var(--soft);font-size:.72rem}
 .arch{margin-top:24px}
 .arch img{display:block;width:100%;height:auto;border-radius:18px;border:1px solid var(--line);box-shadow:0 18px 46px rgba(0,0,0,.22)}
+/* ---- interactive section tabs (v3.9.0 · CSS/JS only, no dependency) ---- */
+.tabsbar{position:sticky;top:var(--hh);z-index:40;background:rgba(11,25,20,.95);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-block:1px solid var(--line)}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:11px 0;scrollbar-width:thin;scroll-behavior:smooth}
+.tab{flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;color:var(--muted);background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);border-radius:999px;font:inherit;font-size:.88rem;font-weight:700;white-space:nowrap;cursor:pointer;transition:color .16s,background .16s,border-color .16s}
+.tab:hover{color:var(--text);border-color:rgba(212,175,55,.38)}
+.tab:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.tab[aria-selected=true]{color:#102118;background:linear-gradient(135deg,var(--gold2),var(--gold));border-color:transparent}
+.tab .tag{margin-inline-start:2px;padding:1px 7px;border-radius:99px;font-size:.7rem;letter-spacing:.02em;background:rgba(11,25,20,.16)}
+.panel[hidden]{display:none}
 @media(max-width:980px){.gal{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.gal{grid-template-columns:1fr}.shot.ph img{max-height:none}}
 @supports (font-variation-settings:normal){h1,h2{letter-spacing:-.015em}}
@@ -142,7 +151,7 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 .fb{flex-direction:column}}
 @media(max-width:400px){.sgrid{grid-template-columns:1fr}.si{border-inline-end:0;border-bottom:1px solid var(--line)}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
-@media print{.bar,header,.mmenu,.hero,.strip,#about,#support,footer{display:none!important}body{background:#fff;color:#111}.card{background:#fff;border:1px solid #999;box-shadow:none;break-inside:avoid}.card p,.card li,td{color:#222}.alt{background:#fff}}
+@media print{.bar,header,.mmenu,.hero,.strip,#about,#support,footer,.tabsbar{display:none!important}.panel[hidden]{display:block!important}body{background:#fff;color:#111}.card{background:#fff;border:1px solid #999;box-shadow:none;break-inside:avoid}.card p,.card li,td{color:#222}.alt{background:#fff}}
 </style>
 </head>
 <body>
@@ -245,6 +254,31 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 <div class="si"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><div><b data-lang="ar">دون تتبع</b><b data-lang="en">No tracking</b><small data-lang="ar">لا إعلانات ولا تحليلات</small><small data-lang="en">No ads, no analytics</small></div></div>
 </div></div>
 
+<nav class="tabsbar" aria-label="Sections">
+<div class="wrap">
+<div class="tabs" role="tablist" aria-label="Sections">
+<button class="tab" type="button" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-tab="overview">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 6h16v14H4zM8 3h10v3M8 11h8M8 15h5"/></svg>
+<span data-lang="ar">نظرة عامة</span><span data-lang="en">Overview</span>
+</button>
+<button class="tab" type="button" role="tab" id="tab-security" aria-controls="panel-security" aria-selected="false" tabindex="-1" data-tab="security">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+<span data-lang="ar">الأمان والتشفير</span><span data-lang="en">Security &amp; encryption</span>
+</button>
+<button class="tab" type="button" role="tab" id="tab-recovery-key" aria-controls="panel-recovery-key" aria-selected="false" tabindex="-1" data-tab="recovery-key">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="8" cy="8" r="4"/><path d="M11 11l9 9M17 17l2-2 2 2"/></svg>
+<span data-lang="ar">مفتاح استرداد الطوارئ</span><span data-lang="en">Emergency key</span><span class="tag">v3.9.0</span>
+</button>
+<button class="tab" type="button" role="tab" id="tab-privacy" aria-controls="panel-privacy" aria-selected="false" tabindex="-1" data-tab="privacy">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.8 3.1 7.7 7.5 9.5 4.4-1.8 7.5-4.7 7.5-9.5V6L12 3Z"/></svg>
+<span data-lang="ar">الخصوصية</span><span data-lang="en">Privacy</span>
+</button>
+</div>
+</div>
+</nav>
+
+<div class="panel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+
 <section class="sec" id="about">
 <div class="wrap">
 <div class="head c">
@@ -322,6 +356,10 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 </div>
 </section>
 
+</div>
+
+<div class="panel" id="panel-security" role="tabpanel" aria-labelledby="tab-security">
+
 <section class="sec" id="architecture">
 <div class="wrap">
 <div class="head">
@@ -338,6 +376,57 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 </div>
 </section>
 
+</div>
+
+<div class="panel" id="panel-recovery-key" role="tabpanel" aria-labelledby="tab-recovery-key">
+
+<section class="sec alt" id="recovery-key">
+<div class="wrap">
+<div class="head c">
+<span class="kick"><span data-lang="ar">جديد في 3.9.0 · versionCode 15</span><span data-lang="en">New in 3.9.0 · versionCode 15</span></span>
+<h2 data-lang="ar">مفتاح الاسترداد الطوارئ: ورقة واحدة تعيد أموالك إلى هاتف جديد</h2>
+<h2 data-lang="en">The Emergency Recovery Key: one paper restores your money on a new phone</h2>
+<p data-lang="ar">إن ضاع الهاتف أو تلف، أو فقد الجهاز مفتاحه الداخلي، فالمفتاح المطبوع هو الطريق الوحيد لاستعادة <b>نفس المفتاح المشفِّر</b> لبياناتك — وبه وحده يُفتح سجلّك على جهاز بديل. وفيه أيضاً مسار <b>رمز <code>PIN</code> المنسي</b>: تعيد المفتاح فيستعيد التطبيق الحلقة المفتاحية ويطلب منك رمزاً جديداً.</p>
+<p data-lang="en">If the phone is lost or damaged — or it loses its internal key — the printed key is the only route back to <b>the same encryption key</b> for your data, and with it alone your ledger opens on another device. It also carries the <b>forgotten-<code>PIN</code></b> path: you enter the key, the app recovers the key ring and asks for a new PIN.</p>
+</div>
+
+<div class="grid3">
+<article class="card feat"><div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16v14H4zM7 3h10v3M8 11h8M8 15h5"/></svg></div>
+<h3><span data-lang="ar">٤٠ محرفاً بلا لبس</span><span data-lang="en">40 unambiguous characters</span></h3>
+<p data-lang="ar"><code>Base32 Crockford</code> حصراً: <b>٨ مجموعات × ٥ محارف</b> (٤ بيانات + ١ تدقيق <code>mod-37</code> مربوط برقم المجموعة). لا <code>I</code> ولا <code>L</code> ولا <code>O</code> ولا <code>U</code> — فلا خلط بين <code>0/O</code> ولا <code>1/I/L</code> على الورق.</p>
+<p data-lang="en"><code>Base32 Crockford</code> only: <b>8 groups × 5 characters</b> (4 data + 1 <code>mod-37</code> check bound to the group number). No <code>I</code>, <code>L</code>, <code>O</code> or <code>U</code> — so <code>0/O</code> and <code>1/I/L</code> can never be confused on paper.</p></article>
+<article class="card feat"><div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></div>
+<h3><span data-lang="ar">تغليف <code>MFZREC01</code></span><span data-lang="en">The <code>MFZREC01</code> seal</span></h3>
+<p data-lang="ar">نفس <code>KeyRing</code> (٦٤ بايت) يُلفّ بـ<code>PBKDF2-HMAC-SHA256</code> بـ<b>100,000 دورة</b> ← <code>HKDF-SHA256</code> ← <code>AES-256-CTR</code> مع <code>HMAC-SHA256</code>. الفتحة <b>مستقلة عن <code>K_dev</code></b>، فتعمل على جهاز نظيف، وتُحفظ مشفّرة في مخزن الجهاز الآمن وحده.</p>
+<p data-lang="en">The same <code>KeyRing</code> (64 bytes) wrapped with <code>PBKDF2-HMAC-SHA256</code> at <b>100,000 rounds</b> → <code>HKDF-SHA256</code> → <code>AES-256-CTR</code> plus <code>HMAC-SHA256</code>. The slot is <b>independent of <code>K_dev</code></b>, so it works on a clean device, and it is stored encrypted in the device secure store only.</p></article>
+<article class="card feat"><div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="4"/><path d="M11 11l9 9M17 17l2-2 2 2"/></svg></div>
+<h3><span data-lang="ar">بوابة <code>PIN</code> فقط</span><span data-lang="en"><code>PIN</code>-only gate</span></h3>
+<p data-lang="ar">التوليد والتدوير والإبطال <b>تُرفض</b> بلا رمز صحيح صريح، والبصمة <b>غائبة</b> عن مسار المفتاح كله فيعمل على أي جهاز بلا مستشعر. التدوير يستبدل الفتحة <b>ذرّياً</b> فيموت الورق القديم فوراً، والتذكير السنوي <b>اختياري ومطفأ افتراضاً</b>.</p>
+<p data-lang="en">Provisioning, rotation and revocation are <b>refused</b> without an explicit correct PIN, and biometrics are <b>absent</b> from the whole key path, so it works on any device with no sensor. Rotation replaces the slot <b>atomically</b>, so the old paper dies immediately, and the annual reminder is <b>opt-in and off by default</b>.</p></article>
+</div>
+
+<div class="tbl"><table>
+<thead><tr>
+<th><span data-lang="ar">البند</span><span data-lang="en">Item</span></th>
+<th><span data-lang="ar">القيمة في 3.9.0</span><span data-lang="en">Value in 3.9.0</span></th>
+</tr></thead>
+<tbody>
+<tr><td><span data-lang="ar">الإنتروبيا والطباعة</span><span data-lang="en">Entropy and printing</span></td><td><span data-lang="ar">٢٠ بايت (١٦٠ بت) ← ٤٠ محرفاً مطبوعاً؛ الناتج المقبول يحمل <b>≈158.3 بت</b> (يُوثَّق ولا يُخفى)</span><span data-lang="en">20 bytes (160 bits) → 40 printed characters; an accepted key carries <b>≈158.3 bits</b> (documented, not hidden)</span></td></tr>
+<tr><td><span data-lang="ar">التدقيق عند الإدخال</span><span data-lang="en">Check on input</span></td><td><span data-lang="ar"><code>mod-37</code> لكل مجموعة + <code>mod-37</code> عام للفتحة؛ يكتشف الخطأ المفرد والتبديل داخل المجموعة وتبديل مجموعتين <b>قبل</b> أي اشتقاق</span><span data-lang="en">Per-group <code>mod-37</code> plus a global <code>mod-37</code> in the slot; catches a single error, in-group transposition and group swaps <b>before</b> any derivation</span></td></tr>
+<tr><td><span data-lang="ar">التطبيع</span><span data-lang="en">Normalization</span></td><td><span data-lang="ar">الأرقام العربية-الهندية والفارسية ← <code>0-9</code>، والحروف توحَّد كبيراً، ومحارف الاتجاه والفواصل تُحذف — بلا أي مقارنة على نصّ خام</span><span data-lang="en">Arabic-Indic and Persian digits → <code>0-9</code>, letters uppercased, bidi marks and separators dropped — no comparison ever runs on raw text</span></td></tr>
+<tr><td><span data-lang="ar">الكاميرا و<code>QR</code></span><span data-lang="en">Camera and <code>QR</code></span></td><td class="no"><span data-lang="ar"><b>مؤجَّل إلى v4.0</b> — لا صلاحية كاميرا ولا مسح ولا صورة للمفتاح</span><span data-lang="en"><b>Deferred to v4.0</b> — no camera permission, no scanning, no picture of the key</span></td></tr>
+<tr><td><span data-lang="ar">الخادم والمزامنة</span><span data-lang="en">Server and sync</span></td><td class="no"><span data-lang="ar"><b>لا شيء</b> — لا استعادة من المطوّر ولا مزامنة سحابية ولا حساب</span><span data-lang="en"><b>None</b> — no developer recovery, no cloud sync, no account</span></td></tr>
+</tbody></table></div>
+
+<div class="note w"><span data-lang="ar"><b>حدّ صادق:</b> المفتاح المطبوع <b>سرّ مادي على الورق</b> — من يقرأ الورقة يستطيع محاولة فكّ التغليف على أي جهاز يملكه، بلا حدّ لمحاولات الفكّ خارج جهازك. لذلك لا توجد أي استعادة من خادم ولا من المطوّر، والحماية الحقيقية هي <b>حفظ الورقة في مكان خاص</b> وعدم تصويرها.</span><span data-lang="en"><b>Honest limit:</b> the printed key is a <b>physical secret on paper</b> — anyone who reads it can attempt to unwrap it on any device they own, with no attempt limit outside your device. That is why there is no server-side and no developer recovery: the real protection is <b>keeping the paper somewhere private</b> and never photographing it.</span></div>
+<div class="note"><span data-lang="ar"><b>نسيت رمز <code>PIN</code>؟</b> شاشة القفل تعرض مسار الاستعادة عند وجود مفتاح مسجَّل: أدخل الـ٤٠ محرفاً، فيُستعاد <code>KeyRing</code> ويُطلب رمز جديد — بشرط أن تكون قد أنشأت المفتاح قبل الفقدان. لا مفتاح؟ لا سبيل لفتح البيانات المشفّرة. راجع <a href="#recovery">دليل الاستعادة</a>.</span><span data-lang="en"><b>Forgot your <code>PIN</code>?</b> The lock screen offers the recovery path whenever a key is registered: type the 40 characters, the <code>KeyRing</code> is recovered and a new PIN is requested — provided the key was created before the loss. No key, no way into encrypted data. See the <a href="#recovery">recovery guide</a>.</span></div>
+</div>
+</section>
+
+</div>
+
+<div class="panel" id="panel-privacy" role="tabpanel" aria-labelledby="tab-privacy">
+
 <section class="sec alt" id="privacy">
 <div class="wrap">
 <div class="head">
@@ -348,7 +437,7 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 </div>
 <div class="meta">
 <span class="chip"><span data-lang="ar">تاريخ السريان: 11 ديسمبر 2026</span><span data-lang="en">Effective: 11 December 2026</span></span>
-<span class="chip"><span data-lang="ar">الإصدار 3.8.1 · versionCode 14</span><span data-lang="en">Version 3.8.1 · versionCode 14</span></span>
+<span class="chip"><span data-lang="ar">الإصدار 3.9.0 · versionCode 15</span><span data-lang="en">Version 3.9.0 · versionCode 15</span></span>
 <span class="chip"><span data-lang="ar">حزمة المتجر: <code>docs/play-store</code></span><span data-lang="en">Store package: <code>docs/play-store</code></span></span>
 <span class="chip"><span data-lang="ar">المطور: قصي خضور</span><span data-lang="en">Developer: Qusay Khadour</span></span>
 <span class="chip"><span data-lang="ar">المنصة: Android</span><span data-lang="en">Platform: Android</span></span>
@@ -555,6 +644,8 @@ footer{padding:40px 0 26px;background:var(--deep);border-top:1px solid var(--lin
 </div>
 </section>
 
+</div>
+
 <section class="sec" id="support">
 <div class="wrap">
 <div class="sup">
@@ -613,6 +704,39 @@ mb.addEventListener('click',function(){var o=mm.classList.toggle('open');mb.setA
 mm.addEventListener('click',function(e){if(e.target.closest('a'))close()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')close()});
 window.addEventListener('resize',function(){if(innerWidth>980)close()});
+
+/* ---- interactive section tabs (v3.9.0): one panel at a time, hash-aware, keyboard ready ---- */
+var TABMAP={about:'overview',showcase:'overview',architecture:'security','recovery-key':'recovery-key',privacy:'privacy','data-safety':'privacy',deletion:'privacy',recovery:'privacy'};
+var tabBtns=[].slice.call(document.querySelectorAll('.tab')),panelEls=[].slice.call(document.querySelectorAll('.panel'));
+function paintTab(name){
+  tabBtns.forEach(function(btn){var on=btn.getAttribute('data-tab')===name;btn.setAttribute('aria-selected',on?'true':'false');btn.tabIndex=on?0:-1});
+  panelEls.forEach(function(panel){panel.hidden=panel.id!=='panel-'+name});
+}
+function openTab(value,scroll){
+  var target=value||'',name=TABMAP[target]||target,known=false;
+  tabBtns.forEach(function(btn){if(btn.getAttribute('data-tab')===name)known=true});
+  if(!known)return false;
+  paintTab(name);
+  if(scroll){var el=document.getElementById(target);if(el)el.scrollIntoView({block:'start'})}
+  return true;
+}
+tabBtns.forEach(function(btn){
+  btn.addEventListener('click',function(){
+    var name=btn.getAttribute('data-tab');
+    paintTab(name);
+    var u=new URL(location.href);
+    u.hash=name==='overview'?'':'#'+name;
+    try{history.replaceState(null,'',u)}catch(err){}
+  });
+  btn.addEventListener('keydown',function(e){
+    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'&&e.key!=='Home'&&e.key!=='End')return;
+    var i=tabBtns.indexOf(btn);
+    if(e.key==='Home')i=0;else if(e.key==='End')i=tabBtns.length-1;else i=(i+(e.key==='ArrowRight'?1:-1)+tabBtns.length)%tabBtns.length;
+    tabBtns[i].focus();tabBtns[i].click();e.preventDefault();
+  });
+});
+window.addEventListener('hashchange',function(){openTab(location.hash.slice(1),true)});
+openTab(location.hash.slice(1)||'overview',false);
 })();
 </script>
 </body>

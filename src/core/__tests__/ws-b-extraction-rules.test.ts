@@ -277,8 +277,8 @@ describe('registration in app.json', () => {
     const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
 
     expect(appJson.expo.android.allowBackup).toBe(false);
-    expect(appJson.expo.version).toBe('3.8.1');
-    expect(appJson.expo.android.versionCode).toBe(14);
+    expect(appJson.expo.version).toBe('3.9.0');
+    expect(appJson.expo.android.versionCode).toBe(15);
   });
 });
 
