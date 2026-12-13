@@ -22,6 +22,9 @@ import { savePdfQuietly, sharePdf } from '../lib/share';
 import { guardPlaintextExport } from '../lib/pdf-guard';
 import { requestExportProof } from './ExportProof';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
+import { UnifiedDateTimePicker } from './UnifiedDateTimePicker';
+import { ReportPreviewModal } from './ReportPreviewModal';
+import { reportPreviewTitle } from '../lib/report-preview';
 import { useI18n } from '../lib/i18n';
 import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { splitRemaining, splitsBalanced } from '../lib/selectors';
@@ -106,6 +109,12 @@ export function TxForm({
   });
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? prefill?.categoryId ?? '');
   const [note, setNote] = useState(initial?.note ?? prefill?.note ?? '');
+  /**
+   * 🗓️ v3.9.1: تاريخ ووقت الحركة يُختاران من التقويم الموحّد (`UnifiedDateTimePicker`)
+   * بدل تثبيتهما على «الآن». الافتراضي «الآن» — أي أن السلوك القديم هو الحالة الأولى،
+   * والتقويم يفتح فقط إذا أراد المستخدم تاريخاً آخر (نقرة واحدة على «الآن» تُعيده).
+   */
+  const [date, setDate] = useState<string>(initial?.date ?? prefill?.date ?? new Date().toISOString());
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   // تقسيم الحركة على عدة تصنيفات: الوضع مطويّ إلا إذا كانت الحركة المحفوظة مقسومة
@@ -124,6 +133,10 @@ export function TxForm({
   const [receiptBusy, setReceiptBusy] = useState(false);
   const [receiptMsg, setReceiptMsg] = useState('');
   const [receiptRemoved, setReceiptRemoved] = useState(false);
+  /** 👁️ معاينة السند قبل المشاركة (v3.9.1) — لا مشاركة تلقائية */
+  const [preview, setPreview] = useState<{ html: string; fileName: string; title: string } | null>(null);
+  /** رسالة نجاح/فشل داخل الشاشة — بدل النوافذ النظامية السوداء */
+  const [reportMsg, setReportMsg] = useState('');
   const existingReceipt: ReceiptRef | undefined = initial?.receipt;
 
   // فك تشفير الإيصال المحفوظ للعرض — في الذاكرة فقط، ولا ملف صريح على القرص
@@ -277,7 +290,7 @@ export function TxForm({
       currency,
       accountId: account.id,
       note: note.trim() || undefined,
-      date: initial?.date ?? new Date().toISOString(),
+      date,
       receipt: receiptRef,
     };
 
@@ -329,6 +342,19 @@ export function TxForm({
     const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
     const profileName = profiles.find((profile) => profile.id === activeId)?.name;
     return singleTxHtml(db, txId, { locale, profileName, reveal: true });
+  };
+
+  /** المشاركة صراحةً: الحارس أولاً ثم sharePdf — لا شيء يخرج بلا قرار المستخدم */
+  const sharePreview = async (): Promise<boolean> => {
+    if (!preview) return false;
+    const allowed = await guardPlaintextExport({
+      kind: 'pdf',
+      hideAmounts: db.settings.hideAmounts === true,
+      t,
+      verify: () => requestExportProof('pdf'),
+    });
+    if (!allowed) return false;
+    return sharePdf(preview.html, preview.fileName);
   };
 
   if (activeAccounts.length === 0) {
@@ -558,6 +584,18 @@ export function TxForm({
 
         <Field label={t('tx.note')} value={note} onChangeText={setNote} placeholder={t('tx.notePh')} />
 
+        {/*
+          🗓️ التقويم الموحّد (v3.9.1): يوم/شهر/سنة من شبكة تفاعلية + ساعة/دقيقة،
+          وزر «الآن» محدد افتراضياً. لا كتابة نصية للتاريخ في أي حركة (دخل/صرف/تحويل).
+        */}
+        <UnifiedDateTimePicker
+          mode="datetime"
+          value={date}
+          onChange={setDate}
+          label={t('tx.dateTime')}
+          hint={t('datePicker.txHint')}
+        />
+
         <View style={{ gap: 8 }}>
           <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>
             {t('receipt.title')}
@@ -609,7 +647,7 @@ export function TxForm({
 
       {initial ? (
         <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
-          {t('tx.dated', { date: new Date(initial.date).toLocaleDateString(locale) })}
+          {t('tx.dated', { date: new Date(date).toLocaleDateString(locale) })}
         </Text>
       ) : null}
 
@@ -648,19 +686,19 @@ export function TxForm({
                   verify: () => requestExportProof('pdf'),
                 });
                 if (!allowed) return;
-                const name = `Mahfazati-Receipt-${initial.date.slice(0, 10)}.pdf`;
+                const name = `Mahfazati-Receipt-${date.slice(0, 10)}.pdf`;
                 try {
                   const html = await receiptHtml();
                   if (!html) {
-                    Alert.alert(t('pdf.failed'));
+                    setReportMsg(t('pdf.failed'));
                     return;
                   }
                   // حفظ صامت داخل مجلد «محفظتي» — بلا نافذة مشاركة، والمؤقت يُحذف داخلياً
                   const saved = await savePdfQuietly(html, name);
-                  // تأكيد بنمط Toast: الرسالة تظهر بعد نجاح الكتابة الفعلية
-                  Alert.alert(saved ? t('pdf.savedFolder', { name }) : t('pdf.failed'));
+                  // تأكيد بنص داخل الشاشة (لا نافذة نظامية) بعد نجاح الكتابة الفعلية
+                  setReportMsg(saved ? t('pdf.savedFolder', { name }) : t('pdf.failed'));
                 } catch {
-                  Alert.alert(t('pdf.failed'));
+                  setReportMsg(t('pdf.failed'));
                 }
               })();
             }}
@@ -670,28 +708,35 @@ export function TxForm({
             icon="📤"
             variant="soft"
             onPress={() => {
-              // نفس الحارس على المشاركة الصريحة: الشاشة قد ترسل الملف خارج الجهاز
+              /*
+               * 👁️ v3.9.1: لا نافذة مشاركة نظامية تلقائياً. نبني السند ثم نعرضه
+               * في `ReportPreviewModal`؛ المشاركة تصير بقرار صريح من زرها هناك.
+               */
               void (async () => {
-                const allowed = await guardPlaintextExport({
-                  kind: 'pdf',
-                  hideAmounts: db.settings.hideAmounts === true,
-                  t,
-                  verify: () => requestExportProof('pdf'),
-                });
-                if (!allowed) return;
                 try {
                   const html = await receiptHtml();
                   if (!html) {
-                    Alert.alert(t('pdf.failed'));
+                    setReportMsg(t('pdf.failed'));
                     return;
                   }
-                  await sharePdf(html, `mahfazati-receipt-${initial.date.slice(0, 10)}.pdf`);
+                  setPreview({
+                    html,
+                    fileName: `mahfazati-receipt-${date.slice(0, 10)}.pdf`,
+                    title: reportPreviewTitle(
+                      'receipt',
+                      locale,
+                      new Date(date).toLocaleDateString(locale)
+                    ),
+                  });
                 } catch {
-                  Alert.alert(t('pdf.failed'));
+                  setReportMsg(t('pdf.failed'));
                 }
               })();
             }}
           />
+          {reportMsg ? (
+            <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>{reportMsg}</Text>
+          ) : null}
         </View>
       ) : null}
 

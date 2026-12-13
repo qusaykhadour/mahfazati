@@ -1,7 +1,7 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.9.0 (`versionCode` 15)
+**Version · الإصدار:** 3.9.1 (`versionCode` 16)
 **Contact · التواصل:** qusay.khadoor@gmail.com
 **Last updated · آخر تحديث:** 2026-12-12
 
@@ -273,6 +273,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 - **v3.8.0:** data-extraction rules exclude every app domain from cloud backup and device transfer at build time (`plugins/withDataExtractionRules.js`, zero new permissions, fail-safe); the optional key envelope wraps the database keys under PIN + device key without ever replacing them (`keyEnvelopeV1`, opt-in); SAF backups are written atomically with verify-after-write; the session cache is RAM-only and flushed synchronously on lock; and the statistical assistant is 100% offline. Precise wording in section 10.8.
 - **v3.8.1:** no cryptographic, permission or storage change at all — a verified release. Eight-device cloud QA over layout, direction and keyboard avoidance; the light-mode balance card moves to the emergency-gold `#EBF3EF → #E3ECE6 → #F7F1E1` treatment with a `#C9A449` border at **WCAG AAA** contrast while the dark palette stays identical; `1280×800` tablet fixes; 48dp minimum touch targets; and the frozen `docs/09-recovery-key.md` spec for `3.9.0`, which is documentation only. Precise wording in section 10.9.
+- **v3.9.1:** usage-only fixes — one user-level biometric session in RAM, themed dialogs instead of system ``Alert``, a report preview before sharing, and user-wide debts/wealth read through per-space encrypted keys with no global scope switch. No new permission, no new network scope, no crypto change. Details in section 10.11.
 - **v3.9.0:** the printed Emergency Recovery Key is implemented. The paper key is 40 `Base32 Crockford` characters in 8 groups × 5 (4 data + 1 per-group `mod-37` check bound to the group number), with automatic normalisation of Arabic-Indic/Persian digits and bidi marks; `U` is refused everywhere with the group named. The slot is sealed as `MFZREC01` with `PBKDF2-HMAC-SHA256` at **100,000 rounds** → `HKDF-SHA256` → `AES-256-CTR` + `HMAC-SHA256`, with the `keyId` derived from the sealed bytes **before** the MAC, and is **independent of `K_dev`** so it opens on a clean device. It is stored atomically in `expo-secure-store` (never through the encrypted database), and provisioning/rotation/revocation are gated by an **explicit PIN only** — biometrics are absent from every path of the key. Rotation is atomic, so the previous paper dies immediately. No camera and no QR (deferred to `v4.0`), no new permission, no new network scope. Precise wording in section 10.10.
 
 ---
@@ -303,9 +304,9 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (3.9.0)
+## 10. Security standard · معيار الأمان (3.9.1)
 
-Everything below is what `3.9.0` (`versionCode` 15) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.9.0` adds the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path) and nothing else cryptographic: no new primitive is introduced, no new permission is granted and no new network scope is opened. Every `3.8.x` capability (the optional two-factor key envelope, data-extraction rules, the atomic SAF backup writer, the memory-only session cache, the multi-source rate orchestrator and the offline statistical assistant) remains **exactly as written below**, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
+Everything below is what `3.9.1` (`versionCode` 16) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.9.1` adds the **user-level biometric session**, the **themed dialogs**, the **report preview before sharing** and the **user-wide debts/wealth** layer; `3.9.0` added the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path) and nothing else cryptographic: no new primitive is introduced, no new permission is granted and no new network scope is opened. Every `3.8.x` capability (the optional two-factor key envelope, data-extraction rules, the atomic SAF backup writer, the memory-only session cache, the multi-source rate orchestrator and the offline statistical assistant) remains **exactly as written below**, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 
@@ -373,6 +374,16 @@ Everything below is what `3.9.0` (`versionCode` 15) actually does. The figures a
 - **Tablet layout fixes at `1280×800`**: forms on that width now avoid the keyboard instead of hiding the focused field, and the backup/restore buttons carry gesture-bar-safe padding so no control sits under the system navigation gesture area.
 - **48dp minimum touch targets** for `Chip` and `Segmented` on their smaller axis — the accessibility floor for a fingertip on a tablet, with no visual regression on phones.
 - **Frozen specification `docs/09-recovery-key.md`** (the **Emergency Recovery Key**, target `3.9.0`): a normative, **locked** document only — **no code ships in 3.8.1**. It specifies 160 bits of entropy printed as Base32 Crockford in 8 groups of 5 characters with a mod-37 check digit and automatic Indic-digit normalisation on input, and a wrap of the **same 64-byte KeyRing** into an **independent Recovery Slot** under PBKDF2-HMAC-SHA256 (100,000 iterations) + HKDF-SHA256 that is **not tied to `K_dev`**. `src/lib/crypt.ts`, `src/lib/pin-crypto.ts` and `src/db/sqlite-crypto.ts` stay **frozen and untouched**. Its honest limit, stated in the spec: a printed key is a **physical secret on paper** — anyone who reads it can attempt the unseal, so protection depends on where the paper is kept.
+
+### 10.11 v3.9.1 additions · إضافات 3.9.1 — no cryptographic change at all
+
+`3.9.1` (`versionCode` 16) is a **usage-fix release with zero cryptographic, permission or storage-format change**. What it does, in security terms:
+
+- **One biometric session per user, in RAM only:** the verified-state now lives at the **user** level (`markUserSessionUnlocked` · `isUserSessionUnlocked` · `clearUserSession` in `src/lib/lock-guard.ts`) instead of being tied to the space that was open. It is cleared on idle lock, real background (outside the biometric grace window), user switch and disabling the lock. **Nothing is persisted to disk**, and the biometric and `PIN` paths remain 100% separate — the PIN keeps its own counter and ladder, and hardware stays optional (`android:required="false"`).
+- **Cross-space reads are read-only and scope-free:** debts now come from every space of the active user through `readSpaceDBSnapshot` — the encrypted payload of each space is decrypted with the **device key** and the global storage scope is never switched, so no concurrent autosave can write into the wrong space key. Debt writes go through `writeSpaceDB` (one encrypted key per space, plus that space's recovery card).
+- **No new plaintext path:** the report preview only *reads* the same HTML that would be written to the PDF; sharing still goes through `guardPlaintextExport` (proof of presence when `hideAmounts` is on) and only from an explicit **Share** button.
+- **No system dialog leaks:** every `Alert` is gone from the screens, `pdf-guard` and `share`; `ThemedConfirmDialog` renders inside the app tree **below** the privacy curtain (zIndex 8500 < 9000), so a confirmation cannot survive into the task-switcher snapshot.
+- **Untouched:** `src/lib/crypt.ts`, `src/lib/pin-crypto.ts`, `src/db/sqlite-crypto.ts`; no new permission, no new network scope, no data collection, no camera and no `QR`.
 
 ### 10.10 v3.9.0 additions · إضافات 3.9.0 — the printed Emergency Recovery Key
 

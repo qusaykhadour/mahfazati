@@ -3,6 +3,7 @@ import { I18nManager } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setMoneyLocale } from '../money';
 import { setTranslateLocale } from './translate';
+import { adoptLanguagePrefs } from '../language-prefs';
 import ar from './ar.json';
 import en from './en.json';
 
@@ -70,6 +71,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   const setLocale = (next: Locale) => {
     setLocaleState(next);
+    // v3.9.1: اللغة تُزامَن مع الذاكرة العالمية كي ترثها أي مساحة جديدة/مقروءة
+    adoptLanguagePrefs(next);
     AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
   };
 

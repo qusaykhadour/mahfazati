@@ -39,7 +39,8 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { useAppLayout, cardShadow, useTheme } from './ui';
 import { accountBalance, monthKey, monthTotals } from '../lib/selectors';
-import { CURRENCIES, formatMoney, minorFactor, rateQuote } from '../lib/money';
+import { CURRENCIES, formatMoney, fromSypMinor, minorFactor, rateQuote } from '../lib/money';
+import { loadUserWealth, type UserWealthSummary } from '../lib/user-wealth';
 import { isolateBidi } from '../lib/rtl';
 import {
   MONEY_MAX_SCALE,
@@ -250,6 +251,24 @@ const MAX_CHIPS = 3;
 export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
   const { db, updateSettings } = useStore();
   const label = useFallbackLabel();
+  /**
+   * 💰 ملخّص ثروة **المستخدم** عبر كل مساحاته + صافي ديونه (v3.9.1).
+   * يُقرأ بلا تبديل النطاق العام، ويُعاد حسابه عند أي تغيير في المخزون.
+   */
+  const [userWealth, setUserWealth] = React.useState<UserWealthSummary | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    void loadUserWealth()
+      .then((summary) => {
+        if (alive) setUserWealth(summary);
+      })
+      .catch(() => {
+        // قراءة فاشلة: تبقى البطاقة تعرض رصيد المساحة الحالية كما هي
+      });
+    return () => {
+      alive = false;
+    };
+  }, [db]);
   const theme = useTheme();
 
   /**
@@ -374,7 +393,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
             }}
             maxFontSizeMultiplier={1.4}
           >
-            {label('home.wealth.title')}
+            {label('home.wealth.currentSpace')}
           </Text>
 
           <View
@@ -513,6 +532,110 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
                 )}
           </Text>
         </View>
+
+        {/*
+          💰 v3.9.1: «إجمالي ثروة المستخدم» = أرصدة كل مساحاته + صافي ديونه **مرة واحدة**.
+          يُعرض في كتلة منفصلة أسفل رصيد المساحة الحالية (المسجّل في أعلى البطاقة)
+          ليُرى الفرق بوضوح: الأول للمحفظة الحالية، والثاني للمستخدم كله.
+        */}
+        {userWealth ? (
+          <View
+            accessible={false}
+            accessibilityElementsHidden={hidden}
+            importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+            style={{
+              gap: 3,
+              marginTop: spacing[2],
+              paddingTop: spacing[2],
+              borderTopWidth: 1,
+              borderTopColor: isLight ? lightColors.goldBorder : colors.headerCardAlt,
+            }}
+          >
+            <View style={{ ...rowStyle, alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <Text
+                style={{
+                  color: headerTextSub,
+                  fontSize: typeScale.caption.fontSize,
+                  fontWeight: '800',
+                  textAlign: alignText,
+                  writingDirection,
+                }}
+                maxFontSizeMultiplier={1.4}
+              >
+                {label('home.wealth.userTotal')}
+              </Text>
+              <Text
+                style={{
+                  color: accentText,
+                  fontSize: 9.5,
+                  fontWeight: '800',
+                  textAlign: alignText,
+                  writingDirection,
+                }}
+                maxFontSizeMultiplier={1.3}
+              >
+                {label('home.wealth.spacesCount', { n: userWealth.spaces.length })}
+              </Text>
+            </View>
+            <Text
+              style={{
+                color: headerText,
+                fontSize: Math.max(16, typeScale.h2.fontSize - 4),
+                fontWeight: '900',
+                textAlign: alignText,
+                writingDirection,
+                fontVariant: ['tabular-nums'],
+              }}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={1.4}
+            >
+              {hidden
+                ? MASK
+                : isolateBidi(
+                    formatMoney(
+                      fromSypMinor(userWealth.totalSyp, wealth.primaryCurrency, db.settings),
+                      wealth.primaryCurrency,
+                    ),
+                  )}
+            </Text>
+            <Text
+              style={{
+                color: headerTextSub,
+                fontSize: typeScale.caption.fontSize,
+                fontWeight: '700',
+                textAlign: alignText,
+                writingDirection,
+                fontVariant: ['tabular-nums'],
+              }}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.4}
+            >
+              {label('home.wealth.debtsNet')}
+              {': '}
+              {hidden
+                ? MASK
+                : isolateBidi(
+                    `${userWealth.debtsNetSyp > 0 ? '+' : ''}${formatMoney(
+                      fromSypMinor(userWealth.debtsNetSyp, wealth.primaryCurrency, db.settings),
+                      wealth.primaryCurrency,
+                    )}`,
+                  )}
+            </Text>
+            <Text
+              style={{
+                color: accentText,
+                fontSize: 9.5,
+                fontWeight: '700',
+                textAlign: alignText,
+                writingDirection,
+              }}
+              maxFontSizeMultiplier={1.3}
+            >
+              {label('home.wealth.debtsOnce')}
+            </Text>
+          </View>
+        ) : null}
 
         {/* شريط العملات: شرائح صغيرة تعرض رصيد كل عملة ونصيبها */}
         {wealth.rows.length > 0 ? (

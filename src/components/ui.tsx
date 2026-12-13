@@ -1,8 +1,6 @@
 import React from 'react';
 import {
-  KeyboardAvoidingView,
   Pressable,
-  ScrollView,
   StyleProp,
   StyleSheet,
   Text,
@@ -15,6 +13,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDir } from './rtl';
+import { AppKeyboardContainer } from './AppKeyboardContainer';
 import { useI18n } from '../lib/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
@@ -213,27 +212,25 @@ export function Screen({
   const body = (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
       {scroll ? (
-        <ScrollView
-          contentContainerStyle={{ paddingBottom: bottomPad }}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-        >
+        /*
+         * v3.9.1: كل شاشات `Screen` القابلة للتمرير تستعمل الغلاف الموحّد
+         * `AppKeyboardContainer` (KeyboardAvoidingView + ScrollView + المنطقة الآمنة
+         * + تمرير الحقل المركَّز). لذلك لا يوجد بعدها أي `ScrollView` عارٍ في الشاشات.
+         */
+        <AppKeyboardContainer minBottomPadding={bottomPad} extraBottom={0}>
           {inner}
-        </ScrollView>
+        </AppKeyboardContainer>
       ) : (
         <View style={{ flex: 1 }}>{inner}</View>
       )}
     </View>
   );
 
-  if (!keyboardAvoiding) return body;
-  return (
-    // v3.8.1: "padding" على المنصتين — أندرويد مضبوط على resize في app.json
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-      {body}
-    </KeyboardAvoidingView>
-  );
+  // `keyboardAvoiding` صار بلا عمل: الحاوية تتولّى الأمر لكل شاشات التمرير بنفسها،
+  // وإضافة `KeyboardAvoidingView` ثانية كانت ستقصّ المحتوى مرتين. التوقيع يبقى كما
+  // هو كي لا تنكسر النداءات القائمة (`TxForm`, `account-form`, ...).
+  void keyboardAvoiding;
+  return body;
 }
 
 /**

@@ -1,7 +1,8 @@
 import * as Print from 'expo-print';
+import { requestNotice } from './confirm-queue';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 
 import {
   decodeSafName,
@@ -272,7 +273,8 @@ export async function sharePdf(html: string, fileName: string): Promise<boolean>
     if (!tempUri) return false;
 
     if (!(await Sharing.isAvailableAsync())) {
-      Alert.alert(pdfName, tempUri);
+      // 🪟 v3.9.1: تعذّر فتح نافذة المشاركة — تنبيه بهوية التطبيق لا نافذة نظام
+      void requestNotice(tempUri, { title: pdfName, icon: '📄' });
       return false;
     }
 

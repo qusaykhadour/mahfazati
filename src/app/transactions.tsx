@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   BackBar,
@@ -25,6 +25,7 @@ import { CURRENCIES, CURRENCY_ORDER, formatMoney } from '../lib/money';
 import { accountById, categoryById, groupByDay } from '../lib/selectors';
 import { MAX_MULTI_TX, multiTxHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
+import { requestNotice } from '../lib/confirm-queue';
 import { guardPlaintextExport } from '../lib/pdf-guard';
 import { requestExportProof } from '../components/ExportProof';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
@@ -416,7 +417,7 @@ export default function TransactionsScreen() {
   const exportSelected = () => {
     const chosen = results.filter((tx) => selected.includes(tx.id)).slice(0, MAX_MULTI_TX);
     if (chosen.length === 0) {
-      Alert.alert(t('pdf.empty'));
+      void requestNotice(t('pdf.empty'), { icon: '🧾' });
       return;
     }
     // حارس التصدير: لا ملف PDF غير مشفّر بلا إثبات حضور عند تفعيل وضع الإخفاء
@@ -442,7 +443,7 @@ export default function TransactionsScreen() {
         setSelected([]);
         setSelectMode(false);
       } catch {
-        Alert.alert(t('pdf.failed'));
+        void requestNotice(t('pdf.failed'), { icon: '⚠️' });
       }
     })();
   };

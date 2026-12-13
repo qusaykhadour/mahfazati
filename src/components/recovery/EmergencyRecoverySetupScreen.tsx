@@ -18,12 +18,13 @@
  */
 
 import React from 'react';
-import { ActivityIndicator, Alert, Platform, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Text, TextInput, View } from 'react-native';
 
 import { PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../../lib/pin-crypto';
 import { useI18n } from '../../lib/i18n';
 import { useTemporaryClipboard } from '../../lib/safe-clipboard';
 import { useScreenCaptureGuard } from '../../lib/safe-screen-capture';
+import { requestConfirm } from '../../lib/confirm-queue';
 import {
   RECOVERY_CHALLENGE_GROUP_COUNT,
   RECOVERY_GROUPS,
@@ -285,10 +286,17 @@ export function EmergencyRecoverySetupScreen({
   }, [answers, challenge, copy, onSuccess, provisioned]);
 
   const requestExit = React.useCallback(() => {
-    Alert.alert(copy.exitTitle, copy.exitBody, [
-      { text: copy.exitStay, style: 'cancel' },
-      { text: copy.exitLeave, style: 'destructive', onPress: onClose },
-    ]);
+    // 🪟 v3.9.1: تحذير الخروج قبل اكتمال المفتاح — نافذة بهوية التطبيق
+    void requestConfirm({
+      title: copy.exitTitle,
+      message: copy.exitBody,
+      confirmLabel: copy.exitLeave,
+      cancelLabel: copy.exitStay,
+      danger: true,
+      icon: '🗝️',
+    }).then((ok) => {
+      if (ok) onClose();
+    });
   }, [onClose]);
 
   const handleBack = React.useCallback(() => {

@@ -6,6 +6,7 @@ import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount, pe
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { isValidDueDate } from '../lib/storage';
+import { UnifiedDateTimePicker } from '../components/UnifiedDateTimePicker';
 import type { Currency, DebtDirection } from '../lib/types';
 
 export default function DebtFormScreen() {
@@ -103,12 +104,17 @@ export default function DebtFormScreen() {
           placeholder="0"
           keyboardType="decimal-pad"
         />
-        <Field
+        {/*
+          🗓️ v3.9.1: موعد الاستحقاق من تقويم تفاعلي (يوم/شهر/سنة + شرائح سنوات
+          سريعة 2026/2027/2028) بدل كتابة نصية. اختياري، وله زر «مسح».
+        */}
+        <UnifiedDateTimePicker
+          mode="date"
+          value={dueDate || null}
+          onChange={setDueDate}
+          onClear={() => setDueDate('')}
           label={t('debts.form.dueDate')}
-          value={dueDate}
-          onChangeText={setDueDate}
-          placeholder={t('debts.form.dueDateHint')}
-          autoCapitalize="none"
+          hint={t('datePicker.dueHint')}
         />
         <Field label={t("debts.form.note")} value={note} onChangeText={setNote} placeholder={t("debts.form.notePh")} />
       </Card>

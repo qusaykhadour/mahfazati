@@ -17,6 +17,7 @@ import {
 } from '../lib/security';
 import {
   clearUserGate,
+  getActiveUser,
   isUserGateRequired,
   logoutToUserGate,
   signInUser,
@@ -26,11 +27,14 @@ import {
   armAutoAttempt,
   canAutoPromptNow,
   clearPersistedUnlock,
+  clearUserSession,
   computeLockAvailability,
   decideAppStateEvent,
   isSessionUnlocked,
+  isUserSessionUnlocked,
   markSessionLocked,
   markSessionUnlocked,
+  markUserSessionUnlocked,
   noteAutoTrigger,
   persistUnlock,
   registerBoot,
@@ -278,6 +282,12 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   /** اسم طريقة التحقق والترجمة عبر refs: حتى يبقى `attemptUnlock` ثابتاً بلا إعادة إنشاء */
   const labelRef = useRef(t('lock.fingerprint'));
   const tRef = useRef(t);
+  /**
+   * 👤 المستخدم النشِط (v3.9.1) — تُنسب إليه جلسة التحقق في الذاكرة، فيصحّ الانتقال
+   * بين مساحات المستخدم نفسه بلا طلب بصمة جديدة. يُحدَّث مع تغيّر المخزون
+   * (فتح مساحة/تبديل مستخدم) وهو **قراءة فقط**.
+   */
+  const activeUserIdRef = useRef<string | null>(null);
 
   /** مراقب عاصفة التصيير: أي حلقة تصيير توقف المحاولات التلقائية نهائياً */
   const renderTimesRef = useRef<number[]>([]);
@@ -304,6 +314,67 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     tRef.current = t;
   }, [t]);
+
+  /**
+   * 👤 v3.9.1 — معرّف المستخدم النشِط في مرجع، يُحدَّث مع كل تغيير مخزون
+   * (فتح مساحة، عودة من الإعدادات، تبديل مستخدم). قراءة فقط وبلا أي كتابة.
+   */
+  useEffect(() => {
+    let alive = true;
+    void getActiveUser()
+      .then((user) => {
+        if (alive && mountedRef.current) activeUserIdRef.current = user?.id ?? null;
+      })
+      .catch(() => {
+        // فشل القراءة = لا تغيير: تبقى الجلسة على مستخدمها السابق
+      });
+    return () => {
+      alive = false;
+    };
+  }, [db, ready]);
+
+  /** هل رُصد نطاق مساحة أول مرة؟ (أول رصد لا يُعدّ تبديلاً) */
+  const scopeSeenRef = useRef(false);
+  const scopeRef = useRef<string | null>(null);
+
+  /**
+   * 🔐 تبديل المساحة داخل نفس المستخدم لا يطلب بصمة/وجهاً من جديد (v3.9.1).
+   *
+   * القرار يعتمد جلسة المستخدم في الذاكرة وحدها:
+   *  - جلسة مفتوحة لنفس المستخدم ⇒ تبقى الشاشة مفتوحة عند الانتقال بين مساحاته.
+   *  - لا جلسة (بعد خمول/خلفية/تبديل مستخدم) ⇒ المساحة المقفولة تطلب وسيلتها كالمعتاد.
+   *  - المساحة التي قفلها مطفأ لا تُغيّر حالة الجلسة (تعطيل قفل مساحة ليس قفلاً يدوياً).
+   * أول رصد للنطاق يُسجَّل فقط ولا يُنفّذ شيئاً — كي لا يُقرأ الإقلاع كتبديل مساحة.
+   */
+  useEffect(() => {
+    if (!ready || !bootChecked) return;
+    const scope = getProfileScope();
+    if (!scopeSeenRef.current) {
+      scopeSeenRef.current = true;
+      scopeRef.current = scope;
+      return;
+    }
+    if (scope === scopeRef.current) return;
+    scopeRef.current = scope;
+    if (!enabled) {
+      setLocked(false);
+      return;
+    }
+    if (isUserSessionUnlocked(activeUserIdRef.current)) {
+      // نفس المستخدم: تحققه سارٍ عبر مساحاته كلها
+      setLocked(false);
+      return;
+    }
+    trace('SPACE_LOCK');
+    clearUserSession();
+    autoTriggeredRef.current = false;
+    armAutoAttempt();
+    markSessionLocked();
+    void clearPersistedUnlock();
+    setLocked(true);
+    // `locked` لا يُدرج عن قصد: القرار من الجلسة وحدها، والإدراج كان سيُعيد تنفيذ الأثر
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, ready, bootChecked, enabled]);
 
   // مزامنة المرجع: مستمع AppState يحتاج «هل البوابة مطلوبة» بلا إعادة اشتراك
   useEffect(() => {
@@ -404,6 +475,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       if (!mountedRef.current) return;
       trace('USER_GATE');
       markSessionLocked();
+      // v3.9.1: تسجيل الخروج = تبديل مستخدم ⇒ جلسة التحقق السابقة تُصفَّر فوراً
+      clearUserSession();
       void clearPersistedUnlock();
       setPin('');
       setPinMsg(null);
@@ -523,6 +596,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       setLocked(true);
     }
     if (!enabled) {
+      // v3.9.1: تعطيل القفل **يدوياً** يُنهي جلسة التحقق في الذاكرة
+      if (wasEnabledRef.current) clearUserSession();
       markSessionLocked();
       trace('LOCK_DISABLED');
       void clearPersistedUnlock();
@@ -539,7 +614,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     // ٣) تصفير الخمول فور النجاح: لا مدة قديمة تُحسب عند إغلاق نافذة البصمة
     backgroundedAtRef.current = null;
     // ٥) حفظ الفتح في التخزين: ينجو من إعادة تشغيل JS بعد إعادة إنشاء النشاط
-    markSessionUnlocked();
+    markSessionUnlocked(activeUserIdRef.current);
+    markUserSessionUnlocked(activeUserIdRef.current);
     trace('AUTH_OK');
     void persistUnlock();
     setManualOnly(false);
@@ -722,7 +798,12 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       gateBusyRef.current = true;
       if (mountedRef.current) setGateBusy(true);
       try {
+        // v3.9.1: اختيار مستخدم آخر يُبطل أي جلسة تحقق سابقة قبل أي قراءة لمساحته
+        clearUserSession();
         const profileId = await signInUser(userId);
+        // الهوية معلومة هنا بالضبط: نُثبّتها فوراً كي تُنسب جلسة الفتح القادمة للمستخدم
+        // الجديد لا للسابق (الأثر التالي لقراءة المخزون يصله متأخراً)
+        activeUserIdRef.current = userId;
         await clearUserGate();
         if (!profileId) {
           // مستخدم بلا مساحات: لا شيء يُقفل — الشاشات توجّهه للترحيب بنفسها
@@ -820,12 +901,17 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       });
       // أثناء المصادقة أو في فترة السماح: لا إعادة قفل ولا تسجيل خمول إطلاقاً
       if (decision.ignored) return;
+      // v3.9.1: خروج حقيقي من الواجهة (خارج نافذة البصمة/فترة السماح) يُصفّر جلسة
+      // التحقق على مستوى المستخدم فوراً — فلا تبقى جلسة صالحة من قبل الغياب.
+      if (state !== 'active') clearUserSession();
       backgroundedAtRef.current = decision.backgroundedAt;
       if (decision.relock) {
         // قفل حقيقي بعد خمول فعلي: يُصفَّر قاطع التيار ويُعاد تسليح محاولة واحدة
         autoTriggeredRef.current = false;
         armAutoAttempt();
         markSessionLocked();
+        // v3.9.1: انتهاء مهلة الخمول يُنهي جلسة التحقق للمستخدم فوراً
+        clearUserSession();
         trace('RELOCK');
         void clearPersistedUnlock();
         setPin('');

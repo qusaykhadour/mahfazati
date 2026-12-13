@@ -24,6 +24,10 @@ import {
 } from './profiles';
 import { loadBackups, saveDailyBackup, setBackupProfileScope } from './backups';
 import { runIntegrityCheck, type IntegrityReport } from './analytics';
+import {
+  applyLanguagePrefsToSettings,
+  isLanguageChosen,
+} from './language-prefs';
 
 /** مفتاح البيانات القديم (مستخدم واحد) — يبقى مصدر ترحيل أول شخصية */
 export const LEGACY_KEY = 'mahfazati.db.v1';
@@ -132,7 +136,19 @@ export function defaultDB(): DB {
 export function shouldShowLanguageFirstRun(
   settings: { hasChosenLanguage?: boolean } | null | undefined
 ): boolean {
+  // 🈯 v3.9.1: العلم العالمي (مفتاح `mahfazati.locale.chosen.v1`) يُقرأ أيضاً، فمساحة
+  // جديدة لم تُخزَّن لها إعدادات بعد لا تُعيد فتح النافذة إذا اختار المستخدم لغته سابقاً.
+  if (isLanguageChosen()) return false;
   return settings?.hasChosenLanguage === true ? false : true;
+}
+
+/**
+ * مخزون جديد لمساحة لم يُكتب لها شيء بعد: الافتراضي + تفضيلات اللغة العالمية.
+ * الغرض: ألا تُسأل مساحة جديدة عن اللغة التي اختارها المستخدم مرة واحدة (v3.9.1).
+ */
+export function freshDB(): DB {
+  const base = defaultDB();
+  return { ...base, settings: applyLanguagePrefsToSettings(base.settings) };
 }
 
 /* ============ أدوات التحقق العميق (استيراد + تحميل) ============ */
@@ -487,7 +503,9 @@ function sanitize(raw: unknown): DB {
   if (!raw || typeof raw !== 'object') return base;
   const db = raw as Partial<DB>;
   const rawSettings = (db.settings ?? {}) as Record<string, unknown>;
-  const settings = migrateSettings(rawSettings, base.settings);
+  // 🈯 v3.9.1: تفضيلات اللغة العالمية تُدمج بعد الترقية — فكل مساحة (قديمة أو جديدة)
+  // ترى اختيار المستخدم الواحد، ولا تعود النافذة عند التنقل بين المساحات.
+  const settings = applyLanguagePrefsToSettings(migrateSettings(rawSettings, base.settings));
   settings.rates = sanitizeRates(settings.rates);
   const accounts = (Array.isArray(db.accounts) ? db.accounts : [])
     .map(sanitizeAccount)
@@ -662,7 +680,7 @@ async function loadDBInner(): Promise<LoadResult> {
   scheduleBootCacheCleanup();
   try {
     const raw = await AsyncStorage.getItem(activeKey);
-    if (!raw) return { db: defaultDB(), ok: true };
+    if (!raw) return { db: freshDB(), ok: true };
     let text = raw;
     if (isEncryptedPayload(raw)) {
       try {
@@ -693,12 +711,11 @@ async function loadDBInner(): Promise<LoadResult> {
     }
     const restored = await tryRestoreFromBackups();
     if (restored) return { db: restored, ok: true };
-    return { db: defaultDB(), ok: false };
+    return { db: freshDB(), ok: false };
   }
 }
 
-/** محاولة استعادة من النسخ الداخلية اليومية ثم صندوق الإنقاذ — تستعمل للنجاة من مخزون تالف */
-async function tryRestoreFromBackups(): Promise<DB | null> {
+/** محاولة استعادة من النسخ الداخلية اليومية ثم صندوق الإنقاذ — تستعمل للنجاة من مخزون تالف */async function tryRestoreFromBackups(): Promise<DB | null> {
   const candidates: Array<() => Promise<string | null>> = [
     async () => {
       const backups = await loadBackups();
@@ -751,6 +768,50 @@ export async function saveDB(db: DB): Promise<void> {
     await saveDailyBackup(db, profileId);
   } catch {
     // النسخ الداخلية لا تعطل الحفظ أبداً
+  }
+}
+
+/* ============ مساحة أخرى بلا تغيير النطاق العام (v3.9.1) ============ */
+
+/**
+ * 📖 يقرأ مخزون مساحة **أخرى** (أو الحالية) بلا لمس `setProfileScope` إطلاقاً.
+ *
+ * السبب: شاشة الديون تعرض ديون **المستخدم كلها** عبر مساحاته، والقراءة عبر تبديل
+ * النطاق العالمي كانت ستتسابق مع الحفظ التلقائي للمخزن (كتابة قاعدة في مفتاح مساحة
+ * أخرى = تلف بيانات). هنا نقرأ المفتاح المشفّر مباشرة: مفتاح التشفير على مستوى
+ * الجهاز (`decryptText`) لا علاقة له بنطاق المساحة — النطاق يحدّد **اسم المفتاح** فقط.
+ *
+ * لا يرمي أبداً: أي فشل يعيد `ok: false` مع مخزون افتراضي، فتُستبعد المساحة من الجمع
+ * بدل إسقاط الشاشة.
+ */
+export async function readSpaceDBSnapshot(spaceId: string): Promise<LoadResult> {
+  if (typeof spaceId !== 'string' || !spaceId) return { db: freshDB(), ok: false };
+  try {
+    const raw = await AsyncStorage.getItem(profileDataKey(spaceId, 'db.v2'));
+    if (!raw) return { db: freshDB(), ok: true };
+    const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
+    return { db: sanitize(JSON.parse(text)), ok: true };
+  } catch {
+    return { db: freshDB(), ok: false };
+  }
+}
+
+/**
+ * ✍️ يكتب مخزون مساحة **أخرى** مباشرة (دفعة دين مثلاً) مع بطاقة الاسترجاع الخاصة بها.
+ * يرمي عند فشل التشفير أو الكتابة — المستدعي يعرض فشلاً صريحاً ولا يدّعي نجاحاً.
+ * لا يُشغّل نسخة يومية للمساحة الهدف: أول حفظ طبيعي داخلها سيكتبها.
+ */
+export async function writeSpaceDB(spaceId: string, next: DB): Promise<void> {
+  if (typeof spaceId !== 'string' || !spaceId) throw new Error('space-id-missing');
+  // نفس حارس المال قبل أي كتابة على أي مساحة
+  assertDbMoneyMinor(next);
+  const json = JSON.stringify(next);
+  const payload = await encryptText(json);
+  await AsyncStorage.setItem(profileDataKey(spaceId, 'db.v2'), payload);
+  try {
+    await AsyncStorage.setItem(profileDataKey(spaceId, 'recovery.v1'), await encryptRecovery(json));
+  } catch {
+    // الأصل المشفّر هو الحكم — فشل بطاقة الاسترجاع لا يعطل الحفظ
   }
 }
 

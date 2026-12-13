@@ -11,12 +11,14 @@ import { LockGate } from '../components/LockGate';
 import { LanguageFirstRunModal } from '../components/LanguageFirstRunModal';
 import { PrivacyOverlay, usePrivacyCoverVisible } from '../components/PrivacyOverlay';
 import { ExportProofHost } from '../components/ExportProof';
+import { ThemedConfirmDialogHost } from '../components/ThemedConfirmDialog';
 import { UndoProvider } from '../context/UndoContext';
 import { migrateCryptoV1ToV2 } from '../lib/migration';
 import { bootTarget } from '../lib/boot';
 import { captureShortcutUrl, markBootNavigationSettled } from '../lib/pending-route';
 import { notificationSignature, refreshNotifications } from '../lib/notifications';
 import { useRtlLayout } from '../lib/rtl';
+import { isLanguageChosen } from '../lib/language-prefs';
 import { openMahfazatiDb } from '../db/connection';
 import { bootstrapCore } from '../core/init';
 import { useEffect, useMemo } from 'react';
@@ -99,7 +101,7 @@ function RootStack() {
   // قبل ذلك تبقى نافذة `LanguageFirstRunModal` وحدها على الشاشة (لا توجيه تحتها)، وبعد
   // اختيار اللغة — وهي تحفظ العلم بنفسها — يعيد هذا الأثر نفسه حسابه ويوجّه مرة واحدة.
   // الشرط أُضيف هنا فقط: نفس القرار ونفس `markBootNavigationSettled` كما كانا.
-  const languageChosen = db.settings.hasChosenLanguage === true;
+  const languageChosen = db.settings.hasChosenLanguage === true || isLanguageChosen();
   useEffect(() => {
     if (!ready || navigated || !languageChosen) return;
     setNavigated(true);
@@ -183,6 +185,12 @@ function RootStack() {
         التراجع (20) — ولا تُركَّب إلا عند خروج التطبيق من الواجهة.
         الترتيب هنا ثابت: الغطاء هو آخر ما يُصيَّر دائماً، فترتيب الطبقات حتمي.
       */}
+      {/*
+        🪟 كل نافذة منبثقة في التطبيق (تأكيد/تنبيه) تُرسم هنا بهوية Royal Emerald.
+        تُركَّب مرة واحدة تحت ستارة الخصوصية (8500 < 9000) فلا يبقى نصها في لقطة
+        شريط المهام عند خروج التطبيق.
+      */}
+      <ThemedConfirmDialogHost />
       <PrivacyOverlay visible={privacyCoverVisible} />
       {/*
         🛡️ مضيف إثبات الحضور: نافذة الرمز/البصمة التي يطلبها حارس التصدير

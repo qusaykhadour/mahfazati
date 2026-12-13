@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Card, cardShadow, useAppLayout, useTheme } from './ui';
 import { useStore } from '../lib/store';
+import { requestConfirm } from '../lib/confirm-queue';
 import { useI18n } from '../lib/i18n';
 import { formatMoney } from '../lib/money';
 import { categoryById } from '../lib/selectors';
@@ -68,19 +69,20 @@ export function QuickTemplatesBar() {
   };
 
   const askDelete = (template: Template) => {
-    Alert.alert(t('templates.delete'), template.name, [
-      { text: t('tx.cancel'), style: 'cancel' },
-      {
-        text: t('templates.delete'),
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            await deleteTemplate(template.id);
-            await reload();
-          })();
-        },
-      },
-    ]);
+    void requestConfirm({
+      title: t('templates.delete'),
+      message: template.name,
+      confirmLabel: t('templates.delete'),
+      cancelLabel: t('tx.cancel'),
+      danger: true,
+      icon: '🗑️',
+    }).then((ok) => {
+      if (!ok) return;
+      void (async () => {
+        await deleteTemplate(template.id);
+        await reload();
+      })();
+    });
   };
 
   return (

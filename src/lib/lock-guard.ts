@@ -150,7 +150,7 @@ export function shouldAutoTrigger(
   return true;
 }
 
-/* ---------- جلسة على مستوى الوحدة: تنجو من إعادة تركيب المكوّن ---------- */
+/* ---------- جلسة على المستوى الوحدة: تنجو من إعادة تركيب المكوّن ---------- */
 
 interface SessionGuard {
   /** تم فتح القفل في هذه الجلسة (منذ آخر قفل حقيقي) */
@@ -167,18 +167,93 @@ interface SessionGuard {
 
 const session: SessionGuard = { unlocked: false, lastAutoTriggerAt: 0, autoAttempted: false };
 
+/**
+ * 🔐 v3.9.1 — جلسة التحقق **على مستوى المستخدم النشِط** في الذاكرة (`RAM`) فقط.
+ *
+ * السبب: كان الفتح يُربط ضمنياً بالمكان الذي تفتح فيه البوابة. فتبديل المساحة داخل
+ * نفس المستخدم — أو المرور بمساحة قفلها مطفأ ثم العودة لمساحة مقفولة — كان يُعيد
+ * طلب البصمة/الوجه رغم أن المستخدم نفسه لم يتغيّر ولم يمرّ خمول فعلي.
+ *
+ * العقد:
+ *  - `userId === null` = الجلسة أُثبتت قبل معرفة المستخدم (إقلاع بمستخدم واحد أو
+ *    استرداد فتح) ⇒ تُعتبر صالحة لأي مستخدم حتى يُعرف مستخدم نشِط صراحةً.
+ *  - تُصفَّر فوراً عند: قفل حقيقي بعد خمول، خروج التطبيق للخلفية، تبديل المستخدم،
+ *    تعطيل القفل يدوياً. (`clearUserSession`)
+ *  - **لا تُحفظ على القرص إطلاقاً** — لا مفتاح AsyncStorage لهذه الحالة.
+ *  - منفصلة 100% عن رمز PIN: هذه الحالة تخصّ إثبات الحضور البيومتري فقط، ومسار
+ *    PIN له عدّاده وحراسه. ولا تشترط وجود بصمة على الجهاز (Redmi Pad 2).
+ */
+interface UserSessionGuard {
+  /** المستخدم الذي أُثبتت جلسته (null = أي مستخدم) */
+  userId: string | null;
+  /** هل الجلسة مفتوحة الآن؟ */
+  unlocked: boolean;
+  /** وقت الإثبات — للتشخيص والاختبار فقط */
+  at: number;
+}
+
+let userSession: UserSessionGuard = { userId: null, unlocked: false, at: 0 };
+
 /** هل القفل مفتوح في هذه الجلسة؟ (تُقرأ عند أول تركيب للمكوّن) */
 export function isSessionUnlocked(): boolean {
   return session.unlocked;
 }
 
-/** يُستدعى فور نجاح المصادقة — يجعل إعادة التركيب غير قادرة على إعادة القفل */
-export function markSessionUnlocked(): void {
+/**
+ * يُستدعى فور نجاح المصادقة — يجعل إعادة التركيب غير قادرة على إعادة القفل.
+ * v3.9.1: يفتح أيضاً **جلسة المستخدم** في الذاكرة، ومع تمرير `userId` تُنسب
+ * الجلسة لذلك المستخدم وحده (يُقرأ من `getActiveUser()` وقت الفتح).
+ */
+export function markSessionUnlocked(userId: string | null = null): void {
   session.unlocked = true;
+  userSession = { userId: userId ?? null, unlocked: true, at: Date.now() };
 }
 
 /** يُستدعى عند قفل حقيقي (خمول فعلي) أو تعطيل القفل — يُعيد الحماية الكاملة */
 export function markSessionLocked(): void {
+  session.unlocked = false;
+}
+
+/* ---------- واجهة جلسة المستخدم (RAM فقط) ---------- */
+
+/**
+ * يفتح جلسة التحقق لمستخدم بعينه (أو لأي مستخدم عند `null`).
+ * تُستدعى من نجاح البصمة/الوجه/الرمز بعد معرفة المستخدم النشِط.
+ */
+export function markUserSessionUnlocked(userId: string | null, now: number = Date.now()): void {
+  userSession = { userId: userId ?? null, unlocked: true, at: now };
+  session.unlocked = true;
+}
+
+/**
+ * هل جلسة المستخدم المطلوب مفتوحة؟
+ *  - لا جلسة ⇒ false.
+ *  - جلسة بلا مستخدم (`null`) ⇒ true لأي مستخدم (أُثبتت قبل معرفة الهوية).
+ *  - جلسة لمستخدم آخر ⇒ false (تبديل المستخدم يُصفّرها أصلاً).
+ */
+export function isUserSessionUnlocked(userId: string | null): boolean {
+  if (!userSession.unlocked) return false;
+  if (userSession.userId === null) return true;
+  if (userId === null) return true;
+  return userSession.userId === userId;
+}
+
+/** المستخدم المنسوبة إليه الجلسة الحالية — null يعني «أي مستخدم» أو لا جلسة */
+export function getSessionUserId(): string | null {
+  return userSession.userId;
+}
+
+/** وقت آخر إثبات حضور للمستخدم (0 = لا جلسة) — للتشخيص والاختبار */
+export function getUserSessionUnlockedAt(): number {
+  return userSession.unlocked ? userSession.at : 0;
+}
+
+/**
+ * تصفير جلسة المستخدم فوراً. لا يمسّ مخزون مفاتيح الجلسة (`sessionKeyVault`)
+ * ولا رمز PIN — حالة إثبات الحضور وحدها.
+ */
+export function clearUserSession(): void {
+  userSession = { userId: null, unlocked: false, at: 0 };
   session.unlocked = false;
 }
 
@@ -236,6 +311,7 @@ export function __resetLockGuardSessionForTests(): void {
   session.unlocked = false;
   session.lastAutoTriggerAt = 0;
   session.autoAttempted = false;
+  userSession = { userId: null, unlocked: false, at: 0 };
 }
 
 /* ---------- تحمّل إعادة إنشاء النشاط (Activity recreation) وإعادة تشغيل JS ---------- */

@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
-import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
+import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
 import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import {
@@ -26,6 +26,7 @@ import { checkBiometric, type BiometricStatus } from '../lib/security';
 import { computeLockAvailability } from '../lib/lock-guard';
 import { fetchRatesSafe, type FetchedRates } from '../lib/rates';
 import { getProfileScope, parseImportedDB } from '../lib/storage';
+import { requestConfirm, requestNotice } from '../lib/confirm-queue';
 import { preservePrivacySettings } from '../lib/privacy-settings';
 import {
   buildMfzFileName,
@@ -341,10 +342,16 @@ export default function SettingsScreen() {
     } catch {
       saved = false;
     }
-    Alert.alert(t('update.title'), saved ? t('update.snapshot') : t('backup2.failed'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('update.open'), onPress: () => void openUpdatePage(info) },
-    ]);
+    // 🪟 v3.9.1: نافذة بهوية التطبيق — تأكيد فتح صفحة التحديث
+    void requestConfirm({
+      title: t('update.title'),
+      message: saved ? t('update.snapshot') : t('backup2.failed'),
+      confirmLabel: t('update.open'),
+      cancelLabel: t('common.cancel'),
+      icon: '🔄',
+    }).then((ok) => {
+      if (ok) void openUpdatePage(info);
+    });
   };
 
   /** فحص السلامة: قراءة فقط — لا يصلح ولا يحذف أي شيء */
@@ -568,21 +575,19 @@ export default function SettingsScreen() {
   useEffect(() => {
     if (!recoveryReminder.due || recoveryDueDismissed) return;
     setRecoveryDueDismissed(true);
-    Alert.alert(
-      t('recovery.reminder.dueTitle'),
-      t('recovery.reminder.dueBody', { days: recoveryReminder.daysSinceVerified ?? 0 }),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('recovery.reminder.dueCta'),
-          onPress: () => {
-            setRecoveryTestMsg('');
-            setRecoveryTestKey('');
-            setRecoveryPanel('test');
-          },
-        },
-      ]
-    );
+    // 🪟 v3.9.1: تذكير «مرّ عام على آخر تحقق» في نافذة بهوية التطبيق
+    void requestConfirm({
+      message: t('recovery.reminder.dueBody', { days: recoveryReminder.daysSinceVerified ?? 0 }),
+      title: t('recovery.reminder.dueTitle'),
+      confirmLabel: t('recovery.reminder.dueCta'),
+      cancelLabel: t('common.cancel'),
+      icon: '🔔',
+    }).then((ok) => {
+      if (!ok) return;
+      setRecoveryTestMsg('');
+      setRecoveryTestKey('');
+      setRecoveryPanel('test');
+    });
   }, [recoveryDueDismissed, recoveryReminder.daysSinceVerified, recoveryReminder.due, t]);
 
   /** جلب الـ`KeyRing` الحي (قراءة فقط) قبل فتح شاشة الإنشاء/التدوير */
@@ -953,10 +958,17 @@ export default function SettingsScreen() {
         return;
       }
       const name = pendingRestore.name;
-      Alert.alert(t('backup2.restoreTitle'), t('folder.restoreConfirm'), [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('common.confirm'), style: 'destructive', onPress: () => void applyRestore(bundle, name) },
-      ]);
+      // 🪟 v3.9.1: تأكيد استعادة نسخة كاملة — زر تحذيري في نافذة التطبيق
+      void requestConfirm({
+        title: t('backup2.restoreTitle'),
+        message: t('folder.restoreConfirm'),
+        confirmLabel: t('common.confirm'),
+        cancelLabel: t('common.cancel'),
+        danger: true,
+        icon: '♻️',
+      }).then((ok) => {
+        if (ok) void applyRestore(bundle, name);
+      });
     } catch {
       setRestoreMsg(t('folder.restoreFailed'));
     } finally {
@@ -1357,7 +1369,7 @@ export default function SettingsScreen() {
         (scroll={false}) حتى لا يتراكب تمريران.
       */}
       <Screen scroll={false} padded={false}>
-        <KeyboardAwareScrollView
+        <AppKeyboardContainer
           style={{ flex: 1 }}
           contentContainerStyle={{
             padding: 18,
@@ -1797,18 +1809,19 @@ export default function SettingsScreen() {
                       disabled={recoveryBusy}
                       onPress={() => {
                         // تأكيد صريح أولاً، ثم بوابة `PIN` فقط — لا حذف بضغطة واحدة
-                        Alert.alert(t('recovery.revoke.warnTitle'), t('recovery.revoke.warnBody'), [
-                          { text: t('common.cancel'), style: 'cancel' },
-                          {
-                            text: t('common.confirm'),
-                            style: 'destructive',
-                            onPress: () => {
-                              setRecoveryPin('');
-                              setRecoveryPinMsg('');
-                              setRecoveryPanel('revoke');
-                            },
-                          },
-                        ]);
+                        void requestConfirm({
+                          title: t('recovery.revoke.warnTitle'),
+                          message: t('recovery.revoke.warnBody'),
+                          confirmLabel: t('common.confirm'),
+                          cancelLabel: t('common.cancel'),
+                          danger: true,
+                          icon: '🗝️',
+                        }).then((ok) => {
+                          if (!ok) return;
+                          setRecoveryPin('');
+                          setRecoveryPinMsg('');
+                          setRecoveryPanel('revoke');
+                        });
                       }}
                     />
                   </>
@@ -1961,17 +1974,22 @@ export default function SettingsScreen() {
                   setSecurityMsg(t('security.fallback.off'));
                   return;
                 }
-                Alert.alert(t('security.fallback.warnTitle'), t('security.fallback.warnBody'), [
-                  { text: t('common.cancel'), style: 'cancel', onPress: () => setFallbackCompat(false) },
-                  {
-                    text: t('common.confirm'),
-                    onPress: () => {
-                      setFallbackCompat(true);
-                      void setFallbackCompatEnabled(true);
-                      setSecurityMsg(t('security.fallback.on'));
-                    },
-                  },
-                ]);
+                void requestConfirm({
+                  title: t('security.fallback.warnTitle'),
+                  message: t('security.fallback.warnBody'),
+                  confirmLabel: t('common.confirm'),
+                  cancelLabel: t('common.cancel'),
+                  danger: true,
+                  icon: '🛡️',
+                }).then((ok) => {
+                  if (!ok) {
+                    setFallbackCompat(false);
+                    return;
+                  }
+                  setFallbackCompat(true);
+                  void setFallbackCompatEnabled(true);
+                  setSecurityMsg(t('security.fallback.on'));
+                });
               }}
               options={[
                 { value: 'false', label: t('security.fallback.off'), emoji: '🛡️' },
@@ -2686,7 +2704,7 @@ export default function SettingsScreen() {
               {t('backup2.legacyNote')}
             </Text>
           </KeyboardAwareModal>
-        </KeyboardAwareScrollView>
+        </AppKeyboardContainer>
       </Screen>
       <TabBar />
       {/*

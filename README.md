@@ -8,7 +8,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-3.9.0-D4AF37?style=flat-square&labelColor=0B0F17)
+![Version](https://img.shields.io/badge/version-3.9.1-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
@@ -19,7 +19,7 @@
 ![License](https://img.shields.io/badge/license-Proprietary_All_Rights_Reserved-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v3.9.0-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Release](https://img.shields.io/badge/release-v3.9.1-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 [![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
 
 <br/>
@@ -41,7 +41,7 @@
 
 <a id="shots"></a>
 
-### 📸 Screenshots · لقطات التطبيق — `v3.9.0`
+### 📸 Screenshots · لقطات التطبيق — `v3.9.1`
 
 <sub>The gallery below is the only screenshot set in this page: the newest real captures (cloud QA run <code>48800091535</code>). The older <code>docs/screenshots-v3/</code> set is no longer shown.</sub>
 
@@ -153,7 +153,20 @@
 
 </details>
 
-### 📦 الإصدار الحالي — 3.9.0 (`versionCode` 15)
+### 📦 الإصدار الحالي — 3.9.1 (`versionCode` 16)
+
+`3.9.1` هو **إصدار الإصلاحات النظامية**: ثمانية إصلاحات تمسّ تجربة الاستخدام اليومية بلا أي تغيير في التشفير أو صيغة البيانات أو الصلاحيات، والملفات المجمّدة الثلاثة (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **لم تُمسّ**، وصفر تبعية جديدة وصفر نطاق شبكة جديد.
+
+- **اللغة تُسأل مرة واحدة في عمر التثبيت:** العلم والعلم صارا **عالميين** (`mahfazati.locale.chosen.v1` + `src/lib/language-prefs.ts`)، والمساحة الجديدة **ترث** لغة المستخدم، فلا نافذة لغة عند إنشاء أول مستخدم ولا عند «إضافة مساحة».
+- **جلسة بصمة واحدة لكل مستخدم:** التحقق يُحفظ في الذاكرة على مستوى **المستخدم** لا المساحة، فالتنقل بين مساحاته لا يطلب بصمة جديدة، ويُصفَّر فوراً عند الخمول أو الخلفية أو تبديل المستخدم أو تعطيل القفل.
+- **غلاف لوحة مفاتيح واحد:** `AppKeyboardContainer` يجمع `KeyboardAvoidingView` + `ScrollView` + المنطقة الآمنة + تمرير الحقل المركَّز، وتستعمله **كل** شاشات الإدخال (بما فيها `Screen` نفسها).
+- **تقويم تفاعلي موحّد:** `UnifiedDateTimePicker` — شبكة شهر للتاريخ + ساعة/دقيقة + زر **«الآن»** للحركات، وشرائح سنوات سريعة (2026/2027/2028) لمواعيد الديون، بلا أي تبعية أصلية جديدة.
+- **ديون المستخدم كلها في مكان واحد:** تُقرأ من كل مساحاته وتُعرض باسم مساحتها، والدفعة تُسجَّل على **حساب مختار**.
+- **إجمالي ثروة المستخدم:** Σ(أرصدة كل مساحاته) + صافي ديونه **مرة واحدة** — بتمييز بصري عن رصيد المساحة الحالية.
+- **معاينة تقرير قبل المشاركة:** `ReportPreviewModal` أولاً (باحترام إخفاء المبالغ)، والمشاركة بزر صريح وحده.
+- **نوافذ بهوية التطبيق:** `ThemedConfirmDialog` بدل كل نوافذ `Alert` النظامية السوداء.
+
+### 📦 الإصدار السابق — 3.9.0 (`versionCode` 15)
 
 `3.9.0` هو **إصدار مفتاح الاسترداد الطوارئ**: أول طبقة استعادة حقيقية في التطبيق — **مفتاح مطبوع على الورق** يعيد **نفس `KeyRing` (٦٤ بايت)** على هاتف بديل، ومعه **مسار استعادة رمز `PIN` المنسي** (بطاقة في الإعدادات + دليل على شاشة القفل). صفر تبعية جديدة، صفر صلاحية جديدة، صفر نطاق شبكة جديد، والملفات المجمّدة الثلاثة (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **لم تُمسّ**.
 
@@ -373,7 +386,20 @@ An **proprietary** Android personal-finance app built for the Syrian context: it
 
 </details>
 
-### 📦 Current release — 3.9.0 (`versionCode` 15)
+### 📦 Current release — 3.9.1 (`versionCode` 16)
+
+`3.9.1` is the **systemic-fixes release**: eight fixes to everyday use with no change to encryption, the data format or permissions, the three frozen files (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **untouched**, zero new dependency and zero new network scope.
+
+- **The language is asked once per install:** the flag is now **app-wide** (`mahfazati.locale.chosen.v1` + `src/lib/language-prefs.ts`), and a new space **inherits** the user's language — no prompt when the first user is created or when a space is added.
+- **One biometric session per user:** verification lives in memory at the **user** level, so moving between that user's spaces never re-prompts, and it is cleared on idle, background, user switch or disabling the lock.
+- **One keyboard container:** `AppKeyboardContainer` combines `KeyboardAvoidingView` + `ScrollView` + safe-area insets + auto-scroll to the focused field, and every input screen uses it (including `Screen` itself).
+- **One unified calendar:** `UnifiedDateTimePicker` — a month grid plus hour/minute and a **Now** button for movements, and quick year chips (2026/2027/2028) for debt due dates, with no new native dependency.
+- **All of the user's debts in one place:** read from every space, labelled with its space, and a payment is posted to a **chosen account**.
+- **User total wealth:** Σ(balances of all spaces) + the user's net debts **once** — visually distinct from the current space balance.
+- **Preview before sharing:** `ReportPreviewModal` first (respecting `hideAmounts`), sharing only through an explicit button.
+- **Themed dialogs:** `ThemedConfirmDialog` replaces every black system `Alert`.
+
+### 📦 Previous release — 3.9.0 (`versionCode` 15)
 
 `3.9.0` is the **Emergency Recovery Key release**: the first real recovery layer in the app — a **paper key** that restores the **same `KeyRing` (64 bytes)** on a replacement phone, together with a **forgotten-PIN recovery path** (a card in Settings plus guidance on the lock screen). Zero new dependency, zero new permission, zero new network scope, and the three frozen files (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **untouched**.
 

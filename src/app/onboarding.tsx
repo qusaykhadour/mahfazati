@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Text, TextStyle, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
+import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
 import { Btn, Card, Chip, Field, Screen, useAppLayout, useTheme } from '../components/ui';
 import { BrandLogo } from '../components/BrandLogo';
 import { useStore } from '../lib/store';
@@ -127,7 +127,7 @@ export default function OnboardingScreen() {
         بديل ScrollView: يرفع المحتوى فوق لوحة المفاتيح حتى لا يختفي حقل
         الاسم خلفها. الحشو والاتجاه هنا فقط، والحقول تعتمد `dirText`.
       */}
-      <KeyboardAwareScrollView
+      <AppKeyboardContainer
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: 18, gap: 14 }}
         extraBottom={44}
@@ -275,7 +275,7 @@ export default function OnboardingScreen() {
         <Text style={[dirText, { color: theme.muted, fontSize: 10.5 }]}>
           {t('onboarding.footer')}
         </Text>
-      </KeyboardAwareScrollView>
+      </AppKeyboardContainer>
     </Screen>
   );
 }

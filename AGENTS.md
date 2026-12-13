@@ -2,7 +2,7 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 
 ## Current state
 
-- Version `3.9.0`, `versionCode 15` (`app.json` is the single source of truth), release tag `v3.9.0` on `main` (documentation sync commits sit on top of it).
+- Version `3.9.1`, `versionCode 16` (`app.json` is the single source of truth), release tag `v3.9.0` on `main`; the `v3.9.1` fix bundle is staged locally (see `CHANGELOG.md`).
 - Offline-first personal finance app (`com.mahfazati.app`): expo-router, TypeScript, Hermes, `expo-sqlite` + WAL with field-level encryption (no SQLCipher).
 - RTL/LTR comes from the app language only (`src/lib/rtl.ts`); never call `I18nManager.forceRTL`.
 - The printed **Emergency Recovery Key** (v3.9.0) lives in `src/security/recovery/`: Base32 Crockford, 8 groups × 5 characters with a per-group `mod-37` check, the `MFZREC01` seal, atomic `expo-secure-store` storage, a PIN-only gate and an opt-in yearly reminder. No camera and no QR.

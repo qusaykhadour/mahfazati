@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { defaultDB, loadDB, setProfileScope, LEGACY_KEY } from './storage';
+import { backfillLanguageChosenFrom, hydrateLanguagePrefs } from './language-prefs';
 import { RECOVERY_STORAGE_KEY } from './crypt';
 import { listProfiles, createProfile, setActiveProfileId, getActiveProfileId, profileDataKey, type ProfileMeta } from './profiles';
 import { saveDailyBackup } from './backups';
@@ -19,6 +20,9 @@ export interface BootResult {
  */
 export async function bootstrap(): Promise<BootResult> {
   let profileCount = 0;
+  // 🈯 v3.9.1: تفضيلات اللغة العالمية تُقرأ **قبل** أي تحميل مخزون، فيرث كل مخزون
+  // (بما فيه مساحة أُنشئت للتو) اختيار المستخدم ولا تعود نافذة اللغة إطلاقاً.
+  await hydrateLanguagePrefs();
   try {
     let profiles: ProfileMeta[] = await listProfiles();
     const activeId = await getActiveProfileId();
@@ -58,6 +62,9 @@ export async function bootstrap(): Promise<BootResult> {
     setProfileScope(null);
   }
   const res = await loadDB();
+  // 🈯 ترقية مستخدم v3.9.0: العلم موجود في مساحته لكن المفتاح العالمي لم يوجد بعد،
+  // فنرفعه الآن كي لا تُسأل مساحاته الجديدة عن اللغة مرة ثانية.
+  await backfillLanguageChosenFrom(res.db.settings);
   // النسخة اليومية لا تُكتب إلا لبيانات حقيقية — لا نكتب defaultDB فوق النسخ عند فشل التحميل
   if (res.ok) {
     try {

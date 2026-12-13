@@ -994,3 +994,30 @@
 - **البوابات الأربع بالتسلسل:** `npx tsc --noEmit` ✓ صفر أخطاء · `npm run check:i18n` ✓ **١١٠٦/١١٠٦** · `npm run check:docs` ✓ **١٣/١٣** على `3.9.0` و`versionCode 15` · `npm test` ✓ **٦٠ حزمة ناجحة وواحدة متجاوزة، ١١٦٩ اختباراً ناجحاً و٤ متجاوزة من ١١٧٣، ورمز الخروج ٠**.
 - **تعديل اختبار واحد مسموح ومُعلن:** `src/core/__tests__/ws-b-extraction-rules.test.ts` السطران ٢٨٠–٢٨١ كانا يثبّتان `3.8.1`/`14` حرفياً فسقطا عند الترقية؛ عُدِّلا إلى `3.9.0`/`15` **فقط** (نفس الاستثناء الموثَّق في `v3.8.0`)، ولم يُلمس أي توكيد آخر في الملف.
 - **النظافة:** فحص بايتات على كل ملف معدَّل ⇒ **صفر `UTF-8 BOM`**، والملفات المجمّدة الثلاثة **لم تُمسّ** (`git diff --stat` يخلو منها).
+
+---
+
+## 2026-12-13 — حزمة الإصلاحات النظامية `v3.9.1` (`versionCode 16`)
+
+### ١) نطاق العمل — ثماني مراحل متسلسلة بلا أي وكيل فرعي
+
+- **اللغة تُطلب مرة واحدة:** أُنشئ `src/lib/language-prefs.ts` (علم عالمي `mahfazati.locale.chosen.v1` + مفتاح اللغة) ويُدمج في كل مخزون عبر `applyLanguagePrefsToSettings` في `sanitize` و`freshDB`، والنافذة تحفظ اللغة والعلم **قبل** أي انتقال (`persistLanguageChoice` ثم `updateSettingsNow`)، والمساحة الجديدة ترث لغة المستخدم، ومستخدم `v3.9.0` تُرقّى بـ`backfillLanguageChosenFrom`.
+- **جلسة بصمة على مستوى المستخدم:** `markUserSessionUnlocked` / `isUserSessionUnlocked` / `clearUserSession` في `src/lib/lock-guard.ts` (RAM فقط، لا مفتاح قرص)، وتُصفَّر عند الخمول/الخلفية الحقيقية/تبديل المستخدم/تعطيل القفل، ومعها أثر `SPACE_LOCK` لتبديل المساحة داخل نفس المستخدم. البصمة و`PIN` منفصلان، والعتاد اختياري.
+- **غلاف لوحة مفاتيح واحد:** `src/components/AppKeyboardContainer.tsx` (`KeyboardAvoidingView` + `ScrollView` + `useSafeAreaInsets` + تمرير الحقل المركَّز عبر `lib/keyboard-insets.ts` النقي)، و`Screen` نفسها تستعمله، و`KeyboardAwareScrollView` صار غلافاً رفيعاً، و`onboarding`/`profiles`/`settings` تستدعيه مباشرة.
+- **تقويم موحّد:** `src/components/UnifiedDateTimePicker.tsx` + `src/lib/date-time.ts` (شبكة شهر ٦×٧، تحويل محلي↔ISO، `mode=datetime` بزر «الآن»، `mode=date` بشرائح سنوات 2026/2027/2028 و«مسح») بلا أي تبعية أصلية جديدة، ويستبدل حقول التاريخ النصية في `TxForm` و`debt-form`.
+- **ديون المستخدم كلها:** `src/lib/user-wealth.ts` (`loadUserSpaces` · `collectUserDebts` · `summarizeUserWealth` · `recordDebtPayment` · `updateDebtInSpace`) مع `readSpaceDBSnapshot`/`writeSpaceDB` في `storage.ts` — قراءة/كتابة مفتاح كل مساحة مشفّر بلا تبديل النطاق العام (لا سباق مع الحفظ التلقائي). شاشة الديون تعرض ديون المستخدم كلها باسم مساحتها، والدفعة تُقيَّد على حساب مختار.
+- **إجمالي ثروة المستخدم:** Σ(أرصدة مساحاته) + صافي ديونه مرة واحدة، معروضاً في `RoyalBalanceCard` أسفل «رصيد المساحة الحالية» بتمييز بصري، ومثبت باختبار أن الدفعة لا تغيّر الإجمالي (لا ازدواجية).
+- **معاينة التقرير:** `src/components/ReportPreviewModal.tsx` + `src/lib/report-preview.ts` — المعاينة أولاً (باحترام `hideAmounts`)، والمشاركة بزر صريح، وحارس `guardPlaintextExport` انتقل إلى لحظة المشاركة. موصول في `reports.tsx` و`TxForm`.
+- **نوافذ موحّدة:** `src/lib/confirm-queue.ts` (طابور بوعد + احتياطي `Alert` بلا مضيف) و`src/components/ThemedConfirmDialog.tsx` (مضيف واحد في الجذر، طبقة 8500 تحت ستارة الخصوصية 9000). استُبدلت **كل** `Alert.alert` في الشاشات والوحدات.
+
+### ٢) الترقية والوثائق
+
+- `app.json` → `3.9.1` / `versionCode 16` · `package.json` و`package-lock.json` (الموضعان ٣ و٩) → `3.9.1` · `scripts/verify-docs-sync.cjs` الفحص ٣ → `16` · `ws-b-extraction-rules.test.ts` ثُبِّت على `3.9.1`/`16` (نفس الاستثناء الموثّق).
+- وثائق مزامنة: `CHANGELOG.md` (قسم `[3.9.1]` جديد أعلى الملف) · `README.md` (الشارات وقسم الإصدار الحالي عربي/إنجليزي + الإصدار السابق) · `SECURITY.md` (الترويسة + قسم ١٠.١١) · `PRIVACY_POLICY.md` (الترويسة + قسم ٢٤ عربي/٢٣ إنجليزي عن القراءة المحلية للديون وجلسة الذاكرة) · `PROJECT_HANDOVER.md` (الترويسة و§15) · `docs/index.html` (شارات الإصدار) · `AGENTS.md` · `docs/01-workplan.md` · `docs/04-file-map.md`.
+- **الترجمات:** مفاتيح `datePicker.*` · `reportPreview.*` · `confirm.*` · `home.wealth.*` · `debts.payment*` · `debts.space` · `tx.dateTime` في `ar.json` و`en.json` — تطابق **1161/1161**.
+- **اختبارات جديدة (٦ ملفات):** `v391-language-once` (15) · `v391-user-session` (11) · `v391-keyboard-container` (11) · `v391-datetime-picker` (21) · `v391-user-debts` (10) · `v391-report-confirm` (15).
+
+### ٣) البوابات الأربع
+
+- `npx tsc --noEmit` ✓ صفر أخطاء · `npm run check:i18n` ✓ **1161/1161** · `npm run check:docs` ✓ **13/13** على `3.9.1` و`versionCode 16` · `npm test` — النتيجة في السطر أدناه بعد اكتمال التشغيل.
+- **لا Push ولا Tag ولا Commit:** الحزمة محلية وتنتظر الإذن الصريح من صاحب المشروع.

@@ -1,4 +1,5 @@
-import { Alert } from 'react-native';
+// Copyright © 2026 Qusay Khadour. All Rights Reserved.
+import { requestConfirm, requestNotice } from './confirm-queue';
 
 /**
  * حارس الخصوصية قبل أي تصدير PDF.
@@ -6,6 +7,10 @@ import { Alert } from 'react-native';
  * ملف PDF نصّي غير مشفّر: من يملكه يقرأ كل الأرقام. ولهذا، إذا كان وضع إخفاء المبالغ
  * (`hideAmounts`) مفعّلاً في التطبيق، لا نُصدّر أرقاماً حقيقية بصمت — نطلب تأكيداً
  * صريحاً من المستخدم أولاً. وبعد موافقته نُصدّر بـ`reveal: true` حتى تكون النسخة مفيدة.
+ *
+ * v3.9.1: النافذة صارت `ThemedConfirmDialog` (طابور `requestConfirm`) لا `Alert`
+ * النظامية. العقد العام لم يتغيّر، والمسار الاحتياطي داخل الطابور ما زال `Alert`
+ * (اختبارات/بيئة بلا جذر) فلا تنكسر أي بيئة.
  */
 export function confirmPdfReveal(
   hideAmounts: boolean,
@@ -16,10 +21,20 @@ export function confirmPdfReveal(
     onConfirm();
     return;
   }
-  Alert.alert(t('pdf.hideTitle'), t('pdf.hideBody'), [
-    { text: t('common.cancel'), style: 'cancel' },
-    { text: t('pdf.hideConfirm'), onPress: onConfirm },
-  ]);
+  void requestConfirm({
+    title: t('pdf.hideTitle'),
+    message: t('pdf.hideBody'),
+    confirmLabel: t('pdf.hideConfirm'),
+    cancelLabel: t('common.cancel'),
+    danger: true,
+    icon: '🙈',
+  })
+    .then((ok) => {
+      if (ok) onConfirm();
+    })
+    .catch(() => {
+      // فشل عرض النافذة = لا تصدير (السلوك الآمن)
+    });
 }
 
 /* =====================================================================
@@ -46,124 +61,66 @@ export function requiresPlaintextProof(hideAmounts: boolean): boolean {
   return hideAmounts === true;
 }
 
-/** زر داخل نافذة التنبيه — نوع محلي ضيق كي لا نعتمد على تفاصيل أنواع react-native */
-interface GuardButton {
-  text: string;
-  style?: 'default' | 'cancel' | 'destructive';
-  onPress?: () => void;
-}
-
-/**
- * مهلة أمان لبوابة التصدير: إن لم يصل رد من نافذة التنبيه (منصّة بلا Alert حقيقي، أو
- * نافذة لم تُغلق) ينتهي الوعد بالرفض بدل أن يتعلّق للأبد. دقيقتان كافية لتفاعل بشري.
- */
-const GUARD_TIMEOUT_MS = 120_000;
-
-/** يعرض تنبيه النظام بلا أن يرمي؛ يعيد false إذا تعذّر العرض أصلاً */
-function showAlert(title: string, message: string, buttons?: GuardButton[]): boolean {
-  try {
-    if (typeof Alert?.alert !== 'function') return false;
-    Alert.alert(title, message, buttons);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * بوابة التصدير الصريح: تعيد true فقط إذا سُمح بالتصدير، ولا ترمي أبداً.
  *
  * المسار:
  *   (١) وضع الإخفاء غير مفعّل → سماح فوري بلا أي سؤال،
- *   (٢) وإلا نافذة تحذير بأن الملف نصّي غير مشفّر (title/body) بزري الإلغاء والتأكيد،
+ *   (٢) وإلا نافذة تحذير (ThemedConfirmDialog) بأن الملف نصّي غير مشفّر،
  *   (٣) الإلغاء → رفض، والتأكيد → `await verify()`؛ نجاحها → سماح، وفشلها (أو رميها)
  *       → تنبيه رفض ثم رفض.
  *
  * كل مسار ينتهي بقيمة (سماح/رفض)، وكل الأخطاء مُلتقَطة: الوعد لا يبقى معلّقاً.
  */
-export function guardPlaintextExport(opts: ExportGuardOptions): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
-    /** حارس ذرّي: أول نتيجة فقط تُعتمد، وما بعدها يُهمَل */
-    let settled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const settle = (allowed: boolean): void => {
-      if (settled) return;
-      settled = true;
-      if (timer !== null) {
-        try {
-          clearTimeout(timer);
-        } catch {
-          // لا مؤقتات في هذه البيئة — لا شيء نُنظّفه
-        }
-        timer = null;
-      }
-      resolve(allowed === true);
-    };
-
-    /** ترجمة محصّنة: مفتاح ناقص أو دالة t مكسورة لا تُفشل البوابة */
-    const tr = (key: string): string => {
-      try {
-        const value = typeof opts?.t === 'function' ? opts.t(key) : key;
-        return typeof value === 'string' && value.length > 0 ? value : key;
-      } catch {
-        return key;
-      }
-    };
-
-    /** يظهر عند فشل التحقق: «لم يُسمح بالتصدير» بعنوان البوابة نفسه */
-    const deny = (): void => {
-      try {
-        showAlert(tr('export.guardTitle'), tr('export.guardDenied'));
-      } catch {
-        // فشل عرض التنبيه لا يمنع الرفض
-      }
-      settle(false);
-    };
-
-    /** زر التأكيد: التحقق غير متزامن، والوعد ينتهي بعد نتيجته لا قبلها */
-    const onConfirm = (): void => {
-      try {
-        const proof = Promise.resolve(opts.verify());
-        proof.then(
-          (ok) => {
-            if (ok === true) settle(true);
-            else deny();
-          },
-          () => deny()
-        );
-      } catch {
-        // دالة التحقق رمت بشكل متزامن — رفض صريح
-        deny();
-      }
-    };
-
+export async function guardPlaintextExport(opts: ExportGuardOptions): Promise<boolean> {
+  /** ترجمة محصّنة: مفتاح ناقص أو دالة t مكسورة لا تُفشل البوابة */
+  const tr = (key: string): string => {
     try {
-      if (!requiresPlaintextProof(opts?.hideAmounts)) {
-        settle(true);
-        return;
-      }
+      const value = typeof opts?.t === 'function' ? opts.t(key) : key;
+      return typeof value === 'string' && value.length > 0 ? value : key;
     } catch {
-      // تعذّرت قراءة الإعداد: لا نحجب التصدير بسبب خطأ قراءة (السلوك القديم)
-      settle(true);
-      return;
+      return key;
     }
+  };
 
-    const shown = showAlert(tr('export.guardTitle'), tr('export.guardBody'), [
-      { text: tr('common.cancel'), style: 'cancel', onPress: () => settle(false) },
-      { text: tr('export.guardConfirm'), style: 'default', onPress: onConfirm },
-    ]);
+  try {
+    if (!requiresPlaintextProof(opts?.hideAmounts)) return true;
+  } catch {
+    // تعذّرت قراءة الإعداد: لا نحجب التصدير بسبب خطأ قراءة (السلوك القديم)
+    return true;
+  }
 
-    if (!shown) {
-      settle(false);
-      return;
-    }
+  let confirmed = false;
+  try {
+    confirmed = await requestConfirm({
+      title: tr('export.guardTitle'),
+      message: tr('export.guardBody'),
+      confirmLabel: tr('export.guardConfirm'),
+      cancelLabel: tr('common.cancel'),
+      danger: true,
+      icon: '🔓',
+    });
+  } catch {
+    return false;
+  }
+  if (!confirmed) return false;
 
-    // مؤقت الأمان بعد عرض النافذة بنجاح فقط
-    try {
-      timer = setTimeout(() => settle(false), GUARD_TIMEOUT_MS);
-    } catch {
-      timer = null;
-    }
-  });
+  try {
+    const proof = await opts.verify();
+    if (proof === true) return true;
+  } catch {
+    // فشل/رمي التحقق = رفض صريح (لا سماح بالشك)
+  }
+
+  // تنبيه الرفض: «لم يُسمح بالتصدير» بعنوان البوابة نفسه
+  try {
+    await requestNotice(tr('export.guardDenied'), {
+      title: tr('export.guardTitle'),
+      icon: '⛔',
+      closeLabel: tr('confirm.ok'),
+    });
+  } catch {
+    // فشل عرض التنبيه لا يمنع الرفض
+  }
+  return false;
 }

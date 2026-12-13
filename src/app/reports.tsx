@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import { PieChart } from '../components/PieChart';
@@ -22,6 +22,8 @@ import { LineChart } from '../components/LineChart';
 import { RateChart } from '../components/RateChart';
 import { monthlyCompare } from '../lib/monthly-compare';
 import { monthlyStatementHtml } from '../lib/export';
+import { ReportPreviewModal } from '../components/ReportPreviewModal';
+import { reportPreviewTitle } from '../lib/report-preview';
 import { sharePdf } from '../lib/share';
 import { guardPlaintextExport } from '../lib/pdf-guard';
 import { requestExportProof } from '../components/ExportProof';
@@ -174,26 +176,47 @@ export default function ReportsScreen() {
     </Pressable>
   );
 
-  /** كشف حساب الشهر الحالي PDF — عبر sharePdf (نسخة في مجلد محفظتي + تنظيف الكاش) */
+  /**
+   * 📄 v3.9.1: كشف الشهر يُفتح في **معاينة** أولاً، ولا تُفتح نافذة المشاركة
+   * النظامية تلقائياً. حارس التصدير (إثبات الحضور عند إخفاء المبالغ) ينتقل إلى
+   * لحظة «مشاركة» — فلا يُنتج ملف غير مشفّر بلا قرار صريح.
+   */
+  const [preview, setPreview] = useState<{
+    html: string;
+    title: string;
+    fileName: string;
+  } | null>(null);
+  const [reportError, setReportError] = useState('');
+
   const exportMonthlyPdf = () => {
-    // حارس التصدير: مع إخفاء المبالغ يلزم إثبات حضور قبل إنتاج ملف غير مشفّر
+    setReportError('');
     void (async () => {
-      const allowed = await guardPlaintextExport({
-        kind: 'pdf',
-        hideAmounts: db.settings.hideAmounts === true,
-        t,
-        verify: () => requestExportProof('pdf'),
-      });
-      if (!allowed) return;
       try {
         const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
         const profileName = profiles.find((profile) => profile.id === activeId)?.name;
         const html = monthlyStatementHtml(db, month, { locale, profileName, reveal: true });
-        await sharePdf(html, `mahfazati-statement-${month}.pdf`);
+        setPreview({
+          html,
+          title: reportPreviewTitle('monthly', locale, monthLabel(month, locale)),
+          fileName: `mahfazati-statement-${month}.pdf`,
+        });
       } catch {
-        Alert.alert(t('pdf.failed'));
+        setReportError(t('pdf.failed'));
       }
     })();
+  };
+
+  /** المشاركة بإرادة المستخدم: حارس التصدير ثم sharePdf (ينظّف المؤقت بنفسه) */
+  const sharePreview = async (): Promise<boolean> => {
+    if (!preview) return false;
+    const allowed = await guardPlaintextExport({
+      kind: 'pdf',
+      hideAmounts: db.settings.hideAmounts === true,
+      t,
+      verify: () => requestExportProof('pdf'),
+    });
+    if (!allowed) return false;
+    return sharePdf(preview.html, preview.fileName);
   };
 
   return (
@@ -225,6 +248,11 @@ export default function ReportsScreen() {
         </View>
 
         <Btn label={t('pdf.monthly')} icon="🧾" variant="soft" onPress={exportMonthlyPdf} />
+        {reportError ? (
+          <Text style={{ color: theme.expense, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
+            {reportError}
+          </Text>
+        ) : null}
 
         <Text
           style={{
@@ -664,6 +692,19 @@ export default function ReportsScreen() {
         </View>
       </Screen>
       <TabBar />
+      {/*
+        👁️ المعاينة قبل المشاركة: لا تُفتح نافذة المشاركة النظامية إلا من زر
+        «مشاركة» داخل هذه النافذة — قرار المستخدم الصريح بعد رؤية التقرير.
+      */}
+      <ReportPreviewModal
+        visible={preview !== null}
+        title={preview?.title ?? ''}
+        html={preview?.html ?? ''}
+        onShare={sharePreview}
+        onClose={() => setPreview(null)}
+        hideAmounts={hide}
+        summary={t('reports.allSyp')}
+      />
       </View>
     </ResponsiveNavigation>
   );

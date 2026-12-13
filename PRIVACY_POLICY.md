@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.9.0 (`versionCode` 15)
+**الإصدار · Version:** 3.9.1 (`versionCode` 16)
 **تاريخ السريان · Effective date:** 2026-12-12
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -269,6 +269,17 @@ profileId / profileName / exportedAt
 - **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
 - الإصدار المعلن في `app.json` و`package.json`: **3.9.0**، و`versionCode` **15**.
 
+### ٢٤. ما تغيّر في 3.9.1 — إصلاحات استخدام فقط، ولا بيانات جديدة ولا صلاحية جديدة
+
+هذا إصدار **إصلاحات نظامية**: لا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد يُجمع، ولا خادم ولا مزامنة ولا حساب. إجابات نموذج «أمان البيانات» تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**. وما يراه المستخدم:
+
+- **اللغة تُسأل مرة واحدة:** الاختيار يُحفظ في مفتاح محلي صغير (`mahfazati.locale.chosen.v1`) إلى جانب مفتاح اللغة القائم — **نصّان فقط، بلا أي بيانات شخصية** ولا خروج من الجهاز.
+- **جلسة بصمة واحدة لكل مستخدم:** حالة «تم التحقق» تُحفظ في **ذاكرى التطبيق فقط (`RAM`)**، **لا تُكتب على القرص إطلاقاً**، وتُصفَّر عند الخمول/الخلفية/تبديل المستخدم/تعطيل القفل. البصمة و`PIN` منفصلان، والعتاد يبقى اختيارياً.
+- **ديون المستخدم كلها في مكان واحد:** الشاشة تقرأ ديون مساحات المستخدم **محلياً** من مفاتيحها المشفّرة لفك عرضها مجمّعة. هذه **قراءة محلية فقط** بلا إرسال، وكل مساحة تبقى معزولة بمفتاحها. **إجمالي ثروة المستخدم** = أرصدة مساحاته + صافي ديونه مرة واحدة، ويُعرض على الشاشة وحدها.
+- **تقويم وغلاف لوحة مفاتيح ونوافذ موحّدة:** تحسينات عرض/إدخال فقط — لا تفتح كاميرا ولا ميكروفون ولا صوراً، ولا تُنتج ملفاً غير مشفّر جديداً.
+- **معاينة التقرير قبل المشاركة:** التطبيق يعرض التقرير **داخل الشاشة** أولاً، ولا تخرج أي نسخة (PDF/CSV) إلا بقرار صريح من زر «مشاركة»، ومع «إخفاء المبالغ» يبقى شرط إثبات الحضور قائماً قبل الإنتاج.
+- الإصدار المعلن في `app.json` و`package.json`: **3.9.1**، و`versionCode` **16**.
+
 ---
 
 <!-- ENGLISH -->
@@ -527,6 +538,17 @@ This is a **local recovery feature** release: no new permission, no new network 
 - **PIN-only gate**: provisioning, rotation and revocation are refused without an explicit correct PIN, and biometrics are absent from every path of the key. The yearly test reminder is **opt-in and off by default**, and it lives **inside the app only** — never an external system notification.
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
 - Declared version in `app.json` and `package.json`: **3.9.0**, `versionCode` **15**.
+
+### 23. What changed in 3.9.1 — usage fixes only, no new data and no new permission
+
+This is a **systemic-fixes release**: no new permission, no new network scope, no new data type collected, no server, no sync and no account. The Play Console data-safety answers stay exactly as written: **nothing collected, nothing shared, no account**. What the user sees:
+
+- **The language is asked once:** the choice is stored in a small local key (`mahfazati.locale.chosen.v1`) next to the existing locale key — **two strings, no personal data**, and nothing leaves the device.
+- **One biometric session per user:** the verified state lives in **app memory (`RAM`) only**, is **never written to disk**, and is cleared on idle, background, user switch or disabling the lock. Biometrics and `PIN` stay separate, and hardware stays optional.
+- **All of the user's debts in one place:** the screen reads the user's spaces **locally** from their own encrypted keys to show the debts together. This is a **local read only** — nothing is sent, and every space stays isolated by its own key. **User total wealth** = the balances of those spaces plus the user's net debts once, shown on screen only.
+- **Calendar, keyboard container and unified dialogs:** display/input improvements only — they open no camera, microphone or photos, and produce no new plaintext file.
+- **Preview before sharing:** the app shows the report **on screen** first, and no PDF/CSV leaves the device except through an explicit **Share** button; with `hideAmounts` on, proof of presence is still required before a file is produced.
+- Declared version in `app.json` and `package.json`: **3.9.1**, `versionCode` **16**.
 
 ---
 

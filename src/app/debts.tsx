@@ -1,11 +1,12 @@
-import React, { useCallback, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Modal, Pressable, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
 import {
   Btn,
   Card,
   Empty,
+  Field,
   Header,
   ProgressBar,
   Screen,
@@ -23,7 +24,7 @@ import {
   ResponsiveNavigation,
   useResponsiveLayout,
 } from '../components/ResponsiveNavigation';
-import { formatMoney, fromSypMinor, percent, toSypMinor } from '../lib/money';
+import { formatMoney, fromSypMinor, parseAmount, percent, toSypMinor } from '../lib/money';
 import { dayLabel, debtRemaining, todayISO } from '../lib/selectors';
 import {
   cancelDebtReminder,
@@ -39,6 +40,19 @@ import { sharePdf } from '../lib/share';
 import { guardPlaintextExport } from '../lib/pdf-guard';
 import { requestExportProof } from '../components/ExportProof';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
+import {
+  accountsForDebt,
+  collectUserDebts,
+  loadUserSpaces,
+  recordDebtPayment,
+  touchesActiveSpace,
+  updateDebtInSpace,
+  type UserAccountRef,
+  type UserDebtRef,
+  type UserSpaceSnapshot,
+} from '../lib/user-wealth';
+import { getProfileScope } from '../lib/storage';
+import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
 import type { Debt, DebtDirection } from '../lib/types';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
@@ -105,7 +119,7 @@ export default function DebtsScreen() {
   const { rowStyle, textStyle } = useAppLayout();
   const alignText = textStyle.textAlign;
   const writingDir = textStyle.writingDirection;
-  const { db, theme, setDebtArchived, updateDebt } = useStore();
+  const { db, theme, setDebtArchived, updateDebt, switchProfile, reloadActiveProfile } = useStore();
   const { t, locale } = useI18n();
   const router = useRouter();
   const { isMasterDetail } = useResponsiveLayout();
@@ -116,12 +130,67 @@ export default function DebtsScreen() {
   /** معرّف الدين الذي يجري جدولة/إلغاء تذكيره الآن — يمنع النقر المزدوج */
   const [reminderBusyId, setReminderBusyId] = useState<string | null>(null);
 
+  /* ==================== 🏦 الديون على مستوى المستخدم (v3.9.1) ==================== */
+  /**
+   * لقطات مساحات المستخدم كلها. المساحة النشطة تُقرأ **من المخزن الحيّ** (لا من
+   * القرص) كي يظهر تعديل الدين فوراً، والبقية تُقرأ عبر `readSpaceDBSnapshot`
+   * بلا تبديل النطاق العام. النتيجة: الشاشة تعرض ديون المستخدم مهما كانت مساحته.
+   */
+  const [userSpaces, setUserSpaces] = useState<UserSpaceSnapshot[]>([]);
+  const [actionMsg, setActionMsg] = useState('');
+
+  const refreshUserSpaces = useCallback(async () => {
+    try {
+      setUserSpaces(await loadUserSpaces());
+    } catch {
+      // قراءة فاشلة لا تُسقط الشاشة: يبقى ما هو معروض
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshUserSpaces();
+      return () => undefined;
+    }, [refreshUserSpaces])
+  );
+
+  const activeSpaceId = getProfileScope();
+  const spaces = useMemo<UserSpaceSnapshot[]>(() => {
+    if (!activeSpaceId) return userSpaces;
+    const others = userSpaces.filter((space) => space.id !== activeSpaceId);
+    const known = userSpaces.find((space) => space.id === activeSpaceId);
+    return [...others, { id: activeSpaceId, name: known?.name ?? '', db }];
+  }, [userSpaces, db, activeSpaceId]);
+
+  /** كل ديون المستخدم من كل مساحاته — مصدر العرض الوحيد */
+  const allDebts = useMemo(() => collectUserDebts(spaces), [spaces]);
+  const multiSpace = spaces.length > 1;
+
+  /**
+   * تعديل دين في مساحته: النشطة عبر المخزن، وغيرها كتابة مباشرة على مفتاحها.
+   * أي فشل يُعرض نصاً بدل ادّعاء النجاح.
+   */
+  const patchDebt = useCallback(
+    async (entry: UserDebtRef, patch: Partial<Debt>): Promise<boolean> => {
+      if (entry.spaceId === getProfileScope()) {
+        updateDebt(entry.debt.id, patch);
+        return true;
+      }
+      const ok = await updateDebtInSpace(entry.spaceId, entry.debt.id, patch);
+      if (ok) await refreshUserSpaces();
+      else setActionMsg(t('debts.paymentFailed'));
+      return ok;
+    },
+    [refreshUserSpaces, t, updateDebt]
+  );
+
   /**
    * بصمة التذكيرات: كل ما يؤثر في الجدولة (النشاط/الاستحقاق/المعرّف المخزّن).
    * تُستخدم اعتماداً لـ useFocusEffect حتى لا نزامن نظام التشغيل عند كل تغيير غير متعلق.
+   * v3.9.1: تُبنى من ديون **المستخدم كلها** لا من ديون المساحة النشطة وحدها.
    */
-  const reminderSignature = db.debts
-    .map((debt) =>
+  const reminderSignature = allDebts
+    .map(({ debt }) =>
       [
         debt.id,
         debt.dueDate ?? '',
@@ -143,13 +212,14 @@ export default function DebtsScreen() {
       let alive = true;
       void (async () => {
         try {
-          await syncDebtReminders(db.debts);
+          await syncDebtReminders(allDebts.map((entry) => entry.debt));
           if (!alive) return;
           // دين سُدّد أو أُرشف: يُمسح معرّف تذكيره المخزّن حتى لا يبقى زر بلا تذكير
-          for (const debt of db.debts) {
+          for (const entry of allDebts) {
+            const debt = entry.debt;
             if (!reminderIdOf(debt)) continue;
             if (!debt.archived && !(debt.paid >= debt.amount)) continue;
-            updateDebt(debt.id, { reminderId: undefined });
+            await patchDebt(entry, { reminderId: undefined });
           }
         } catch {
           // المزامنة أفضل جهد — لا تعطّل الشاشة أبداً
@@ -172,32 +242,34 @@ export default function DebtsScreen() {
    * - لا يوجد ← نطلب الإذن الآن فقط، ثم نجدول ونخزّن المعرّف على الدين.
    * بلا تاريخ استحقاق نعتمد اليوم كي يصبح التذكير ممكناً (تظهر شارة «اليوم» مباشرة).
    */
-  const setDebtReminder = (debt: Debt) => {
+  const setDebtReminder = (entry: UserDebtRef) => {
+    const debt = entry.debt;
     if (reminderBusyId) return;
     setReminderBusyId(debt.id);
+    setActionMsg('');
     void (async () => {
       try {
         const stored = reminderIdOf(debt);
         if (stored) {
           await cancelDebtReminder(stored);
-          updateDebt(debt.id, { reminderId: undefined });
+          await patchDebt(entry, { reminderId: undefined });
           return;
         }
         const dueDate = reminderDateFor(debt) ? (debt.dueDate as string) : todayISO();
         const granted = await ensureNotificationPermission();
         if (!granted) {
-          Alert.alert(t('debts.reminderDenied'));
+          setActionMsg(t('debts.reminderDenied'));
           return;
         }
         const label = `${debt.person}: ${formatMoney(Math.max(0, debt.amount - debt.paid), debt.currency, { hidden: hide })}`;
         const identifier = await scheduleDebtReminder({ ...debt, dueDate }, label);
         if (!identifier) {
-          Alert.alert(t('debts.reminderDenied'));
+          setActionMsg(t('debts.reminderDenied'));
           return;
         }
-        updateDebt(debt.id, { reminderId: identifier, dueDate });
+        await patchDebt(entry, { reminderId: identifier, dueDate });
       } catch {
-        Alert.alert(t('debts.reminderDenied'));
+        setActionMsg(t('debts.reminderDenied'));
       } finally {
         setReminderBusyId(null);
       }
@@ -205,17 +277,16 @@ export default function DebtsScreen() {
   };
 
   /** أرشفة دين منتهٍ: تذكيره يُلغى أولاً فلا يصل تنبيه عن دين مؤرشف */
-  const archiveDebt = (debt: Debt) => {
+  const archiveDebt = (entry: UserDebtRef) => {
+    const debt = entry.debt;
     void (async () => {
-      try {
-        const stored = reminderIdOf(debt);
-        if (stored) {
-          await cancelDebtReminder(stored);
-          updateDebt(debt.id, { reminderId: undefined });
-        }
-      } finally {
-        setDebtArchived(debt.id, true);
+      const stored = reminderIdOf(debt);
+      if (stored) {
+        await cancelDebtReminder(stored);
+        await patchDebt(entry, { reminderId: undefined });
       }
+      const ok = await patchDebt(entry, { archived: true });
+      if (!ok && entry.spaceId === getProfileScope()) setDebtArchived(debt.id, true);
     })();
   };
 
@@ -224,8 +295,8 @@ export default function DebtsScreen() {
    * يمنع bidi من إعادة ترتيب المبالغ والأرقام والتواريخ داخل الجملة العربية.
    */
 
-  /** كشف ديون شخص واحد PDF — بسعر اليوم مع تاريخ ومصدر السعر في تذييل الكشف */
-  const exportPersonPdf = (person: string) => {
+  /** كشف ديون شخص واحد PDF — من بيانات **مساحة الدين نفسها** بسعر اليوم */
+  const exportPersonPdf = (entry: UserDebtRef) => {
     // حارس التصدير: كشف الديون ملف نصّي غير مشفّر — لا يُنتج بلا إثبات حضور عند الإخفاء
     void (async () => {
       const allowed = await guardPlaintextExport({
@@ -238,20 +309,39 @@ export default function DebtsScreen() {
       try {
         const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
         const profileName = profiles.find((profile) => profile.id === activeId)?.name;
-        const html = debtPersonHtml(db, person, { locale, profileName, reveal: true });
-        const slug = person.slice(0, 24).replace(/[\\/:*?"<>|]+/g, '_') || 'person';
+        const spaceDb = spaces.find((space) => space.id === entry.spaceId)?.db ?? db;
+        const html = debtPersonHtml(spaceDb, entry.debt.person, {
+          locale,
+          profileName,
+          reveal: true,
+        });
+        const slug =
+          entry.debt.person.slice(0, 24).replace(/[\\/:*?"<>|]+/g, '_') || 'person';
         await sharePdf(html, `mahfazati-debts-${slug}.pdf`);
       } catch {
-        Alert.alert(t('pdf.failed'));
+        setActionMsg(t('pdf.failed'));
       }
     })();
   };
 
-  const list = db.debts.filter((debt) => debt.direction === direction && !debt.archived);
-  const archivedList = db.debts.filter((debt) => debt.direction === direction && debt.archived === true);
+  /**
+   * قوائم العرض من **ديون المستخدم كلها** (v3.9.1) لا من `db.debts` وحدها:
+   * كل دين يحمل مساحته لتحويله بسعر تلك المساحة الصحيح.
+   */
+  const list = allDebts.filter(
+    (entry) => entry.debt.direction === direction && !entry.debt.archived
+  );
+  const archivedList = allDebts.filter(
+    (entry) => entry.debt.direction === direction && entry.debt.archived === true
+  );
   const totalSyp = list.reduce(
-    (sum, debt) =>
-      sum + toSypMinor(debtRemaining(debt.paid, debt.amount), debt.currency, db.settings),
+    (sum, entry) =>
+      sum +
+      toSypMinor(
+        debtRemaining(entry.debt.paid, entry.debt.amount),
+        entry.debt.currency,
+        entry.settings
+      ),
     0
   );
   const totalUsd = fromSypMinor(totalSyp, 'USD', db.settings);
@@ -260,26 +350,227 @@ export default function DebtsScreen() {
   const accent = isOwed ? theme.income : theme.expense;
 
   /** الدين المختار في عمود التفاصيل — مشتقّ من القائمة المحمّلة (O(n) مرة واحدة) */
-  const selectedDebt = selectedId ? list.find((debt) => debt.id === selectedId) ?? null : null;
+  const selectedDebt = selectedId
+    ? list.find((entry) => entry.debt.id === selectedId) ?? null
+    : null;
 
-  /** اختيار شخص: لوحي ← عمود التفاصيل، هاتف ← شاشة النموذج كما كان */
-  const pressDebt = (debt: Debt) => {
-    if (isMasterDetail) {
-      setSelectedId(debt.id);
-      return;
-    }
-    router.push({ pathname: '/debt-form', params: { id: debt.id } });
+  /**
+   * فتح نموذج التعديل: الدين يعيش في مساحة واحدة، ونموذج الدين يقرأ المساحة النشطة
+   * وحدها. إن كان الدين في مساحة أخرى نبدّل إليها أولاً (بانر يوضّح المساحة موجود
+   * على البطاقة)، ثم نفتح النموذج — فلا تُكتب بيانات في المساحة الخطأ.
+   */
+  const openDebtForm = (entry: UserDebtRef) => {
+    void (async () => {
+      if (entry.spaceId !== getProfileScope()) {
+        await switchProfile(entry.spaceId).catch(() => undefined);
+      }
+      router.push({ pathname: '/debt-form', params: { id: entry.debt.id } });
+    })();
   };
 
+  /** اختيار شخص: لوحي ← عمود التفاصيل، هاتف ← شاشة النموذج كما كان */
+  const pressDebt = (entry: UserDebtRef) => {
+    if (isMasterDetail) {
+      setSelectedId(entry.debt.id);
+      return;
+    }
+    openDebtForm(entry);
+  };
+
+  /* ==================== تسجيل دفعة دين على حساب مختار ==================== */
+
+  /** الدين الذي تُسجَّل عليه دفعة الآن (null = النافذة مغلقة) */
+  const [paymentFor, setPaymentFor] = useState<UserDebtRef | null>(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [payAccountKey, setPayAccountKey] = useState('');
+  const [payBusy, setPayBusy] = useState(false);
+  const [payMsg, setPayMsg] = useState('');
+
+  const accountKey = (ref: UserAccountRef) => `${ref.spaceId}::${ref.account.id}`;
+  /** الحسابات المتاحة لنفس عملة الدين فقط — لا تحويل صامت بين عملتين */
+  const paymentAccounts = paymentFor ? accountsForDebt(spaces, paymentFor.debt) : [];
+
+  const startPayment = (entry: UserDebtRef) => {
+    setPayMsg('');
+    setPayAmount('');
+    setPaymentFor(entry);
+    const first = accountsForDebt(spaces, entry.debt)[0];
+    setPayAccountKey(first ? accountKey(first) : '');
+  };
+
+  const submitPayment = () => {
+    const entry = paymentFor;
+    if (!entry || payBusy) return;
+    const chosen = paymentAccounts.find((ref) => accountKey(ref) === payAccountKey);
+    if (!chosen) {
+      setPayMsg(t('debts.paymentNoAccount'));
+      return;
+    }
+    const minor = parseAmount(payAmount, entry.debt.currency);
+    const remaining = Math.max(0, entry.debt.amount - entry.debt.paid);
+    if (minor <= 0) {
+      setPayMsg(t('debts.form.errAmount'));
+      return;
+    }
+    if (minor > remaining) {
+      setPayMsg(t('debts.form.errOver'));
+      return;
+    }
+    setPayBusy(true);
+    setPayMsg('');
+    void (async () => {
+      const result = await recordDebtPayment({
+        debt: entry.debt,
+        debtSpaceId: entry.spaceId,
+        account: chosen,
+        amountMinor: minor,
+      });
+      setPayBusy(false);
+      if (!result.ok) {
+        setPayMsg(t('debts.paymentFailed'));
+        return;
+      }
+      if (touchesActiveSpace(entry.spaceId, chosen.spaceId)) {
+        await reloadActiveProfile().catch(() => undefined);
+      }
+      await refreshUserSpaces();
+      setPaymentFor(null);
+      setActionMsg(t('debts.paymentSaved'));
+    })();
+  };
+
+  /** نافذة الدفعة — نفس هوية التطبيق، واختيار الحساب إلزامي قبل التأكيد */
+  const paymentModal = paymentFor ? (
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      onRequestClose={() => setPaymentFor(null)}
+      statusBarTranslucent
+    >
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 16 }}>
+        <View
+          style={{
+            backgroundColor: theme.card,
+            borderRadius: radius.modal,
+            borderWidth: borderWidth.selected,
+            borderColor: theme.gold,
+            padding: 16,
+            gap: 10,
+            maxHeight: '90%',
+          }}
+        >
+          <Text style={[textStyle, { color: theme.text, fontSize: 16, fontWeight: '900' }]}>
+            {t('debts.paymentTitle')}
+          </Text>
+          <Text style={[textStyle, { color: theme.muted, fontSize: 12 }]}>
+            {paymentFor.debt.person} · {formatMoney(paymentFor.debt.amount, paymentFor.debt.currency, { hidden: hide })}
+          </Text>
+          <Text style={[textStyle, { color: theme.muted, fontSize: 11.5 }]}>
+            {t('debts.paymentRemaining', {
+              amt: formatMoney(
+                Math.max(0, paymentFor.debt.amount - paymentFor.debt.paid),
+                paymentFor.debt.currency,
+                { hidden: hide }
+              ),
+            })}
+          </Text>
+
+          <AppKeyboardContainer
+            style={{ maxHeight: 260 }}
+            extraBottom={80}
+            respectBottomInset={false}
+            contentContainerStyle={{ gap: 10 }}
+            scrollViewProps={{ nestedScrollEnabled: true }}
+          >
+            <Field
+              label={t('debts.paymentAmount', { sym: paymentFor.debt.currency })}
+              value={payAmount}
+              onChangeText={setPayAmount}
+              placeholder="0"
+              keyboardType="decimal-pad"
+            />
+
+            <Text style={[textStyle, { color: theme.muted, fontSize: 12.5 }]}>
+              {t('debts.paymentAccount')}
+            </Text>
+            {paymentAccounts.length === 0 ? (
+              <Text style={[textStyle, { color: theme.expense, fontSize: 12 }]}>
+                {t('debts.paymentNoAccount')}
+              </Text>
+            ) : (
+              <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
+                {paymentAccounts.map((ref) => {
+                  const active = accountKey(ref) === payAccountKey;
+                  return (
+                    <Pressable
+                      key={accountKey(ref)}
+                      onPress={() => setPayAccountKey(accountKey(ref))}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={ref.account.name}
+                      style={{
+                        minHeight: 48,
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        justifyContent: 'center',
+                        borderRadius: radius.pill,
+                        borderWidth: borderWidth.selected,
+                        borderColor: active ? theme.gold : theme.cardBorder ?? theme.border,
+                        backgroundColor: active ? theme.goldSoft : theme.cardAlt,
+                      }}
+                    >
+                      <Text style={[textStyle, { color: theme.text, fontSize: 12.5, fontWeight: '800' }]}>
+                        {t('debts.paymentSpaceAccount', {
+                          space: ref.spaceName,
+                          account: ref.account.name,
+                        })}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <Text style={[textStyle, { color: theme.muted, fontSize: 10.5, lineHeight: 16 }]}>
+              {t('debts.paymentCurrencyNote', { cur: paymentFor.debt.currency })}
+            </Text>
+          </AppKeyboardContainer>
+
+          {payMsg ? (
+            <Text style={[textStyle, { color: theme.expense, fontSize: 12, fontWeight: '800' }]}>
+              {payMsg}
+            </Text>
+          ) : null}
+
+          <View style={{ ...rowStyle, gap: 8 }}>
+            <Btn
+              label={t('confirm.cancel')}
+              variant="soft"
+              style={{ flex: 1 }}
+              onPress={() => setPaymentFor(null)}
+            />
+            <Btn
+              label={t('debts.recordPayment')}
+              style={{ flex: 1 }}
+              disabled={payBusy || paymentAccounts.length === 0}
+              onPress={submitPayment}
+            />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  ) : null;
+
   /** بطاقة شخص — نفس بنية الهاتف بالضبط، مع منتقي العرض فقط */
-  const debtCard = (debt: Debt) => {
+  const debtCard = (entry: UserDebtRef) => {
+    const debt = entry.debt;
     const remaining = debtRemaining(debt.paid, debt.amount);
     const settled = remaining === 0;
     const status = debtDueStatus(debt);
     const hasReminder = reminderIdOf(debt) !== null;
     const highlighted = isMasterDetail && selectedId === debt.id;
     return (
-      <Pressable key={debt.id} onPress={() => pressDebt(debt)}>
+      <Pressable key={debt.id} onPress={() => pressDebt(entry)}>
         <Card style={{ gap: 8, borderColor: highlighted ? theme.primary : theme.border }}>
           <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
             <Text style={{ fontSize: 18 }}>{isOwed ? '📥' : '📤'}</Text>
@@ -354,6 +645,18 @@ export default function DebtsScreen() {
               {debt.note}
             </Text>
           ) : null}
+          {multiSpace ? (
+            <Text
+              style={{
+                color: theme.muted,
+                fontSize: 10.5,
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              🏠 {t('debts.space', { name: entry.spaceName })}
+            </Text>
+          ) : null}
           <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={accent} />
           <Text
             style={{
@@ -371,20 +674,27 @@ export default function DebtsScreen() {
             <ActionPill
               icon="🧾"
               label={t('pdf.debts')}
-              onPress={() => exportPersonPdf(debt.person)}
+              onPress={() => exportPersonPdf(entry)}
             />
+            {!settled ? (
+              <ActionPill
+                icon="💵"
+                label={t('debts.recordPayment')}
+                onPress={() => startPayment(entry)}
+              />
+            ) : null}
             {!settled ? (
               <ActionPill
                 icon={hasReminder ? '🔕' : '🔔'}
                 label={hasReminder ? t('debts.reminderCancel') : t('debts.setReminder')}
-                onPress={() => setDebtReminder(debt)}
+                onPress={() => setDebtReminder(entry)}
                 disabled={reminderBusyId === debt.id}
               />
             ) : (
               <ActionPill
                 icon="🗄️"
                 label={t('debts.archiveBtn')}
-                onPress={() => archiveDebt(debt)}
+                onPress={() => archiveDebt(entry)}
               />
             )}
           </View>
@@ -397,7 +707,8 @@ export default function DebtsScreen() {
    * عمود التفاصيل على اللوحي: ملخّص كامل للدين + إجراءات التعديل/التذكير/الأرشفة
    * والكشف. كل القيم مشتقّة من السجل المحمّل، والمبالغ تحترم وضع الإخفاء.
    */
-  const debtDetail = (debt: Debt) => {
+  const debtDetail = (entry: UserDebtRef) => {
+    const debt = entry.debt;
     const remaining = debtRemaining(debt.paid, debt.amount);
     const settled = remaining === 0;
     const status = debtDueStatus(debt);
@@ -502,7 +813,7 @@ export default function DebtsScreen() {
         <Btn
           label={t('common.edit')}
           icon="✏️"
-          onPress={() => router.push({ pathname: '/debt-form', params: { id: debt.id } })}
+          onPress={() => openDebtForm(entry)}
         />
 
         <View style={{ ...rowStyle, alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
@@ -510,20 +821,20 @@ export default function DebtsScreen() {
             <ActionPill
               icon={hasReminder ? '🔕' : '🔔'}
               label={hasReminder ? t('debts.reminderCancel') : t('debts.setReminder')}
-              onPress={() => setDebtReminder(debt)}
+              onPress={() => setDebtReminder(entry)}
               disabled={busy}
             />
           ) : (
             <ActionPill
               icon="🗄️"
               label={t('debts.archiveBtn')}
-              onPress={() => archiveDebt(debt)}
+              onPress={() => archiveDebt(entry)}
             />
           )}
           <ActionPill
             icon="🧾"
             label={t('pdf.debts')}
-            onPress={() => exportPersonPdf(debt.person)}
+            onPress={() => exportPersonPdf(entry)}
           />
         </View>
       </Card>
@@ -622,7 +933,7 @@ export default function DebtsScreen() {
         />
       </Card>
     ) : (
-      <>{list.map((debt) => debtCard(debt))}</>
+      <>{list.map((entry) => debtCard(entry))}</>
     );
 
   const addBtn = (
@@ -638,8 +949,8 @@ export default function DebtsScreen() {
     archivedList.length > 0 ? (
       <>
         <SectionTitle>{t('debts.archivedTitle')}</SectionTitle>
-        {archivedList.map((debt) => (
-          <Card key={debt.id}>
+        {archivedList.map((entry) => (
+          <Card key={entry.debt.id}>
             <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
               <Text
                 style={{
@@ -650,11 +961,16 @@ export default function DebtsScreen() {
                   writingDirection: writingDir,
                 }}
               >
-                {debt.person} · {formatMoney(debtRemaining(debt.paid, debt.amount), debt.currency, { hidden: hide })}
+                {entry.debt.person} ·{' '}
+                {formatMoney(
+                  debtRemaining(entry.debt.paid, entry.debt.amount),
+                  entry.debt.currency,
+                  { hidden: hide }
+                )}
               </Text>
               <ActionPill
                 label={t('debts.restore')}
-                onPress={() => setDebtArchived(debt.id, false)}
+                onPress={() => void patchDebt(entry, { archived: false })}
               />
             </View>
           </Card>
@@ -674,6 +990,19 @@ export default function DebtsScreen() {
               {totalCard}
               <SectionTitle>{t('debts.people', { n: list.length })}</SectionTitle>
               {reminderHint}
+              {actionMsg ? (
+                <Text
+                  style={{
+                    color: theme.primary,
+                    fontSize: 11.5,
+                    fontWeight: '800',
+                    textAlign: alignText,
+                    writingDirection: writingDir,
+                  }}
+                >
+                  {actionMsg}
+                </Text>
+              ) : null}
               {listBlock}
               {addBtn}
               {archivedBlock}
@@ -693,6 +1022,7 @@ export default function DebtsScreen() {
             </PaneScroll>
           }
         />
+        {paymentModal}
       </ResponsiveNavigation>
     );
   }
@@ -707,10 +1037,24 @@ export default function DebtsScreen() {
           {totalCard}
           <SectionTitle>{t('debts.people', { n: list.length })}</SectionTitle>
           {reminderHint}
+          {actionMsg ? (
+            <Text
+              style={{
+                color: theme.primary,
+                fontSize: 11.5,
+                fontWeight: '800',
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              {actionMsg}
+            </Text>
+          ) : null}
           {listBlock}
           {addBtn}
           {archivedBlock}
         </Screen>
+        {paymentModal}
         <TabBar />
       </View>
     </ResponsiveNavigation>

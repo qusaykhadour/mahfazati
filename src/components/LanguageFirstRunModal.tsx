@@ -5,6 +5,7 @@ import { BrandLogo } from './BrandLogo';
 import { useAppLayout, useTheme } from './ui';
 import { useI18n, type Locale } from '../lib/i18n';
 import { useStore } from '../lib/store';
+import { adoptLanguagePrefs, persistLanguageChoice } from '../lib/language-prefs';
 import { borderWidth, radius, spacing, touch } from '../theme/design-tokens';
 
 /**
@@ -67,6 +68,9 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
       setSaveFailed(false);
       // تطبيق فوري: النافذة (وكل التطبيق تحتها) يتبع اللغة المختارة من هذه اللحظة
       setLocale(next);
+      // v3.9.1: اللغة تُسجَّل في الذاكرة العالمية فوراً أيضاً، فيرثها أي مخزون مساحة
+      // يُنشأ أو يُقرأ بعد هذا الاختيار (لا نافذة لغة عند «إضافة مساحة» إطلاقاً)
+      adoptLanguagePrefs(next);
     },
     [locale, saving, setLocale]
   );
@@ -86,10 +90,15 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
     // ١) تحديث الحالة الفورية في الذاكرة قبل أي انتظار (تثبيت صريح حتى لو
     //    ضغط «متابعة» بلا تغيير على الافتراضي العربي).
     setLocale(locale);
+    adoptLanguagePrefs(locale);
 
     // ٢) الحفظ الدائم: `await` إلزامي — لا إغلاق قبل نجاحه.
+    //    v3.9.1: الحفظ على **مستوى التطبيق أولاً** (علم عالمي + مفتاح اللغة)، ثم في
+    //    مخزون المساحة الحالية. بهذا لا تعود النافذة عند إنشاء أول مستخدم ولا عند
+    //    إضافة مساحة جديدة (مساحة بلا مخزون ترث العلم العالمي في `freshDB`).
     const persist = async (): Promise<boolean> => {
       try {
+        await persistLanguageChoice(locale);
         await updateSettingsNow({ hasChosenLanguage: true });
         return true;
       } catch {

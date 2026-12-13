@@ -1,12 +1,13 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
 import { Btn, Card, Field, useAppLayout, useTheme } from '../components/ui';
-import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
+import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
 import { useI18n } from '../lib/i18n';
 import { getContentMaxWidth } from '../theme/design-tokens';
+import { requestConfirm, requestNotice } from '../lib/confirm-queue';
 import {
   createSpace,
   deleteSpace,
@@ -39,7 +40,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const contentMaxWidth = getContentMaxWidth(width);
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
-      <KeyboardAwareScrollView
+      <AppKeyboardContainer
         contentContainerStyle={{ padding: 18, alignItems: 'center' }}
         extraBottom={130}
       >
@@ -53,7 +54,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         >
           {children}
         </View>
-      </KeyboardAwareScrollView>
+      </AppKeyboardContainer>
     </View>
   );
 }
@@ -143,7 +144,7 @@ export default function SpacesScreen() {
         if (space.id !== activeProfileId) await switchProfile(space.id);
         router.replace('/');
       } catch (error) {
-        Alert.alert(t('spaces.title'), t('profiles.switchFailed'));
+        void requestNotice(t('profiles.switchFailed'), { title: t('spaces.title'), icon: '⚠️' });
         console.warn('space switch failed:', error);
       } finally {
         busyRef.current = false;
@@ -169,7 +170,7 @@ export default function SpacesScreen() {
       setNewName('');
       router.replace('/');
     } catch (error) {
-      Alert.alert(t('spaces.title'), t('profiles.switchFailed'));
+      void requestNotice(t('profiles.switchFailed'), { title: t('spaces.title'), icon: '⚠️' });
       console.warn('space creation failed:', error);
     }
   };
@@ -189,7 +190,7 @@ export default function SpacesScreen() {
       setEditName('');
       await reload();
     } catch (error) {
-      Alert.alert(t('common.save'), t('profiles.switchFailed'));
+      void requestNotice(t('profiles.switchFailed'), { title: t('common.save'), icon: '⚠️' });
       console.warn('rename failed:', error);
     }
   };
@@ -212,22 +213,27 @@ export default function SpacesScreen() {
       await deleteSpace(space.id);
       await reload();
     } catch (error) {
-      Alert.alert(t('spaces.title'), t('profiles.switchFailed'));
+      void requestNotice(t('profiles.switchFailed'), { title: t('spaces.title'), icon: '⚠️' });
       console.warn('space deletion failed:', error);
     }
   };
 
+  /**
+   * 🪟 v3.9.1: تأكيد حذف المساحة في ThemedConfirmDialog بهوية التطبيق (لا نافذة
+   * نظام سوداء). الزر تحذيري، والإغلاق الخارجي = إلغاء، والحذف لا يقع إلا بالتأكيد.
+   */
   const confirmDelete = (space: ProfileMeta) => {
     if (spaces.length <= 1) return; // لا حذف للمساحة الأخيرة
-    Alert.alert(t('spaces.title'), t('spaces.deleteConfirm', { name: space.name }), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        // نص الزر من مفتاح الشاشة نفسه: يظهر «Delete» في الإنجليزية
-        text: t('spaces.delete'),
-        style: 'destructive',
-        onPress: () => void performDelete(space),
-      },
-    ]);
+    void requestConfirm({
+      title: t('spaces.title'),
+      message: t('spaces.deleteConfirm', { name: space.name }),
+      confirmLabel: t('spaces.delete'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+      icon: '🗑️',
+    }).then((ok) => {
+      if (ok) void performDelete(space);
+    });
   };
 
   /**
