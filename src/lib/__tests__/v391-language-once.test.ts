@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   LOCALE_CHOSEN_KEY,
   LOCALE_STORAGE_KEY,
+  __setDeviceLocaleForTests,
   __resetLanguagePrefsForTests,
   adoptLanguagePrefs,
   applyLanguagePrefsToSettings,
@@ -29,23 +30,29 @@ import { defaultDB, freshDB, loadDB, setProfileScope } from '../storage';
 beforeEach(async () => {
   resetAsyncStorage();
   __resetLanguagePrefsForTests();
+  // 🈯 v3.9.2: نتيجة الكشف التلقائي حتمية في الاختبارات (بلا جهاز حقيقي)
+  __setDeviceLocaleForTests('ar');
   setProfileScope(null);
   await AsyncStorage.removeItem(LOCALE_STORAGE_KEY);
   await AsyncStorage.removeItem(LOCALE_CHOSEN_KEY);
 });
 
 describe('hydrateLanguagePrefs — قراءة التفضيلات من التخزين', () => {
-  it('تثبيت جديد بلا مفاتيح ⇒ لم يُختر بعد واللغة العربية', async () => {
+  it('تثبيت جديد بلا مفاتيح ⇒ كشف تلقائي (عربي هنا) وتثبيت الاختيار بلا سؤال', async () => {
     const prefs = await hydrateLanguagePrefs();
-    expect(prefs).toEqual({ locale: 'ar', chosen: false });
-    expect(isLanguageChosen()).toBe(false);
+    expect(prefs).toEqual({ locale: 'ar', chosen: true });
+    expect(isLanguageChosen()).toBe(true);
+    // الحفظ الفوري: المفتاحان مكتوبان كي لا يُسأل المستخدم أبداً (v3.9.2)
+    expect(await AsyncStorage.getItem(LOCALE_STORAGE_KEY)).toBe('ar');
+    expect(await AsyncStorage.getItem(LOCALE_CHOSEN_KEY)).toBe('1');
   });
 
-  it('مفتاح اللغة وحده (v3.9.0) لا يكفي: العلم العالمي هو الحاكم', async () => {
+  it('مفتاح اللغة وحده (v3.9.0) = اختيار سابق ⇒ يُثبَّت العلم ولا سؤال', async () => {
     await AsyncStorage.setItem(LOCALE_STORAGE_KEY, 'en');
     const prefs = await hydrateLanguagePrefs();
     expect(prefs.locale).toBe('en');
-    expect(prefs.chosen).toBe(false);
+    expect(prefs.chosen).toBe(true);
+    expect(await AsyncStorage.getItem(LOCALE_CHOSEN_KEY)).toBe('1');
   });
 
   it('العلم العالمي + اللغة يقرآن كما هما', async () => {

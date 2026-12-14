@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.9.1 (`versionCode` 16)
+**الإصدار · Version:** 3.9.2 (`versionCode` 17)
 **تاريخ السريان · Effective date:** 2026-12-12
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -269,7 +269,7 @@ profileId / profileName / exportedAt
 - **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
 - الإصدار المعلن في `app.json` و`package.json`: **3.9.0**، و`versionCode` **15**.
 
-### ٢٤. ما تغيّر في 3.9.1 — إصلاحات استخدام فقط، ولا بيانات جديدة ولا صلاحية جديدة
+### ٢٤. ما تغيّر في 3.9.2 — إصلاحات استخدام فقط، ولا بيانات جديدة ولا صلاحية جديدة
 
 هذا إصدار **إصلاحات نظامية**: لا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد يُجمع، ولا خادم ولا مزامنة ولا حساب. إجابات نموذج «أمان البيانات» تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**. وما يراه المستخدم:
 
@@ -278,7 +278,10 @@ profileId / profileName / exportedAt
 - **ديون المستخدم كلها في مكان واحد:** الشاشة تقرأ ديون مساحات المستخدم **محلياً** من مفاتيحها المشفّرة لفك عرضها مجمّعة. هذه **قراءة محلية فقط** بلا إرسال، وكل مساحة تبقى معزولة بمفتاحها. **إجمالي ثروة المستخدم** = أرصدة مساحاته + صافي ديونه مرة واحدة، ويُعرض على الشاشة وحدها.
 - **تقويم وغلاف لوحة مفاتيح ونوافذ موحّدة:** تحسينات عرض/إدخال فقط — لا تفتح كاميرا ولا ميكروفون ولا صوراً، ولا تُنتج ملفاً غير مشفّر جديداً.
 - **معاينة التقرير قبل المشاركة:** التطبيق يعرض التقرير **داخل الشاشة** أولاً، ولا تخرج أي نسخة (PDF/CSV) إلا بقرار صريح من زر «مشاركة»، ومع «إخفاء المبالغ» يبقى شرط إثبات الحضور قائماً قبل الإنتاج.
-- الإصدار المعلن في `app.json` و`package.json`: **3.9.1**، و`versionCode` **16**.
+- **قفل تلقائي صارم ونافذة رمز مركّزة:** لا بيانات جديدة إطلاقاً — التغيير في **توقيت** القفل و**موضع** النافذة فقط. وضع «فوري عند الخلفية» يُنهي الجلسة بمجرد الخروج، وفتحٌ برمز `PIN` لا يُستأنف بعد إعادة التشغيل، والوسيلة الوحيدة المحفوظة هي وقت آخر فتح (مفتاح صغير بلا أي بيانات مالية).
+- **معاينة قبل كل تصدير:** كشف الديون والحركات المحددة وتقرير الشهر و`CSV` تُعرض **داخل الشاشة** قبل أي كتابة أو مشاركة؛ والاستثناء الوحيد النسخة المشفّرة `.mfz` التي تبقى عبر منتقي النظام `SAF` مباشرة — فلا نسخة صريحة جديدة ولا بيانات تُرسل.
+- **إغلاق النوافذ عند الخروج:** كل نافذة منبثقة (رمز/معاينة/استرجاع) تُغلق فور خروج التطبيق، فلا يبقى حقل رمز أو معاينة مالية فوق بوابة القفل.
+- الإصدار المعلن في `app.json` و`package.json`: **3.9.2**، و`versionCode` **17**.
 
 ---
 
@@ -539,7 +542,7 @@ This is a **local recovery feature** release: no new permission, no new network 
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
 - Declared version in `app.json` and `package.json`: **3.9.0**, `versionCode` **15**.
 
-### 23. What changed in 3.9.1 — usage fixes only, no new data and no new permission
+### 23. What changed in 3.9.2 — usage fixes only, no new data and no new permission
 
 This is a **systemic-fixes release**: no new permission, no new network scope, no new data type collected, no server, no sync and no account. The Play Console data-safety answers stay exactly as written: **nothing collected, nothing shared, no account**. What the user sees:
 
@@ -548,7 +551,10 @@ This is a **systemic-fixes release**: no new permission, no new network scope, n
 - **All of the user's debts in one place:** the screen reads the user's spaces **locally** from their own encrypted keys to show the debts together. This is a **local read only** — nothing is sent, and every space stays isolated by its own key. **User total wealth** = the balances of those spaces plus the user's net debts once, shown on screen only.
 - **Calendar, keyboard container and unified dialogs:** display/input improvements only — they open no camera, microphone or photos, and produce no new plaintext file.
 - **Preview before sharing:** the app shows the report **on screen** first, and no PDF/CSV leaves the device except through an explicit **Share** button; with `hideAmounts` on, proof of presence is still required before a file is produced.
-- Declared version in `app.json` and `package.json`: **3.9.1**, `versionCode` **16**.
+- **Strict auto-lock and a centred PIN window:** no new data at all — only *when* the gate closes and *where* the window sits. "Immediately on background" ends the session as soon as you leave, a `PIN` unlock is not resumed after a restart, and the only stored value is the last unlock time (a tiny key with no financial data).
+- **Preview before every export:** the debts statement, selected movements, the monthly report and the `CSV` are shown **on screen** before any file is written or shared; the only exception is the encrypted `.mfz` backup, which keeps using the system `SAF` picker directly — so no new plaintext copy exists and nothing is transmitted.
+- **Windows close on leaving the app:** every modal (PIN / preview / restore) closes as soon as the app leaves the foreground, so no PIN field or financial preview can sit above the lock gate.
+- Declared version in `app.json` and `package.json`: **3.9.2**, `versionCode` **17**.
 
 ---
 

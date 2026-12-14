@@ -31,13 +31,20 @@ import {
   subscribeConfirmQueue,
   type ConfirmRequest,
 } from '../lib/confirm-queue';
-import { borderWidth, radius, spacing, touch } from '../theme/design-tokens';
+import { borderWidth, confirmDialog, radius, spacing, touch } from '../theme/design-tokens';
 
 export function ThemedConfirmDialogHost(): React.JSX.Element | null {
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
+  /**
+   * 🪟 v3.9.2 — هوية النافذة من لوحة `confirmDialog` المعتمدة وحدها:
+   * `Royal Emerald Banking` في الداكن (`#0E1F1A` / `#132A23` + حدود ذهبية خفيفة
+   * `rgba(212,175,55,0.25)` + نص عاجي)، و`Royal Ivory` في الفاتح (`#FAF8F3` /
+   * `#FFFFFF` + حدود رمادية دافئة + نص داكن). لا لون مكتوباً في هذا المكوّن.
+   */
+  const scheme = theme.name === 'light' ? confirmDialog.light : confirmDialog.dark;
   const [request, setRequest] = React.useState<ConfirmRequest | null>(() =>
     currentConfirmRequest()
   );
@@ -67,7 +74,7 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(0,0,0,0.55)',
+        backgroundColor: scheme.scrim,
         justifyContent: 'center',
         padding: spacing[4],
         paddingTop: insets.top + spacing[4],
@@ -86,11 +93,11 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
         />
         <View
           style={{
-            backgroundColor: theme.card,
+            backgroundColor: scheme.surface,
             borderRadius: radius.modal,
             borderWidth: borderWidth.selected,
             // تحذير أحمر، وعادي ذهبي — الإطار وحده يفرّق بين الحالتين
-            borderColor: request.danger ? theme.expense : theme.gold,
+            borderColor: request.danger ? scheme.borderDanger : scheme.border,
             padding: spacing[4],
             gap: spacing[3],
           }}
@@ -102,7 +109,7 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
                 textStyle,
                 {
                   flex: 1,
-                  color: request.danger ? theme.expense : theme.text,
+                  color: request.danger ? scheme.danger : scheme.text,
                   fontSize: 16,
                   fontWeight: '900',
                 },
@@ -112,7 +119,7 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
             </Text>
           </View>
 
-          <Text style={[textStyle, { color: theme.text, fontSize: 13.5, lineHeight: 21 }]}>
+          <Text style={[textStyle, { color: scheme.text, fontSize: 13.5, lineHeight: 21 }]}>
             {request.message}
           </Text>
 
@@ -135,16 +142,12 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
                       paddingHorizontal: spacing[4],
                       borderRadius: radius.button,
                       borderWidth: borderWidth.selected,
-                      borderColor: danger
-                        ? theme.expense
-                        : cancel
-                          ? theme.cardBorder ?? theme.border
-                          : theme.gold,
+                      borderColor: danger ? scheme.borderDanger : scheme.border,
                       backgroundColor: danger
-                        ? theme.expenseSoft
+                        ? scheme.dangerSurface
                         : cancel
-                          ? theme.cardAlt
-                          : theme.primary,
+                          ? scheme.cancelSurface
+                          : scheme.primary,
                       opacity: pressed ? 0.8 : 1,
                     },
                   ]}
@@ -154,10 +157,10 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
                       textStyle,
                       {
                         color: danger
-                          ? theme.expense
+                          ? scheme.danger
                           : cancel
-                            ? theme.text
-                            : theme.onPrimary,
+                            ? scheme.text
+                            : scheme.onPrimary,
                         fontSize: 14,
                         fontWeight: '900',
                         textAlign: 'center',

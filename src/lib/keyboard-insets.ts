@@ -58,3 +58,32 @@ export function revealScrollOffset(
   if (overflow <= 0) return 0;
   return Math.max(0, currentOffset + overflow + Math.max(0, margin));
 }
+
+/* ---------- 📏 v3.9.2: هامش شريط التبويبات السفلي ---------- */
+
+/** ارتفاع شريط التبويبات السفلي كما في رموز التصميم (`components.tabBar.height`) */
+export const TAB_BAR_HEIGHT = 72;
+/** مساحة تنفّس إلزامية بين آخر عنصر قابل للتمرير وحدّ الشريط */
+export const TAB_BAR_CLEARANCE = 40;
+/** أرضية الحشو السفلي في أي شاشة (منع لمس الزر الأخير لشريط الإيماءات) */
+export const MIN_SCREEN_BOTTOM_PADDING = 130;
+
+/**
+ * الحشو السفلي لأي شاشة قابلة للتمرير فوقها شريط تبويبات ثابت:
+ * `tabBarHeight + insets.bottom + 40`، مع أرضية `130`.
+ *
+ * سبب وجودها: كان الحشو `max(130, insets.bottom + 24)`، فبقي أقلّ من ارتفاع الشريط
+ * الكامل على بعض الأجهزة، فغطّى الشريط خيار «تصدير الحركات CSV» وتذييل الإصدار في
+ * شاشة الإعدادات. القيمة الجديدة تُحسب من رموز التصميم في موضع واحد، فيرثها كل
+ * شاشة تمرّ من `Screen` بلا تعديل يدوي.
+ */
+export function screenBottomPadding(
+  insetBottom?: number,
+  tabBarHeight: number = TAB_BAR_HEIGHT,
+  clearance: number = TAB_BAR_CLEARANCE
+): number {
+  const inset = safe(insetBottom);
+  const bar = safe(tabBarHeight);
+  const gap = safe(clearance);
+  return Math.max(MIN_SCREEN_BOTTOM_PADDING, bar + inset + gap);
+}

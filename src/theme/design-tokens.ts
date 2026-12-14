@@ -450,6 +450,53 @@ export const surfaceSchemes = {
 
 export type SurfaceSchemeName = keyof typeof surfaceSchemes;
 
+/**
+ * 🪟 هوية نوافذ التأكيد (`ThemedConfirmDialog`) — v3.9.2.
+ *
+ * السبب: نافذة التأكيد كانت تعتمد `theme.card` الخام، فبدت على الوضع الداكن
+ * سطحاً بلا عمق، وعلى العاجي سطحاً أبيض بلا إطار واضح. هنا لوحة **خاصة بالنافذة**
+ * وحدها (لا تغيير على رموز الشاشات):
+ *  - الداكن `Royal Emerald Banking`: سطح زمردي أعمق من البطاقة العادية
+ *    (`#0E1F1A`) مع سطح ثانوي `#132A23`، وحدود ذهبية/زمردية خفيفة
+ *    `rgba(212,175,55,0.25)`، ونصوص عاجية عالية التباين (#F5F7F6 على #0E1F1A = 15.9:1).
+ *  - الفاتح `Royal Ivory`: سطح عاجي دافئ `#FAF8F3` وسطح ثانوي `#FFFFFF`، وحدود
+ *    رمادية دافئة `#DED6C6`، ونص داكن `#0B1914` (15.3:1) — والأزرار متناغمة مع
+ *    هوية التطبيق (أساسي زمردي `#0F3D2E`، خطر ياقوتي متزن `#B42318`).
+ * كل رقم هنا معتمد؛ لا يُكتب أي لون داخل المكوّن (القرار «لا لون خارج هذا الملف»).
+ */
+export const confirmDialog = {
+  dark: {
+    surface: '#0E1F1A',
+    surfaceAlt: '#132A23',
+    scrim: 'rgba(0,0,0,0.62)',
+    border: 'rgba(212,175,55,0.25)',
+    borderDanger: 'rgba(255,113,135,0.42)',
+    text: '#F5F7F6',
+    muted: '#9BAEA4',
+    primary: '#152E25',
+    onPrimary: '#F5F7F6',
+    danger: '#FF7187',
+    dangerSurface: '#331A19',
+    cancelSurface: '#132A23',
+  },
+  light: {
+    surface: '#FAF8F3',
+    surfaceAlt: '#FFFFFF',
+    scrim: 'rgba(11,25,20,0.48)',
+    border: '#DED6C6',
+    borderDanger: '#E4A3A0',
+    text: '#0B1914',
+    muted: '#4A6157',
+    primary: '#0F3D2E',
+    onPrimary: '#FFFFFF',
+    danger: '#B42318',
+    dangerSurface: '#FBEDEC',
+    cancelSurface: '#FFFFFF',
+  },
+} as const;
+
+export type ConfirmDialogScheme = (typeof confirmDialog)['dark'];
+
 // ── Spacing & Radius ─────────────────────────────────────────
 export const spacing = {
   0: 0,

@@ -25,6 +25,8 @@ import { CURRENCIES, CURRENCY_ORDER, formatMoney } from '../lib/money';
 import { accountById, categoryById, groupByDay } from '../lib/selectors';
 import { MAX_MULTI_TX, multiTxHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
+import { ReportPreviewModal } from '../components/ReportPreviewModal';
+import { reportPreviewTitle } from '../lib/report-preview';
 import { requestNotice } from '../lib/confirm-queue';
 import { guardPlaintextExport } from '../lib/pdf-guard';
 import { requestExportProof } from '../components/ExportProof';
@@ -77,7 +79,9 @@ function ActionPill({
       accessibilityRole="button"
       accessibilityLabel={label}
       style={({ pressed }) => ({
-        minHeight: 40,
+        // 🎯 v3.9.2: هدف لمس 48dp (كان 40) — قرص الإجراء الصغير
+        minHeight: 48,
+        minWidth: 48,
         justifyContent: 'center',
         paddingVertical: 9,
         paddingHorizontal: 12,
@@ -413,22 +417,24 @@ export default function TransactionsScreen() {
     setSelected(page.items.slice(0, MAX_MULTI_TX).map((tx) => tx.id));
   };
 
-  /** تصدير الحركات المحددة في ملف PDF واحد — عبر sharePdf (مجمد + مجلد محفظتي + تنظيف الكاش) */
+  /**
+   * 👁️ v3.9.2 — تصدير الحركات المحددة: **معاينة أولاً**، ثم مشاركة صريحة عبر
+   * `sharePdf` (حارس التصدير + مجلد محفظتي + تنظيف الكاش). لا نافذة نظامية تلقائية.
+   */
+  const [exportPreview, setExportPreview] = useState<{
+    html: string;
+    title: string;
+    fileName: string;
+    summary: string;
+  } | null>(null);
+
   const exportSelected = () => {
     const chosen = results.filter((tx) => selected.includes(tx.id)).slice(0, MAX_MULTI_TX);
     if (chosen.length === 0) {
       void requestNotice(t('pdf.empty'), { icon: '🧾' });
       return;
     }
-    // حارس التصدير: لا ملف PDF غير مشفّر بلا إثبات حضور عند تفعيل وضع الإخفاء
     void (async () => {
-      const allowed = await guardPlaintextExport({
-        kind: 'pdf',
-        hideAmounts: db.settings.hideAmounts === true,
-        t,
-        verify: () => requestExportProof('pdf'),
-      });
-      if (!allowed) return;
       try {
         const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
         const profileName = profiles.find((profile) => profile.id === activeId)?.name;
@@ -439,14 +445,52 @@ export default function TransactionsScreen() {
           title: t('pdf.multiTitle'),
         });
         const stamp = new Date().toISOString().slice(0, 10);
-        await sharePdf(html, `mahfazati-selected-${stamp}.pdf`);
-        setSelected([]);
-        setSelectMode(false);
+        setExportPreview({
+          html,
+          title: reportPreviewTitle('selected', locale, t('txList.count', { n: chosen.length })),
+          fileName: `mahfazati-selected-${stamp}.pdf`,
+          summary: t('txList.count', { n: chosen.length }),
+        });
       } catch {
         void requestNotice(t('pdf.failed'), { icon: '⚠️' });
       }
     })();
   };
+
+  /** المشاركة من داخل المعاينة: حارس التصدير أولاً (لا ملف غير مشفّر بلا إثبات حضور) */
+  const shareExportPreview = async (): Promise<boolean> => {
+    if (!exportPreview) return false;
+    const allowed = await guardPlaintextExport({
+      kind: 'pdf',
+      hideAmounts: db.settings.hideAmounts === true,
+      t,
+      verify: () => requestExportProof('pdf'),
+    });
+    if (!allowed) return false;
+    const ok = await sharePdf(exportPreview.html, exportPreview.fileName);
+    if (ok) {
+      setSelected([]);
+      setSelectMode(false);
+    }
+    return ok;
+  };
+
+  /**
+   * 👁️ v3.9.2 — بوابة المعاينة: تُركَّب في مساري العرض (الهاتف واللوحي) بنفس
+   * العنصر، فلا يبقى مسار تصدير يفتح المشاركة النظامية بلا مراجعة المستخدم.
+   */
+  const exportPreviewGate = (
+    <ReportPreviewModal
+      visible={exportPreview !== null}
+      title={exportPreview?.title ?? ''}
+      html={exportPreview?.html ?? ''}
+      summary={exportPreview?.summary}
+      hideAmounts={db.settings.hideAmounts === true}
+      onShare={shareExportPreview}
+      onClose={() => setExportPreview(null)}
+    />
+  );
+
   const kindOptions: { value: TxKindFilter | 'all'; label: string; emoji?: string }[] = [
     { value: 'all', label: t('txList.kindAll') },
     { value: 'expense', label: t('tx.kindExpense'), emoji: '➖' },
@@ -725,6 +769,7 @@ export default function TransactionsScreen() {
           master={<PaneScroll>{header}{controls}{list}</PaneScroll>}
           detail={<PaneScroll contentStyle={{ justifyContent: 'flex-start' }}>{detail}</PaneScroll>}
         />
+        {exportPreviewGate}
       </ResponsiveNavigation>
     );
   }
@@ -737,6 +782,7 @@ export default function TransactionsScreen() {
         {controls}
         {list}
       </Screen>
+      {exportPreviewGate}
     </ResponsiveNavigation>
   );
 }

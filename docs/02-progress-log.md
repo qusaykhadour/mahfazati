@@ -1021,3 +1021,66 @@
 
 - `npx tsc --noEmit` ✓ صفر أخطاء · `npm run check:i18n` ✓ **1161/1161** · `npm run check:docs` ✓ **13/13** على `3.9.1` و`versionCode 16` · `npm test` — النتيجة في السطر أدناه بعد اكتمال التشغيل.
 - **لا Push ولا Tag ولا Commit:** الحزمة محلية وتنتظر الإذن الصريح من صاحب المشروع.
+
+---
+
+## 2026-12-14 — حزمة إصلاحات `v3.9.2` (`versionCode 17`) *(المنفذ: الوكيل الحالي — تسلسلي بلا وكلاء فرعيين)*
+
+### ١) الإصلاحات
+
+- **P0 — نافذة رمز `PIN`:** أُضيف `src/components/PINSetupModal.tsx` (نافذة مركّزة داخل `AppKeyboardContainer`، `justifyContent: 'flex-start'` + `paddingTop: insets.top + 32`، زر حفظ `minHeight: 50`، `accessibilityLabel` لحقل التأكيد، حفظ على `Done/Enter`)، وحُذف النموذج المضمَّن من `src/app/settings.tsx` نهائياً. تفعيل القفل بلا رمز يفتح النافذة مباشرة.
+- **P0 — القفل التلقائي الصارم:** `settings.autoLockMode` (`immediate`/`30s`/`60s`/`5m`, الافتراضي فوري) + `resolveAutoLockMs`/`normalizeAutoLockMode`/`immediateRelock` في `src/lib/lock-guard.ts`؛ `LockGate` يقفل الغطاء لحظة الخروج في الوضع الفوري ويُصفّر الجلسة.
+- **P0 — الإقلاع البارد:** `persistUnlock(now, method)` + `shouldRestoreUnlockOnColdStart` — جلسة الرمز لا تُستأنف أبداً، ونافذة الـ١٥ ثانية تبقى للبصمة (علاج MIUI).
+- **P0 — السطح الأسود:** `src/lib/app-state-close.ts` (`useCloseOnAppStateLoss`) يُغلق كل نافذة منبثقة عند الخلفية؛ `PINSetupModal` و`ReportPreviewModal` يستعملانه؛ تنظيف لوحة المفاتيح ونبضة رسم بعد الفتح في `LockGate`.
+- **P1 — لوحة المفاتيح:** `AppKeyboardContainer` يستمع إلى `keyboardWillShow`/`willHide` كذلك، ويُمرّر عند تركيز أي حقل عبر ناقل `src/lib/keyboard-focus.ts` (يُعلنه `Field` في `src/components/ui.tsx`).
+- **P1 — هامش الشريط السفلي:** `screenBottomPadding` في `src/lib/keyboard-insets.ts` = `tabBarHeight + insets.bottom + 40` (أرضية 130)، تستعمله `Screen` وشاشة الإعدادات.
+- **P1 — بوابة المعاينة:** `debts.tsx` (كشف شخص) · `transactions.tsx` (الحركات المحددة، نفس العنصر في مساري الهاتف واللوحي) · `settings.tsx` (PDF الشهري + CSV) — كلها عبر `ReportPreviewModal` مع `previewText`/`actionLabel`، والاستثناء الوحيد `.mfz` المشفّر عبر `SAF`.
+- **P2 — نوافذ التأكيد:** لوحة `confirmDialog` في `src/theme/design-tokens.ts`، و`ThemedConfirmDialog` يقرأها حسب الثيم (لا لون داخله).
+- **P2 — الرئيسية:** `src/components/CollapsibleSection.tsx` + `settings.homeSectionsCollapsed`، ونقل تنبيه الديون المستحقة إلى المقدمة، و`countActiveAccounts` لعدّاد حقيقي (`src/lib/account-count.ts`)، وأهداف لمس 48dp في `index`/`profiles`/`accounts`/`debts`/`transactions`.
+
+### ٢) الترقية والوثائق
+
+- `app.json` → `3.9.2` / `versionCode 17` · `package.json` و`package-lock.json` → `3.9.2` · `scripts/verify-docs-sync.cjs` الفحص ٣ → `17` · `src/core/__tests__/ws-b-extraction-rules.test.ts` ثُبِّت على `3.9.2`/`17`.
+- وثائق مزامنة: `CHANGELOG.md` (قسم `[3.9.2]` أعلى الملف) · `README.md` (الشارات + قسم الإصدار الحالي عربي/إنجليزي + تحويل 3.9.1 إلى «السابق») · `SECURITY.md` (الترويسة + قسم ١٠.١٢ جديد) · `PRIVACY_POLICY.md` (الترويسة + قسم ٢٤/٢٣: لا بيانات جديدة) · `PROJECT_HANDOVER.md` (الترويسة و§15) · `docs/index.html` (شارتا الإصدار وجدول القيم) · `docs/03-decisions.md` (قرارات `v3.9.2`).
+- **الترجمات:** ٢٠ مفتاحاً جديداً (`security.autoLock.*` · `security.pin.modal*` · `security.pin.confirmLabel`/`confirmHint` · `security.pin.saveLabel`/`saving`/`lengthNote`/`modalHint` · `reportPreview.save` · `home.sections.*`) في `ar.json` و`en.json` — تطابق **1181/1181**.
+- **اختبارات جديدة (٥ ملفات):** `v392-auto-lock` · `v392-pin-setup-modal` · `v392-export-preview` · `v392-accounts-count` · `v392-confirm-theme`.
+
+### ٣) البوابات الأربع
+
+- `npx tsc --noEmit` ✓ صفر أخطاء · `npm run check:i18n` ✓ **1181/1181** · `npm run check:docs` ✓ **13/13** على `3.9.2` و`versionCode 17` · `npm test` ✓ **71 حزمة ناجحة (١ متجاوزة)، 1300 اختباراً ناجحاً، ٤ متجاوزة، رمز الخروج 0**.
+- **صفر UTF-8 BOM** في كل الملفات المعدّلة والمضافة (فُحصت بايت-بايت) · **الملفات المجمّدة الثلاثة: `git diff` صفري** · **لا `gradlew` ولا `expo prebuild`**.
+- **لا Push ولا Tag ولا Commit:** الحزمة محلية وتنتظر الإذن الصريح من صاحب المشروع.
+
+
+---
+
+## 2026-12-14 (تكميلي) — الحزمة الختامية لإصدار 3.9.2
+
+### 1) اللغة والمظهر التلقائيان + الحفظ الدائم
+
+- **المظهر:** الحقل settings.theme صار يقبل system وهو افتراضي التثبيت الجديد، ويُحلّ إلى وضع الجهاز عبر useColorScheme داخل StoreProvider، فيتلوّن التطبيق فوراً عند تبديل سمة النظام. الحلّ النقي في src/lib/theme.ts عبر normalizeThemePreference و resolveThemeName و themeOf. الاختيار الصريح light/dark يبقى حرفياً ولا يمسّه migrateSettings.
+- **اللغة:** detectDeviceLocale في src/lib/language-prefs.ts تقرأ معرّف لغة الجهاز ثم إعدادات المنصّة ثم Intl ثم العربية احتياطاً، وhydrateLanguagePrefs تُطبّقها عند أول تشغيل وتُثبّت اللغة وعلم الاختيار معاً، فلا نافذة سؤال لغة. من اختار يدوياً يبقى اختياره. وI18nProvider صار يهيّئ لغته من hydrateLanguagePrefs، و setLocale يكتب persistLanguageChoice فوراً.
+- **الحفظ الدائم:** كل تغيير مظهر أو لغة يُكتب في التخزين الدائم قبل أي انتقال، ويُقرأ قبل الرسم، فيُطبَّق عالمياً على كل الشاشات والنوافذ بعد الإغلاق الكامل والإقلاع البارد.
+
+### 2) زرّا الرأس السريعان
+
+- في src/app/index.tsx: زر تبديل المظهر بجانب زر تبديل اللغة، كلاهما 48×48dp مع accessibilityLabel يصف الوضع الهدف، والحفظ فوري في الإعدادات الدائمة.
+- الخيار الثالث «حسب النظام» أُضيف أيضاً إلى شاشة الإعدادات.
+
+### 3) تشديد القفل ومفتاح الضغط
+
+- app.json: تأكيد softwareKeyboardLayoutMode بقيمة resize تحت expo.android، ليعمل مع AppKeyboardContainer على قصّ مساحة الشاشة ورفع الحقول وأزرار الحفظ فوق اللوحة.
+- shouldDropPersistedUnlock في src/lib/lock-guard.ts: نافذة الاستئناف القصيرة (15 ثانية) تُبطَل فور أي خروج حقيقي عن الواجهة، ولا تُبطَل أثناء نافذة البصمة، ولا مع قفل مطفأ. وLockGate ينفّذ الإبطال داخل مستمع AppState بتسجيل PERSIST_DROPPED.
+
+### 4) الاختبارات والبوابات
+
+- اختبار تكميلي جديد: v392b-settings-persist — تطبيع المظهر وحلّ system، كشف لغة الجهاز وتثبيت الاختيار، الحفظ الدائم بعد إعادة تشغيل، إبطال الاستئناف، وresize في app.json، وربط رأس الرئيسية والمخزن والإعدادات.
+- تحديث عقد الاختبار القائم: v391-language-once يتحقق الآن من العقد الجديد (كشف تلقائي مع chosen: true وكتابة المفتاحين).
+- البوابات الأربع: tsc ناجح، وcheck:i18n بنسبة 1186/1186، وcheck:docs بنسبة 13/13، وnpm test بنسبة 72 حزمة ناجحة و1315 اختباراً ناجحاً و4 متجاوزة ورمز الخروج 0.
+- صفر UTF-8 BOM في كل الملفات المعدّلة والمضافة، والملفات المجمّدة الثلاثة بفرق git صفري، ولا gradlew ولا expo prebuild، ولا مجلد _tools ولا سكربتات مؤقتة، ولا Push ولا Tag ولا Commit بلا إذن صريح.
+
+### 5) تدقيق الإصدار النهائي قبل الكوميت
+
+- أُصلح ترميز `CHANGELOG.md` الذي كُتب بترميز مزدوج (UTF-8 فسُفكّ خطأً بـWindows-1252 ثم حُفظ UTF-8)؛ أُعيد فكّه إلى UTF-8 سليم، وبقي فرقه عن السابق 38 إضافة فقط.
+- استُقرّ اختبار توقيت `ws-a-key-envelope.test.ts`: فشل في التشغيل الكامل مرتين (30k: ‏1531.7ms ثم 1937.8ms مقابل سقف 1500ms) ثم نجح معزولاً (263.3ms)؛ صار الاختبار يقارن زمن CPU للعامل (`process.cpuUsage`) بدل الزمن الجداري المتأثر بتوازي Jest، مع إبقاء الزمنين مطبوعين وعدم تغيير عدد الدورات أو منطق PBKDF2. النتيجة: 72 حزمة ناجحة، 1315 اختباراً ناجحاً، 4 متجاوزة، 0 فاشل.
+- `.github/workflows/ci.yml`: فُصلت مجموعة `concurrency` حسب اسم الحدث (مجموعة مستقلة لـ`workflow_dispatch` على الوسم) وقُيّدت وظيفة `release` بـ`push` على وسم `v*` — حتى لا يلغي أمر `gh workflow run ... --ref v3.9.2` بناء الوسم الرسمي الجاري، وحتى لا يعيد الإرسال اليدوي نشر الإصدار مرتين.

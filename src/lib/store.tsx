@@ -1,9 +1,21 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useColorScheme } from 'react-native';
 import { defaultDB, saveDB, loadDB, setProfileScope, parseImportedDB, purgeAll } from './storage';
 import { bootstrap } from './boot';
 import { getActiveProfileId, listProfiles, setActiveProfileId } from './profiles';
-import { themeOf, type Theme } from './theme';
-import type { Account, Budget, Category, DB, Debt, Goal, RecurringRule, Settings, Tx } from './types';
+import { normalizeThemePreference, themeOf, type Theme } from './theme';
+import type {
+  Account,
+  Budget,
+  Category,
+  DB,
+  Debt,
+  Goal,
+  RecurringRule,
+  Settings,
+  ThemePreference,
+  Tx,
+} from './types';
 import { todayISO } from './selectors';
 import { assertMoneyMinor, snapshotRate } from './money';
 import { appendRateHistory } from './rate-history';
@@ -22,7 +34,11 @@ interface StoreValue {
   /** عدد ملفات المستخدمين على الجهاز — 1 أو أقل يعني بلا تعدد مستخدمين */
   profileCount: number;
   theme: Theme;
-  setTheme: (theme: 'light' | 'dark') => void;
+  /**
+   * 🎨 v3.9.2 — `system` صار خياراً أول: يُحلّ إلى وضع الجهاز لحظة تلوّنه،
+   * و`light`/`dark` اختيار صريح يُحفظ حرفياً.
+   */
+  setTheme: (theme: ThemePreference) => void;
   /** يضيف حركة ويعيد معرّفها — معرّف صريح اختياري لربط إيصال مشفّر قبل الحفظ */
   addTx: (input: Omit<Tx, 'id'>, id?: string) => string;
   updateTx: (id: string, patch: Partial<Tx>) => void;
@@ -74,6 +90,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<DB>(defaultDB);
   const [ready, setReady] = useState(false);
   const [profileCount, setProfileCount] = useState(0);
+  /**
+   * 🎨 v3.9.2 — وضع النظام الحالي (فاتح/داكن). يقرأه `useColorScheme` من المنصّة
+   * ويتحدّث فوراً عند تبديل المستخدم لسمة النظام، فيُطبَّق تفضيل `system` عالمياً
+   * على كل الشاشات والنوافذ بلا إعادة تشغيل. `null` (منصّة لا توفّره) ⇒ الداكن.
+   */
+  const systemScheme = useColorScheme();
   // false بعد إقلاع فاشل (مخزون تالف بلا استعادة) — يمنع الحفظ التلقائي فوق المخزون
   const writableRef = useRef(true);
   const switchingProfileRef = useRef(false);
@@ -150,9 +172,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       db,
       ready,
       profileCount,
-      theme: themeOf(db.settings.theme),
+      theme: themeOf(db.settings.theme, systemScheme),
       setTheme: (theme) =>
-        patch((current) => ({ ...current, settings: { ...current.settings, theme } })),
+        patch((current) => ({
+          ...current,
+          settings: { ...current.settings, theme: normalizeThemePreference(theme) },
+        })),
 
       addTx: (input, explicitId) => {
         const id = explicitId ?? newId('tx');
@@ -421,7 +446,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       exportText: () => JSON.stringify(db, null, 2),
     };
-  }, [db, ready]);
+  }, [db, ready, systemScheme]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

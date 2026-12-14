@@ -264,19 +264,26 @@ describe('Pbkdf2Engine — قياس زمني فعلي (يُطبع لأغراض �
     const salt = randomHex(16);
     const results: Array<[number, number]> = [];
     for (const rounds of [1_000, 10_000, 30_000, 60_000, 100_000]) {
+      const cpuStart = process.cpuUsage();
       const start = performance.now();
       await engine(pw, salt, rounds, 32);
       const elapsed = performance.now() - start;
-      results.push([rounds, elapsed]);
+      const cpu = process.cpuUsage(cpuStart);
+      const cpuElapsed = (cpu.user + cpu.system) / 1000;
+      results.push([rounds, cpuElapsed]);
       // eslint-disable-next-line no-console
       console.log(
-        `[ws-a-bench] pbkdf2Standard rounds=${rounds} => ${elapsed.toFixed(1)}ms ` +
-          `(${((elapsed / rounds) * 1000).toFixed(2)}µs/round)`
+        `[ws-a-bench] pbkdf2Standard rounds=${rounds} => wall ${elapsed.toFixed(1)}ms, ` +
+          `cpu ${cpuElapsed.toFixed(1)}ms (${((cpuElapsed / rounds) * 1000).toFixed(2)}µs/round)`
       );
     }
     // سقف غير مشدّد (يحمي من انحراف بطيء فقط) — الأرقام الحقيقية أعلاه هي المرجع.
     // v3.9.1: رُفع سقف 100k من 5000ms إلى 8000ms لأن القياس داخل **الحزمة الكاملة**
     // (مجرّبات متوازية على جهاز واحد) تجاوز 5400ms مرة واحدة ثم عاد 4700ms معزولاً.
+    // v3.9.2: داخل الحزمة الكاملة (8 عمّال على 4 أنوية) بلغ الزمن الجداري لـ30k
+    // 1531.7ms ثم 1937.8ms، بينما أعطى الاختبار المعزول 263.3ms. لذلك تُفرض السقوف
+    // على زمن CPU لعملية العامل (user+system) لا على الزمن الجداري المتأثر بالجدولة؛
+    // الزمن الجداري يبقى مطبوعاً للمرجعية، وعدد الدورات الافتراضي لم يتغيّر.
     // هذا سقف أداء للجهاز لا ضمانة أمنية: عدد الدورات نفسه (30k افتراضياً) لم يتغيّر.
     const byRounds = new Map(results);
     expect((byRounds.get(30_000) ?? Infinity)).toBeLessThan(1500);

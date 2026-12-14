@@ -8,7 +8,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-3.9.1-D4AF37?style=flat-square&labelColor=0B0F17)
+![Version](https://img.shields.io/badge/version-3.9.2-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
@@ -19,7 +19,7 @@
 ![License](https://img.shields.io/badge/license-Proprietary_All_Rights_Reserved-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v3.9.1-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Release](https://img.shields.io/badge/release-v3.9.2-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 [![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
 
 <br/>
@@ -41,7 +41,7 @@
 
 <a id="shots"></a>
 
-### 📸 Screenshots · لقطات التطبيق — `v3.9.1`
+### 📸 Screenshots · لقطات التطبيق — `v3.9.2`
 
 <sub>The gallery below is the only screenshot set in this page: the newest real captures (cloud QA run <code>48800091535</code>). The older <code>docs/screenshots-v3/</code> set is no longer shown.</sub>
 
@@ -153,7 +153,20 @@
 
 </details>
 
-### 📦 الإصدار الحالي — 3.9.1 (`versionCode` 16)
+### 📦 الإصدار الحالي — 3.9.2 (`versionCode` 17)
+
+`3.9.2` هو **إصدار إصلاحات القفل والتخطيط**: قفل تلقائي صارم عند الخلفية والإقلاع البارد، ونافذة رمز `PIN` مركّزة فوق لوحة الأرقام، وبوابة معاينة موحّدة لكل مسارات التصدير والمشاركة، وهوية موحّدة لنوافذ التأكيد، وشاشة رئيسية أهدأ. بلا تغيير في التشفير أو صيغة البيانات أو الصلاحيات، والملفات المجمّدة الثلاثة (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **لم تُمسّ**، وصفر تبعية جديدة وصفر نطاق شبكة جديد.
+
+- **قفل تلقائي صارم:** `settings.autoLockMode` جديد («فوري عند الخلفية» هو الافتراضي، مع ٣٠ ثانية/دقيقة/٥ دقائق)، والخروج يُصفّر جلسة التحقق فوراً، وفتحٌ برمز `PIN` **لا يُستأنف** عند الإقلاع البارد أبداً.
+- **نافذة رمز مركّزة:** `PINSetupModal` تُظهر «الرمز الجديد» و«تأكيد الرمز» وزر «حفظ الرمز» كاملةً فوق لوحة الأرقام على الهاتف والتابلت.
+- **معاينة قبل كل تصدير:** كشف الديون، والحركات المحددة، وتقرير الشهر، و`CSV` كل الحركات تمرّ عبر `ReportPreviewModal` — الاستثناء الوحيد النسخة المشفّرة `.mfz` عبر `SAF`.
+- **هوية نوافذ التأكيد:** `ThemedConfirmDialog` يقرأ لوحة `confirmDialog` المعتمدة (زمردي داكن/عاجي فاتح) بحدود ذهبية خفيفة وأزرار متناسقة.
+- **رئيسية أهدأ:** الأقسام الثانوية مطويّة افتراضياً وتُحفظ حالتها، وعدّاد الحسابات يعرض العدد الحقيقي (`٠` عند عدم وجود حسابات)، وأهداف اللمس 48dp.
+
+- **المظهر واللغة تلقائيان:** التثبيت الجديد يبدأ بمظهر «حسب النظام» (فاتح/داكن تلقائياً) ولغة مكتشفة من الجهاز، العربية إذا كانت لغة النظام عربية وإلا الإنجليزية، بلا أي سؤال، وكلاهما يُحفظ في التخزين الدائم ويُطبَّق عالمياً بعد الإغلاق الكامل.
+- **زرّا رأس سريعان:** زر الشمس والقمر لتبديل المظهر بجانب زر ع/EN لتبديل اللغة في رأس الرئيسية، بهدف لمس 48×48dp وحفظ فوري.
+
+### 📦 الإصدار السابق — 3.9.1 (`versionCode` 16)
 
 `3.9.1` هو **إصدار الإصلاحات النظامية**: ثمانية إصلاحات تمسّ تجربة الاستخدام اليومية بلا أي تغيير في التشفير أو صيغة البيانات أو الصلاحيات، والملفات المجمّدة الثلاثة (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **لم تُمسّ**، وصفر تبعية جديدة وصفر نطاق شبكة جديد.
 
@@ -386,7 +399,20 @@ An **proprietary** Android personal-finance app built for the Syrian context: it
 
 </details>
 
-### 📦 Current release — 3.9.1 (`versionCode` 16)
+### 📦 Current release — 3.9.2 (`versionCode` 17)
+
+`3.9.2` is the **lock-and-layout fixes release**: strict auto-lock on background and cold start, a centred PIN window above the keypad, one preview gate for every export and share path, a unified confirmation-dialog identity, and a calmer home screen. No change to encryption, the data format or permissions; the three frozen files (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) stay **untouched**, with zero new dependency and zero new network scope.
+
+- **Strict auto-lock:** new `settings.autoLockMode` (default **immediately on background**, plus 30 s / 1 min / 5 min); leaving the app clears the verification session, and a **PIN** unlock is **never** restored on cold start.
+- **Centred PIN window:** `PINSetupModal` keeps "new PIN", "confirm PIN" and the "Save PIN" button fully above the keypad on phone and tablet.
+- **Preview before every export:** the debts statement, selected movements, the monthly report and the all-movements `CSV` all pass through `ReportPreviewModal` — the only exception is the encrypted `.mfz` backup through `SAF`.
+- **Confirmation identity:** `ThemedConfirmDialog` reads the approved `confirmDialog` palette (dark emerald / light ivory) with soft gold borders and matching buttons.
+- **Calmer home screen:** secondary sections are collapsed by default and remembered, the accounts counter shows the real number (`0` when there are no accounts), and touch targets are 48dp.
+
+- **Theme and language are automatic:** a new install starts on system appearance, following the device light/dark mode, and a device-detected language, Arabic when the system language is Arabic and English otherwise, with no prompt; both are stored durably and applied app-wide after a full close.
+- **Two quick header toggles:** sun/moon for appearance next to an ar/EN language toggle in the home header, both with 48x48dp touch targets and immediate persistence.
+
+### 📦 Previous release — 3.9.1 (`versionCode` 16)
 
 `3.9.1` is the **systemic-fixes release**: eight fixes to everyday use with no change to encryption, the data format or permissions, the three frozen files (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **untouched**, zero new dependency and zero new network scope.
 

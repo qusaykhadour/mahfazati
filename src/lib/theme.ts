@@ -13,6 +13,7 @@
 // ============================================================
 
 import { colors, lightColors, palette } from '../theme/design-tokens';
+import type { ThemePreference } from './types';
 
 export interface Theme {
   name: 'light' | 'dark';
@@ -154,6 +155,37 @@ const dark: Theme = {
 
 export const themes = { light, dark };
 
-export function themeOf(name: 'light' | 'dark'): Theme {
-  return name === 'dark' ? dark : light;
+/**
+ * 🎨 v3.9.2 — تطبيع تفضيل المظهر: أي قيمة غير `light`/`dark` صريحة تصير `system`
+ * (تثبيت جديد بلا قيمة، أو نسخة قديمة، أو محتوى تخزين فاسد). لا نرمي أبداً.
+ */
+export function normalizeThemePreference(raw: unknown): ThemePreference {
+  if (raw === 'light' || raw === 'dark') return raw;
+  return 'system';
+}
+
+/**
+ * الوضع الفعلي المرسوم: تفضيل صريح ⇒ هو، و`system` ⇒ وضع الجهاز، وغياب وضع
+ * الجهاز (منصّة لا توفّره، أو لحظة إقلاع) ⇒ الداكن `Royal Emerald Banking`.
+ */
+export function resolveThemeName(
+  preference: unknown,
+  systemScheme?: 'light' | 'dark' | null
+): 'light' | 'dark' {
+  const pref = normalizeThemePreference(preference);
+  if (pref === 'light') return 'light';
+  if (pref === 'dark') return 'dark';
+  return systemScheme === 'light' ? 'light' : 'dark';
+}
+
+/**
+ * ثيم الشاشات من تفضيل محفوظ: `themeOf('light')` و`themeOf('dark')` كما كانتا،
+ * و`themeOf('system', scheme)` تحلّ إلى وضع النظام. التوقيع يقبل أي قيمة لأن
+ * المستدعي يمرّر ما في التخزين (قد يكون قديماً أو فاسداً).
+ */
+export function themeOf(
+  name: ThemePreference | string | null | undefined,
+  systemScheme?: 'light' | 'dark' | null
+): Theme {
+  return resolveThemeName(name, systemScheme) === 'dark' ? dark : light;
 }

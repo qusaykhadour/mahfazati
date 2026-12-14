@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, TxSplit, DB } from './types';
 import { CURRENCY_ORDER, assertMoneyMinor } from './money';
+import { normalizeThemePreference } from './theme';
 import {
   clearCryptState,
   decryptText,
@@ -111,7 +112,9 @@ export function defaultDB(): DB {
     rateHistory: [],
     categories: DEFAULT_CATEGORIES,
     settings: {
-      theme: 'dark',
+      // 🎨 v3.9.2: التثبيت الجديد يتبع وضع الجهاز تلقائياً (فاتح/داكن).
+      // اختيار المستخدم الصريح يُحفظ كما هو ولا يُغيَّر بأي ترحيل.
+      theme: 'system',
       baseCurrency: 'SYP',
       preferredMarket: 'parallel',
       rates: defaultRates(),
@@ -438,7 +441,12 @@ function migrateSettings(rawSettings: Record<string, unknown>, base: Settings): 
 
   next.baseCurrency = 'SYP';
   next.preferredMarket = next.preferredMarket === 'official' ? 'official' : 'parallel';
-  next.theme = next.theme === 'light' ? 'light' : 'dark';
+  /**
+   * 🎨 v3.9.2: التفضيل الصريح (`light`/`dark`) يبقى حرفياً — لا ترحيل يغيّر اختيار
+   * المستخدم. أي قيمة أخرى (غياب في نسخة قديمة أو محتوى فاسد) تصير `system`
+   * فيتبع التطبيق وضع الجهاز بدل تثبيت الداكن عليه.
+   */
+  next.theme = normalizeThemePreference(next.theme);
   // إعدادات الأمان إجبارياً منطقية صحيحة
   next.lockEnabled = next.lockEnabled === true;
   next.hideAmounts = next.hideAmounts === true;

@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.9.1 (`versionCode` 16)
+**Version · الإصدار:** 3.9.2 (`versionCode` 17)
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**Last updated · آخر تحديث:** 2026-12-12
+**Last updated · آخر تحديث:** 2026-12-14
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -304,9 +304,9 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (3.9.1)
+## 10. Security standard · معيار الأمان (3.9.2)
 
-Everything below is what `3.9.1` (`versionCode` 16) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.9.1` adds the **user-level biometric session**, the **themed dialogs**, the **report preview before sharing** and the **user-wide debts/wealth** layer; `3.9.0` added the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path) and nothing else cryptographic: no new primitive is introduced, no new permission is granted and no new network scope is opened. Every `3.8.x` capability (the optional two-factor key envelope, data-extraction rules, the atomic SAF backup writer, the memory-only session cache, the multi-source rate orchestrator and the offline statistical assistant) remains **exactly as written below**, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
+Everything below is what `3.9.2` (`versionCode` 17) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.9.2` adds the **strict auto-lock mode** and the **single preview gate** (see 10.12); `3.9.1` added the **user-level biometric session**, the **themed dialogs**, the **report preview before sharing** and the **user-wide debts/wealth** layer; `3.9.0` added the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path) and nothing else cryptographic: no new primitive is introduced, no new permission is granted and no new network scope is opened. Every `3.8.x` capability (the optional two-factor key envelope, data-extraction rules, the atomic SAF backup writer, the memory-only session cache, the multi-source rate orchestrator and the offline statistical assistant) remains **exactly as written below**, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 
@@ -374,6 +374,16 @@ Everything below is what `3.9.1` (`versionCode` 16) actually does. The figures a
 - **Tablet layout fixes at `1280×800`**: forms on that width now avoid the keyboard instead of hiding the focused field, and the backup/restore buttons carry gesture-bar-safe padding so no control sits under the system navigation gesture area.
 - **48dp minimum touch targets** for `Chip` and `Segmented` on their smaller axis — the accessibility floor for a fingertip on a tablet, with no visual regression on phones.
 - **Frozen specification `docs/09-recovery-key.md`** (the **Emergency Recovery Key**, target `3.9.0`): a normative, **locked** document only — **no code ships in 3.8.1**. It specifies 160 bits of entropy printed as Base32 Crockford in 8 groups of 5 characters with a mod-37 check digit and automatic Indic-digit normalisation on input, and a wrap of the **same 64-byte KeyRing** into an **independent Recovery Slot** under PBKDF2-HMAC-SHA256 (100,000 iterations) + HKDF-SHA256 that is **not tied to `K_dev`**. `src/lib/crypt.ts`, `src/lib/pin-crypto.ts` and `src/db/sqlite-crypto.ts` stay **frozen and untouched**. Its honest limit, stated in the spec: a printed key is a **physical secret on paper** — anyone who reads it can attempt the unseal, so protection depends on where the paper is kept.
+
+### 10.12 v3.9.2 additions · إضافات 3.9.2 — lock timing and one export preview gate
+
+`3.9.2` (`versionCode` 17) changes **no cryptographic primitive, no key, no permission and no storage format**. What it changes is *when* the gate closes and *what the user sees before a file leaves the device*:
+
+- **Strict auto-lock with an explicit mode:** `settings.autoLockMode` (`immediate` · `30s` · `60s` · `5m`) is resolved by pure functions in `src/lib/lock-guard.ts` (`resolveAutoLockMs` · `normalizeAutoLockMode` · `immediateRelock`). The default is **immediately on background**: leaving the foreground clears the in-memory verification session, and the cover is raised at that moment. Any unknown or corrupt value falls back to the strict default — never to a longer grace period.
+- **A PIN unlock is never resumed:** `persistUnlock` now records the method (`pin` · `biometric`), and `shouldRestoreUnlockOnColdStart` refuses to restore a session that was opened with the PIN. The 15-second persistent-unlock window that defeats the MIUI activity-recreation loop therefore applies to the **biometric** path only. This is a tightening of the gate, not a new secret: nothing is stored beyond the existing tiny lock-state key (`mahfazati.lock.state.v1`), which still carries no financial data.
+- **No native dialog survives a background transition:** `useCloseOnAppStateLoss` (`src/lib/app-state-close.ts`) closes every modal (PIN window, report preview, restore dialog) as soon as the app leaves the foreground. That keeps a PIN field or a financial preview from sitting above the lock gate, and it removes the stale secure-window surface that produced the Android 14/15 `NO_SURFACE` freeze after a PIN unlock. `FLAG_SECURE` itself is unchanged and still injected at build time by `plugins/withFlagSecure.js`.
+- **One preview gate for every export:** the debts statement, the selected movements, the monthly report and the all-movements `CSV` are now shown in `ReportPreviewModal` before any file is written or shared; the encrypted `.mfz` backup remains the only path that talks to `SAF` directly (it is already encrypted). The export guard (`guardPlaintextExport`) still runs at the moment of the user's explicit action.
+- **Untouched:** `src/lib/crypt.ts`, `src/lib/pin-crypto.ts`, `src/db/sqlite-crypto.ts`; no new permission, no new network scope, no new data collection, no camera and no `QR`.
 
 ### 10.11 v3.9.1 additions · إضافات 3.9.1 — no cryptographic change at all
 

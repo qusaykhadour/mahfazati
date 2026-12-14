@@ -19,6 +19,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { NativeModules } from 'react-native';
 
 export type AppLocale = 'ar' | 'en';
 
@@ -37,6 +38,61 @@ const DEFAULT_PREFS: LanguagePrefs = { locale: 'ar', chosen: false };
 
 let prefs: LanguagePrefs = { ...DEFAULT_PREFS };
 let hydrated = false;
+
+/**
+ * 🈯 v3.9.2 — كشف لغة الجهاز عند **التشغيل الأول**.
+ *
+ * القواعد:
+ *  - المصدر الأول: `I18nManager.localeIdentifier` (أندرويد) ثم إعدادات المنصّة
+ *    (iOS) ثم `Intl` كملاذ أخير. كل قراءة محمية: أي فشل لا يرمي.
+ *  - لغة تبدأ بـ`ar` ⇒ العربية، وأي لغة أخرى ⇒ الإنجليزية.
+ *  - لا معرّف متاح إطلاقاً ⇒ `ar` (لغة التطبيق المعلنة، والسلوك السابق).
+ *  - الحقن للاختبارات (`__setDeviceLocaleForTests`) يجعل النتيجة حتمية.
+ */
+let deviceLocaleOverride: AppLocale | null = null;
+
+/** للاختبارات فقط: تثبيت معرّف جهاز وهمي (أو null لإلغاء التثبيت) */
+export function __setDeviceLocaleForTests(locale: AppLocale | null): void {
+  deviceLocaleOverride = locale;
+}
+
+/** معرّف لغة الجهاز الخام (بلا تطبيع) — أو null إن تعذّرت قراءته */
+function rawDeviceLocaleIdentifier(): string | null {
+  try {
+    const modules = NativeModules as unknown as {
+      I18nManager?: { localeIdentifier?: unknown };
+      SettingsManager?: { settings?: { AppleLocale?: unknown; AppleLanguages?: unknown } };
+    };
+    const android = modules?.I18nManager?.localeIdentifier;
+    if (typeof android === 'string' && android.trim()) return android;
+    const appleSettings = modules?.SettingsManager?.settings;
+    const appleLocale = appleSettings?.AppleLocale;
+    if (typeof appleLocale === 'string' && appleLocale.trim()) return appleLocale;
+    const appleLanguages = appleSettings?.AppleLanguages;
+    if (Array.isArray(appleLanguages) && typeof appleLanguages[0] === 'string') {
+      return appleLanguages[0];
+    }
+  } catch {
+    // منصّة بلا جسر (ويب/اختبار): ننتقل إلى Intl
+  }
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function') {
+      const resolved = Intl.DateTimeFormat().resolvedOptions().locale;
+      if (typeof resolved === 'string' && resolved.trim()) return resolved;
+    }
+  } catch {
+    // لا Intl في هذه البيئة
+  }
+  return null;
+}
+
+/** لغة جهاز المستخدم: `ar` لأي معرّف يبدأ بالعربية، و`en` لغيرها، و`ar` عند الغياب */
+export function detectDeviceLocale(): AppLocale {
+  if (deviceLocaleOverride) return deviceLocaleOverride;
+  const identifier = rawDeviceLocaleIdentifier();
+  if (!identifier) return 'ar';
+  return /^ar(?:[_-]|$)/i.test(identifier.trim()) ? 'ar' : 'en';
+}
 
 /** لغة صالحة فقط — أي قيمة أخرى تُرفض (لا نثق بمحتوى تخزين خارجي) */
 function normalizeLocale(raw: unknown): AppLocale | null {
@@ -74,10 +130,33 @@ export async function hydrateLanguagePrefs(): Promise<LanguagePrefs> {
       AsyncStorage.getItem(LOCALE_STORAGE_KEY).catch(() => null),
       AsyncStorage.getItem(LOCALE_CHOSEN_KEY).catch(() => null),
     ]);
-    const locale = normalizeLocale(savedLocale) ?? 'ar';
-    prefs = { locale, chosen: chosenFlag === '1' };
+    const stored = normalizeLocale(savedLocale);
+    const chosen = chosenFlag === '1';
+    if (stored) {
+      /**
+       * لغة محفوظة = اختيار سابق (كان يُكتب فقط من `setLocale`). نعتبرها مختارة
+       * ونُثبّت العلم العالمي كي لا يعود أي سؤال لغة بعد التحديث.
+       */
+      prefs = { locale: stored, chosen: true };
+      if (!chosen) {
+        await AsyncStorage.setItem(LOCALE_CHOSEN_KEY, '1').catch(() => undefined);
+      }
+    } else if (chosen) {
+      prefs = { locale: 'ar', chosen: true };
+    } else {
+      /**
+       * 🈯 v3.9.2 — أول تشغيل: نكتشف لغة الجهاز تلقائياً ونثبّت الاختيار فوراً،
+       * فلا تظهر نافذة اللغة أبداً لمستخدم جديد، ولا تتكرر بعد الاختيار اليدوي.
+       * الترتيب مقصود: الذاكرة أولاً ثم Language ثم العلم (كما في `persistLanguageChoice`).
+       */
+      const detected = detectDeviceLocale();
+      prefs = { locale: detected, chosen: true };
+      await AsyncStorage.setItem(LOCALE_STORAGE_KEY, detected).catch(() => undefined);
+      await AsyncStorage.setItem(LOCALE_CHOSEN_KEY, '1').catch(() => undefined);
+    }
   } catch {
-    prefs = { ...DEFAULT_PREFS };
+    // فشل القراءة: نحاول الكشف من الجهاز بدل تثبيت العربية على الجميع
+    prefs = { locale: detectDeviceLocale(), chosen: true };
   }
   hydrated = true;
   return getLanguagePrefs();

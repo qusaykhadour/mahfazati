@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { AutoLockMode } from './types';
 
 /**
  * حارس بوابة القفل — منطق نقي بلا React (قابل للاختبار في Node).
@@ -44,6 +45,12 @@ export interface AppStateEventInput {
   authEndedAt: number;
   /** وقت آخر خروج حقيقي من التطبيق، أو null */
   backgroundedAt: number | null;
+  /**
+   * 🔒 v3.9.2: هل المهلة المعتمدة هي «فوري عند الخلفية»؟
+   * تُشتق من `resolveAutoLockMs(settings) === 0` في الشاشة، وتُمرَّر صراحةً كي لا
+   * تتغيّر دلالة `autoLockMs = 0` في الاستدعاءات القديمة (الاختبارات القائمة).
+   */
+  immediateRelock?: boolean;
 }
 
 export interface AppStateEventDecision {
@@ -77,9 +84,16 @@ export function isBiometricWindow(
 export function shouldRelockAfterReturn(
   backgroundedAt: number | null,
   now: number,
-  autoLockMs: number
+  autoLockMs: number,
+  /**
+   * 🔒 v3.9.2: «فوري عند الخلفية» — أي عودة بعد خروج حقيقي تستوجب القفل مهما كانت
+   * المدة. تُمرَّر كوسيط مستقل عن `autoLockMs` كي تبقى دلالة الصفر في الاستدعاءات
+   * القديمة كما هي (٠ = بلا مهلة = لا قفل بالخمول).
+   */
+  immediate = false
 ): boolean {
   if (backgroundedAt == null || !Number.isFinite(backgroundedAt)) return false;
+  if (immediate) return true;
   if (!Number.isFinite(autoLockMs) || autoLockMs <= 0) return false;
   return now - backgroundedAt > autoLockMs;
 }
@@ -101,7 +115,12 @@ export function decideAppStateEvent(input: AppStateEventInput): AppStateEventDec
   if (isBiometricWindow(input.authenticating, input.authEndedAt, input.now)) return ignored;
 
   if (input.state === 'active') {
-    const relock = shouldRelockAfterReturn(input.backgroundedAt, input.now, input.autoLockMs);
+    const relock = shouldRelockAfterReturn(
+      input.backgroundedAt,
+      input.now,
+      input.autoLockMs,
+      input.immediateRelock === true
+    );
     return {
       ignored: false,
       // العودة تُصفّر وقت الخروج دائماً، حتى لو لم تكفِ المدة للقفل
@@ -342,7 +361,19 @@ export interface PersistedLockState {
   unlockedAt: number;
   /** أوقات الإقلاعات الأخيرة (مللي ثانية) */
   boots: number[];
+  /**
+   * 🔒 v3.9.2: بأي وسيلة فُتح القفل آخر مرة؟ (`pin` | `biometric` | `unknown`)
+   * الغرض الوحيد: منع نافذة «الفتح المستمر» بعد فتح برمز PIN. تلك النافذة (١٥ ثانية)
+   * وُجدت لعلاج إعادة إنشاء `MainActivity` التي يُسببها **نافذة البصمة النظامية**
+   * على MIUI، ولا معنى لها في مسار الرمز: فتحٌ برمز ثم إغلاق التطبيق ثم فتحه من جديد
+   * يجب أن يُظهر شاشة القفل دائماً. النسخ القديمة (بلا هذا الحقل) تُعامل كـ«بصمة»
+   * حفاظاً على علاج حلقة الإقلاع القائم.
+   */
+  unlockMethod?: UnlockMethod;
 }
+
+/** وسيلة فتح القفل — تُحفظ مع وقت الفتح لتقرير استئناف الإقلاع */
+export type UnlockMethod = 'pin' | 'biometric' | 'unknown';
 
 export interface BootCheckResult {
   /** حلقة إقلاع: أوقف التشغيل التلقائي واعرض الزر اليدوي فقط */
@@ -350,11 +381,13 @@ export interface BootCheckResult {
   /** نجاح بصمة حديث: افتح بلا بصمة */
   unlockedRecently: boolean;
   unlockedAt: number;
+  /** وسيلة آخر فتح محفوظة (unknown للنسخ القديمة) */
+  unlockMethod: UnlockMethod;
   boots: number[];
 }
 
 function emptyLockState(): PersistedLockState {
-  return { unlockedAt: 0, boots: [] };
+  return { unlockedAt: 0, boots: [], unlockMethod: 'unknown' };
 }
 
 /** هل نجاح البصمة حديث بما يكفي للفتح بلا مصادقة جديدة؟ (ساعة راجعة = غير حديث) */
@@ -391,6 +424,11 @@ export function isBootLoop(
   return pruneBootTimes(bootTimes, now, windowMs).length > threshold;
 }
 
+/** يتحقق أن القيمة وسيلة فتح معروفة، وإلا `unknown` (لا نخترع وسيلة) */
+export function normalizeUnlockMethod(value: unknown): UnlockMethod {
+  return value === 'pin' || value === 'biometric' ? value : 'unknown';
+}
+
 function sanitizeLockState(raw: unknown): PersistedLockState {
   if (!raw || typeof raw !== 'object') return emptyLockState();
   const value = raw as Partial<PersistedLockState>;
@@ -398,6 +436,7 @@ function sanitizeLockState(raw: unknown): PersistedLockState {
   return {
     unlockedAt: Number.isFinite(unlockedAt) && unlockedAt > 0 ? unlockedAt : 0,
     boots: Array.isArray(value.boots) ? value.boots.map(Number).filter((n) => Number.isFinite(n)) : [],
+    unlockMethod: normalizeUnlockMethod(value.unlockMethod),
   };
 }
 
@@ -428,18 +467,66 @@ export async function registerBoot(now: number = Date.now()): Promise<BootCheckR
   const boots = [...pruneBootTimes(state.boots, now), now].slice(-20);
   const bootLoop = isBootLoop(boots, now);
   const unlockedRecently = isUnlockStillFresh(state.unlockedAt, now);
-  await writeLockState({ unlockedAt: state.unlockedAt, boots });
-  return { bootLoop, unlockedRecently, unlockedAt: state.unlockedAt, boots };
+  await writeLockState({ unlockedAt: state.unlockedAt, boots, unlockMethod: state.unlockMethod });
+  return {
+    bootLoop,
+    unlockedRecently,
+    unlockedAt: state.unlockedAt,
+    unlockMethod: normalizeUnlockMethod(state.unlockMethod),
+    boots,
+  };
+}
+
+/**
+ * 🔒 v3.9.2 — هل يجوز **استئناف** الفتح عند الإقلاع بلا أي تحقق؟
+ *
+ * القاعدة: نافذة الفتح المستمر (١٥ ثانية) علاجٌ لإعادة إنشاء النشاط التي تُسببها
+ * نافذة البصمة النظامية وحدها؛ ولذلك **لا** تُستأنف الجلسة إذا كانت الوسيلة رمز
+ * PIN. فتحٌ بالرمز ثم إغلاق التطبيق (أو إزالته من الخلفية) يجب أن يعيد شاشة القفل
+ * دائماً. النسخة القديمة بلا وسيلة محفوظة (`unknown`) تُستأنف كما كانت حفاظاً على
+ * علاج حلقة إقلاع MIUI القائم.
+ */
+export function shouldRestoreUnlockOnColdStart(result: BootCheckResult | null | undefined): boolean {
+  if (!result || result.unlockedRecently !== true) return false;
+  return result.unlockMethod !== 'pin';
+}
+
+/**
+ * 🔒 v3.9.2 — هل يجب **إبطال نافذة الاستئناف القصيرة** عند هذه الحادثة؟
+ *
+ * نافذة الـ١٥ ثانية وُجدت لعلاج إعادة إنشاء `MainActivity` التي تُسببها نافذة
+ * البصمة **داخل الواجهة** على MIUI. أي خروج حقيقي عن `active` (خلفية/حواف/إغلاق
+ * يدوي للمهمة) ليس إعادة إنشاء: يجب أن يُنهي النافذة فوراً كي لا يفتح التطبيق
+ * بلا تحقق عند عودته أو عند الإقلاع البارد بعده.
+ *
+ * لا يُستدعى أثناء نافذة البصمة أو فترة السماح (`ignored === true`)، ولا حين
+ * يكون القفل مطفأً (لا شيء نحميه).
+ */
+export function shouldDropPersistedUnlock(
+  state: string,
+  ignored: boolean,
+  enabled: boolean
+): boolean {
+  if (enabled !== true) return false;
+  if (ignored === true) return false;
+  return state !== 'active';
 }
 
 /** يُستدعى فور نجاح المصادقة: يفتح نافذة الفتح المستمر ويُصفّر عدّاد الإقلاعات */
-export async function persistUnlock(now: number = Date.now()): Promise<void> {
-  await writeLockState({ unlockedAt: now, boots: [] });
+export async function persistUnlock(
+  now: number = Date.now(),
+  method: UnlockMethod = 'biometric'
+): Promise<void> {
+  await writeLockState({
+    unlockedAt: now,
+    boots: [],
+    unlockMethod: normalizeUnlockMethod(method),
+  });
 }
 
 /** يُستدعى عند قفل حقيقي (خمول فعلي) أو تعطيل القفل: يُنهي الفتح المستمر */
 export async function clearPersistedUnlock(): Promise<void> {
-  await writeLockState({ unlockedAt: 0, boots: [] });
+  await writeLockState({ unlockedAt: 0, boots: [], unlockMethod: 'unknown' });
 }
 
 /** للاختبارات فقط: قراءة الحالة الخام */
@@ -496,4 +583,62 @@ export function computeLockAvailability(input: LockAvailabilityInput): LockAvail
     canEnableLock: true,
     biometricOffered: available && enrolled,
   };
+}
+
+/* ---------- 🔒 مهلة القفل التلقائي (v3.9.2): فوري افتراضياً ---------- */
+
+/**
+ * خيارات مهلة القفل التلقائي القابلة للضبط في الإعدادات.
+ *
+ * الافتراضي الآمن المعتمد في v3.9.2 هو **`immediate`**: أي خروج حقيقي من الواجهة
+ * (خلفية/حواف) يُنهي جلسة التحقق، والعودة تعيد شاشة القفل فوراً. الخيارات الثلاثة
+ * الأخرى تمنح فترة سماح قصيرة لمن يبدّل التطبيقات كثيراً.
+ */
+/** القيم المسموحة — مصدر واحد لواجهة الإعدادات وللمنطق النقي */
+export const AUTO_LOCK_MODES: readonly AutoLockMode[] = ['immediate', '30s', '60s', '5m'] as const;
+
+/** المهلة الافتراضية: فوري عند الخلفية (أكثر الخيارات أماناً) */
+export const DEFAULT_AUTO_LOCK_MODE: AutoLockMode = 'immediate';
+
+/** مفتاح الترجمة لكل خيار — تستعمله شاشة الإعدادات وحدها */
+export const AUTO_LOCK_LABEL_KEYS: Readonly<Record<AutoLockMode, string>> = {
+  immediate: 'security.autoLock.immediate',
+  '30s': 'security.autoLock.30s',
+  '60s': 'security.autoLock.60s',
+  '5m': 'security.autoLock.5m',
+};
+
+/** المهلة بالمللي ثانية لكل خيار — `immediate` = صفر */
+export const AUTO_LOCK_MS_BY_MODE: Readonly<Record<AutoLockMode, number>> = {
+  immediate: 0,
+  '30s': 30_000,
+  '60s': 60_000,
+  '5m': 300_000,
+};
+
+/** تُعيد خياراً معروفاً فقط، وأي قيمة فاسدة/غائبة تعود للافتراضي الآمن */
+export function normalizeAutoLockMode(value: unknown): AutoLockMode {
+  return typeof value === 'string' && (AUTO_LOCK_MODES as readonly string[]).includes(value)
+    ? (value as AutoLockMode)
+    : DEFAULT_AUTO_LOCK_MODE;
+}
+
+/** المهلة بالمللي ثانية لخيار معيّن (٠ = فوري عند الخلفية) */
+export function autoLockMsForMode(mode: unknown): number {
+  return AUTO_LOCK_MS_BY_MODE[normalizeAutoLockMode(mode)];
+}
+
+/**
+ * المهلة الفعلية من إعدادات المساحة.
+ *
+ * الغياب يعني «فوري» — وهذا قرار v3.9.2: تثبيتٌ جديد يحمي نفسه من أول تفعيل،
+ * ونسخ المستخدمين القدامى بلا الحقل تنتقل إلى الوضع الأكثر أماناً تلقائياً.
+ */
+export function resolveAutoLockMs(settings: { autoLockMode?: unknown } | null | undefined): number {
+  return autoLockMsForMode(settings?.autoLockMode);
+}
+
+/** هل الوضع المعتمد هو «فوري عند الخلفية»؟ */
+export function isImmediateAutoLock(settings: { autoLockMode?: unknown } | null | undefined): boolean {
+  return resolveAutoLockMs(settings) === 0;
 }

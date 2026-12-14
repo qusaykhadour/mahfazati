@@ -277,8 +277,9 @@ describe('registration in app.json', () => {
     const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
 
     expect(appJson.expo.android.allowBackup).toBe(false);
-    expect(appJson.expo.version).toBe('3.9.1');
-    expect(appJson.expo.android.versionCode).toBe(16);
+    // v3.9.2 — الترقيم يتبعه فحص الوثائق (`check:docs` الفحص ٣)
+    expect(appJson.expo.version).toBe('3.9.2');
+    expect(appJson.expo.android.versionCode).toBe(17);
   });
 });
 

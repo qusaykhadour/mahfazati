@@ -41,6 +41,7 @@ import { useAppLayout, cardShadow, useTheme } from './ui';
 import { accountBalance, monthKey, monthTotals } from '../lib/selectors';
 import { CURRENCIES, formatMoney, fromSypMinor, minorFactor, rateQuote } from '../lib/money';
 import { loadUserWealth, type UserWealthSummary } from '../lib/user-wealth';
+import { countActiveAccounts } from '../lib/account-count';
 import { isolateBidi } from '../lib/rtl';
 import {
   MONEY_MAX_SCALE,
@@ -310,7 +311,12 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
   // الإجمالي يُحسب مرة واحدة لكل تغيير في القاعدة (useMemo يمنع جمع BigInt كل تصيير)
   const wealth = React.useMemo(() => summarizeWealth(db), [db]);
   const month = React.useMemo(() => monthTotals(db, monthKey(new Date())), [db]);
-  const activeAccounts = db.accounts.filter((account) => !account.archived).length;
+  /**
+   * 🔢 v3.9.2: العدد الحقيقي للحسابات النشطة — لا صفوف البذرة غير المستعملة.
+   * تثبيت جديد لا حركات فيه ⇒ «٠ حساب» بدل «٢ حساب» الكاذبة (منطق
+   * `countActiveAccounts` النقي في `src/lib/account-count.ts`).
+   */
+  const activeAccounts = countActiveAccounts(db);
 
   const pad = compact ? spacing[4] : isTablet ? components.card.paddingTablet : components.card.paddingPhone;
   // نصف قطر بطاقة الرصيد من رموز التصميم (22dp) — والوضع المضغوط يستخدم بطاقة عادية

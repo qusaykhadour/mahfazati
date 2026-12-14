@@ -90,3 +90,30 @@ export function reportPreviewTitle(
   const base = titles[kind][locale === 'en' ? 'en' : 'ar'];
   return details ? `${base} · ${details}` : base;
 }
+
+/* ---------- 🔁 v3.9.2: معاينة النص الخام (CSV) كما هي معاينة HTML ---------- */
+
+/**
+ * نص خام (CSV) → أسطر معاينة منظّمة.
+ *
+ * الغرض: كل مسارات التصدير تمرّ بـ`ReportPreviewModal`، ومنها CSV الذي لا HTML له.
+ * القواعد:
+ *  - كل سطر مصدر = سطر معاينة (لا دمج)، وتُستبدل الفواصل بمسافة مزدوجة لتُقرأ
+ *    الأعمدة ككلمات منفصلة بلا حشو.
+ *  - الأسطر الفارغة تُسقط (ملف CSV كثيراً ما ينتهي بسطر فارغ).
+ *  - سقف أعلى `maxLines` يحمي الذاكرة والتمرير (افتراضياً `MAX_PREVIEW_LINES`).
+ *  - `hideAmounts` يحوّل كل رقم إلى نقطة عمياء تماماً كما في مسار HTML.
+ */
+export function textToPreviewLines(
+  text: string,
+  opts?: { hideAmounts?: boolean; maxLines?: number }
+): string[] {
+  const limit = Math.max(1, Math.min(opts?.maxLines ?? MAX_PREVIEW_LINES, 1000));
+  const raw = typeof text === 'string' ? text : '';
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\t/g, ' · ').replace(/ {2,}/g, ' ').trim())
+    .filter((line) => line.length > 0)
+    .slice(0, limit);
+  return opts?.hideAmounts ? lines.map(maskAmountsInText) : lines;
+}

@@ -18,7 +18,8 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
-import { htmlToPreviewLines } from '../lib/report-preview';
+import { htmlToPreviewLines, textToPreviewLines } from '../lib/report-preview';
+import { useCloseOnAppStateLoss } from '../lib/app-state-close';
 import { borderWidth, radius, spacing, touch } from '../theme/design-tokens';
 
 export interface ReportPreviewModalProps {
@@ -27,6 +28,11 @@ export interface ReportPreviewModalProps {
   title: string;
   /** محتوى التقرير (HTML نفسه الذي سيُكتب في الملف) */
   html: string;
+  /**
+   * نص خام للمعاينة بدل HTML (v3.9.2) — يستعمله تصدير CSV الذي لا HTML له.
+   * عند تمريره تُعرض أسطره هي، وتُهمَل `html`.
+   */
+  previewText?: string;
   /** تنفيذ المشاركة صراحةً — true = نجحت. يُستدعى من زر «مشاركة» وحده */
   onShare: () => Promise<boolean>;
   /** إغلاق بلا مشاركة */
@@ -35,16 +41,26 @@ export interface ReportPreviewModalProps {
   hideAmounts?: boolean;
   /** سطر ملخّص اختياري (فترة/عملة/سعر الصرف) */
   summary?: string;
+  /** تسمية زر الإجراء الأساسي (افتراضياً «مشاركة») — «حفظ» في مسارات الحفظ الهادئ */
+  actionLabel?: string;
+  /** أيقونة زر الإجراء الأساسي (افتراضياً 📤) */
+  actionIcon?: string;
+  /** تسمية زر الإغلاق (افتراضياً «إغلاق») */
+  closeLabel?: string;
 }
 
 export function ReportPreviewModal({
   visible,
   title,
   html,
+  previewText,
   onShare,
   onClose,
   hideAmounts = false,
   summary,
+  actionLabel,
+  actionIcon = '📤',
+  closeLabel,
 }: ReportPreviewModalProps): React.JSX.Element {
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
@@ -54,9 +70,22 @@ export function ReportPreviewModal({
   const [error, setError] = React.useState('');
 
   const lines = React.useMemo(
-    () => htmlToPreviewLines(html, { hideAmounts }),
-    [html, hideAmounts]
+    () =>
+      typeof previewText === 'string'
+        ? textToPreviewLines(previewText, { hideAmounts })
+        : htmlToPreviewLines(html, { hideAmounts }),
+    [html, previewText, hideAmounts]
   );
+
+  /**
+   * 🪟 v3.9.2 — لا تبقى النافذة (نافذة أصلية منفصلة) فوق شاشة القفل بعد عودة
+   * التطبيق من الخلفية: الإغلاق هنا يمنع تجميد السطح (`NO_SURFACE`) ويكشف معاينة
+   * مالية فوق بوابة القفل.
+   */
+  useCloseOnAppStateLoss(() => {
+    if (sharing) return;
+    onClose();
+  }, visible);
 
   const share = () => {
     if (sharing) return;
@@ -123,7 +152,7 @@ export function ReportPreviewModal({
             <Pressable
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel={t('reportPreview.close')}
+              accessibilityLabel={closeLabel ?? t('reportPreview.close')}
               style={({ pressed }) => ({
                 minWidth: touch.min,
                 minHeight: touch.min,
@@ -216,7 +245,7 @@ export function ReportPreviewModal({
             <Pressable
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel={t('reportPreview.close')}
+              accessibilityLabel={closeLabel ?? t('reportPreview.close')}
               style={({ pressed }) => ({
                 flex: 1,
                 minHeight: touch.comfortable,
@@ -230,7 +259,7 @@ export function ReportPreviewModal({
               })}
             >
               <Text style={[textStyle, { color: theme.text, fontSize: 13.5, fontWeight: '800' }]}>
-                {t('reportPreview.close')}
+                {closeLabel ?? t('reportPreview.close')}
               </Text>
             </Pressable>
             <Pressable
@@ -238,7 +267,7 @@ export function ReportPreviewModal({
               disabled={sharing || lines.length === 0}
               accessibilityRole="button"
               accessibilityState={{ disabled: sharing || lines.length === 0, busy: sharing }}
-              accessibilityLabel={t('reportPreview.share')}
+              accessibilityLabel={actionLabel ?? t('reportPreview.share')}
               style={({ pressed }) => ({
                 flex: 1,
                 minHeight: touch.comfortable,
@@ -252,7 +281,7 @@ export function ReportPreviewModal({
               })}
             >
               <Text style={[textStyle, { color: theme.onPrimary, fontSize: 13.5, fontWeight: '900' }]}>
-                📤 {sharing ? t('reportPreview.sharing') : t('reportPreview.share')}
+                {actionIcon} {sharing ? t('reportPreview.sharing') : actionLabel ?? t('reportPreview.share')}
               </Text>
             </Pressable>
           </View>

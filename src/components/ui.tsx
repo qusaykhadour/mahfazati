@@ -18,6 +18,8 @@ import { useI18n } from '../lib/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
 import { themeOf, type Theme } from '../lib/theme';
+import { screenBottomPadding } from '../lib/keyboard-insets';
+import { notifyFieldFocus } from '../lib/keyboard-focus';
 import {
   AA,
   OPAQUE_BLACK,
@@ -205,9 +207,11 @@ export function Screen({
     <>{children}</>
   );
 
-  // v3.8.1: الهامش السفلي يحترم منطقة الأمان + 24dp على الأقل فوق القيمة القديمة،
-  // حتى لا يستقر أي زر تحت شريط الإيماءات (خصوصاً على التابلت).
-  const bottomPad = Math.max(130, insets.bottom + 24);
+  // 📏 v3.9.2: الهامش السفلي = ارتفاع شريط التبويبات + المنطقة الآمنة + 40dp.
+  // كان `max(130, insets.bottom + 24)` فيغطي الشريط آخر عنصر في الشاشات الطويلة
+  // (خيار «تصدير الحركات CSV» وتذييل الإصدار في الإعدادات). الحساب الآن في
+  // `screenBottomPadding` (نقي ومُختبَر)، وكل شاشة تمرّ من `Screen` ترثه.
+  const bottomPad = screenBottomPadding(insets.bottom);
 
   const body = (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
@@ -580,11 +584,24 @@ export function Field({
   label,
   style,
   inputStyle,
+  onFocus,
   ...props
 }: TextInputProps & { label?: string; style?: StyleProp<ViewStyle>; inputStyle?: StyleProp<TextStyle> }) {
   const theme = useTheme();
   const { textAlign: alignText, writingDirection } = useAppLayout();
   const light = theme.name === 'light';
+  /**
+   * 📍 v3.9.2: كل حقل يُعلن التركيز لغلاف لوحة المفاتيح (`AppKeyboardContainer`)
+   * كي يُمرَّر إلى الرؤية حتى لو كانت اللوحة مفتوحة أصلاً — فلا يبقى زر الحفظ أو
+   * «متابعة» تحت اللوحة بعد الانتقال بين الحقول. لا يمسّ `onFocus` القادم من المستدعي.
+   */
+  const handleFocus = React.useCallback(
+    (event: Parameters<NonNullable<TextInputProps['onFocus']>>[0]) => {
+      notifyFieldFocus();
+      onFocus?.(event);
+    },
+    [onFocus]
+  );
   return (
     <View style={[{ gap: 6 }, style]}>
       {label ? (
@@ -595,6 +612,7 @@ export function Field({
       <TextInput
         placeholderTextColor={theme.muted}
         {...props}
+        onFocus={handleFocus}
         style={[
           {
             backgroundColor: light ? theme.card : theme.cardAlt,

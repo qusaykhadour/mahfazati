@@ -36,6 +36,7 @@ import {
 import type { ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { containerBottomPadding, revealScrollOffset } from '../lib/keyboard-insets';
+import { onFieldFocus } from '../lib/keyboard-focus';
 
 export interface AppKeyboardContainerHandle {
   /** التمرير إلى آخر المحتوى — بعد ارتفاع مساحة اللوحة */
@@ -159,8 +160,10 @@ export const AppKeyboardContainer = React.forwardRef<
   React.useEffect(() => {
     let showSub: { remove: () => void } | undefined;
     let hideSub: { remove: () => void } | undefined;
+    let willShowSub: { remove: () => void } | undefined;
+    let willHideSub: { remove: () => void } | undefined;
     try {
-      showSub = Keyboard.addListener('keyboardDidShow', (event) => {
+      const onShow = (event: { endCoordinates?: { height?: number } }) => {
         const height = event?.endCoordinates?.height ?? 0;
         setKeyboardHeight(height);
         if (timer.current) clearTimeout(timer.current);
@@ -169,12 +172,18 @@ export const AppKeyboardContainer = React.forwardRef<
           timer.current = null;
           revealFocusedInput();
         }, REVEAL_DELAY_MS);
-      });
-      hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      };
+      const onHide = () => {
         setKeyboardHeight(0);
         if (timer.current) clearTimeout(timer.current);
         timer.current = null;
-      });
+      };
+      // v3.9.2: نستمع للحدثين معاً — `willShow`/`willHide` على iOS و`didShow`/`didHide`
+      // على أندرويد. الاستماع للاثنين آمن: آخر حدث هو الحكم، والحشو لا يتراكم.
+      showSub = Keyboard.addListener('keyboardDidShow', onShow);
+      hideSub = Keyboard.addListener('keyboardDidHide', onHide);
+      willShowSub = Keyboard.addListener('keyboardWillShow', onShow);
+      willHideSub = Keyboard.addListener('keyboardWillHide', onHide);
     } catch {
       // بيئة بلا لوحة مفاتيح (ويب/اختبار): يبقى الحشو الأساسي فقط
     }
@@ -184,9 +193,31 @@ export const AppKeyboardContainer = React.forwardRef<
       try {
         showSub?.remove();
         hideSub?.remove();
+        willShowSub?.remove();
+        willHideSub?.remove();
       } catch {
         // مستمع غير قابل للإزالة — لا شيء نفعله
       }
+    };
+  }, [revealFocusedInput]);
+
+  /**
+   * 📍 v3.9.2 — تمرير عند **تركيز** حقل جديد ولو كانت اللوحة مفتوحة أصلاً:
+   * `keyboardDidShow` لا يُطلق في هذه الحالة، فبدونه يبقى الحقل (وزر الحفظ تحته)
+   * مخفياً وراء اللوحة. `Field` هي من تُعلم هذا الناقل.
+   */
+  React.useEffect(() => {
+    const unsubscribe = onFieldFocus(() => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        revealFocusedInput();
+      }, REVEAL_DELAY_MS);
+    });
+    return () => {
+      unsubscribe();
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
     };
   }, [revealFocusedInput]);
 

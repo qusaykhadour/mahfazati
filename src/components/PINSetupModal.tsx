@@ -1,0 +1,324 @@
+// Copyright © 2026 Qusay Khadour. All Rights Reserved.
+/**
+ * 🔐 `PINSetupModal` — نافذة ضبط/تغيير/إزالة رمز القفل، متمركزة **في النصف العلوي**
+ * من الشاشة فوق لوحة الأرقام (v3.9.2).
+ *
+ * العطل الذي أُصلح (لقطتا الميدان 27.png و28.png): نموذج الرمز كان يُعرض في مكانه
+ * داخل صفحة الإعدادات الطويلة، فحين تُفتح لوحة الأرقام تغطّي حقل «الرمز الجديد»
+ * وحقل «تأكيد الرمز» وزر «حفظ» بالكامل — فلا يستطيع المستخدم إكمال ضبط القفل.
+ *
+ * الحل: نافذة مخصّصة مستقلة:
+ *  - `AppKeyboardContainer` هي الحاضنة: ارتفاع لوحة المفاتيح يُقاس ويُضاف حشو سفلي
+ *    ديناميكي (`keyboardHeight + insets.bottom + 28`)، والحقل المركَّز يُمرَّر تلقائياً.
+ *  - البطاقة تبدأ من أعلى الشاشة (`justifyContent: 'flex-start'`) مع
+ *    `paddingTop: insets.top + 32`، فتبقى العناصر الثلاثة **كلها** مكشوفة 100%
+ *    فوق اللوحة على الهاتف والتابلت (Redmi Pad 2 بحدود `1280×800`).
+ *  - أهداف اللمس ≥ 48dp، وزر «حفظ الرمز» بارز (`minHeight: 50`)، و«Done/Enter» في
+ *    حقل التأكيد يحفظ فوراً.
+ *
+ * الهوية: Royal Emerald / Royal Ivory من `useTheme()` وحده، والعربية/الإنجليزية من
+ * `useI18n()`، والاتجاه من `useAppLayout()` — لا لون ولا اتجاه مثبّت هنا.
+ * ولا تُكتب أرقام الرمز في أي سجل: تُمسح من الحالة فور النجاح أو الإغلاق.
+ */
+import React from 'react';
+import { Modal, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppKeyboardContainer } from './AppKeyboardContainer';
+import { Btn, Field, useAppLayout, useTheme } from './ui';
+import { useI18n } from '../lib/i18n';
+import { useCloseOnAppStateLoss } from '../lib/app-state-close';
+import {
+  PIN_MAX_LENGTH,
+  PIN_MIN_LENGTH,
+  changePin,
+  clearPin,
+  setPin,
+  validatePinFormat,
+  verifyPin,
+} from '../lib/pin-crypto';
+import { borderWidth, radius, spacing, touch } from '../theme/design-tokens';
+
+/** نوع العملية التي تُنفَّذ في النافذة */
+export type PinSetupMode = 'set' | 'change' | 'remove';
+
+export interface PINSetupModalProps {
+  visible: boolean;
+  mode: PinSetupMode;
+  /** إغلاق بلا حفظ (يُعاد إلى الشاشة) */
+  onClose: () => void;
+  /** نجاح العملية — تُمرَّر الوضعية المنفَّذة كي تحدّث الشاشة حالتها ورسائلها */
+  onDone: (mode: PinSetupMode) => void;
+}
+
+/** مفاتيح عناوين النافذة حسب العملية */
+const TITLE_KEYS: Readonly<Record<PinSetupMode, string>> = {
+  set: 'security.pin.modalTitleSet',
+  change: 'security.pin.modalTitleChange',
+  remove: 'security.pin.modalTitleRemove',
+};
+
+/** رسائل النجاح حسب العملية */
+const SUCCESS_KEYS: Readonly<Record<PinSetupMode, string>> = {
+  set: 'security.pin.saved',
+  change: 'security.pin.changed',
+  remove: 'security.pin.removed',
+};
+
+/** رسالة الحقل الوصفي لكل عملية */
+const NOTE_KEYS: Readonly<Record<PinSetupMode, string>> = {
+  set: 'security.pin.note',
+  change: 'security.pin.noteChange',
+  remove: 'security.pin.noteRemove',
+};
+
+export function PINSetupModal({
+  visible,
+  mode,
+  onClose,
+  onDone,
+}: PINSetupModalProps): React.JSX.Element | null {
+  const theme = useTheme();
+  const { rowStyle, textStyle } = useAppLayout();
+  const { t } = useI18n();
+  const insets = useSafeAreaInsets();
+
+  const [current, setCurrent] = React.useState('');
+  const [next, setNext] = React.useState('');
+  const [confirm, setConfirm] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [message, setMessage] = React.useState('');
+
+  const busyRef = React.useRef(false);
+
+  /** مسح كل الأرقام من الذاكرة — يُستدعى عند الإغلاق وبعد أي نتيجة */
+  const resetFields = React.useCallback(() => {
+    setCurrent('');
+    setNext('');
+    setConfirm('');
+    setMessage('');
+  }, []);
+
+  // إغلاق النافذة عند خروج التطبيق: لا يبقى حقل رمز فوق شاشة القفل بعد العودة
+  useCloseOnAppStateLoss(() => {
+    if (busyRef.current) return;
+    resetFields();
+    onClose();
+  }, visible);
+
+  const close = React.useCallback(() => {
+    if (busyRef.current) return;
+    resetFields();
+    onClose();
+  }, [onClose, resetFields]);
+
+  const submit = React.useCallback(async () => {
+    if (busyRef.current) return;
+    setMessage('');
+    const wantsNewPin = mode !== 'remove';
+    if (wantsNewPin && !validatePinFormat(next)) {
+      setMessage(t('security.pin.invalid'));
+      return;
+    }
+    if (wantsNewPin && next !== confirm) {
+      setMessage(t('security.pin.mismatch'));
+      return;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      if (mode === 'set') {
+        await setPin(next);
+      } else if (mode === 'change') {
+        const ok = await changePin(current, next);
+        if (!ok) {
+          setMessage(t('security.pin.wrong'));
+          return;
+        }
+      } else {
+        const ok = await verifyPin(current);
+        if (!ok) {
+          setMessage(t('security.pin.wrong'));
+          return;
+        }
+        await clearPin();
+      }
+      resetFields();
+      onDone(mode);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      setMessage(code === 'pin-exists' ? t('security.pin.wrong') : t('security.pin.invalid'));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, [confirm, current, mode, next, onDone, resetFields, t]);
+
+  if (!visible) return null;
+
+  const showsCurrent = mode !== 'set';
+  const showsNew = mode !== 'remove';
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      onRequestClose={close}
+      statusBarTranslucent
+    >
+      {/*
+        الحاضنة تملأ الشاشة، والمحتوى يبدأ من الأعلى (لا من الوسط): بطاقة الرمز
+        القصيرة تبقى كاملة فوق اللوحة، ولا تُدفع خارج الشاشة عند ظهورها.
+      */}
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' }}>
+        <AppKeyboardContainer
+          style={{ flex: 1 }}
+          extraBottom={28}
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: 'flex-start',
+            paddingHorizontal: spacing[4],
+            paddingTop: insets.top + 32,
+          }}
+        >
+          <View
+            accessibilityViewIsModal
+            style={{
+              backgroundColor: theme.card,
+              borderRadius: radius.modal,
+              borderWidth: borderWidth.selected,
+              borderColor: theme.gold,
+              padding: spacing[4],
+              gap: spacing[3],
+            }}
+          >
+            {/* الترويسة: عنوان العملية + إغلاق بهدف لمس ≥ 48dp */}
+            <View style={[rowStyle, { alignItems: 'center', gap: spacing[2] }]}>
+              <Text style={{ fontSize: 18 }}>🔐</Text>
+              <Text
+                style={[
+                  textStyle,
+                  { flex: 1, color: theme.text, fontSize: 16, fontWeight: '900' },
+                ]}
+              >
+                {t(TITLE_KEYS[mode])}
+              </Text>
+              <Pressable
+                onPress={close}
+                accessibilityRole="button"
+                accessibilityLabel={t('common.close')}
+                style={({ pressed }) => ({
+                  width: touch.min,
+                  height: touch.min,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: radius.pill,
+                  backgroundColor: theme.cardAlt,
+                  borderWidth: borderWidth.default,
+                  borderColor: theme.cardBorder ?? theme.border,
+                  opacity: pressed ? 0.7 : 1,
+                })}
+              >
+                <Text style={{ color: theme.text, fontSize: 16, fontWeight: '900' }}>✕</Text>
+              </Pressable>
+            </View>
+
+            <Text style={[textStyle, { color: theme.muted, fontSize: 11.5, lineHeight: 18 }]}>
+              {t(NOTE_KEYS[mode])}
+            </Text>
+
+            {showsCurrent ? (
+              <Field
+                label={t('security.pin.current')}
+                accessibilityLabel={t('security.pin.current')}
+                value={current}
+                onChangeText={(text) => {
+                  setCurrent(text.replace(/[^0-9]/g, ''));
+                  setMessage('');
+                }}
+                keyboardType="number-pad"
+                secureTextEntry
+                maxLength={PIN_MAX_LENGTH}
+                autoFocus
+                textContentType="oneTimeCode"
+                placeholder={t('lock.pinHint')}
+              />
+            ) : null}
+
+            {showsNew ? (
+              <>
+                <Field
+                  label={t('security.pin.new')}
+                  accessibilityLabel={t('security.pin.new')}
+                  value={next}
+                  onChangeText={(text) => {
+                    setNext(text.replace(/[^0-9]/g, ''));
+                    setMessage('');
+                  }}
+                  keyboardType="number-pad"
+                  secureTextEntry
+                  maxLength={PIN_MAX_LENGTH}
+                  autoFocus={!showsCurrent}
+                  placeholder={t('lock.pinHint')}
+                />
+                <Field
+                  label={t('security.pin.confirm')}
+                  /**
+                   * 🎯 v3.9.2: تسمية وصول صريحة لحقل التأكيد — قارئ الشاشة كان يقرأ
+                   * الملصق البصري فقط بلا توضيح أنه الحقل الثاني للتأكيد.
+                   */
+                  accessibilityLabel={t('security.pin.confirmLabel')}
+                  accessibilityHint={t('security.pin.confirmHint')}
+                  value={confirm}
+                  onChangeText={(text) => {
+                    setConfirm(text.replace(/[^0-9]/g, ''));
+                    setMessage('');
+                  }}
+                  keyboardType="number-pad"
+                  secureTextEntry
+                  maxLength={PIN_MAX_LENGTH}
+                  returnKeyType="done"
+                  // الحفظ الفوري عند Done/Enter في حقل التأكيد
+                  onSubmitEditing={() => void submit()}
+                  placeholder={t('lock.pinHint')}
+                />
+              </>
+            ) : null}
+
+            {message ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[textStyle, { color: theme.expense, fontSize: 12, fontWeight: '800' }]}
+              >
+                {message}
+              </Text>
+            ) : null}
+
+            {/* زر الحفظ بارز (≥ 50dp) + إلغاء — هدفا لمس واضحان فوق اللوحة */}
+            <View style={[rowStyle, { gap: spacing[2] }]}>
+              <Btn
+                label={t('common.cancel')}
+                variant="soft"
+                style={{ flex: 1 }}
+                onPress={close}
+                disabled={busy}
+              />
+              <Btn
+                label={busy ? t('security.pin.saving') : t('security.pin.saveLabel')}
+                style={{ flex: 1, minHeight: Math.max(50, touch.min) }}
+                onPress={() => void submit()}
+                disabled={busy}
+              />
+            </View>
+
+            <Text style={[textStyle, { color: theme.muted, fontSize: 10.5, textAlign: 'center' }]}>
+              {t('security.pin.lengthNote', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH })}
+            </Text>
+          </View>
+        </AppKeyboardContainer>
+      </View>
+    </Modal>
+  );
+}
+
+export default PINSetupModal;

@@ -1,6 +1,6 @@
 # 🗂️ خريطة الملفات وبيئة البناء — مشروع «محفظتي»
 
-> آخر تحديث: 2026-12-13 · الإصدار الحالي `v3.9.1` (`versionCode` 16) — و`WS-G` و`WS-H` **مكتملتان** (مفتاح الاسترداد الطوارئ: ترميز وتدقيق وتغليف وتخزين ذرّي وتدفّق كامل وواجهة واختبارات).
+> آخر تحديث: 2026-12-14 · الإصدار الحالي `v3.9.2` (`versionCode` 17) — و`WS-G` و`WS-H` **مكتملتان** (مفتاح الاسترداد الطوارئ: ترميز وتدقيق وتغليف وتخزين ذرّي وتدفّق كامل وواجهة واختبارات).
 > شجرة البنية أدناه لقطة من `v3.0.0` وتصف ما استقرّ منها (شاشات ومكتبات ومكونات)؛ وحدات الأمان الحديثة
 > مُوثَّقة في قسم «وحدات الأمان» قبل أوامر البناء، والمرجع الرسمي للحالة الحالية هو `PROJECT_HANDOVER.md` §15.
 
@@ -9,7 +9,7 @@
 ```
 mahfazati\
 ├── app.json                 ← إعدادات إكسبو: الاسم، الحزمة (com.mahfazati.app)، الأيقونات، الشاشة الافتتاحية
-├── package.json             ← الإصدار 3.9.1، إكسبو ٥٨ (٥٨.٠.٢٥)، رياكت نيتف ٠.٨٨.١، تايب سكريبت، راوتر، تخزين محلي
+├── package.json             ← الإصدار 3.9.2، إكسبو ٥٨ (٥٨.٠.٢٥)، رياكت نيتف ٠.٨٨.١، تايب سكريبت، راوتر، تخزين محلي
 ├── tsconfig.json            ← إعدادات تايب سكريبت
 ├── AGENTS.md                ← تعليمات إلزامية للوكلاء (لا تثق بذاكرتك عن إكسبو، فحص قبل الإنجاز...)
 ├── .github\workflows\ci.yml ← CI: فحص أنواع + اختبارات + بناء APK عند الدفع والوسوم
@@ -145,3 +145,17 @@ node scripts/gen-icons.mjs       ← إعادة توليد الأيقونات
 - البناء الرسمي: GitHub Actions (ci.yml) يبني `Mahfazati-<version>.apk` عند كل دفء على main وكل وسم v*.
 - نشر الإصدار: `git tag vX.Y.Z && git push origin vX.Y.Z` ثم ملف الـ APK من تشغيل الوسم يُرفع في Releases.
 - إصدار 3.0.0: https://github.com/qusaykhadour/mahfazati/releases/tag/v3.0.0
+
+## وحدات `v3.9.2` — القفل والتخطيط (جديدة)
+
+| الملف | الدور |
+|---|---|
+| `src\components\PINSetupModal.tsx` | نافذة ضبط/تغيير/إزالة رمز `PIN` متمركزة في النصف العلوي فوق لوحة الأرقام (تحل تغطية اللوحة لحقلَي الرمز وزر الحفظ) |
+| `src\components\CollapsibleSection.tsx` | بطاقة قابلة للطيّ في الشاشة الرئيسية، حالتها محفوظة في `settings.homeSectionsCollapsed` |
+| `src\lib\account-count.ts` | `countActiveAccounts` / `isRealAccount` — عدّاد الحسابات الحقيقي (لا يعدّ حسابي البذرة غير المستعملين) |
+| `src\lib\app-state-close.ts` | `useCloseOnAppStateLoss` — إغلاق كل نافذة منبثقة عند خلفية التطبيق (حماية ومنع تجميد السطح) |
+| `src\lib\keyboard-focus.ts` | ناقل «حقل صار مركَّزاً» بين `Field` و`AppKeyboardContainer` (تمرير الحقل عند تغيير التركيز) |
+| `src\lib\lock-guard.ts` (توسعة) | `autoLockMode` و`resolveAutoLockMs` و`immediateRelock` و`persistUnlock(method)` و`shouldRestoreUnlockOnColdStart` |
+| `src\lib\keyboard-insets.ts` (توسعة) | `screenBottomPadding` = ارتفاع شريط التبويبات + المنطقة الآمنة + 40dp |
+| `src\lib\report-preview.ts` (توسعة) | `textToPreviewLines` — معاينة نص CSV في `ReportPreviewModal` |
+| `src\theme\design-tokens.ts` (توسعة) | لوحة `confirmDialog` المعتمدة لنوافذ التأكيد (داكن/فاتح) |

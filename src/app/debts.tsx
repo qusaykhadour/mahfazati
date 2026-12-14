@@ -37,6 +37,8 @@ import {
 } from '../lib/debt-reminders';
 import { debtPersonHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
+import { ReportPreviewModal } from '../components/ReportPreviewModal';
+import { reportPreviewTitle } from '../lib/report-preview';
 import { guardPlaintextExport } from '../lib/pdf-guard';
 import { requestExportProof } from '../components/ExportProof';
 import { getActiveProfileId, listProfiles } from '../lib/profiles';
@@ -85,7 +87,9 @@ function ActionPill({
       style={({ pressed }) => [
         rowStyle,
         {
-          minHeight: 40,
+          // 🎯 v3.9.2: هدف لمس 48dp (كان 40) — تذكير/تصدير/أرشفة دين
+          minHeight: 48,
+          minWidth: 48,
           alignItems: 'center',
           justifyContent: 'center',
           gap: 5,
@@ -295,17 +299,20 @@ export default function DebtsScreen() {
    * يمنع bidi من إعادة ترتيب المبالغ والأرقام والتواريخ داخل الجملة العربية.
    */
 
-  /** كشف ديون شخص واحد PDF — من بيانات **مساحة الدين نفسها** بسعر اليوم */
+  /**
+   * 👁️ v3.9.2 — كشف ديون شخص واحد: **معاينة أولاً** ثم مشاركة صريحة.
+   * قبل هذا الإصدار كان الزر يفتح نافذة المشاركة النظامية مباشرةً قبل أن يرى
+   * المستخدم ما يخرج من جهازه. المعاينة هي البوابة الوحيدة الآن.
+   */
+  const [debtPreview, setDebtPreview] = useState<{
+    html: string;
+    title: string;
+    fileName: string;
+  } | null>(null);
+
+  /** يبني كشف الشخص من بيانات **مساحة الدين نفسها** بسعر اليوم ويعرضه للمعاينة */
   const exportPersonPdf = (entry: UserDebtRef) => {
-    // حارس التصدير: كشف الديون ملف نصّي غير مشفّر — لا يُنتج بلا إثبات حضور عند الإخفاء
     void (async () => {
-      const allowed = await guardPlaintextExport({
-        kind: 'pdf',
-        hideAmounts: hide,
-        t,
-        verify: () => requestExportProof('pdf'),
-      });
-      if (!allowed) return;
       try {
         const [profiles, activeId] = await Promise.all([listProfiles(), getActiveProfileId()]);
         const profileName = profiles.find((profile) => profile.id === activeId)?.name;
@@ -317,11 +324,28 @@ export default function DebtsScreen() {
         });
         const slug =
           entry.debt.person.slice(0, 24).replace(/[\\/:*?"<>|]+/g, '_') || 'person';
-        await sharePdf(html, `mahfazati-debts-${slug}.pdf`);
+        setDebtPreview({
+          html,
+          title: reportPreviewTitle('debts', locale, entry.debt.person),
+          fileName: `mahfazati-debts-${slug}.pdf`,
+        });
       } catch {
         setActionMsg(t('pdf.failed'));
       }
     })();
+  };
+
+  /** المشاركة بقرار المستخدم من داخل المعاينة: حارس التصدير أولاً ثم `sharePdf` */
+  const shareDebtPreview = async (): Promise<boolean> => {
+    if (!debtPreview) return false;
+    const allowed = await guardPlaintextExport({
+      kind: 'pdf',
+      hideAmounts: hide,
+      t,
+      verify: () => requestExportProof('pdf'),
+    });
+    if (!allowed) return false;
+    return sharePdf(debtPreview.html, debtPreview.fileName);
   };
 
   /**
@@ -1055,6 +1079,15 @@ export default function DebtsScreen() {
           {archivedBlock}
         </Screen>
         {paymentModal}
+        {/* 👁️ v3.9.2: كشف ديون الشخص يُعرض للمعاينة قبل أي مشاركة */}
+        <ReportPreviewModal
+          visible={debtPreview !== null}
+          title={debtPreview?.title ?? ''}
+          html={debtPreview?.html ?? ''}
+          hideAmounts={hide}
+          onShare={shareDebtPreview}
+          onClose={() => setDebtPreview(null)}
+        />
         <TabBar />
       </View>
     </ResponsiveNavigation>

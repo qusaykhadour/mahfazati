@@ -287,8 +287,9 @@ export default function SpacesScreen() {
           accessibilityRole="button"
           accessibilityLabel={t('common.back')}
           style={{
-            width: 40,
-            height: 40,
+            // 🎯 v3.9.2: هدف لمس 48dp (كان 40)
+            width: 48,
+            height: 48,
             borderRadius: 999,
             backgroundColor: theme.card,
             borderWidth: 1,

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePathname } from 'expo-router';
 import { Btn, useAppLayout, useTheme } from './ui';
 import { BrandLogo } from './BrandLogo';
@@ -9,7 +9,6 @@ import ForgotPinRecoveryScreen from './recovery/ForgotPinRecoveryScreen';
 import { applyRecoveredSpaceKeyAndPin, hasRecoveryKey } from '../security/recovery';
 import { getProfileScope } from '../lib/storage';
 import {
-  AUTO_LOCK_MS,
   authenticate,
   checkBiometric,
   getProfileLockEnabled,
@@ -30,6 +29,7 @@ import {
   clearUserSession,
   computeLockAvailability,
   decideAppStateEvent,
+  isImmediateAutoLock,
   isSessionUnlocked,
   isUserSessionUnlocked,
   markSessionLocked,
@@ -38,6 +38,9 @@ import {
   noteAutoTrigger,
   persistUnlock,
   registerBoot,
+  resolveAutoLockMs,
+  shouldDropPersistedUnlock,
+  shouldRestoreUnlockOnColdStart,
   shouldTripRenderStorm,
 } from '../lib/lock-guard';
 import { trace } from '../lib/lock-trace';
@@ -186,6 +189,12 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   // (تغييرات بصرية فقط: منطق القفل وحارساته لم يُمَس.)
   const layout = useAppLayout();
   const enabled = db.settings.lockEnabled === true;
+  /**
+   * 🔒 v3.9.2 — مهلة القفل التلقائي من الإعدادات (الغياب = «فوري عند الخلفية»).
+   * كل القرار يمرّ عبر `decideAppStateEvent`؛ لا حساب يدوي في هذه الشاشة.
+   */
+  const autoLockMs = resolveAutoLockMs(db.settings);
+  const immediateLock = isImmediateAutoLock(db.settings);
 
   // القفل يبدأ من الجلسة لا من دورة حياة المكوّن (إعادة التركيب لا تُقفل بعد الفتح)
   const [locked, setLocked] = useState<boolean>(() => enabled && !isSessionUnlocked());
@@ -292,6 +301,14 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   /** مراقب عاصفة التصيير: أي حلقة تصيير توقف المحاولات التلقائية نهائياً */
   const renderTimesRef = useRef<number[]>([]);
   const stormRef = useRef(false);
+  /**
+   * 🔒 v3.9.2 — مرايا مراجع لثلاث حالات يحتاجها مستمع `AppState` بلا إعادة اشتراك:
+   * هل هناك رمز مضبوط؟ هل البصمة مهيّأة؟ وهل التطبيق في الواجهة الآن؟
+   */
+  const pinSetRef = useRef<boolean | null>(null);
+  const bioReadyRef = useRef(false);
+  const manualOnlyRef = useRef(false);
+  const appActiveRef = useRef(true);
 
   // يعمل في كل تصيير (لا في تأثير): إذا تجاوزت التصييرات الحدّ داخل ثانيتين فهناك
   // حلقة JS — نُوقف التلقائي ونعرض الزر اليدوي فقط. لا setState أثناء التصيير.
@@ -381,6 +398,17 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     gateNeededRef.current = gateNeeded;
   }, [gateNeeded]);
 
+  // مزامنة مراجع القرار لمسار «العودة بعد خلفية» (v3.9.2) — قراءة فقط
+  useEffect(() => {
+    pinSetRef.current = pinSet;
+  }, [pinSet]);
+  useEffect(() => {
+    bioReadyRef.current = bioReady;
+  }, [bioReady]);
+  useEffect(() => {
+    manualOnlyRef.current = manualOnly;
+  }, [manualOnly]);
+
   useEffect(() => {
     mountedRef.current = true;
     // تشخيص فقط: إعادة تركيب بعد فتح القفل تعني أن النظام أعاد بناء الشجرة
@@ -443,11 +471,20 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       setDeviceGatePending(false);
 
       if (boot?.unlockedRecently) {
-        // بصمة ناجحة قبل لحظات: النظام أعاد إنشاء النشاط فقط — افتح بلا بصمة
-        markSessionUnlocked();
-        trace('UNLOCK_RESTORED');
-        setLocked(false);
-        setManualOnly(false);
+        /*
+         * 🔒 v3.9.2: استئناف الفتح **للبصمة وحدها**. نافذة ١٥ ثانية وُجدت لعلاج
+         * إعادة إنشاء `MainActivity` التي تُسببها نافذة البصمة النظامية على MIUI؛
+         * أما الفتح برمز PIN فلا يُستأنف أبداً: الإقلاع البارد يعيد شاشة القفل دائماً.
+         */
+        if (shouldRestoreUnlockOnColdStart(boot)) {
+          markSessionUnlocked();
+          trace('UNLOCK_RESTORED');
+          setLocked(false);
+          setManualOnly(false);
+        } else {
+          trace('PIN_COLD_START_LOCK');
+          setLocked(true);
+        }
       } else if (boot?.bootLoop) {
         // ثلاث إقلاعات خلال ٢٠ ثانية: أوقف التلقائي تماماً واترك الزر اليدوي
         trace('BOOT_LOOP');
@@ -609,18 +646,40 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   /**
    * مسار النجاح الموحّد (رمز أو بصمة): جلسة مفتوحة + فتح مستمر + إغلاق الطبقة.
    * يُستدعى دائماً بعد التحقق فقط، فلا يوجد مسار «فتح بلا تحقق».
+   *
+   * 🔒 v3.9.2: الوسيلة تُمرَّر صراحةً (`pin` أو `biometric`) وتُحفظ مع وقت الفتح،
+   * فتُستأنف جلسة البصمة وحدها بعد إعادة تشغيل JS، بينما فتح الرمز يعيد شاشة القفل
+   * عند الإقلاع البارد دائماً (`shouldRestoreUnlockOnColdStart`).
+   * وتُنظَّف طبقات الواجهة بعد النجاح: لوحة مفاتيح مفتوحة من خلف الغطاء كانت تُبقي
+   * قياس تخطيط معلّقاً لحظة رفع الغطاء — أحد أسباب السطح الأسود على أندرويد 14/15.
    */
-  const handleUnlocked = useCallback(() => {
+  const handleUnlocked = useCallback((method: 'pin' | 'biometric' = 'biometric') => {
     // ٣) تصفير الخمول فور النجاح: لا مدة قديمة تُحسب عند إغلاق نافذة البصمة
     backgroundedAtRef.current = null;
     // ٥) حفظ الفتح في التخزين: ينجو من إعادة تشغيل JS بعد إعادة إنشاء النشاط
     markSessionUnlocked(activeUserIdRef.current);
     markUserSessionUnlocked(activeUserIdRef.current);
-    trace('AUTH_OK');
-    void persistUnlock();
+    trace(method === 'pin' ? 'AUTH_OK_PIN' : 'AUTH_OK');
+    void persistUnlock(Date.now(), method);
     setManualOnly(false);
     setFailedOnce(false);
+    setPinMsg(null);
     setLocked(false);
+    // تنظيف السطح: لا لوحة مفاتيح عالقة، ولا قياس مؤجّل يعيد ترتيب الشاشة بعد الكشف
+    try {
+      Keyboard.dismiss();
+    } catch {
+      // بيئة بلا لوحة مفاتيح (اختبارات): لا شيء نفعله
+    }
+    // 🖼️ v3.9.2 — نبضة رسم واحدة بعد رفع الغطاء: تُجبر السطح الأصلي على إعادة
+    // الرسم بعد آخر حركة تخطيط، فلا يبقى سطح أسود (`NO_SURFACE`) على أندرويد 14/15.
+    try {
+      setTimeout(() => {
+        if (mountedRef.current) trace('SURFACE_OK');
+      }, 0);
+    } catch {
+      // بيئة بلا مؤقتات (اختبارات): لا شيء نفعله
+    }
   }, []);
 
   /**
@@ -636,7 +695,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       const ok = await authenticate(tRef.current('lock.unlockWith', { label: labelRef.current }));
       if (!mountedRef.current) return;
       if (ok) {
-        handleUnlocked();
+        handleUnlocked('biometric');
       } else {
         trace('AUTH_FAIL');
         setFailedOnce(true);
@@ -707,7 +766,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         if (!mountedRef.current) return;
         setAttempts(PIN_ATTEMPTS_FALLBACK);
         setPinMsg(null);
-        handleUnlocked();
+        handleUnlocked('pin');
         return;
       }
       // رمز خاطئ: نسجّل الفشل ثم نعرض المحاولات المتبقية أو القفل المؤقت
@@ -774,7 +833,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       setAttempts(PIN_ATTEMPTS_FALLBACK);
       setPinSet(true);
       trace('RECOVERY_PIN_APPLIED');
-      handleUnlocked();
+      handleUnlocked('pin');
     },
     [handleUnlocked, recoverySpaceId]
   );
@@ -894,17 +953,49 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         state,
         now: Date.now(),
         enabled,
-        autoLockMs: AUTO_LOCK_MS,
+        // 🔒 v3.9.2: المهلة من الإعدادات (الغياب = فوري عند الخلفية)
+        autoLockMs,
+        immediateRelock: immediateLock,
         authenticating: isAuthenticatingRef.current,
         authEndedAt: authEndedAtRef.current,
         backgroundedAt: backgroundedAtRef.current,
       });
       // أثناء المصادقة أو في فترة السماح: لا إعادة قفل ولا تسجيل خمول إطلاقاً
       if (decision.ignored) return;
+      // تتبّع الواجهة: تُستعمل لمنع أي نافذة بصمة تُطلق والتطبيق في الخلفية
+      appActiveRef.current = state === 'active';
       // v3.9.1: خروج حقيقي من الواجهة (خارج نافذة البصمة/فترة السماح) يُصفّر جلسة
       // التحقق على مستوى المستخدم فوراً — فلا تبقى جلسة صالحة من قبل الغياب.
       if (state !== 'active') clearUserSession();
+      /**
+       * 🔒 v3.9.2 — نافذة الاستئناف القصيرة (١٥ ثانية) تُبطَل فوراً عند أي خروج
+       * حقيقي من الواجهة: التطبيق لا يُفتح أبداً بلا بصمة/رمز بعد إخراجه للخلفية
+       * أو إغلاقه، وتبقى النافذة للمسار الوحيد المبرَّر: إعادة إنشاء النشاط داخل
+       * الواجهة أثناء نافذة البصمة (حيث `decision.ignored` تحجب التصفير).
+       */
+      if (shouldDropPersistedUnlock(state, decision.ignored, enabled)) {
+        trace('PERSIST_DROPPED');
+        void clearPersistedUnlock();
+      }
       backgroundedAtRef.current = decision.backgroundedAt;
+      /**
+       * 🔒 v3.9.2 — الوضع «فوري عند الخلفية»: يُقفل الغطاء **لحظة** الخروج لا لحظة
+       * العودة، فلا تظهر ولو إطاراً واحداً من المحتوى المالي عند تبديل التطبيقات.
+       * لا يُفكّك شيء ولا يُعاد تركيب الشجرة — يظهر غطاء القفل فقط (طبقة مطلقة).
+       */
+      if (
+        state !== 'active' &&
+        enabled &&
+        immediateLock &&
+        !gateNeededRef.current &&
+        !isAuthenticatingRef.current
+      ) {
+        markSessionLocked();
+        void clearPersistedUnlock();
+        setPin('');
+        setPinMsg(null);
+        setLocked(true);
+      }
       if (decision.relock) {
         // قفل حقيقي بعد خمول فعلي: يُصفَّر قاطع التيار ويُعاد تسليح محاولة واحدة
         autoTriggeredRef.current = false;
@@ -927,15 +1018,34 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             trace('DEVICE_GATE');
             setDeviceGatePending(true);
           });
+        } else if (
+          /**
+           * 🔒 v3.9.2 — جهاز بلا رمز PIN: العودة بعد خلفية تُعيد شاشة القفل، فتُطلب
+           * البصمة مرة واحدة تلقائياً (بنفس قاطع التيار)، وإلا بقي المستخدم أمام زر
+           * يدوي فقط بعد كل تبديل تطبيق. جهاز برمز: اللوحة تظهر ولا نافذة تلقائية.
+           */
+          pinSetRef.current === false &&
+          bioReadyRef.current &&
+          !manualOnlyRef.current &&
+          !stormRef.current
+        ) {
+          const at = Date.now();
+          if (canAutoPromptNow(autoTriggeredRef.current, at)) {
+            autoTriggeredRef.current = true;
+            noteAutoTrigger(at);
+            void attemptUnlock();
+          }
         }
       }
     });
     return () => sub.remove();
-  }, [enabled]);
+  }, [enabled, autoLockMs, immediateLock, attemptUnlock]);
 
   // المصادقة التلقائية: مرة واحدة فقط في هذه العملية (حتى لو أُعيد تركيب المكوّن)
   useEffect(() => {
     if (!bootChecked || !gateChecked) return;
+    // 🔒 v3.9.2: لا نافذة بصمة نظامية والتطبيق خارج الواجهة (بعد قفل الخلفية الفوري)
+    if (!appActiveRef.current) return;
     // 🔒 قفل الجهاز قبل البوابة: نافذة واحدة تلقائية فقط، والزر اليدوي بديل دائم
     if (gateNeeded && deviceGatePending) {
       if (manualOnly || stormTripped) return; // حالة طوارئ: الزر اليدوي فقط

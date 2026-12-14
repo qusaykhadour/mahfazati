@@ -20,18 +20,25 @@ import {
 import { CURRENCIES, rateQuote, MAX_RATE } from '../lib/money';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getContentMaxWidth } from '../theme/design-tokens';
+import { screenBottomPadding } from '../lib/keyboard-insets';
 import Constants from 'expo-constants';
 import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, type StoredBackup } from '../lib/backups';
 import { checkBiometric, type BiometricStatus } from '../lib/security';
-import { computeLockAvailability } from '../lib/lock-guard';
+import {
+  AUTO_LOCK_LABEL_KEYS,
+  AUTO_LOCK_MODES,
+  computeLockAvailability,
+  normalizeAutoLockMode,
+} from '../lib/lock-guard';
+import { PINSetupModal } from '../components/PINSetupModal';
+import { ReportPreviewModal } from '../components/ReportPreviewModal';
+import { reportPreviewTitle, textToPreviewLines } from '../lib/report-preview';
 import { fetchRatesSafe, type FetchedRates } from '../lib/rates';
 import { getProfileScope, parseImportedDB } from '../lib/storage';
 import { requestConfirm, requestNotice } from '../lib/confirm-queue';
 import { preservePrivacySettings } from '../lib/privacy-settings';
 import {
   buildMfzFileName,
-  changePin,
-  clearPin,
   decryptBackupFromMfz,
   encryptBackupToMfz,
   hasPinSet,
@@ -39,7 +46,6 @@ import {
   PIN_MAX_LENGTH,
   PIN_MIN_LENGTH,
   passphraseStrength,
-  setPin,
   validateBackupPassphrase,
   validatePinFormat,
   verifyPin,
@@ -212,7 +218,7 @@ export default function SettingsScreen() {
     replaceDB,
     switchProfile,
   } = useStore();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const [migrationStatus, setMigrationStatus] = useState<MigrationStatus>('pending');
   const [retrying, setRetrying] = useState(false);
@@ -367,46 +373,86 @@ export default function SettingsScreen() {
   const monthlyPdfName = () => forceExtension(`Mahfazati-Report-${todayMonthKey()}`, '.pdf');
 
   /**
-   * تصدير التقرير الشهري بصمت إلى مجلد محفظتي — بلا نافذة مشاركة، وحذف المؤقت داخل الدالة.
-   * حارس التصدير يسبق أي كتابة: مع إخفاء المبالغ لا يُنتج التطبيق ملفاً صريحاً بلا تحقق.
+   * 👁️ v3.9.2 — بوابة المعاينة الموحّدة لكل مسارات التصدير في هذه الشاشة.
+  */
+  const [exportPreview, setExportPreview] = useState<{
+    kind: 'pdf' | 'csv';
+    title: string;
+    html: string;
+    text?: string;
+    fileName: string;
+    summary?: string;
+  } | null>(null);
+
+  /**
+   * تصدير التقرير الشهري: **معاينة أولاً** ثم حفظ صامت في مجلد محفظتي بعد قرار
+   * المستخدم. لا كتابة أي ملف قبل رؤية ما سيُكتب (v3.9.2).
    */
-  const exportMonthlyPdfQuietly = async () => {
+  const openMonthlyPdfPreview = () => {
     setExportMsg('');
-    const allowed = await guardPlaintextExport({
-      kind: 'pdf',
-      hideAmounts: db.settings.hideAmounts === true,
-      t,
-      verify: () => requestExportProof('pdf'),
-    });
-    if (!allowed) return;
-    const name = monthlyPdfName();
     try {
-      const ok = await savePdfQuietly(monthlyReportHtml(db, todayMonthKey()), name);
-      setExportMsg(ok ? t('export.savedFolder', { name }) : t('export.saveFailed'));
+      const name = monthlyPdfName();
+      setExportPreview({
+        kind: 'pdf',
+        title: reportPreviewTitle('monthly', locale, todayMonthKey()),
+        html: monthlyReportHtml(db, todayMonthKey()),
+        fileName: name,
+        summary: t('export.pdfMonth'),
+      });
     } catch {
       setExportMsg(t('export.saveFailed'));
     }
   };
 
   /**
-   * تصدير كل الحركات CSV بصمت: كتابة مباشرة في مجلد محفظتي (داخلي + خارجي عند
-   * التصريح) بلا نافذة مشاركة — نفس مسار PDF الهادئ، برسائل ترجمة خاصة به.
+   * تصدير كل الحركات CSV: **معاينة نصية** أولاً (CSV لا HTML له) ثم حفظ صامت في
+   * مجلد محفظتي (داخلي + خارجي عند التصريح) — لا ملف قبل قرار المستخدم.
    */
-  const exportCsvQuietly = async () => {
+  const openCsvPreview = () => {
     setExportMsg('');
-    const allowed = await guardPlaintextExport({
-      kind: 'csv',
-      hideAmounts: db.settings.hideAmounts === true,
-      t,
-      verify: () => requestExportProof('csv'),
-    });
-    if (!allowed) return;
-    const name = t('export.csvName');
     try {
-      const ok = await saveCsvQuietly(txsToCsv(db, db.txs), name);
-      setExportMsg(ok ? t('export.csvSavedFolder', { name }) : t('export.csvFailed'));
+      const csv = txsToCsv(db, db.txs);
+      const name = forceExtension(t('export.csvName'), '.csv');
+      setExportPreview({
+        kind: 'csv',
+        title: reportPreviewTitle('selected', locale, t('export.csvName')),
+        html: '',
+        text: csv,
+        fileName: name,
+        summary: t('export.csvName'),
+      });
     } catch {
       setExportMsg(t('export.csvFailed'));
+    }
+  };
+
+  /**
+   * تنفيذ الحفظ بعد قرار المستخدم في المعاينة: حارس التصدير أولاً (مع إخفاء المبالغ
+   * لا يُنتج التطبيق ملفاً صريحاً بلا إثبات حضور)، ثم الحفظ الهادئ.
+   */
+  const saveExportPreview = async (): Promise<boolean> => {
+    if (!exportPreview) return false;
+    const allowed = await guardPlaintextExport({
+      kind: exportPreview.kind,
+      hideAmounts: db.settings.hideAmounts === true,
+      t,
+      verify: () => requestExportProof(exportPreview.kind),
+    });
+    if (!allowed) return false;
+    try {
+      if (exportPreview.kind === 'pdf') {
+        const ok = await savePdfQuietly(exportPreview.html, exportPreview.fileName);
+        setExportMsg(ok ? t('export.savedFolder', { name: exportPreview.fileName }) : t('export.saveFailed'));
+        return ok;
+      }
+      const ok = await saveCsvQuietly(exportPreview.text ?? '', exportPreview.fileName);
+      setExportMsg(
+        ok ? t('export.csvSavedFolder', { name: exportPreview.fileName }) : t('export.csvFailed')
+      );
+      return ok;
+    } catch {
+      setExportMsg(exportPreview.kind === 'pdf' ? t('export.saveFailed') : t('export.csvFailed'));
+      return false;
     }
   };
 
@@ -1060,11 +1106,13 @@ export default function SettingsScreen() {
 
   /* ================= رمز القفل (PIN) — القفل المزدوج ================= */
   const [pinSet, setPinSet] = useState<boolean | null>(null);
-  const [pinMode, setPinMode] = useState<'idle' | 'set' | 'change' | 'remove'>('idle');
-  const [pinCurrent, setPinCurrent] = useState('');
-  const [pinNext, setPinNext] = useState('');
-  const [pinConfirm, setPinConfirm] = useState('');
-  const [pinBusy, setPinBusy] = useState(false);
+  /**
+   * 🔐 v3.9.2 — نموذج الرمز لم يبقَ مضمَّناً في الصفحة الطويلة، بل في نافذة مركّزة
+   * (`PINSetupModal`) تبقى فوق لوحة الأرقام. هذه الحالة تقول أي نافذة مفتوحة فقط.
+   */
+  const [pinModal, setPinModal] = useState<'none' | 'set' | 'change' | 'remove'>('none');
+  /** مشغول طالما النافذة مفتوحة — يمنع أي إجراء آخر يتعارض مع تعديل الرمز */
+  const pinBusy = pinModal !== 'none';
   const [pinMsg, setPinMsg] = useState('');
 
   useEffect(() => {
@@ -1085,13 +1133,6 @@ export default function SettingsScreen() {
     pinSet: pinSet === true,
   });
 
-  const resetPinForm = () => {
-    setPinMode('idle');
-    setPinCurrent('');
-    setPinNext('');
-    setPinConfirm('');
-  };
-
   /** رسالة حالة القفل المفعّل: البصمة إن كانت متاحة، وإلا رمز PIN (المتاح دائماً) */
   const lockOnMessage = () =>
     lockAvailability.biometricOffered
@@ -1111,7 +1152,7 @@ export default function SettingsScreen() {
       // تعطيل القفل يُغلق نموذج الرمز الذي فُتح من أجله فقط (لا يمسّ نموذجاً قائماً)
       if (lockPinPending) {
         setLockPinPending(false);
-        resetPinForm();
+        setPinModal('none');
       }
       setSecurityMsg(t('security.off'));
       return;
@@ -1124,15 +1165,25 @@ export default function SettingsScreen() {
       setSecurityMsg(lockOnMessage());
       return;
     }
+    // لا رمز بعد: نفتح نافذة ضبطه فوراً (مكشوفة فوق لوحة الأرقام)
     setLockPinPending(true);
     setPinMsg('');
-    setPinMode('set');
+    setPinModal('set');
     setSecurityMsg(t('security.pin.note'));
   };
 
-  /** إلغاء نموذج الرمز: لو كان مفتوحاً بسبب تفعيل القفل، يُعاد القفل إلى «معطّل» */
-  const cancelPinForm = () => {
-    resetPinForm();
+  /** فتح نافذة الرمز (ضبط/تغيير/إزالة) — زر واحد لكل عملية */
+  const openPinModal = (mode: 'set' | 'change' | 'remove') => {
+    setPinMsg('');
+    setPinModal(mode);
+  };
+
+  /**
+   * إغلاق نافذة الرمز بلا حفظ: لو كانت مفتوحة بسبب تفعيل القفل، يُعاد القفل إلى
+   * «معطّل» — لا يبقى قفل بلا وسيلة فتح.
+   */
+  const closePinModal = () => {
+    setPinModal('none');
     setPinMsg('');
     if (lockPinPending) {
       setLockPinPending(false);
@@ -1141,58 +1192,32 @@ export default function SettingsScreen() {
     }
   };
 
-  /** تعيين / تغيير / إزالة رمز القفل — كل الرسائل من مفاتيح الترجمة */
-  const submitPin = async () => {
-    if (pinBusy) return;
-    setPinMsg('');
-    if ((pinMode === 'set' || pinMode === 'change') && !validatePinFormat(pinNext)) {
-      setPinMsg(t('security.pin.invalid'));
-      return;
+  /**
+   * نجاح العملية في النافذة: تحديث حالة الرمز ورسائلها، وإغلاق أي التزام معلّق
+   * على وجود رمز (تفعيل القفل / آخر وسيلة فتح).
+   */
+  const finishPinModal = async (mode: 'set' | 'change' | 'remove') => {
+    setPinModal('none');
+    setPinMsg(
+      mode === 'set'
+        ? t('security.pin.saved')
+        : mode === 'change'
+          ? t('security.pin.changed')
+          : t('security.pin.removed')
+    );
+    const nextPinSet = await hasPinSet().catch(() => false);
+    setPinSet(nextPinSet);
+    if (mode === 'set' && lockPinPending) {
+      // اكتمل شرط القفل: صار له وسيلة فتح فعلياً، فيبقى مفعّلاً
+      setLockPinPending(false);
+      updateSettings({ lockEnabled: true });
+      setSecurityMsg(lockOnMessage());
     }
-    if ((pinMode === 'set' || pinMode === 'change') && pinNext !== pinConfirm) {
-      setPinMsg(t('security.pin.mismatch'));
-      return;
-    }
-    setPinBusy(true);
-    try {
-      if (pinMode === 'set') {
-        await setPin(pinNext);
-        setPinMsg(t('security.pin.saved'));
-        if (lockPinPending) {
-          // اكتمل شرط القفل: صار له وسيلة فتح فعلياً، فيبقى مفعّلاً
-          setLockPinPending(false);
-          updateSettings({ lockEnabled: true });
-          setSecurityMsg(lockOnMessage());
-        }
-      } else if (pinMode === 'change') {
-        const ok = await changePin(pinCurrent, pinNext);
-        if (!ok) {
-          setPinMsg(t('security.pin.wrong'));
-          return;
-        }
-        setPinMsg(t('security.pin.changed'));
-      } else if (pinMode === 'remove') {
-        const ok = await verifyPin(pinCurrent);
-        if (!ok) {
-          setPinMsg(t('security.pin.wrong'));
-          return;
-        }
-        await clearPin();
-        setPinMsg(t('security.pin.removed'));
-        // حذف آخر وسيلة فتح: القفل مفعّل والبصمة غير متاحة ⇒ يُعطَّل القفل تلقائياً
-        if (db.settings.lockEnabled === true && !lockAvailability.biometricOffered) {
-          setLockPinPending(false);
-          updateSettings({ lockEnabled: false });
-          setSecurityMsg(t('security.off'));
-        }
-      }
-      resetPinForm();
-      setPinSet(await hasPinSet());
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '';
-      setPinMsg(message === 'pin-exists' ? t('security.pin.wrong') : t('security.pin.invalid'));
-    } finally {
-      setPinBusy(false);
+    if (mode === 'remove' && db.settings.lockEnabled === true && !lockAvailability.biometricOffered) {
+      // حذف آخر وسيلة فتح: القفل مفعّل والبصمة غير متاحة ⇒ يُعطَّل القفل تلقائياً
+      setLockPinPending(false);
+      updateSettings({ lockEnabled: false });
+      setSecurityMsg(t('security.off'));
     }
   };
 
@@ -1369,6 +1394,11 @@ export default function SettingsScreen() {
         (scroll={false}) حتى لا يتراكب تمريران.
       */}
       <Screen scroll={false} padded={false}>
+        {/*
+          📏 v3.9.2: الهامش السفلي (`extraBottom`) = ارتفاع شريط التبويبات + المنطقة
+          الآمنة + 40dp، فلا يغطي الشريط خيار «تصدير الحركات CSV» ولا تذييل
+          «محفظتي · الإصدار». الحساب في `screenBottomPadding` (نقي ومُختبَر).
+        */}
         <AppKeyboardContainer
           style={{ flex: 1 }}
           contentContainerStyle={{
@@ -1379,7 +1409,7 @@ export default function SettingsScreen() {
             maxWidth: contentMaxWidth > 0 ? contentMaxWidth : undefined,
             alignSelf: 'center',
           }}
-          extraBottom={Math.max(130, insets.bottom + 32)}
+          extraBottom={screenBottomPadding(insets.bottom)}
         >
           <Header title={t('settings.title')} subtitle={t('settings.subtitle')} showSettings={false} />
           {migrationStatus === 'done' ? (
@@ -1419,6 +1449,8 @@ export default function SettingsScreen() {
               options={[
                 { value: 'light', label: t('settings.theme.light'), emoji: '☀️' },
                 { value: 'dark', label: t('settings.theme.dark'), emoji: '🌙' },
+                // 🎨 v3.9.2: الخيار الثالث — يتبع وضع الجهاز ويتلوّن معه مباشرة
+                { value: 'system', label: t('settings.theme.system'), emoji: '⚙️' },
               ]}
             />
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
@@ -1651,6 +1683,28 @@ export default function SettingsScreen() {
               </Text>
             ) : null}
 
+            {/*
+              🔒 v3.9.2 — مهلة القفل التلقائي: «فوري عند الخلفية» هو الافتراضي الآمن
+              (الغياب في الإعدادات = فوري). كل القيم من `AUTO_LOCK_MODES` وكل النصوص من
+              مفاتيح الترجمة، فلا رقم مكتوب هنا ولا حالة تُحسب يدوياً.
+            */}
+            <Divider />
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
+              {t('security.autoLock.title')}
+            </Text>
+            <Segmented
+              value={normalizeAutoLockMode(db.settings.autoLockMode)}
+              onChange={(value) => updateSettings({ autoLockMode: normalizeAutoLockMode(value) })}
+              options={AUTO_LOCK_MODES.map((mode) => ({
+                value: mode,
+                label: t(AUTO_LOCK_LABEL_KEYS[mode]),
+                emoji: mode === 'immediate' ? '⚡' : '⏱️',
+              }))}
+            />
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
+              {t('security.autoLock.note')}
+            </Text>
+
             <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>{t('security.hideAmounts')}</Text>
             <Segmented
               value={String(db.settings.hideAmounts === true)}
@@ -1674,75 +1728,33 @@ export default function SettingsScreen() {
                   ? t('security.pin.enabled')
                   : t('security.pin.disabled')}
             </Text>
-            {pinMode === 'idle' ? (
-              <View style={{ ...rowStyle, gap: 8 }}>
+            {/*
+              🔐 v3.9.2: لا حقول رمز داخل هذه الصفحة الطويلة. الضغط على «تعيين/تغيير/إزالة»
+              يفتح نافذة `PINSetupModal` متمركزة في النصف العلوي فوق لوحة الأرقام، فتبقى
+              حقول «الرمز الجديد» و«تأكيد الرمز» وزر «حفظ الرمز» مكشوفة 100% دائماً
+              (كانت اللوحة تغطيها كاملة في لقطتي الميدان 27.png و28.png).
+            */}
+            <View style={{ ...rowStyle, gap: 8 }}>
+              <Btn
+                label={pinSet ? t('security.pin.change') : t('security.pin.set')}
+                variant="soft"
+                style={{ flex: 1, minWidth: 48, minHeight: 48 }}
+                disabled={pinBusy}
+                onPress={() => openPinModal(pinSet ? 'change' : 'set')}
+              />
+              {pinSet ? (
                 <Btn
-                  label={pinSet ? t('security.pin.change') : t('security.pin.set')}
-                  variant="soft"
-                  style={{ flex: 1 }}
+                  label={t('security.pin.remove')}
+                  variant="ghost"
+                  style={{ flex: 1, minWidth: 48, minHeight: 48 }}
                   disabled={pinBusy}
-                  onPress={() => {
-                    setPinMsg('');
-                    setPinMode(pinSet ? 'change' : 'set');
-                  }}
+                  onPress={() => openPinModal('remove')}
                 />
-                {pinSet ? (
-                  <Btn
-                    label={t('security.pin.remove')}
-                    variant="ghost"
-                    style={{ flex: 1 }}
-                    disabled={pinBusy}
-                    onPress={() => {
-                      setPinMsg('');
-                      setPinMode('remove');
-                    }}
-                  />
-                ) : null}
-              </View>
-            ) : (
-              <View style={{ gap: 8 }}>
-                {pinMode !== 'set' ? (
-                  <Field
-                    label={t('security.pin.current')}
-                    value={pinCurrent}
-                    onChangeText={setPinCurrent}
-                    keyboardType="number-pad"
-                    secureTextEntry
-                    maxLength={6}
-                  />
-                ) : null}
-                {pinMode !== 'remove' ? (
-                  <View style={{ gap: 8 }}>
-                    <Field
-                      label={t('security.pin.new')}
-                      value={pinNext}
-                      onChangeText={setPinNext}
-                      keyboardType="number-pad"
-                      secureTextEntry
-                      maxLength={6}
-                      placeholder={t('lock.pinHint')}
-                    />
-                    <Field
-                      label={t('security.pin.confirm')}
-                      value={pinConfirm}
-                      onChangeText={setPinConfirm}
-                      keyboardType="number-pad"
-                      secureTextEntry
-                      maxLength={6}
-                    />
-                  </View>
-                ) : null}
-                <View style={{ ...rowStyle, gap: 8 }}>
-                  <Btn label={t('security.pin.save')} style={{ flex: 1 }} disabled={pinBusy} onPress={submitPin} />
-                  <Btn
-                    label={t('common.cancel')}
-                    variant="soft"
-                    style={{ flex: 1 }}
-                    onPress={cancelPinForm}
-                  />
-                </View>
-              </View>
-            )}
+              ) : null}
+            </View>
+            <Text style={{ color: theme.muted, fontSize: 10.5, lineHeight: 16, textAlign: alignText, writingDirection: writingDir }}>
+              {t('security.pin.modalHint')}
+            </Text>
             {pinMsg ? (
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{pinMsg}</Text>
             ) : null}
@@ -2348,11 +2360,12 @@ export default function SettingsScreen() {
             <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
               {t('export.note')}
             </Text>
-            <Btn label={t('export.pdfMonth')} onPress={() => void exportMonthlyPdfQuietly()} />
+            {/* v3.9.2: المعاينة أولاً — لا ملف يُكتب قبل قرار المستخدم */}
+            <Btn label={t('export.pdfMonth')} onPress={openMonthlyPdfPreview} />
             <Btn
               label={t('export.csvAll')}
               variant="soft"
-              onPress={() => void exportCsvQuietly()}
+              onPress={openCsvPreview}
             />
             {exportMsg ? (
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
@@ -2730,6 +2743,34 @@ export default function SettingsScreen() {
           />
         </View>
       ) : null}
+      {/*
+        🔐 نافذة الرمز المركّزة (v3.9.2) — الحقول وزر الحفظ فوق لوحة الأرقام دائماً.
+        تُركَّب مرة واحدة هنا، وتُفتح من أزرار «تعيين/تغيير/إزالة» أو من تفعيل القفل
+        بلا رمز. النجاح يمرّ إلى `finishPinModal`، والإغلاق عبر `closePinModal`.
+      */}
+      <PINSetupModal
+        visible={pinModal !== 'none'}
+        mode={pinModal === 'none' ? 'set' : pinModal}
+        onClose={closePinModal}
+        onDone={(mode) => void finishPinModal(mode)}
+      />
+      {/*
+        👁️ v3.9.2 — معاينة التصدير قبل أي كتابة: تقرير الشهر وCSV كل الحركات يمرّان
+        من هذه النافذة وحدها. زر الإجراء يقول «حفظ» لأن المسار هادئ (مجلد محفظتي)،
+        ولا يُنشأ ملف قبل الضغط عليه.
+      */}
+      <ReportPreviewModal
+        visible={exportPreview !== null}
+        title={exportPreview?.title ?? ''}
+        html={exportPreview?.html ?? ''}
+        previewText={exportPreview?.text}
+        summary={exportPreview?.summary}
+        hideAmounts={db.settings.hideAmounts === true}
+        actionLabel={t('reportPreview.save')}
+        actionIcon="💾"
+        onShare={saveExportPreview}
+        onClose={() => setExportPreview(null)}
+      />
       </View>
     </ResponsiveNavigation>
   );

@@ -3,7 +3,7 @@ import { I18nManager } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setMoneyLocale } from '../money';
 import { setTranslateLocale } from './translate';
-import { adoptLanguagePrefs } from '../language-prefs';
+import { adoptLanguagePrefs, hydrateLanguagePrefs, persistLanguageChoice } from '../language-prefs';
 import ar from './ar.json';
 import en from './en.json';
 
@@ -39,12 +39,22 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const isRTL = locale === 'ar';
 
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((saved) => {
-        if (saved === 'ar' || saved === 'en') setLocaleState(saved);
-        else setLocaleState('ar'); // العربية افتراضياً عند أول تشغيل
+    /**
+     * 🈯 v3.9.2 — اللغة الأولى تُكتشف تلقائياً من الجهاز عبر `hydrateLanguagePrefs`
+     * (عربية إذا كانت لغة النظام عربية، وإنجليزية لغيرها) وتُثبَّت فوراً، فلا نافذة
+     * سؤال لغة عند أول تشغيل ولا بعد اختيار يدوي. الافتراضي الاحتياطي يبقى العربية.
+     */
+    let alive = true;
+    hydrateLanguagePrefs()
+      .then((prefs) => {
+        if (alive) setLocaleState(prefs.locale);
       })
-      .catch(() => setLocaleState('ar'));
+      .catch(() => {
+        if (alive) setLocaleState('ar');
+      });
+    return () => {
+      alive = false;
+    };
   }, []);
 
   /**
@@ -73,7 +83,13 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     setLocaleState(next);
     // v3.9.1: اللغة تُزامَن مع الذاكرة العالمية كي ترثها أي مساحة جديدة/مقروءة
     adoptLanguagePrefs(next);
-    AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
+    /**
+     * 🈯 v3.9.2: الحفظ الدائم الفوري — تُكتب اللغة وعلم الاختيار **معاً** في
+     * التخزين الدائم قبل أي انتقال، فتبقى كما اختارها المستخدم بعد الإغلاق
+     * الكامل (`Force Close`) والإقلاع البارد. لا انتظار: الكتابة تبدأ فوراً.
+     */
+    void persistLanguageChoice(next).catch(() => undefined);
+    AsyncStorage.setItem(STORAGE_KEY, next).catch(() => undefined);
   };
 
   const value = useMemo<I18nValue>(() => {

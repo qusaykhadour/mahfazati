@@ -18,6 +18,7 @@ import {
 import { RateCard } from '../components/RateCard';
 import { RoyalBalanceCard } from '../components/RoyalBalanceCard';
 import { QuickTemplatesBar } from '../components/QuickTemplatesBar';
+import { CollapsibleSection } from '../components/CollapsibleSection';
 import { getContentMaxWidth } from '../theme/design-tokens';
 import { budgetRows } from '../lib/selectors';
 import { recurringDue } from '../lib/recurring';
@@ -73,7 +74,9 @@ function LinkPill({
       accessibilityRole="button"
       accessibilityLabel={label}
       style={({ pressed }) => ({
-        minHeight: 40,
+        // 🎯 v3.9.2: هدف لمس 48dp (كان 40) حسب معيار Google Play
+        minHeight: 48,
+        minWidth: 48,
         justifyContent: 'center',
         paddingVertical: 9,
         paddingHorizontal: 12,
@@ -214,6 +217,8 @@ function QuickAction({
           alignItems: 'center',
           gap: 7,
           paddingVertical: 13,
+          // 🎯 v3.9.2: هدف لمس لا يقلّ عن 48dp في كل الاتجاهات
+          minHeight: 48,
           borderRadius: 18,
           backgroundColor: theme.card,
           borderWidth: 1,
@@ -256,11 +261,52 @@ export default function HomeScreen() {
   const { rowStyle, textStyle } = useAppLayout();
   const alignText = textStyle.textAlign;
   const writingDirection = textStyle.writingDirection;
-  const { t, locale } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const { db, theme, ready, profileCount } = useStore();
   const { width } = useWindowDimensions();
   const hide = db.settings.hideAmounts === true;
   const contentMaxWidth = getContentMaxWidth(width);
+
+  /**
+   * 🧩 v3.9.2 — حالة الأقسام القابلة للطيّ في الرئيسية.
+   *
+   * المصدر الوحيد `settings.homeSectionsCollapsed`؛ والغياب = **مطويّ** (الوضع
+   * النظيف المرتّب)، فالمستخدم القديم يفتح الرئيسية مرتبة بلا ترحيل. كل طيّ يُكتب
+   * في الإعدادات فوراً، فيبقى كما اختاره المستخدم بعد إعادة التشغيل.
+   */
+  const { updateSettings, updateSettingsNow } = useStore();
+  const collapsedSections = db.settings.homeSectionsCollapsed ?? {};
+  const detailsCollapsed = collapsedSections.details !== false;
+  const toggleSection = React.useCallback(
+    (id: string) => {
+      const current = db.settings.homeSectionsCollapsed ?? {};
+      updateSettings({ homeSectionsCollapsed: { ...current, [id]: current[id] !== true } });
+    },
+    [db.settings.homeSectionsCollapsed, updateSettings]
+  );
+
+  /**
+   * ☀️🌙 v3.9.2 — تبديل المظهر السريع من الرأس.
+   *
+   * القاعدة: الزر يعرض **الوضع الذي ستنتقل إليه** لا الحالي — في الداكن يظهر ☀️
+   * وفي الفاتح يظهر 🌙. الضغط يكتب تفضيلاً صريحاً (`light`/`dark`) في الإعدادات
+   * الدائمة **قبل** عودة الوعد (`updateSettingsNow`)، فلو أُغلق التطبيق فوراً
+   * يبقى الاختيار محفوظاً ويُرسم به من أول إطار عند الفتح التالي على كل الشاشات
+   * والنوافذ (الثيم يُشتق من المخزن وحده).
+   */
+  const effectiveDark = theme.name === 'dark';
+  const toggleTheme = React.useCallback(() => {
+    const next = effectiveDark ? 'light' : 'dark';
+    void updateSettingsNow({ theme: next }).catch(() => {
+      // فشل الكتابة المتزامنة لا يمنع التغيير في الذاكرة: الحفظ التلقائي يتولّاه
+      updateSettings({ theme: next });
+    });
+  }, [effectiveDark, updateSettings, updateSettingsNow]);
+
+  /** 🈯 تبديل اللغة السريع (ع / EN) — يحفظ اللغة والعلم عالمياً في التخزين الدائم */
+  const toggleLocale = React.useCallback(() => {
+    setLocale(locale === 'ar' ? 'en' : 'ar');
+  }, [locale, setLocale]);
 
   // أول استعمال: توجيه مبكر لشاشة الترحيب — فقط بعد اكتمال التحميل من القرص.
   // نُبعّد فقط عن الرئيسية (onboarding/profiles) ولا نعيد التوجيه إلى '/' أبداً —
@@ -334,7 +380,8 @@ export default function HomeScreen() {
             width: '100%',
             maxWidth: contentMaxWidth > 0 ? contentMaxWidth : undefined,
             alignSelf: 'center',
-            gap: 14,
+            // 🧩 v3.9.2: مساحات تنفّس أوسع بين بطاقات الشاشة الرئيسية (كانت 14)
+            gap: 16,
           }}
         >
         <View style={[rowStyle, { alignItems: 'center', gap: 11 }]}>
@@ -349,14 +396,75 @@ export default function HomeScreen() {
               {t('home.tagline')}
             </Text>
           </View>
+          {/*
+            ☀️🌙 v3.9.2 — تبديل المظهر السريع بجانب تبديل اللغة (ع / EN)، وكلاهما
+            هدف لمس 48×48 مع تسمية وصول تصف **الإجراء** (الوضع الهدف) لا الحالة.
+            الاختيار يُحفظ فوراً في الإعدادات الدائمة ويُطبَّق عالمياً.
+          */}
+          <Pressable
+            onPress={toggleTheme}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={effectiveDark ? t('home.theme.toLight') : t('home.theme.toDark')}
+            accessibilityState={{ selected: effectiveDark }}
+            style={({ pressed }) => ({
+              width: 48,
+              height: 48,
+              minWidth: 48,
+              minHeight: 48,
+              borderRadius: 999,
+              backgroundColor: theme.card,
+              borderWidth: 1,
+              borderColor: theme.cardBorder ?? theme.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Text style={{ fontSize: 18, textAlign: 'center', writingDirection }}>
+              {effectiveDark ? '☀️' : '🌙'}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={toggleLocale}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={locale === 'ar' ? t('home.lang.toEnglish') : t('home.lang.toArabic')}
+            style={({ pressed }) => ({
+              width: 48,
+              height: 48,
+              minWidth: 48,
+              minHeight: 48,
+              borderRadius: 999,
+              backgroundColor: theme.card,
+              borderWidth: 1,
+              borderColor: theme.cardBorder ?? theme.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Text
+              style={{
+                color: theme.primary,
+                fontWeight: '900',
+                fontSize: 12.5,
+                textAlign: 'center',
+                writingDirection: 'ltr',
+              }}
+            >
+              {locale === 'ar' ? 'EN' : 'ع'}
+            </Text>
+          </Pressable>
           <Pressable
             onPress={() => router.push('/settings')}
-            hitSlop={8}
+            hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel={t('settings.title')}
             style={{
-              width: 40,
-              height: 40,
+              // 🎯 v3.9.2: هدف لمس 48dp (كان 40) — ترس الإعدادات أوّل ما يُلمس
+              width: 48,
+              height: 48,
               borderRadius: 999,
               backgroundColor: theme.card,
               borderWidth: 1,
@@ -382,6 +490,8 @@ export default function HomeScreen() {
               gap: 7,
               paddingVertical: 7,
               paddingHorizontal: 12,
+              // 🎯 v3.9.2: شارة «المستخدم · المساحة» هدف لمس كامل (≥ 48dp)
+              minHeight: 48,
               borderRadius: 999,
               backgroundColor: theme.card,
               borderWidth: 1,
@@ -470,6 +580,41 @@ export default function HomeScreen() {
           </View>
         </Card>
 
+        {/*
+          🔔 v3.9.2: تنبيه الديون المستحقة يبقى دائماً في المقدمة (لا يُطوى) لأنه
+          أهمّ ما يحتاج نظرة فورية، ثم تأتي الأقسام التحليلية مطويّةً تحته.
+        */}
+        {debtsDueSoon(db).length > 0 ? (
+          <Pressable onPress={() => router.push('/debts')}>
+            <Card style={{ paddingVertical: 12, borderWidth: 1, borderColor: theme.expense }}>
+              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
+                <Text style={{ fontSize: 16, textAlign: 'center', writingDirection }}>🤝</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection }}>
+                    {t('debts.dueTitle')}
+                  </Text>
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
+                    {debtsDueSoon(db)
+                      .map(({ debt, daysLeft }) => (daysLeft < 0 ? t('debts.overdue', { person: debt.person }) : `${debt.person} · ${t('debts.inDays', { n: daysLeft })}`))
+                      .join(' · ')}
+                  </Text>
+                </View>
+                <Text
+                  style={{
+                    color: theme.primary,
+                    fontWeight: '800',
+                    fontSize: 16,
+                    textAlign: 'center',
+                    writingDirection,
+                  }}
+                >
+                  ‹
+                </Text>
+              </View>
+            </Card>
+          </Pressable>
+        ) : null}
+
         {budgetRows(db).length > 0 ? (
           <Pressable onPress={() => router.push('/budgets')}>
             <Card
@@ -513,6 +658,19 @@ export default function HomeScreen() {
           </Pressable>
         ) : null}
 
+        {/*
+          🧩 v3.9.2 — الأقسام الثانوية (توزيع العملات، صافي الديون، الحركات المتكررة)
+          في بطاقة قابلة للطيّ، مطويّة افتراضياً بترويسة واحدة. الاختيار يُحفظ في
+          `settings.homeSectionsCollapsed` فلا يختلف ما يراه المستخدم عمّا حُفظ.
+        */}
+        <CollapsibleSection
+          id="details"
+          title={t('home.sections.details')}
+          icon="🧩"
+          summary={t('home.sections.detailsSummary')}
+          collapsed={detailsCollapsed}
+          onToggle={() => toggleSection('details')}
+        >
         {currencyExposure(db).rows.length > 0 ? (
           <Card style={{ marginTop: 10 }}>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13.5, textAlign: alignText, writingDirection }}>
@@ -557,37 +715,6 @@ export default function HomeScreen() {
               })}
             </Text>
           </Card>
-        ) : null}
-
-        {debtsDueSoon(db).length > 0 ? (
-          <Pressable onPress={() => router.push('/debts')}>
-            <Card style={{ paddingVertical: 12, marginTop: 10, borderWidth: 1, borderColor: theme.expense }}>
-              <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                <Text style={{ fontSize: 16, textAlign: 'center', writingDirection }}>🤝</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection }}>
-                    {t('debts.dueTitle')}
-                  </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
-                    {debtsDueSoon(db)
-                      .map(({ debt, daysLeft }) => (daysLeft < 0 ? t('debts.overdue', { person: debt.person }) : `${debt.person} · ${t('debts.inDays', { n: daysLeft })}`))
-                      .join(' · ')}
-                  </Text>
-                </View>
-                <Text
-                  style={{
-                    color: theme.primary,
-                    fontWeight: '800',
-                    fontSize: 16,
-                    textAlign: 'center',
-                    writingDirection,
-                  }}
-                >
-                  ‹
-                </Text>
-              </View>
-            </Card>
-          </Pressable>
         ) : null}
 
         {nettingPairs(db).length > 0 ? (
@@ -663,6 +790,8 @@ export default function HomeScreen() {
               </View>
             </Card>
           </Pressable>
+
+        </CollapsibleSection>
 
         <SectionTitle
           right={

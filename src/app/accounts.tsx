@@ -77,7 +77,9 @@ function ActionPill({
       accessibilityRole="button"
       accessibilityLabel={label}
       style={({ pressed }) => ({
-        minHeight: 40,
+        // 🎯 v3.9.2: هدف لمس 48dp (كان 40) — أرشفة/حذف/تعديل حساب
+        minHeight: 48,
+        minWidth: 48,
         justifyContent: 'center',
         paddingVertical: 9,
         paddingHorizontal: 12,

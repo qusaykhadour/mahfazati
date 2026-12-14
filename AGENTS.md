@@ -2,7 +2,8 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 
 ## Current state
 
-- Version `3.9.1`, `versionCode 16` (`app.json` is the single source of truth), release tag `v3.9.0` on `main`; the `v3.9.1` fix bundle is staged locally (see `CHANGELOG.md`).
+- Version `3.9.2`, `versionCode 17` (`app.json` is the single source of truth), release tag `v3.9.1` on `main`; the `v3.9.2` fix bundle is staged locally (see `CHANGELOG.md`).
+- `v3.9.2` is the lock-and-layout fixes release: strict auto-lock (`settings.autoLockMode`, default immediate), a centred `PINSetupModal` above the keypad, one `ReportPreviewModal` gate for every export except the encrypted `.mfz` backup, the `confirmDialog` token palette, and a calmer home screen with collapsible sections.
 - Offline-first personal finance app (`com.mahfazati.app`): expo-router, TypeScript, Hermes, `expo-sqlite` + WAL with field-level encryption (no SQLCipher).
 - RTL/LTR comes from the app language only (`src/lib/rtl.ts`); never call `I18nManager.forceRTL`.
 - The printed **Emergency Recovery Key** (v3.9.0) lives in `src/security/recovery/`: Base32 Crockford, 8 groups × 5 characters with a per-group `mod-37` check, the `MFZREC01` seal, atomic `expo-secure-store` storage, a PIN-only gate and an opt-in yearly reminder. No camera and no QR.

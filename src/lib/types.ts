@@ -1,5 +1,15 @@
 export type Currency = 'SYP' | 'TRY' | 'USD' | 'EUR' | 'CNY';
 
+/** 🔒 v3.9.2 — خيارات مهلة القفل التلقائي (مصدر المنطق: `src/lib/lock-guard.ts`) */
+export type AutoLockMode = 'immediate' | '30s' | '60s' | '5m';
+
+/**
+ * 🎨 v3.9.2 — تفضيل المظهر: اختيار صريح (`light`/`dark`) أو **`system`** الذي يتبع
+ * وضع النظام (فاتح/داكن) لحظة بلحظة. الغياب أو القيمة الفاسدة تُقرأ `system` في
+ * `normalizeThemePreference` (الافتراضي الجديد لكل تثبيت، والاختيار الصريح يبقى كما هو).
+ */
+export type ThemePreference = 'light' | 'dark' | 'system';
+
 /** السوق المعتد في سوريا: parallel = السوق السودا (الموازي)، official = السعر الرسمي (المصرف) */
 export type RateMarket = 'parallel' | 'official';
 
@@ -179,7 +189,12 @@ export interface CurrencyRates {
 }
 
 export interface Settings {
-  theme: 'light' | 'dark';
+  /**
+   * 🎨 v3.9.2 — `system` افتراضي التثبيت الجديد: يتبع وضع الجهاز تلقائياً
+   * (`useColorScheme`)، ويُطبَّق عالمياً على كل الشاشات والنوافذ. اختيار المستخدم
+   * الصريح (`light`/`dark`) يُحفظ كما هو ولا يُغيَّر بأي ترحيل.
+   */
+  theme: ThemePreference;
   /** العملة الأساس للتجميع والتقارير — سوريا: الليرة السورية */
   baseCurrency: Currency;
   /** السوق المعتد للتحويل والتقارير */
@@ -203,6 +218,22 @@ export interface Settings {
    *   `next.rateCardCollapsed = next.rateCardCollapsed !== false;`
    */
   rateCardCollapsed?: boolean;
+  /**
+   * 🧩 v3.9.2 — حالة الأقسام الثانوية القابلة للطيّ في الشاشة الرئيسية.
+   *
+   * المفتاح = معرّف القسم (`details`, `alerts` …)، والقيمة = مطويّ (true) أم متوسّع.
+   * الغياب يعني «مطويّ» لكل قسم ثانوي (الافتراضي النظيف المرتّب)، فالنسخ القديمة
+   * تفتح الشاشة الرئيسية مرتبة بلا أي ترحيل. الاختيار يُحفظ من زر الطيّ نفسه.
+   */
+  homeSectionsCollapsed?: Record<string, boolean>;
+  /**
+   * 🔒 v3.9.2 — مهلة القفل التلقائي: `immediate` | `30s` | `60s` | `5m`.
+   *
+   * الغياب = `immediate` (الافتراضي الآمن): أي خروج حقيقي من الواجهة يُنهي جلسة
+   * التحقق، والعودة تُظهر شاشة القفل فوراً. المنطق كله في `src/lib/lock-guard.ts`
+   * (`resolveAutoLockMs` / `normalizeAutoLockMode`) — لا شاشة تحسب مهلة يدوياً.
+   */
+  autoLockMode?: AutoLockMode;
   /**
    * 🈯 هل اختار المستخدم لغة التطبيق صراحةً في نافذة **أول تشغيل**؟
    *
