@@ -107,6 +107,7 @@ import {
   isRecoveryFlowError,
   isRecoveryHostError,
   isRecoveryStoreError,
+  ensureSpaceKeyRing,
   hasRecoveryKey,
   loadRecoverySlotMetadata,
   loadSpaceKeyRing,
@@ -639,6 +640,11 @@ export default function SettingsScreen() {
   /** جلب الـ`KeyRing` الحي (قراءة فقط) قبل فتح شاشة الإنشاء/التدوير */
   const openRecoverySetup = async (mode: 'provision' | 'rotate') => {
     if (recoveryBusy) return;
+    if (!recoverySpaceId) {
+      // لا معرّف مساحة = لا مفتاح يُقرأ ولا يُنشأ (الفشل مغلق)
+      setRecoveryMsg(t('recovery.keysUnavailable'));
+      return;
+    }
     if (pinSet !== true && !(await hasPinSet().catch(() => false))) {
       // بوابة PIN فقط: بلا رمز مضبوط لا يوجد تحقق ممكن — ولا يُنشأ مفتاح بلا بوابة
       setRecoveryMsg(t('recovery.gate.noPin'));
@@ -649,11 +655,21 @@ export default function SettingsScreen() {
     setRecoveryPinMsg('');
     setRecoveryBusy(true);
     try {
-      const ring = await loadSpaceKeyRing(recoverySpaceId);
+      /**
+       * 🔒 v3.9.3 — `ensureSpaceKeyRing` بدل `loadSpaceKeyRing`:
+       * على جهاز جديد لم تكن مفاتيح المساحة قد وُلّدت بعد (لا حركة تُنشئ التشفير)،
+       * فكانت القراءة الصارمة ترمي `space-keys-unavailable` وتظهر رسالة الخطأ قبل
+       * بوابة PIN — فلا يمكن إنشاء مفتاح طوارئ على تثبيت جديد إطلاقاً.
+       * التهيئة idempotent ولا تُبدّل مفتاحاً قائماً (لا يفقد أي سجل مشفّر).
+       */
+      const ring = await ensureSpaceKeyRing(recoverySpaceId);
       setRecoveryKeyRing(ring);
       setRecoveryPanel(mode);
-    } catch {
-      setRecoveryMsg(t('recovery.loadFailed'));
+    } catch (error) {
+      // رسالة محدّدة: تعذّر تجهيز المفتاح شيء، وتعذّر القراءة شيء آخر
+      setRecoveryMsg(
+        isRecoveryHostError(error) ? t('recovery.keysUnavailable') : t('recovery.loadFailed')
+      );
     } finally {
       setRecoveryBusy(false);
     }
@@ -1207,8 +1223,16 @@ export default function SettingsScreen() {
     );
     const nextPinSet = await hasPinSet().catch(() => false);
     setPinSet(nextPinSet);
-    if (mode === 'set' && lockPinPending) {
-      // اكتمل شرط القفل: صار له وسيلة فتح فعلياً، فيبقى مفعّلاً
+    if (mode === 'set') {
+      /**
+       * 🔒 v3.9.3 — رمز PIN **هو** قفل: من يحفظ رمزاً يفترض أن تطبيقه صار مقفولاً.
+       *
+       * العطل الميداني: زرّ «تعيين الرمز» المستقل كان يحفظ الرمز ويترك
+       * `lockEnabled = false`، فيصير الجهاز برمز مضبوط وقفل معطّل: صفّ القفل يقول
+       * «معطّل»، والقفل التلقائي لا يعمل إطلاقاً (كل منطق `AppState` في `LockGate`
+       * مشروط بـ`enabled`). فيبقى التطبيق مفتوحاً بلا أي رمز بعد الخروج — أسوأ ما
+       * يمكن أن يحدث في تطبيق مالي (لقطات en-phone-dark 94/137، وar-tablet-dark 32–40).
+       */
       setLockPinPending(false);
       updateSettings({ lockEnabled: true });
       setSecurityMsg(lockOnMessage());
@@ -1675,6 +1699,25 @@ export default function SettingsScreen() {
                 { value: 'true', label: t('security.lockEnable'), emoji: '🔒' },
               ]}
             />
+            {/*
+              🔒 v3.9.3 — سطر حالة صريح يقرأ الإعداد المحفوظ وحده (`lockEnabled`)
+              بدل أن يبقى المستخدم يخمّن: في v3.9.2 كان الصفّ يعرض «معطّل» مع رمز
+              PIN مضبوط (لقطة en-phone-dark 94)، والآن الحالة مكتوبة صراحةً ومربوطة
+              بنفس القيمة التي تقرأها بوابة القفل.
+            */}
+            <Text
+              style={{
+                color: db.settings.lockEnabled === true ? theme.primary : theme.expense,
+                fontSize: 11.5,
+                fontWeight: '700',
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              {db.settings.lockEnabled === true
+                ? t('security.lockState.on')
+                : t('security.lockState.off')}
+            </Text>
             {/* صفّ البصمة الثانوي: يظهر فقط عندما تكون البصمة متاحة ومسجّلة معاً
                 (`biometricOffered` من العقد النقي) — ولا يمنع القفل ولا يُشترط له. */}
             {lockAvailability.biometricOffered ? (

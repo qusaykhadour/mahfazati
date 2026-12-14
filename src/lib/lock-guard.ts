@@ -56,6 +56,17 @@ export interface AppStateEventInput {
 export interface AppStateEventDecision {
   /** true = تُهمل الحادثة كلياً (أثناء المصادقة أو في فترة السماح بعدها) */
   ignored: boolean;
+  /**
+   * 🔒 v3.9.3 — الحادثة مُهملة **لكنها خروج حقيقي يجب تذكّره**.
+   *
+   * العطل الميداني الذي أصلحته: كان كل حدث `AppState` خلال فترة السماح (٤ ثوانٍ
+   * بعد نجاح المصادقة) يُهمَل كلياً — بما في ذلك ضغط زر «الرئيسية» الحقيقي.
+   * فيضيع وقت الخروج (`backgroundedAt` يبقى `null`)، وعند العودة بعد ١١ ثانية
+   * لا يجد الحارس غياباً مسجّلاً فيفتح التطبيق **بلا رمز** رغم أن الوضع «فوري
+   * عند الخلفية» و `relock` صحيح. لذلك: نُهمل الحدث عن القفل الآن، ولكن نحتفظ
+   * بوقت الخروج كي تُقرَّر العودة بمدّة الغياب الفعلية.
+   */
+  transient: boolean;
   /** القيمة الجديدة لوقت الخروج (تبقى كما هي عند الإهمال) */
   backgroundedAt: number | null;
   /** true = يجب قفل التطبيق الآن (عودة بعد خمول فعلي طويل) */
@@ -105,6 +116,7 @@ export function shouldRelockAfterReturn(
 export function decideAppStateEvent(input: AppStateEventInput): AppStateEventDecision {
   const ignored: AppStateEventDecision = {
     ignored: true,
+    transient: false,
     backgroundedAt: input.backgroundedAt,
     relock: false,
     realIdleLock: false,
@@ -112,9 +124,24 @@ export function decideAppStateEvent(input: AppStateEventInput): AppStateEventDec
 
   if (!input.enabled) return ignored;
   // الحارس الأساسي: لا إعادة قفل ولا تسجيل خمول خلال المصادقة وفترة السماح
-  if (isBiometricWindow(input.authenticating, input.authEndedAt, input.now)) return ignored;
+  const inAuthWindow = isBiometricWindow(input.authenticating, input.authEndedAt, input.now);
 
   if (input.state === 'active') {
+    /**
+     * 🔒 v3.9.3 — العودة داخل فترة السماح ليست خروجاً حقيقياً: نُهملها ونُصفّر
+     * وقت الخروج (زوج `inactive → active` المتأخر الذي تُوصله أجهزة MIUI بعد نجاح
+     * البصمة). أما العودة **خارج** الفترة فتمرّ بالمسار العادي، وحينها يكون
+     * `backgroundedAt` قد سُجّل فعلاً (ولو كان الخروج داخل الفترة) فيقع القفل.
+     */
+    if (inAuthWindow) {
+      return {
+        ignored: true,
+        transient: true,
+        backgroundedAt: null,
+        relock: false,
+        realIdleLock: false,
+      };
+    }
     const relock = shouldRelockAfterReturn(
       input.backgroundedAt,
       input.now,
@@ -123,6 +150,7 @@ export function decideAppStateEvent(input: AppStateEventInput): AppStateEventDec
     );
     return {
       ignored: false,
+      transient: false,
       // العودة تُصفّر وقت الخروج دائماً، حتى لو لم تكفِ المدة للقفل
       backgroundedAt: null,
       relock,
@@ -130,8 +158,30 @@ export function decideAppStateEvent(input: AppStateEventInput): AppStateEventDec
     };
   }
 
+  /**
+   * 🔒 v3.9.3 — أثناء المصادقة فعلياً (نافذة البصمة مفتوحة) لا نُسجّل شيئاً:
+   * هذه الأحداث هي النافذة النظامية نفسها، وتسجيلها يعني قفلاً زائفاً بعد النجاح.
+   * أما بعد انتهائها (فترة السماح) فالحدث قد يكون خروجاً حقيقياً ⇒ يُسجَّل فقط.
+   */
+  if (input.authenticating) return ignored;
+  if (inAuthWindow) {
+    return {
+      ignored: true,
+      transient: true,
+      backgroundedAt: input.now,
+      relock: false,
+      realIdleLock: false,
+    };
+  }
+
   // inactive / background / unknown: نسجّل وقت الخروج فقط
-  return { ignored: false, backgroundedAt: input.now, relock: false, realIdleLock: false };
+  return {
+    ignored: false,
+    transient: false,
+    backgroundedAt: input.now,
+    relock: false,
+    realIdleLock: false,
+  };
 }
 
 /* ---------- ستارة الخصوصية: قرار العرض وحده، بمعزل تام عن قرار القفل ---------- */

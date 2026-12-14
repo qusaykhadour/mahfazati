@@ -84,10 +84,10 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
   }
 });
 
-/* 3 — versionCode 17 is configured and documented outside the changelog */
-check('android.versionCode is 17 and a non-CHANGELOG doc states it', (problems) => {
-  if (versionCode !== 17) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 17`);
-  const mention = /versionCode[^0-9]{0,12}17\b/;
+/* 3 — versionCode 18 is configured and documented outside the changelog */
+check('android.versionCode is 18 and a non-CHANGELOG doc states it', (problems) => {
+  if (versionCode !== 18) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 18`);
+  const mention = /versionCode[^0-9]{0,12}18\b/;
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
     problems.push('neither SECURITY.md nor README.md states `versionCode` 17');
   }
@@ -377,6 +377,69 @@ if (!store.listing || !store.csv) {
   });
 }
 
+
+/* 13 — الترميز: لا UTF-8 BOM ولا محارف مشوّهة (Mojibake) في أي ملف نصي */
+const TEXT_EXT = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|txt|html|css)$/i;
+/** ملفات ويندوز التي تحتاج BOM فعلاً (PowerShell 5.1) — مستثناة صراحةً */
+const BOM_ALLOWED_EXT = /\.(?:ps1|bat|cmd)$/i;
+/**
+ * بصمة «UTF-8 مقروء كـ Latin-1/cp1252»: بايت تمهيدي عالي (U+00C2, U+00C3,
+ * U+00D0, U+00D1, U+00D8, U+00D9 …) متبوعاً بمحرف في نطاق 0x80–0xFF.
+ * النص السليم — عربياً أو إنجليزياً — لا يحمل تسلسلاً كهذا؛ الأقواس العربية «» و×
+ * لا تُطابق لأن شرطها أن يبدأ التسلسل ببايت تمهيدي.
+ *
+ * ملاحظة مهمة: هذا الملف نفسه لا يحتوي مثالاً حرفياً للمحارف المشوّهة، وإلا كشف نفسه.
+ */
+const MOJIBAKE = /[\u00c2\u00c3\u00d0\u00d1\u00d8\u00d9\u00ce\u00cf\u00e2\u00f0\u00f9][\u0080-\u00ff]/;
+const REPLACEMENT_CHAR = /\ufffd/;
+
+function textFiles() {
+  const files = [];
+  const walk = (absDir) => {
+    if (!fs.existsSync(absDir)) return;
+    for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === '.git') continue;
+      const abs = path.join(absDir, entry.name);
+      if (entry.isDirectory()) walk(abs);
+      else if (entry.isFile() && TEXT_EXT.test(entry.name)) files.push(abs);
+    }
+  };
+  for (const dir of ['src', 'docs', 'scripts']) walk(path.join(ROOT, dir));
+  for (const entry of fs.readdirSync(ROOT, { withFileTypes: true })) {
+    if (!entry.isFile() || !TEXT_EXT.test(entry.name)) continue;
+    if (entry.name === 'package-lock.json') continue;
+    files.push(path.join(ROOT, entry.name));
+  }
+  return files;
+}
+
+check('Every text file is clean UTF-8: no BOM, no mojibake, no replacement characters', (problems) => {
+  const files = textFiles();
+  if (files.length < 50) {
+    problems.push(`only ${files.length} text files found — the encoding sweep scanned nothing`);
+    return;
+  }
+  for (const abs of files) {
+    const rel = path.relative(ROOT, abs).replace(/\\/g, '/');
+    const bytes = fs.readFileSync(abs);
+    if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+      if (!BOM_ALLOWED_EXT.test(abs)) {
+        problems.push(`${rel} starts with a UTF-8 BOM — remove it (a Windows script that needs one is exempt)`);
+      }
+    }
+    const text = bytes.toString('utf8');
+    const mojibake = text.match(MOJIBAKE);
+    if (mojibake) {
+      const line = text.slice(0, mojibake.index).split('\n').length;
+      problems.push(
+        `${rel}:${line} has mojibake — UTF-8 bytes decoded as Latin-1/cp1252 (a high lead byte followed by one in 0x80–0xFF); re-save the file as UTF-8`,
+      );
+    }
+    if (REPLACEMENT_CHAR.test(text)) {
+      problems.push(`${rel} contains U+FFFD — a byte was lost when the file was decoded, re-save it as UTF-8`);
+    }
+  }
+});
 
 /* report */
 let failed = 0;

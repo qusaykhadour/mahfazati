@@ -117,7 +117,18 @@ export default function OnboardingScreen() {
     }
     // `await` بقصد: لا مغادرة للترحيب قبل أن يُطبَّق علم `welcomed` في المخزن
     // (نفس عقد الحفظ في نافذة اللغة الأولى: كتابة ثم انتقال، لا العكس).
-    await updateSettings({ welcomed: true, userName: wantedUser || undefined });
+    /**
+     * 🔒 v3.9.3 — لا نكتب `userName: undefined` أبداً.
+     *
+     * العطل الميداني (لقطة ar-tablet-dark 15/59/80/215): بعد إدخال «QA User» ظلّ
+     * الاسم «User 1» في الرئيسية والمساحات. السبب: تمرير `undefined` إلى
+     * `updateSettings` يحذف الحقل عند الحفظ (JSON يُسقط المفاتيح غير المعرَّفة)،
+     * فيرجع العرض إلى الاسم الافتراضي. الآن: نكتب الاسم فقط إن كان غير فارغ،
+     * وإلا نُبقي المحفوظ كما هو (لا حذف ولا كتابة فوق اسم قائم).
+     */
+    const settingsPatch: { welcomed: true; userName?: string } = { welcomed: true };
+    if (wantedUser) settingsPatch.userName = wantedUser;
+    await updateSettings(settingsPatch);
     router.replace('/');
   };
 

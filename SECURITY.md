@@ -1,7 +1,7 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.9.2 (`versionCode` 17)
+**Version · الإصدار:** 3.9.3 (`versionCode` 18)
 **Contact · التواصل:** qusay.khadoor@gmail.com
 **Last updated · آخر تحديث:** 2026-12-14
 
@@ -304,9 +304,9 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (3.9.2)
+## 10. Security standard · معيار الأمان (3.9.3)
 
-Everything below is what `3.9.2` (`versionCode` 17) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.9.2` adds the **strict auto-lock mode** and the **single preview gate** (see 10.12); `3.9.1` added the **user-level biometric session**, the **themed dialogs**, the **report preview before sharing** and the **user-wide debts/wealth** layer; `3.9.0` added the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path) and nothing else cryptographic: no new primitive is introduced, no new permission is granted and no new network scope is opened. Every `3.8.x` capability (the optional two-factor key envelope, data-extraction rules, the atomic SAF backup writer, the memory-only session cache, the multi-source rate orchestrator and the offline statistical assistant) remains **exactly as written below**, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
+Everything below is what `3.9.3` (`versionCode` 18) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.9.3` closes the **auto-lock grace-window leak** and repairs the **recovery-key provisioning path** on a fresh install (see 10.13); `3.9.2` added the **strict auto-lock mode** and the **single preview gate** (see 10.12); `3.9.1` added the **user-level biometric session**, the **themed dialogs**, the **report preview before sharing** and the **user-wide debts/wealth** layer; `3.9.0` added the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path) and nothing else cryptographic: no new primitive is introduced, no new permission is granted and no new network scope is opened. Every `3.8.x` capability (the optional two-factor key envelope, data-extraction rules, the atomic SAF backup writer, the memory-only session cache, the multi-source rate orchestrator and the offline statistical assistant) remains **exactly as written below**, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 
@@ -374,6 +374,15 @@ Everything below is what `3.9.2` (`versionCode` 17) actually does. The figures a
 - **Tablet layout fixes at `1280×800`**: forms on that width now avoid the keyboard instead of hiding the focused field, and the backup/restore buttons carry gesture-bar-safe padding so no control sits under the system navigation gesture area.
 - **48dp minimum touch targets** for `Chip` and `Segmented` on their smaller axis — the accessibility floor for a fingertip on a tablet, with no visual regression on phones.
 - **Frozen specification `docs/09-recovery-key.md`** (the **Emergency Recovery Key**, target `3.9.0`): a normative, **locked** document only — **no code ships in 3.8.1**. It specifies 160 bits of entropy printed as Base32 Crockford in 8 groups of 5 characters with a mod-37 check digit and automatic Indic-digit normalisation on input, and a wrap of the **same 64-byte KeyRing** into an **independent Recovery Slot** under PBKDF2-HMAC-SHA256 (100,000 iterations) + HKDF-SHA256 that is **not tied to `K_dev`**. `src/lib/crypt.ts`, `src/lib/pin-crypto.ts` and `src/db/sqlite-crypto.ts` stay **frozen and untouched**. Its honest limit, stated in the spec: a printed key is a **physical secret on paper** — anyone who reads it can attempt the unseal, so protection depends on where the paper is kept.
+
+### 10.13 v3.9.3 additions · إضافات 3.9.3 — the auto-lock leak and recovery-key provisioning
+
+`3.9.3` (`versionCode` 18) changes **no cryptographic primitive, no key material, no permission and no storage format**. It repairs two security-relevant behaviours that `3.9.2` shipped broken:
+
+- **The auto-lock grace window no longer swallows a real exit (P0).** `isBiometricWindow` exists so the late `AppState` pair that MIUI emits after a successful biometric prompt cannot trigger a second lock (an infinite prompt loop). That guard was applied to *every* event, including a genuine HOME press within 4 seconds of unlocking: no exit was recorded, so on return the guard saw "no absence" and the wallet came back **with no PIN**. `decideAppStateEvent` in `src/lib/lock-guard.ts` now returns a `transient` decision for that case: the exit time is recorded, nothing locks *yet*, and the return **after** the window relocks. A return *inside* the window keeps the old ignore semantics, so the MIUI loop fix is preserved. Verified by five unit tests.
+- **Saving a PIN now arms the lock.** The standalone "set PIN" button used to store the PIN and leave `lockEnabled = false`; because every `AppState` listener in `LockGate` is gated on `enabled`, the app lock was completely inert while the settings row read "Disabled". A PIN is a lock: `finishPinModal('set')` enables it, and the settings row renders the same stored value the gate reads.
+- **Recovery-key provisioning on a fresh install (P0).** Space keys are generated on the first encrypted write. On a brand-new install the recovery setup ran `loadSpaceKeyRing` *before* any write, which fails closed with `space-keys-unavailable` — so an emergency key could never be created. `ensureSpaceKeyRing` (`src/security/recovery/recovery-host.ts`) calls the public `ensureSpaceCryptoKeys` interface, which is idempotent and never rotates an existing key; the strict read-only `loadSpaceKeyRing` is kept for the recovery-comparison and paper-key test paths. `src/db/sqlite-crypto.ts` is consumed through its public interface and **not edited**.
+- **Untouched:** `src/lib/crypt.ts`, `src/lib/pin-crypto.ts`, `src/db/sqlite-crypto.ts`; no new permission, no new network scope, no new data collection, no camera and no `QR`.
 
 ### 10.12 v3.9.2 additions · إضافات 3.9.2 — lock timing and one export preview gate
 

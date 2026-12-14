@@ -8,7 +8,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-3.9.2-D4AF37?style=flat-square&labelColor=0B0F17)
+![Version](https://img.shields.io/badge/version-3.9.3-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
@@ -19,7 +19,7 @@
 ![License](https://img.shields.io/badge/license-Proprietary_All_Rights_Reserved-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v3.9.2-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Release](https://img.shields.io/badge/release-v3.9.3-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 [![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
 
 <br/>
@@ -41,7 +41,7 @@
 
 <a id="shots"></a>
 
-### 📸 Screenshots · لقطات التطبيق — `v3.9.2`
+### 📸 Screenshots · لقطات التطبيق — `v3.9.3`
 
 <sub>The gallery below is the only screenshot set in this page: the newest real captures (cloud QA run <code>48800091535</code>). The older <code>docs/screenshots-v3/</code> set is no longer shown.</sub>
 
@@ -153,7 +153,18 @@
 
 </details>
 
-### 📦 الإصدار الحالي — 3.9.2 (`versionCode` 17)
+### 📦 الإصدار الحالي — 3.9.3 (`versionCode` 18)
+
+`3.9.3` هو **إصدار إصلاح أعطال الفحص السحابي**: جولة `49306713509` شغّلت خمس شخصيات على محاكيات أجهزة وأصدرت ٢٩ ملاحظة، وهذا الإصدار يعالج كل عطل ثبت سببه في الكود — بلا تغيير في التشفير أو صيغة البيانات أو الصلاحيات، والملفات المجمّدة الثلاثة (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **لم تُمسّ**، وصفر تبعية جديدة وصفر نطاق شبكة جديد.
+
+- **ثغرة القفل التلقائي (P0):** فترة السماح بعد المصادقة كانت تُهمل حدث الخروج الحقيقي كلياً، فلا يُسجَّل غياب وتعود شاشة المحفظة بلا رمز. القرار `transient` في `lock-guard.ts` يسجّل الخروج داخل الفترة ويقفل عند العودة بعدها — مع إبقاء علاج حلقة البصمة على MIUI.
+- **قفل بلا تفعيل (P0):** حفظ رمز `PIN` صار **يُفعّل** قفل التطبيق، وسطر الحالة في الإعدادات يقرأ القيمة الفعلية بدل «معطّل» مع رمز فعّال.
+- **مفتاح استرداد الطوارئ (P0):** `ensureSpaceKeyRing` تُهيّئ مفاتيح المساحة إن لم تكن موجودة، فلا يفشل الإنشاء على أي تثبيت جديد قبل بوابة `PIN`.
+- **التحويل (P0):** زر «حفظ الحركة» في شريط ثابت خارج التمرير (`Screen.footer`) — قابل للوصول على كل المقاسات.
+- **الموازنات (P1):** بطاقة الموازنات ظاهرة دائماً في الرئيسية وتفتح `/budgets` مباشرة؛ لم تعد مخفية حتى توجد موازنة.
+- **الدين والحركة المقسمة والملاحظات (P1/P2):** تجاهل محارف الاتجاه صفرية العرض في المبالغ، زر «+ جزء» بهدف لمس 48dp، حارس نقرة مزدوجة لبطاقة «تفاصيل إضافية»، إشارة `+` صريحة لصافي التقرير، وتحديث هيدر الرئيسية فوراً بعد حذف مساحة.
+
+### 📦 الإصدار السابق — 3.9.2 (`versionCode` 17)
 
 `3.9.2` هو **إصدار إصلاحات القفل والتخطيط**: قفل تلقائي صارم عند الخلفية والإقلاع البارد، ونافذة رمز `PIN` مركّزة فوق لوحة الأرقام، وبوابة معاينة موحّدة لكل مسارات التصدير والمشاركة، وهوية موحّدة لنوافذ التأكيد، وشاشة رئيسية أهدأ. بلا تغيير في التشفير أو صيغة البيانات أو الصلاحيات، والملفات المجمّدة الثلاثة (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **لم تُمسّ**، وصفر تبعية جديدة وصفر نطاق شبكة جديد.
 
@@ -399,7 +410,18 @@ An **proprietary** Android personal-finance app built for the Syrian context: it
 
 </details>
 
-### 📦 Current release — 3.9.2 (`versionCode` 17)
+### 📦 Current release — 3.9.3 (`versionCode` 18)
+
+`3.9.3` is the **cloud-QA fixes release**: run `49306713509` launched five personas on device emulators and produced 29 findings; this release fixes every one whose root cause was proven in the code — with no change to encryption, the data format or permissions. The three frozen files (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) stay **untouched**, with zero new dependency and zero new network scope.
+
+- **Auto-lock leak (P0):** the post-authentication grace window used to ignore the real background event entirely, so no absence was recorded and the wallet came back with no PIN. The new `transient` decision in `lock-guard.ts` records an exit that happens inside the window and relocks on return after it, while the MIUI late-transition pair stays ignored.
+- **Lock without enabling (P0):** saving a `PIN` now **enables** the app lock, and the settings row reads the real stored value instead of "Disabled" next to an active PIN.
+- **Emergency recovery key (P0):** `ensureSpaceKeyRing` provisions the space keys when they do not exist yet, so creation no longer fails on a fresh install before the `PIN` gate.
+- **Transfer (P0):** the "Save movement" button lives in a fixed footer outside the scroll area (`Screen.footer`) and is reachable at every size.
+- **Budgets (P1):** the budgets card is always on the home screen and opens `/budgets` directly; it is no longer hidden until a budget exists.
+- **Debts, split transactions and polish (P1/P2):** zero-width direction marks are stripped from amounts, "+ part" gets a 48dp target, the "More details" card ignores double taps, the report net carries an explicit `+`, and the home header refreshes immediately after a space is deleted.
+
+### 📦 Previous release — 3.9.2 (`versionCode` 17)
 
 `3.9.2` is the **lock-and-layout fixes release**: strict auto-lock on background and cold start, a centred PIN window above the keypad, one preview gate for every export and share path, a unified confirmation-dialog identity, and a calmer home screen. No change to encryption, the data format or permissions; the three frozen files (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) stay **untouched**, with zero new dependency and zero new network scope.
 

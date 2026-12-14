@@ -28,7 +28,7 @@
  *     logged or returned by this module.
  */
 
-import { loadSpaceCryptoKeys } from '../../db/sqlite-crypto';
+import { ensureSpaceCryptoKeys, loadSpaceCryptoKeys } from '../../db/sqlite-crypto';
 import { clearPin, hasPinSet, setPin, validatePinFormat } from '../../lib/pin-crypto';
 
 import { timingSafeEqualBytes } from './bytes';
@@ -74,6 +74,47 @@ export async function loadSpaceKeyRing(spaceId: string): Promise<Uint8Array> {
   let keys;
   try {
     keys = await loadSpaceCryptoKeys(spaceId);
+  } catch {
+    throw new RecoveryHostError('space-keys-unavailable', spaceId);
+  }
+  if (
+    !(keys.enc instanceof Uint8Array) ||
+    !(keys.mac instanceof Uint8Array) ||
+    keys.enc.length !== SPACE_KEY_BYTES ||
+    keys.mac.length !== SPACE_KEY_BYTES
+  ) {
+    throw new RecoveryHostError('space-keys-unavailable', 'unexpected-key-size');
+  }
+  const ring = new Uint8Array(RECOVERY_KEY_RING_BYTES);
+  ring.set(keys.enc, 0);
+  ring.set(keys.mac, SPACE_KEY_BYTES);
+  return ring;
+}
+
+/**
+ * 🔒 v3.9.3 — الـ`KeyRing` الجاهز لإنشاء مفتاح طوارئ، مع **تهيئة** مفاتيح المساحة
+ * إن لم تكن موجودة بعد.
+ *
+ * العطل الميداني: على تثبيت جديد (بلا أي حركة تُنشئ التشفير) لم تكن مفاتيح المساحة
+ * قد وُلّدت بعد، فـ`loadSpaceKeyRing` يرمي `space-keys-unavailable` وتظهر الرسالة
+ * «تعذّر قراءة مفتاح المساحة من مخزن الجهاز» قبل أي بوابة PIN — فلا يمكن إنشاء
+ * مفتاح طوارئ أبداً على جهاز جديد (رصدته ٣ شخصيات: ar-tablet-light، ar-phone-dark،
+ * en-phone-dark).
+ *
+ * التهيئة تستعمل `ensureSpaceCryptoKeys` العامة — نفس المسار الذي يؤسّس مساحة
+ * SQLite — وهي idempotent: تُعيد الموجود ولا تُبدّل مفتاحاً قائماً، فلا يُفقد أي
+ * سجل مشفّر. الملفات المجمّدة لم تُمَسّ: نستهلك واجهتها العامة فقط.
+ *
+ * تبقى `loadSpaceKeyRing` كما هي (قراءة صارمة تفشل بصمت) للمسارات التي يجب ألا
+ * تولّد شيئاً — مقارنة مفتاح مستعاد، واختبار الورقة.
+ */
+export async function ensureSpaceKeyRing(spaceId: string): Promise<Uint8Array> {
+  if (typeof spaceId !== 'string' || !spaceId.trim()) {
+    throw new RecoveryHostError('space-keys-unavailable', 'empty-space-id');
+  }
+  let keys;
+  try {
+    keys = await ensureSpaceCryptoKeys(spaceId);
   } catch {
     throw new RecoveryHostError('space-keys-unavailable', spaceId);
   }

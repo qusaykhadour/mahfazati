@@ -172,6 +172,7 @@ export function Screen({
   padded = true,
   style,
   keyboardAvoiding = false,
+  footer,
 }: {
   children: React.ReactNode;
   scroll?: boolean;
@@ -183,6 +184,16 @@ export function Screen({
    * `behavior="padding"` على أندرويد (mode = resize في app.json) وiOS كما هو متعارف.
    */
   keyboardAvoiding?: boolean;
+  /**
+   * 🔒 v3.9.3 — شريط إجراءات ثابت أسفل الشاشة، خارج منطقة التمرير.
+   *
+   * العطل الميداني (لقطات 104–110 و186–198): زر «حفظ الحركة» في نموذج التحويل كان
+   * يقع تحت حدّ الشاشة، فيحتاج تمريراً لا ينجح دائماً — والتحويل بلا زر حفظ يعني
+   * أن المسار كله مستحيل. الشريط الثابت يجعله قابلاً للوصول دائماً على كل المقاسات،
+   * ويبقى مرئياً فوق لوحة المفاتيح لأن `app.json` يستعمل `softwareKeyboardLayoutMode:
+   * "resize"` فتنكمش النافذة ويبقى الشريط آخر عنصر مرن فيها.
+   */
+  footer?: React.ReactNode;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -215,18 +226,39 @@ export function Screen({
 
   const body = (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
-      {scroll ? (
-        /*
-         * v3.9.1: كل شاشات `Screen` القابلة للتمرير تستعمل الغلاف الموحّد
-         * `AppKeyboardContainer` (KeyboardAvoidingView + ScrollView + المنطقة الآمنة
-         * + تمرير الحقل المركَّز). لذلك لا يوجد بعدها أي `ScrollView` عارٍ في الشاشات.
-         */
-        <AppKeyboardContainer minBottomPadding={bottomPad} extraBottom={0}>
-          {inner}
-        </AppKeyboardContainer>
-      ) : (
-        <View style={{ flex: 1 }}>{inner}</View>
-      )}
+      <View style={{ flex: 1 }}>
+        {scroll ? (
+          /*
+           * v3.9.1: كل شاشات `Screen` القابلة للتمرير تستعمل الغلاف الموحّد
+           * `AppKeyboardContainer` (KeyboardAvoidingView + ScrollView + المنطقة الآمنة
+           * + تمرير الحقل المركَّز). لذلك لا يوجد بعدها أي `ScrollView` عارٍ في الشاشات.
+           */
+          <AppKeyboardContainer minBottomPadding={footer ? 8 : bottomPad} extraBottom={0}>
+            {inner}
+          </AppKeyboardContainer>
+        ) : (
+          <View style={{ flex: 1 }}>{inner}</View>
+        )}
+      </View>
+      {/*
+       * 🔒 v3.9.3 — الشريط الثابت: لا يمرّ مع المحتوى، فلا يمكن أن يخرج عن الشاشة،
+       * ولا يغطي شريط الإيماءات (يحترم `insets.bottom`).
+       */}
+      {footer ? (
+        <View
+          style={{
+            paddingHorizontal: 18,
+            paddingTop: 8,
+            paddingBottom: Math.max(insets.bottom, 12),
+            borderTopWidth: 1,
+            borderTopColor: theme.border,
+            backgroundColor: theme.bg,
+            gap: 8,
+          }}
+        >
+          {footer}
+        </View>
+      ) : null}
     </View>
   );
 

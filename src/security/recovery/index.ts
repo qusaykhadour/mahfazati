@@ -148,6 +148,7 @@ export {
 export {
   RecoveryHostError,
   applyRecoveredSpaceKeyAndPin,
+  ensureSpaceKeyRing,
   hasRecoveryGatePin,
   isRecoveryHostError,
   loadSpaceKeyRing,

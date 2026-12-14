@@ -371,7 +371,42 @@ export function TxForm({
 
   return (
     // v3.8.1: keyboardAvoiding — زر الحفظ يبقى مرئياً فوق الكيبورد/شريط الإيماءات
-    <Screen keyboardAvoiding>
+    /*
+     * 🔒 v3.9.3 — الشريط الثابت: زر الحفظ (وبيان الخطأ) خارج منطقة التمرير.
+     * في v3.9.2 كان زر «حفظ الحركة» آخر عنصر داخل المحتوى، فيقع تحت حدّ الشاشة في
+     * نموذج التحويل على الهاتف (y≈2399/2400) وعلى التابلت (تحت 1600px)، وكان
+     * تمرير النموذج لا ينجح دائماً ⇒ التحويل مستحيل (لقطات 104–110، 186–198).
+     */
+    <Screen
+      keyboardAvoiding
+      footer={
+        <>
+          {error ? (
+            <Text
+              style={{
+                color: theme.expense,
+                fontSize: 12.5,
+                fontWeight: '700',
+                ...textStyle,
+              }}
+            >
+              {error}
+            </Text>
+          ) : null}
+          {splitActive && !splitValid ? (
+            <Text style={{ color: theme.expense, fontSize: 11.5, ...textStyle }}>
+              {t('split.mismatch')}
+            </Text>
+          ) : null}
+          <Btn
+            label={initial ? t('tx.saveEdit') : t('tx.save')}
+            onPress={onSave}
+            // تقسيم غير مطابق/بجزء غير موجب يعطّل الحفظ (نفس الشرط مفروض داخل onSave)
+            disabled={!splitValid}
+          />
+        </>
+      }
+    >
       <BackBar title={initial ? t('tx.editTitle') : t('tx.newTitle')} onBack={() => router.back()} />
 
       <Segmented
@@ -560,7 +595,18 @@ export function TxForm({
                   </View>
                 ))}
 
-                <Btn small variant="soft" icon="➕" label={t('split.add')} onPress={addSplitRow} />
+                    {/*
+                      🔒 v3.9.3 — «+ جزء» كان زراً صغيراً (هدف لمس ضيّق) فتُفوَّت
+                      النقرة ويُظنّ أن الإضافة لا تعمل (لقطات en-phone-dark 142–147).
+                      صار بعرض كامل وارتفاع ≥48dp، ويُضيف صفاً فارغاً جاهزاً للكتابة.
+                    */}
+                    <Btn
+                      variant="soft"
+                      icon="➕"
+                      label={t('split.add')}
+                      onPress={addSplitRow}
+                      style={{ minHeight: 48, alignSelf: 'stretch' }}
+                    />
 
                 <View style={{ gap: 4 }}>
                   <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>
@@ -648,26 +694,6 @@ export function TxForm({
       {initial ? (
         <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
           {t('tx.dated', { date: new Date(date).toLocaleDateString(locale) })}
-        </Text>
-      ) : null}
-
-      {error ? (
-        <Card style={{ backgroundColor: theme.expenseSoft, borderColor: theme.expense }}>
-          <Text style={{ color: theme.expense, fontSize: 13, ...textStyle, fontWeight: '700' }}>
-            {error}
-          </Text>
-        </Card>
-      ) : null}
-
-      <Btn
-        label={initial ? t('tx.saveEdit') : t('tx.save')}
-        onPress={onSave}
-        // تقسيم غير مطابق/بجزء غير موجب يعطّل الحفظ (نفس الشرط مفروض داخل onSave)
-        disabled={!splitValid}
-      />
-      {splitActive && !splitValid ? (
-        <Text style={{ color: theme.expense, fontSize: 11.5, ...textStyle }}>
-          {t('split.mismatch')}
         </Text>
       ) : null}
 

@@ -48,14 +48,31 @@ export function CollapsibleSection({
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
   const contentId = `collapsible-${id}`;
+  /**
+   * 🔒 v3.9.3 — نقرة واحدة = تبديل واحد.
+   *
+   * العطل الميداني (لقطات ar-phone-light 132–136 وen-phone-dark 86–88): الترويسة
+   * أحياناً «لا تفتح». السبب المرجَّح أن نقرتين متقاربتين (أو إعادة إرسال اللمسة بعد
+   * تمرير بسيط) تُنفّذ `onToggle` مرتين، فالحالة تُحفظ ثم تُعاد إلى ما كانت عليه
+   * فيرى المستخدم بطاقة «لا تتغيّر». الحارس يحوّل أي نقرتين خلال ٣٥٠ مللي إلى نقرة واحدة.
+   */
+  const lastToggleRef = React.useRef(0);
+  const handleToggle = React.useCallback(() => {
+    const now = Date.now();
+    if (now - lastToggleRef.current < 350) return;
+    lastToggleRef.current = now;
+    onToggle();
+  }, [onToggle]);
 
   return (
     <Card style={[{ gap: 8 }, style]}>
       <Pressable
-        onPress={onToggle}
+        onPress={handleToggle}
         accessibilityRole="button"
         accessibilityState={{ expanded: !collapsed }}
         accessibilityHint={title}
+        // هدف لمس أوسع عمودياً بلا تغيير الشكل: الترويسة قد تقع قرب شريط الإيماءات
+        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
         style={({ pressed }) => ({
           ...rowStyle,
           alignItems: 'center',

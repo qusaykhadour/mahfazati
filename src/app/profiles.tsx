@@ -79,7 +79,8 @@ export default function SpacesScreen() {
   const writingDir = textStyle.writingDirection;
   const { t } = useI18n();
   const theme = useTheme();
-  const { switchProfile, updateSettings } = useStore();
+  // v3.9.3: `reloadActiveProfile` تحدّث عدّاد المساحات بعد الحذف (هيدر الرئيسية)
+  const { switchProfile, updateSettings, reloadActiveProfile } = useStore();
 
   const [user, setUser] = useState<UserMeta | null>(null);
   const [spaces, setSpaces] = useState<ProfileMeta[]>([]);
@@ -211,6 +212,15 @@ export default function SpacesScreen() {
         await switchProfile(other.id);
       }
       await deleteSpace(space.id);
+      /**
+       * 🔒 v3.9.3 — بعد الحذف نُحدّث عدّاد المساحات في المتجر.
+       *
+       * العطل الميداني (لقطات en-phone-dark 169–170): هيدر الرئيسية ظلّ يقول
+       * «٢ مساحة» بعد حذف مساحة غير نشِطة، لأن `switchProfile` لم يُستدعَ في هذه
+       * الحالة (المساحة المحذوفة ليست النشِطة) فلا يتغيّر `profileCount`، وهو
+       * المصدر الوحيد لتحديث شارة «المستخدم · المساحة» وبطاقة الثروة.
+       */
+      await reloadActiveProfile();
       await reload();
     } catch (error) {
       void requestNotice(t('profiles.switchFailed'), { title: t('spaces.title'), icon: '⚠️' });

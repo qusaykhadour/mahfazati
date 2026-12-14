@@ -46,9 +46,19 @@ export function currencySymbolOf(code: Currency, locale: 'ar' | 'en' = moneyLoca
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 
+/**
+ * محارف اتجاه/عرض صفرية العرض: علامات RTL/LTR التي تُدرجها لوحات المفاتيح العربية
+ * أو النسخ من تطبيق آخر داخل الحقل. `Number()` يرفض النص الذي يحملها فيرجع `NaN`،
+ * فيُرفض مبلغ صحيح برسالة «أدخل المبلغ» — وهذا عطل v3.9.2 الميداني في نموذج الدين
+ * (`أدخل مبلغ الدين` مع 50,000 ظاهر في الحقل).
+ */
+const INVISIBLE_MARKS = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+
 /** يحوّل الأرقام العربية/الفارسية والفاصلة العربية إلى صيغة يقرأها Number */
 export function normalizeDigits(input: string): string {
+  if (typeof input !== 'string') return '';
   return input
+    .replace(INVISIBLE_MARKS, '')
     .replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)))
     .replace(/[۰-۹]/g, (d) => String(FA_DIGITS.indexOf(d)))
     .replace(/٫/g, '.')

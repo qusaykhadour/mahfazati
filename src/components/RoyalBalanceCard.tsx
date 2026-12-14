@@ -250,7 +250,13 @@ const MAX_CHIPS = 3;
  * `compact` يقلّص الحشو وحجم الرقم فقط (استخدام اختياري داخل الشاشات المزدحمة).
  */
 export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
-  const { db, updateSettings } = useStore();
+  /**
+   * 🔒 v3.9.3 — `profileCount` أُضيف كاعتماد: حذف مساحة غير نشِطة لا يغيّر `db`
+   * (نطاق المساحة النشِطة كما هو)، فكانت البطاقة تُبقي «٢ مساحة» وملخّص ثروة
+   * المستخدم من قراءة قديمة. تغيّر العدد يُعيد القراءة الآن (لقطات en-phone-dark
+   * 169–170: الهيدر يقول «٢ مساحة» بعد حذف مساحة).
+   */
+  const { db, updateSettings, profileCount } = useStore();
   const label = useFallbackLabel();
   /**
    * 💰 ملخّص ثروة **المستخدم** عبر كل مساحاته + صافي ديونه (v3.9.1).
@@ -269,7 +275,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
     return () => {
       alive = false;
     };
-  }, [db]);
+  }, [db, profileCount]);
   const theme = useTheme();
 
   /**

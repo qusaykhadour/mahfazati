@@ -73,6 +73,17 @@ function money(db: DB, minor: number, cur: Parameters<typeof formatMoney>[1]): s
   return formatMoney(minor, cur, { hidden: db.settings.hideAmounts === true });
 }
 
+/**
+ * 🔒 v3.9.3 — مبلغ الصافي بإشارة صريحة.
+ *
+ * الرئيسية تطبع `+475,000` (بإشارة) بينما تقرير الشهر يطبع `475,000` بلا إشارة
+ * (لقطة en-phone-dark 131): نفس الرقم بشكلين في مستند مالي = لبس. الآن المستند
+ * يتبع نفس القاعدة: الموجب يُسبق `+`، والسالب `-`، والصفر بلا إشارة.
+ */
+function moneySigned(db: DB, minor: number, cur: Parameters<typeof formatMoney>[1]): string {
+  return formatMoney(minor, cur, { hidden: db.settings.hideAmounts === true, sign: true });
+}
+
 /** HTML بسيط يُحوَّل PDF عبر expo-print */
 export function monthlyReportHtml(db: DB, month: string): string {
   const r = monthlyReport(db, month);
@@ -99,7 +110,7 @@ export function monthlyReportHtml(db: DB, month: string): string {
   <div class="cards">
     <div class="card"><div>دخل</div><div class="v">${money(db, r.incomeSypMinor, 'SYP')}</div></div>
     <div class="card"><div>مصروف</div><div class="v">${money(db, r.expenseSypMinor, 'SYP')}</div></div>
-    <div class="card"><div>الصافي</div><div class="v">${money(db, r.netSypMinor, 'SYP')}</div></div>
+<div class="card"><div>الصافي</div><div class="v">${moneySigned(db, r.netSypMinor, 'SYP')}</div></div>
   </div>
   <table><thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>الحساب</th><th>التصنيف</th><th>ملاحظة</th></tr></thead>
   <tbody>${rows || '<tr><td colspan="6">لا حركات</td></tr>'}</tbody></table>
@@ -252,9 +263,9 @@ function safeMinor(minor: number): number {
 }
 
 /** مبلغ منسّق — رمز العملة من formatMoney، وأقنعة عند الإخفاء */
-function pdfAmount(minor: number, currency: Currency, hidden: boolean): string {
+function pdfAmount(minor: number, currency: Currency, hidden: boolean, sign = false): string {
   if (hidden) return '••••';
-  return formatMoney(safeMinor(minor), currency);
+  return formatMoney(safeMinor(minor), currency, sign ? { sign: true } : undefined);
 }
 
 /** اسم العملة بلغة المستند */
@@ -746,7 +757,7 @@ export function monthlyStatementHtml(db: DB, month: string, opts?: PdfOptions): 
     pdfAmount(report.expenseSypMinor, 'SYP', hidden),
   )}</div></div>
 <div class="card net"><div class="k">${escapeHtml(txt('net', locale))}</div><div class="v">${escapeHtml(
-    pdfAmount(report.netSypMinor, 'SYP', hidden),
+    pdfAmount(report.netSypMinor, 'SYP', hidden, true),
   )}</div></div>
 </div>
 <div class="totalBox"><span>${escapeHtml(txt('txCount', locale))}</span><b>${report.txCount}</b></div>

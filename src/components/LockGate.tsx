@@ -960,8 +960,22 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         authEndedAt: authEndedAtRef.current,
         backgroundedAt: backgroundedAtRef.current,
       });
-      // أثناء المصادقة أو في فترة السماح: لا إعادة قفل ولا تسجيل خمول إطلاقاً
-      if (decision.ignored) return;
+      /**
+       * أثناء المصادقة: لا إعادة قفل ولا تسجيل خمول إطلاقاً.
+       *
+       * 🔒 v3.9.3 — لكن حدثاً مُهمَلاً يحمل `transient` هو **خروج حقيقي** وقع داخل
+       * فترة السماح (زر «الرئيسية» مباشرة بعد الفتح): نُسجّل وقته بلا أي قفل الآن،
+       * فإذا رجع المستخدم بعد انتهاء الفترة يجد القرار غياباً فعلياً فيقفل فوراً.
+       * كان الرجوع هنا مبكراً يُلغي تسجيل الخروج، فيُرجع التطبيق مفتوحاً بلا رمز
+       * عند العودة — وهو عطل v3.9.2 الميداني (لقطات 21، 32، 128، 218).
+       */
+      if (decision.ignored) {
+        if (decision.transient) {
+          backgroundedAtRef.current = decision.backgroundedAt;
+          if (decision.backgroundedAt != null) trace('EXIT_IN_GRACE');
+        }
+        return;
+      }
       // تتبّع الواجهة: تُستعمل لمنع أي نافذة بصمة تُطلق والتطبيق في الخلفية
       appActiveRef.current = state === 'active';
       // v3.9.1: خروج حقيقي من الواجهة (خارج نافذة البصمة/فترة السماح) يُصفّر جلسة

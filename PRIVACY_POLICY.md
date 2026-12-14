@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.9.2 (`versionCode` 17)
+**الإصدار · Version:** 3.9.3 (`versionCode` 18)
 **تاريخ السريان · Effective date:** 2026-12-12
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -268,6 +268,16 @@ profileId / profileName / exportedAt
 - **بوابة `PIN` فقط**: التوليد والتدوير والإبطال تُرفض بلا رمز صحيح صريح، ولا بصمة في أي مسار من مسارات المفتاح. وتذكير الاختبار السنوي **اختياري ومطفأ افتراضياً**، وداخل التطبيق فقط — **لا إشعار نظام خارجي**.
 - **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
 - الإصدار المعلن في `app.json` و`package.json`: **3.9.0**، و`versionCode` **15**.
+
+### ٢٥. ما تغيّر في 3.9.3 — إصلاح أعطال الفحص، ولا بيانات جديدة ولا صلاحية جديدة
+
+هذا إصدار **إصلاح أعطال**: لا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد يُجمع، ولا خادم ولا مزامنة ولا حساب. إجابات نموذج «أمان البيانات» تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**. وما يراه المستخدم:
+
+- **القفل التلقائي يُغلق فعلاً عند العودة:** لا بيانات جديدة — التغيير في **متى** يُسجَّل الخروج فقط. كان حدث الخروج يقع داخل فترة سماح قصيرة بعد الفتح فيُهمل، فيعود التطبيق مفتوحاً بلا رمز. الآن يُسجَّل الخروج وتُقفل المحفظة عند العودة.
+- **رمز `PIN` يُفعّل القفل:** حفظ الرمز صار يُفعّل القفل معه، فلا يبقى جهاز برمز مضبوط وقفل معطّل. لا سرّ جديد ولا تغيير في صيغة تخزين أي بيانات مالية.
+- **مفتاح استرداد الطوارئ على جهاز جديد:** مفاتيح المساحة تُهيَّأ إن لم تكن موجودة عند إنشاء المفتاح الورقي. هذه **مفاتيح تشفير محلية** كانت تُولَّد تلقائياً عند أول كتابة أصلاً — لم تُضف بيانات ولا صلاحية، ولم تُبدَّل أي مفاتيح قائمة.
+- **الواجهة:** شريط حفظ ثابت في نموذج التحويل، ومدخل دائم للموازنات، وقبول المبالغ المنسّقة ومحارف الاتجاه المخفية، وإشارة `+` لصافي التقرير، وتحديث هيدر الرئيسية بعد حذف مساحة — كلها **عرض/إدخال فقط**، بلا كاميرا ولا ميكروفون ولا صور وبلا أي ملف صريح جديد.
+- الإصدار المعلن في `app.json` و`package.json`: **3.9.3**، و`versionCode` **18**.
 
 ### ٢٤. ما تغيّر في 3.9.2 — إصلاحات استخدام فقط، ولا بيانات جديدة ولا صلاحية جديدة
 
@@ -541,6 +551,16 @@ This is a **local recovery feature** release: no new permission, no new network 
 - **PIN-only gate**: provisioning, rotation and revocation are refused without an explicit correct PIN, and biometrics are absent from every path of the key. The yearly test reminder is **opt-in and off by default**, and it lives **inside the app only** — never an external system notification.
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
 - Declared version in `app.json` and `package.json`: **3.9.0**, `versionCode` **15**.
+
+### 24. What changed in 3.9.3 — QA fixes only, no new data and no new permission
+
+This is a **fix release**: no new permission, no new network scope, no new data type collected, no server, no sync and no account. The Play Console data-safety answers stay exactly as written: **nothing collected, nothing shared, no account**. What the user sees:
+
+- **The auto-lock actually locks on return:** no new data — only *when* an exit is recorded changes. The exit used to land inside a short post-unlock grace window and was ignored, so the wallet came back with no PIN. It is now recorded and the wallet locks on return.
+- **Saving a `PIN` arms the lock:** storing the PIN now enables the app lock with it, so no device is left with a PIN set and the lock disabled. No new secret and no change to how any financial data is stored.
+- **The Emergency Recovery Key on a new device:** the space keys are provisioned if they do not exist when the paper key is created. These are **local encryption keys** that were already generated on the first write — no data and no permission were added, and no existing key was rotated.
+- **Interface:** a fixed save bar on the transfer form, an always-visible budgets entry, acceptance of formatted amounts and hidden direction marks, an explicit `+` for the report net, and an immediately refreshed home header after a space is deleted — all **display/input only**, with no camera, microphone or photos, and no new plaintext file.
+- Declared version in `app.json` and `package.json`: **3.9.3**, `versionCode` **18**.
 
 ### 23. What changed in 3.9.2 — usage fixes only, no new data and no new permission
 

@@ -615,8 +615,15 @@ export default function HomeScreen() {
           </Pressable>
         ) : null}
 
-        {budgetRows(db).length > 0 ? (
-          <Pressable onPress={() => router.push('/budgets')}>
+        {/*
+          🔒 v3.9.3 — بطاقة الموازنات ظاهرة **دائماً**.
+          العطل: كان الشرط `budgetRows(db).length > 0` يخفي البطاقة — وهي الطريق
+          الوحيد إلى `/budgets` (لا `router.push('/budgets')` آخر في التطبيق) — فلا
+          يستطيع أي مستخدم جديد إنشاء أول موازنة أبداً: ميزة بلا مدخل (رفعته ٤ شخصيات
+          في تقرير v3.9.2: ar-tablet-dark، ar-tablet-light، ar-phone-dark، en-phone-dark).
+          الآن البطاقة مدخل دائم، وتعرض «أنشئ أول موازنة» عندما لا توجد موازنات.
+        */}
+        <Pressable onPress={() => router.push('/budgets')}>
             <Card
               style={{
                 paddingVertical: 12,
@@ -636,10 +643,12 @@ export default function HomeScreen() {
                     {t('budgets.strip')}
                   </Text>
                   <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
-                    {t('budgets.stripSummary', {
-                      over: budgetRows(db).filter((r) => r.level === 'over').length,
-                      warn: budgetRows(db).filter((r) => r.level === 'warn').length,
-                    })}
+                    {budgetRows(db).length > 0
+                      ? t('budgets.stripSummary', {
+                          over: budgetRows(db).filter((r) => r.level === 'over').length,
+                          warn: budgetRows(db).filter((r) => r.level === 'warn').length,
+                        })
+                      : t('budgets.createEmpty')}
                   </Text>
                 </View>
                 <Text
@@ -656,7 +665,6 @@ export default function HomeScreen() {
               </View>
             </Card>
           </Pressable>
-        ) : null}
 
         {/*
           🧩 v3.9.2 — الأقسام الثانوية (توزيع العملات، صافي الديون، الحركات المتكررة)
