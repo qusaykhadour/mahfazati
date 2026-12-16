@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 3.9.3 (`versionCode` 18)
+**Version · الإصدار:** 4.0.0 (`versionCode` 19)
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**Last updated · آخر تحديث:** 2026-12-14
+**Last updated · آخر تحديث:** 2026-12-16
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -304,9 +304,9 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (3.9.3)
+## 10. Security standard · معيار الأمان (4.0.0)
 
-Everything below is what `3.9.3` (`versionCode` 18) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `3.9.3` closes the **auto-lock grace-window leak** and repairs the **recovery-key provisioning path** on a fresh install (see 10.13); `3.9.2` added the **strict auto-lock mode** and the **single preview gate** (see 10.12); `3.9.1` added the **user-level biometric session**, the **themed dialogs**, the **report preview before sharing** and the **user-wide debts/wealth** layer; `3.9.0` added the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path) and nothing else cryptographic: no new primitive is introduced, no new permission is granted and no new network scope is opened. Every `3.8.x` capability (the optional two-factor key envelope, data-extraction rules, the atomic SAF backup writer, the memory-only session cache, the multi-source rate orchestrator and the offline statistical assistant) remains **exactly as written below**, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
+Everything below is what `4.0.0` (`versionCode` 19) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `4.0.0` adds no cryptographic primitive, key material, permission or network scope; it tightens automatic rate refresh persistence and rejects legacy-scale Syrian rates without rescaling. `3.9.3` closes the **auto-lock grace-window leak** and repairs **recovery-key provisioning** on a fresh install (see 10.13); `3.9.2` added the **strict auto-lock mode** and the **single preview gate** (see 10.12); `3.9.1` added the **user-level biometric session**, the **themed dialogs**, the **report preview before sharing** and the **user-wide debts/wealth** layer; `3.9.0` added the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path). Every `3.8.x` capability remains as documented below, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 
@@ -374,6 +374,14 @@ Everything below is what `3.9.3` (`versionCode` 18) actually does. The figures a
 - **Tablet layout fixes at `1280×800`**: forms on that width now avoid the keyboard instead of hiding the focused field, and the backup/restore buttons carry gesture-bar-safe padding so no control sits under the system navigation gesture area.
 - **48dp minimum touch targets** for `Chip` and `Segmented` on their smaller axis — the accessibility floor for a fingertip on a tablet, with no visual regression on phones.
 - **Frozen specification `docs/09-recovery-key.md`** (the **Emergency Recovery Key**, target `3.9.0`): a normative, **locked** document only — **no code ships in 3.8.1**. It specifies 160 bits of entropy printed as Base32 Crockford in 8 groups of 5 characters with a mod-37 check digit and automatic Indic-digit normalisation on input, and a wrap of the **same 64-byte KeyRing** into an **independent Recovery Slot** under PBKDF2-HMAC-SHA256 (100,000 iterations) + HKDF-SHA256 that is **not tied to `K_dev`**. `src/lib/crypt.ts`, `src/lib/pin-crypto.ts` and `src/db/sqlite-crypto.ts` stay **frozen and untouched**. Its honest limit, stated in the spec: a printed key is a **physical secret on paper** — anyone who reads it can attempt the unseal, so protection depends on where the paper is kept.
+
+### 10.14 v4.0.0 additions · إضافات 4.0.0 — local UI and rate-refresh hardening
+
+`4.0.0` (`versionCode` 19) changes **no cryptographic primitive, key material, permission, stored financial format or network scope**. The three frozen crypto files remain untouched.
+
+- **Persistent automatic-rate lock:** a shared local attempt timestamp is stored before any automatic network request and enforces a 30-minute window across screens and app reloads. If the lock cannot be read or written, the automatic request does not run; a network failure preserves the last valid rates. Manual refresh remains available.
+- **Syrian rate boundary:** legacy-scale `USD/SYP` values at or above `1000` are rejected; old values are not silently divided or rewritten.
+- **No data leaves for the UI changes:** the five-tab navigation, normalized Arabic search, `Inline Accordion` settings and responsive tablet layouts process app data locally.
 
 ### 10.13 v3.9.3 additions · إضافات 3.9.3 — the auto-lock leak and recovery-key provisioning
 

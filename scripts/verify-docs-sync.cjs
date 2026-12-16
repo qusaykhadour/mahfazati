@@ -84,12 +84,12 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
   }
 });
 
-/* 3 — versionCode 18 is configured and documented outside the changelog */
-check('android.versionCode is 18 and a non-CHANGELOG doc states it', (problems) => {
-  if (versionCode !== 18) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 18`);
-  const mention = /versionCode[^0-9]{0,12}18\b/;
+/* 3 — versionCode 19 is configured and documented outside the changelog */
+check('android.versionCode is 19 and a non-CHANGELOG doc states it', (problems) => {
+  if (versionCode !== 19) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 19`);
+  const mention = /versionCode[^0-9]{0,12}19\b/;
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
-    problems.push('neither SECURITY.md nor README.md states `versionCode` 17');
+    problems.push('neither SECURITY.md nor README.md states `versionCode` 19');
   }
 });
 

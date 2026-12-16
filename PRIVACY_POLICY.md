@@ -1,8 +1,8 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 3.9.3 (`versionCode` 18)
-**تاريخ السريان · Effective date:** 2026-12-12
+**الإصدار · Version:** 4.0.0 (`versionCode` 19)
+**تاريخ السريان · Effective date:** 2026-12-16
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
 > هذه الوثيقة هي النصّ الرسمي المعتمد لسياسة الخصوصية في صفحة Google Play. النسخة العربية والإنجليزية متطابقتان في المعنى، وأي تعارض يُحسم بالنصّ العربي.
@@ -268,6 +268,15 @@ profileId / profileName / exportedAt
 - **بوابة `PIN` فقط**: التوليد والتدوير والإبطال تُرفض بلا رمز صحيح صريح، ولا بصمة في أي مسار من مسارات المفتاح. وتذكير الاختبار السنوي **اختياري ومطفأ افتراضياً**، وداخل التطبيق فقط — **لا إشعار نظام خارجي**.
 - **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
 - الإصدار المعلن في `app.json` و`package.json`: **3.9.0**، و`versionCode` **15**.
+
+### ٢٦. ما تغيّر في 4.0.0 — تحسينات محلية، ولا بيانات جديدة ولا صلاحية جديدة
+
+هذا إصدار تحسينات استخدام وتحديث أسعار محلي: لا صلاحية جديدة ولا نطاق شبكة جديد ولا نوع بيانات جديد يُجمع، ولا خادم ولا مزامنة ولا حساب. إجابات نموذج «أمان البيانات» تبقى كما هي: **لا جمع ولا مشاركة ولا حساب**.
+
+- الهوية اللونية والتنقّل ذو التبويبات الخمسة والبحث العربي المطبّع وإعدادات `Inline Accordion` تغييرات عرض ومعالجة محلية؛ لا تُرسل نصوص البحث أو بيانات الحسابات إلى أي جهة.
+- تحديث أسعار الليرة السورية يقبل القيم الجديدة الأقل من `1000` ولا يعيد تحجيم الأسعار القديمة تلقائياً. قفل جلب الأسعار يحفظ وقت المحاولة محلياً قبل الشبكة؛ فشل القفل يمنع الطلب، وفشل الشبكة يبقي آخر الأسعار المحفوظة.
+- حذف المساحة ذري، وتحسينات التابلت تغييرات تخطيط وتفاعل؛ لا تمس مفاتيح التشفير ولا صيغة البيانات المالية.
+- الإصدار المعلن في `app.json` و`package.json`: **4.0.0**، و`versionCode` **19**.
 
 ### ٢٥. ما تغيّر في 3.9.3 — إصلاح أعطال الفحص، ولا بيانات جديدة ولا صلاحية جديدة
 
@@ -551,6 +560,15 @@ This is a **local recovery feature** release: no new permission, no new network 
 - **PIN-only gate**: provisioning, rotation and revocation are refused without an explicit correct PIN, and biometrics are absent from every path of the key. The yearly test reminder is **opt-in and off by default**, and it lives **inside the app only** — never an external system notification.
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
 - Declared version in `app.json` and `package.json`: **3.9.0**, `versionCode` **15**.
+
+### 25. What changed in 4.0.0 — local UX improvements, no new data and no new permission
+
+This is a local usability and rate-update release: no new permission, network scope, data type collected, server, sync or account. The data-safety answers remain **nothing collected, nothing shared, no account**.
+
+- The teal/sapphire identity, five-tab navigation, normalized Arabic search and `Inline Accordion` settings are display and on-device processing changes. Search text and account data are not sent anywhere.
+- Syrian rate updates accept the new values below `1000` and never silently rescale legacy rates. The automatic-refresh lock records each attempt locally before network access; lock-storage failure prevents a request, and network failure preserves the last saved rates.
+- Space deletion is atomic, and tablet improvements affect layout and interaction only; they do not change encryption keys or financial data formats.
+- Declared version in `app.json` and `package.json`: **4.0.0**, `versionCode` **19**.
 
 ### 24. What changed in 3.9.3 — QA fixes only, no new data and no new permission
 

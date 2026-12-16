@@ -8,18 +8,18 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-3.9.3-D4AF37?style=flat-square&labelColor=0B0F17)
+![Version](https://img.shields.io/badge/version-4.0.0-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&labelColor=0B0F17)
 ![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&labelColor=0B0F17)
 ![Expo](https://img.shields.io/badge/Expo_SDK-58-000020?style=flat-square&labelColor=0B0F17)
 ![Encryption](https://img.shields.io/badge/AES--256-Keystore-D4AF37?style=flat-square&labelColor=0B0F17)
 ![Storage](https://img.shields.io/badge/storage-encrypted_SQLite-D4AF37?style=flat-square&labelColor=0B0F17)
-![Tests](https://img.shields.io/badge/tests-1%2C070%2B_passing-3FCE7E?style=flat-square&labelColor=0B0F17)
+![Tests](https://img.shields.io/badge/tests-1%2C565%2B_passing-3FCE7E?style=flat-square&labelColor=0B0F17)
 ![Privacy](https://img.shields.io/badge/data_collected-none-3FCE7E?style=flat-square&labelColor=0B0F17)
 ![License](https://img.shields.io/badge/license-Proprietary_All_Rights_Reserved-D4AF37?style=flat-square&labelColor=0B0F17)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/qusaykhadour/mahfazati/ci.yml?branch=main&style=flat-square&labelColor=0B0F17&label=CI)](https://github.com/qusaykhadour/mahfazati/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v3.9.3-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
+[![Release](https://img.shields.io/badge/release-v4.0.0-D4AF37?style=flat-square&labelColor=0B0F17)](https://github.com/qusaykhadour/mahfazati/releases/latest)
 [![Stars](https://img.shields.io/github/stars/qusaykhadour/mahfazati?style=flat-square&labelColor=0B0F17&color=D4AF37)](https://github.com/qusaykhadour/mahfazati/stargazers)
 
 <br/>
@@ -153,31 +153,30 @@
 
 </details>
 
-### 📦 الإصدار الحالي — 3.9.3 (`versionCode` 18)
+### 📦 الإصدار الحالي — 4.0.0 (`versionCode` 19)
 
-`3.9.3` هو **إصدار إصلاح أعطال الفحص السحابي**: جولة `49306713509` شغّلت خمس شخصيات على محاكيات أجهزة وأصدرت ٢٩ ملاحظة، وهذا الإصدار يعالج كل عطل ثبت سببه في الكود — بلا تغيير في التشفير أو صيغة البيانات أو الصلاحيات، والملفات المجمّدة الثلاثة (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **لم تُمسّ**، وصفر تبعية جديدة وصفر نطاق شبكة جديد.
+`4.0.0` يجمع الهوية الفيروزية والياقوتية وتجديد تجربة الاستخدام: تبويبات الهاتف الخمسة، بحث عربي مطبّع، إعدادات `Inline Accordion`، دعم أسعار الليرة السورية الجديدة، قفل دائم لجلب الأسعار، حذف ذري للمساحات، وتحسينات التابلت. لا تغيير في ملفات التشفير المجمّدة، ولا تبعيات أو صلاحيات أو نطاقات شبكة جديدة.
 
-- **ثغرة القفل التلقائي (P0):** فترة السماح بعد المصادقة كانت تُهمل حدث الخروج الحقيقي كلياً، فلا يُسجَّل غياب وتعود شاشة المحفظة بلا رمز. القرار `transient` في `lock-guard.ts` يسجّل الخروج داخل الفترة ويقفل عند العودة بعدها — مع إبقاء علاج حلقة البصمة على MIUI.
-- **قفل بلا تفعيل (P0):** حفظ رمز `PIN` صار **يُفعّل** قفل التطبيق، وسطر الحالة في الإعدادات يقرأ القيمة الفعلية بدل «معطّل» مع رمز فعّال.
-- **مفتاح استرداد الطوارئ (P0):** `ensureSpaceKeyRing` تُهيّئ مفاتيح المساحة إن لم تكن موجودة، فلا يفشل الإنشاء على أي تثبيت جديد قبل بوابة `PIN`.
-- **التحويل (P0):** زر «حفظ الحركة» في شريط ثابت خارج التمرير (`Screen.footer`) — قابل للوصول على كل المقاسات.
-- **الموازنات (P1):** بطاقة الموازنات ظاهرة دائماً في الرئيسية وتفتح `/budgets` مباشرة؛ لم تعد مخفية حتى توجد موازنة.
-- **الدين والحركة المقسمة والملاحظات (P1/P2):** تجاهل محارف الاتجاه صفرية العرض في المبالغ، زر «+ جزء» بهدف لمس 48dp، حارس نقرة مزدوجة لبطاقة «تفاصيل إضافية»، إشارة `+` صريحة لصافي التقرير، وتحديث هيدر الرئيسية فوراً بعد حذف مساحة.
+- **ألوان Royal Teal/Sapphire** موحّدة بين الشاشات والبطاقات والأزرار.
+- **التبويبات الخمسة** ظاهرة الاسم في الشريط السفلي، مع شريط ملائم للتابلت.
+- **البحث العربي** يطبع النص والحروف والأرقام محلياً قبل المطابقة.
+- **الإعدادات** تستخدم أقسام `Inline Accordion` قابلة للفتح ضمن الصفحة.
+- **أسعار الصرف** تقبل الليرة السورية الجديدة فقط تحت `1000`، وتمنع إعادة تحجيم السعر القديم تلقائياً؛ محاولات الجلب التلقائي مؤمّنة بقفل دائم كل 30 دقيقة.
+- **حذف المساحة** ذري، ويُبقي التطبيق في الواجهة ما دامت مساحة أخرى موجودة.
+- **التابلت** يحصل على نماذج وتذييلات وأهداف لمس أكثر قابلية للاستخدام.
 
-### 📦 الإصدار السابق — 3.9.2 (`versionCode` 17)
+### 📦 إصدار سابق — 3.9.3 (`versionCode` 18)
 
-`3.9.2` هو **إصدار إصلاحات القفل والتخطيط**: قفل تلقائي صارم عند الخلفية والإقلاع البارد، ونافذة رمز `PIN` مركّزة فوق لوحة الأرقام، وبوابة معاينة موحّدة لكل مسارات التصدير والمشاركة، وهوية موحّدة لنوافذ التأكيد، وشاشة رئيسية أهدأ. بلا تغيير في التشفير أو صيغة البيانات أو الصلاحيات، والملفات المجمّدة الثلاثة (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **لم تُمسّ**، وصفر تبعية جديدة وصفر نطاق شبكة جديد.
+`3.9.3` هو **إصدار إصلاح أعطال الفحص السحابي**: جولة `49306713509` أصدرت ٢٩ ملاحظة، وعولجت الأعطال التي ثبت سببها في الكود — بلا تغيير في التشفير أو صيغة البيانات أو الصلاحيات، والملفات المجمّدة الثلاثة (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **لم تُمسّ**، وصفر تبعية جديدة وصفر نطاق شبكة جديد.
 
-- **قفل تلقائي صارم:** `settings.autoLockMode` جديد («فوري عند الخلفية» هو الافتراضي، مع ٣٠ ثانية/دقيقة/٥ دقائق)، والخروج يُصفّر جلسة التحقق فوراً، وفتحٌ برمز `PIN` **لا يُستأنف** عند الإقلاع البارد أبداً.
-- **نافذة رمز مركّزة:** `PINSetupModal` تُظهر «الرمز الجديد» و«تأكيد الرمز» وزر «حفظ الرمز» كاملةً فوق لوحة الأرقام على الهاتف والتابلت.
-- **معاينة قبل كل تصدير:** كشف الديون، والحركات المحددة، وتقرير الشهر، و`CSV` كل الحركات تمرّ عبر `ReportPreviewModal` — الاستثناء الوحيد النسخة المشفّرة `.mfz` عبر `SAF`.
-- **هوية نوافذ التأكيد:** `ThemedConfirmDialog` يقرأ لوحة `confirmDialog` المعتمدة (زمردي داكن/عاجي فاتح) بحدود ذهبية خفيفة وأزرار متناسقة.
-- **رئيسية أهدأ:** الأقسام الثانوية مطويّة افتراضياً وتُحفظ حالتها، وعدّاد الحسابات يعرض العدد الحقيقي (`٠` عند عدم وجود حسابات)، وأهداف اللمس 48dp.
+- **القفل التلقائي:** تُسجّل المغادرة الحقيقية أثناء مهلة السماح ويُعاد القفل بعد الرجوع؛ وإصلاح تهيئة مفاتيح مفتاح الاسترداد على التثبيت الجديد.
+- **واجهة الاستخدام:** زر حفظ التحويل ثابت، ومدخل الموازنات دائم، والأرقام المنسقة تُقبل، وهيدر الرئيسية يتحدث بعد حذف مساحة.
+- **الملفات المجمّدة:** بقيت دون تعديل، بلا تبعية أو صلاحية أو نطاق شبكة جديد.
 
 - **المظهر واللغة تلقائيان:** التثبيت الجديد يبدأ بمظهر «حسب النظام» (فاتح/داكن تلقائياً) ولغة مكتشفة من الجهاز، العربية إذا كانت لغة النظام عربية وإلا الإنجليزية، بلا أي سؤال، وكلاهما يُحفظ في التخزين الدائم ويُطبَّق عالمياً بعد الإغلاق الكامل.
 - **زرّا رأس سريعان:** زر الشمس والقمر لتبديل المظهر بجانب زر ع/EN لتبديل اللغة في رأس الرئيسية، بهدف لمس 48×48dp وحفظ فوري.
 
-### 📦 الإصدار السابق — 3.9.1 (`versionCode` 16)
+### 📦 إصدار أقدم — 3.9.1 (`versionCode` 16)
 
 `3.9.1` هو **إصدار الإصلاحات النظامية**: ثمانية إصلاحات تمسّ تجربة الاستخدام اليومية بلا أي تغيير في التشفير أو صيغة البيانات أو الصلاحيات، والملفات المجمّدة الثلاثة (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **لم تُمسّ**، وصفر تبعية جديدة وصفر نطاق شبكة جديد.
 
@@ -410,31 +409,30 @@ An **proprietary** Android personal-finance app built for the Syrian context: it
 
 </details>
 
-### 📦 Current release — 3.9.3 (`versionCode` 18)
+### 📦 Current release — 4.0.0 (`versionCode` 19)
 
-`3.9.3` is the **cloud-QA fixes release**: run `49306713509` launched five personas on device emulators and produced 29 findings; this release fixes every one whose root cause was proven in the code — with no change to encryption, the data format or permissions. The three frozen files (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) stay **untouched**, with zero new dependency and zero new network scope.
+`4.0.0` brings the royal teal/sapphire identity and a broad phone and tablet UX update: five-tab navigation, normalized Arabic search, `Inline Accordion` settings, new Syrian-pound rates, a persistent automatic-rate lock, and atomic space deletion. No frozen crypto file, runtime permission, dependency or network scope changed.
 
-- **Auto-lock leak (P0):** the post-authentication grace window used to ignore the real background event entirely, so no absence was recorded and the wallet came back with no PIN. The new `transient` decision in `lock-guard.ts` records an exit that happens inside the window and relocks on return after it, while the MIUI late-transition pair stays ignored.
-- **Lock without enabling (P0):** saving a `PIN` now **enables** the app lock, and the settings row reads the real stored value instead of "Disabled" next to an active PIN.
-- **Emergency recovery key (P0):** `ensureSpaceKeyRing` provisions the space keys when they do not exist yet, so creation no longer fails on a fresh install before the `PIN` gate.
-- **Transfer (P0):** the "Save movement" button lives in a fixed footer outside the scroll area (`Screen.footer`) and is reachable at every size.
-- **Budgets (P1):** the budgets card is always on the home screen and opens `/budgets` directly; it is no longer hidden until a budget exists.
-- **Debts, split transactions and polish (P1/P2):** zero-width direction marks are stripped from amounts, "+ part" gets a 48dp target, the "More details" card ignores double taps, the report net carries an explicit `+`, and the home header refreshes immediately after a space is deleted.
+- **Royal Teal/Sapphire identity** is consistent across screens, cards, buttons and navigation.
+- **Five visible tabs** provide a consistent phone navigation bar, with responsive navigation for tablets.
+- **Arabic search** normalizes text, letter forms and digits locally before matching.
+- **Inline Accordion settings** keep expandable settings sections on the page.
+- **Exchange rates** accept new Syrian-pound values below `1000`, never rescale old values automatically, and persist a shared 30-minute automatic-fetch lock.
+- **Space deletion** settles state atomically and keeps the app in place while another space remains.
+- **Tablet UX** improves form sizing, keyboard-aware footers and touch targets.
 
-### 📦 Previous release — 3.9.2 (`versionCode` 17)
+### 📦 Previous release — 3.9.3 (`versionCode` 18)
 
-`3.9.2` is the **lock-and-layout fixes release**: strict auto-lock on background and cold start, a centred PIN window above the keypad, one preview gate for every export and share path, a unified confirmation-dialog identity, and a calmer home screen. No change to encryption, the data format or permissions; the three frozen files (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) stay **untouched**, with zero new dependency and zero new network scope.
+`3.9.3` is the **cloud-QA fixes release**: run `49306713509` produced 29 findings, and this release fixes those whose root cause was confirmed in code — with no change to encryption, the data format or permissions. The three frozen files (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) stay **untouched**, with zero new dependency and zero new network scope.
 
-- **Strict auto-lock:** new `settings.autoLockMode` (default **immediately on background**, plus 30 s / 1 min / 5 min); leaving the app clears the verification session, and a **PIN** unlock is **never** restored on cold start.
-- **Centred PIN window:** `PINSetupModal` keeps "new PIN", "confirm PIN" and the "Save PIN" button fully above the keypad on phone and tablet.
-- **Preview before every export:** the debts statement, selected movements, the monthly report and the all-movements `CSV` all pass through `ReportPreviewModal` — the only exception is the encrypted `.mfz` backup through `SAF`.
-- **Confirmation identity:** `ThemedConfirmDialog` reads the approved `confirmDialog` palette (dark emerald / light ivory) with soft gold borders and matching buttons.
-- **Calmer home screen:** secondary sections are collapsed by default and remembered, the accounts counter shows the real number (`0` when there are no accounts), and touch targets are 48dp.
+- **Auto-lock and recovery:** real background exits during the grace window are recorded and relock on return; recovery-key setup provisions keys safely on a fresh install.
+- **Interface fixes:** the transfer save bar is fixed, budgets have a permanent entry, formatted amounts are accepted, and the home header refreshes after a space deletion.
+- **Frozen crypto files:** remain untouched, with no new dependency, permission or network scope.
 
 - **Theme and language are automatic:** a new install starts on system appearance, following the device light/dark mode, and a device-detected language, Arabic when the system language is Arabic and English otherwise, with no prompt; both are stored durably and applied app-wide after a full close.
 - **Two quick header toggles:** sun/moon for appearance next to an ar/EN language toggle in the home header, both with 48x48dp touch targets and immediate persistence.
 
-### 📦 Previous release — 3.9.1 (`versionCode` 16)
+### 📦 Earlier release — 3.9.1 (`versionCode` 16)
 
 `3.9.1` is the **systemic-fixes release**: eight fixes to everyday use with no change to encryption, the data format or permissions, the three frozen files (`crypt.ts` · `pin-crypto.ts` · `sqlite-crypto.ts`) **untouched**, zero new dependency and zero new network scope.
 
