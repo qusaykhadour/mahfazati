@@ -14,7 +14,7 @@ import {
   useAppLayout,
   useTheme,
 } from './ui';
-import { amountToInput, CURRENCIES, convertMinor, formatMoney, parseAmount } from '../lib/money';
+import { amountToInput, CURRENCIES, convertMinor, moneyText, parseAmount } from '../lib/money';
 import { newId, useStore } from '../lib/store';
 import { loadReceiptDataUri, removeReceiptFile, saveReceipt } from '../lib/receipts';
 import { singleTxHtml } from '../lib/export';
@@ -82,7 +82,7 @@ export function TxForm({
   const KIND_OPTIONS: { value: TxKind; label: string; emoji: string }[] = [
     { value: 'expense', label: t('tx.kindExpense'), emoji: '➖' },
     { value: 'income', label: t('tx.kindIncome'), emoji: '➕' },
-    { value: 'transfer', label: t('tx.kindTransfer'), emoji: '🔁' },
+    { value: 'transfer', label: t('tx.kindTransfer'), emoji: '⇄' },
   ];
 
   const [kind, setKind] = useState<TxKind>(initial?.kind ?? prefill?.kind ?? defaultKind);
@@ -378,6 +378,7 @@ export function TxForm({
      * تمرير النموذج لا ينجح دائماً ⇒ التحويل مستحيل (لقطات 104–110، 186–198).
      */
     <Screen
+      form
       keyboardAvoiding
       footer={
         <>
@@ -419,7 +420,7 @@ export function TxForm({
         options={KIND_OPTIONS}
       />
 
-      <Card style={{ gap: 12 }}>
+      <Card form style={{ gap: 12 }}>
         <Field
           label={t('tx.amount', { sym: CURRENCIES[currency].symbol })}
           value={amount}
@@ -430,7 +431,7 @@ export function TxForm({
         />
         {amountMinor > 0 ? (
           <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>
-            {formatMoney(amountMinor, currency)}
+            {moneyText(amountMinor, currency)}
           </Text>
         ) : null}
 
@@ -476,7 +477,7 @@ export function TxForm({
             />
             <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
               {targetAccount
-                ? t('tx.receivedNote', { amt: formatMoney(receivedMinor, targetCurrency) })
+                ? t('tx.receivedNote', { amt: moneyText(receivedMinor, targetCurrency) })
                 : t('tx.chooseTarget')}
             </Text>
           </>
@@ -610,7 +611,7 @@ export function TxForm({
 
                 <View style={{ gap: 4 }}>
                   <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>
-                    {t('split.remaining')}: {formatMoney(splitRest, currency)}
+                    {t('split.remaining')}: {moneyText(splitRest, currency)}
                   </Text>
                   <Text
                     style={{

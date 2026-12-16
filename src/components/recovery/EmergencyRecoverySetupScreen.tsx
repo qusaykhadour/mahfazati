@@ -22,6 +22,7 @@ import { ActivityIndicator, Platform, Text, TextInput, View } from 'react-native
 
 import { PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../../lib/pin-crypto';
 import { useI18n } from '../../lib/i18n';
+import { notifyFieldFocus } from '../../lib/keyboard-focus';
 import { useTemporaryClipboard } from '../../lib/safe-clipboard';
 import { useScreenCaptureGuard } from '../../lib/safe-screen-capture';
 import { requestConfirm } from '../../lib/confirm-queue';
@@ -325,7 +326,7 @@ export function EmergencyRecoverySetupScreen({
 
   const renderPinStep = () => (
     <>
-      <Card style={{ gap: spacing[3], borderColor: theme.gold }}>
+      <Card form style={{ gap: spacing[3], borderColor: theme.gold }}>
         <Text style={{ color: theme.text, fontSize: 18, fontWeight: '900', textAlign: alignText, writingDirection }}>
           {copy.pinTitle}
         </Text>
@@ -336,6 +337,7 @@ export function EmergencyRecoverySetupScreen({
           {copy.pinLabel}
         </Text>
         <TextInput
+          onFocus={notifyFieldFocus}
           value={pin}
           onChangeText={(text) => {
             setPin(text.replace(/[^0-9]/g, ''));
@@ -443,7 +445,7 @@ export function EmergencyRecoverySetupScreen({
       <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 21, textAlign: alignText, writingDirection }}>
         {copy.challengeIntro}
       </Text>
-      <Card style={{ gap: spacing[4] }}>
+      <Card form style={{ gap: spacing[4] }}>
         {challenge.map((groupIndex, position) => {
           const isBad = badChallengeGroups.includes(groupIndex);
           return (
@@ -452,6 +454,7 @@ export function EmergencyRecoverySetupScreen({
                 {`${copy.challengeGroup} ${groupIndex + 1}`}
               </Text>
               <TextInput
+                onFocus={notifyFieldFocus}
                 ref={(node) => {
                   challengeInputs.current[position] = node;
                 }}
@@ -514,7 +517,7 @@ export function EmergencyRecoverySetupScreen({
   );
 
   return (
-    <Screen keyboardAvoiding>
+    <Screen form keyboardAvoiding>
       <BackBar title={copy.title} onBack={step === 'generating' ? () => undefined : handleBack} />
       {step === 'pin' ? renderPinStep() : null}
       {step === 'generating' ? renderGenerating() : null}

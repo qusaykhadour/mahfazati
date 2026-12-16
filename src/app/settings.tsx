@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
 import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
+import { CollapsibleSection } from '../components/CollapsibleSection';
 import {
   Btn,
   Card,
@@ -19,8 +20,9 @@ import {
 } from '../components/ui';
 import { CURRENCIES, rateQuote, MAX_RATE } from '../lib/money';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getContentMaxWidth } from '../theme/design-tokens';
+import { getContentMaxWidth, radius, touch } from '../theme/design-tokens';
 import { screenBottomPadding } from '../lib/keyboard-insets';
+import { isolateBidi } from '../lib/rtl';
 import Constants from 'expo-constants';
 import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, type StoredBackup } from '../lib/backups';
 import { checkBiometric, type BiometricStatus } from '../lib/security';
@@ -84,7 +86,7 @@ import {
   type UserMeta,
 } from '../lib/profiles';
 import { useStore } from '../lib/store';
-import type { Currency, RateQuote } from '../lib/types';
+import type { Currency, RateMarket, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
 import { getMigrationStatus, migrateCryptoV1ToV2, type MigrationStatus } from '../lib/migration';
 import { monthlyReportHtml, txsToCsv } from '../lib/export';
@@ -92,14 +94,6 @@ import { forceExtension, saveCsvQuietly, savePdfQuietly, shareTextFile } from '.
 import { refreshNotifications } from '../lib/notifications';
 import { todayMonthKey } from '../lib/selectors';
 import { runIntegrityCheck } from '../lib/analytics';
-import {
-  checkForUpdates,
-  openUpdatePage,
-  playStoreUrl,
-  savePreUpdateSnapshot,
-  type UpdateInfo,
-} from '../lib/updater';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getEnabledSettingsSections } from '../core/registry/settingsSections';
 import { flags } from '../core/flags';
 import EmergencyRecoverySetupScreen from '../components/recovery/EmergencyRecoverySetupScreen';
@@ -123,15 +117,13 @@ import {
 /** العملات القابلة للتعديل (الليرة ثابتة ١/١) */
 const EDITABLE: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
 
-/** مفتاح الفحص التلقائي للتحديثات — مرة واحدة كل ٢٤ ساعة كحد أقصى */
-const UPDATE_CHECK_KEY = 'mahfazati.update.lastcheck.v1';
-const UPDATE_CHECK_MS = 24 * 60 * 60 * 1000;
 /**
- * مفتاح إيقاف الفحص التلقائي: `'0'` = موقوف.
- * الغياب = مفعّل (السلوك السابق)، وزر التحقق اليدوي يبقى يعمل مهما كانت القيمة.
- * الشبكة الوحيدة هنا قراءة عامة من GitHub بلا أي بيانات شخصية — لكن القرار قرار المستخدم.
+ * 🔷 v4.0.0 / Phase 4A-3 — مجموعات أكورديون الإعدادات الخمس.
+ * واحدة فقط مفتوحة في المرة، و«المظهر واللغة» مفتوحة افتراضياً حتى لا تفتح
+ * الشاشة فارغة. كل محتوى مجموعة يُركَّب عند فتحها فقط (لا تصيير خفيّ لبقية
+ * المجموعات)، والحالة في الشاشة نفسها — لا مخزون ولا حفظ مطلوب.
  */
-const UPDATE_AUTO_KEY = 'mahfazati.update.auto.v1';
+type SettingsGroup = 'appearance' | 'security' | 'currencies' | 'backup' | 'about';
 
 function formatDate(iso?: string, t?: (k: string) => string): string {
   if (!iso) return t ? t('settings.noRate') : '';
@@ -197,6 +189,104 @@ function LanguageSwitcher() {
   );
 }
 
+/**
+ * 🔷 v4.0.0 / Phase 4A-4 — بطاقة `Accordion` فعلية (Inline Expansion).
+ *
+ * الفرق عن 4A-3: كانت الترويسات خمس بطاقاتٍ منفصلة والمحتوى يُركَّب أسفلها كلها
+ * (خارج البطاقة)، فيبدو «فتح الإعدادات» كأنه تنقّل بين صفحات. الآن الرأس والمحتوى
+ * **داخل حاوية البطاقة نفسها**: عند النقر يتمدّد المحتوى تحت الرأس وتنزاح البطاقات
+ * التي تحته للأسفل بشكل طبيعي، بلا أي قسم منفصل أو بطاقة إضافية.
+ *
+ * - الرأس زر كامل (هدف لمس ≥ 56dp) بحالة `expanded` لقارئ الشاشة.
+ * - المحتوى لا يُركَّب إطلاقاً وهو مغلق (`expanded ? children : null`).
+ * - السهم يدور بالزاوية (يعمل في RTL وLTR بلا محرف مقلوب).
+ */
+function SettingsGroupCard({
+  icon,
+  title,
+  summary,
+  expanded,
+  onPress,
+  children,
+}: {
+  icon: string;
+  title: string;
+  summary?: string;
+  expanded: boolean;
+  onPress: () => void;
+  children?: React.ReactNode;
+}) {
+  const theme = useStore().theme;
+  const { rowStyle, textStyle } = useAppLayout();
+  return (
+    <Card style={{ paddingVertical: 2, gap: 0 }}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ expanded }}
+        style={({ pressed }) => ({
+          ...rowStyle,
+          alignItems: 'center',
+          gap: 10,
+          minHeight: touch.min + 8,
+          paddingVertical: 6,
+          opacity: pressed ? 0.72 : 1,
+        })}
+      >
+        <View
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: radius.input,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: expanded ? theme.primarySoft : theme.cardAlt,
+          }}
+        >
+          <Text style={{ fontSize: 18, textAlign: 'center', writingDirection: 'ltr' }}>{icon}</Text>
+        </View>
+        <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+          <Text
+            style={[textStyle, { color: theme.text, fontWeight: '900', fontSize: 15 }]}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.2}
+          >
+            {title}
+          </Text>
+          {summary ? (
+            <Text
+              style={[textStyle, { color: theme.muted, fontSize: 11.5 }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+            >
+              {summary}
+            </Text>
+          ) : null}
+        </View>
+        <Text
+          style={{
+            color: expanded ? theme.primary : theme.muted,
+            fontSize: 13,
+            fontWeight: '900',
+            textAlign: 'center',
+            writingDirection: 'ltr',
+            transform: [{ rotate: expanded ? '180deg' : '0deg' }],
+          }}
+        >
+          ▾
+        </Text>
+      </Pressable>
+      {expanded ? (
+        <View style={{ gap: 12, paddingTop: 4, paddingBottom: 10 }}>
+          <Divider />
+          {children}
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
 export default function SettingsScreen() {
   const router = useRouter();
   const { rowStyle, textStyle } = useAppLayout();
@@ -250,12 +340,18 @@ export default function SettingsScreen() {
   const [backupMsg, setBackupMsg] = useState('');
   const [exportMsg, setExportMsg] = useState('');
 
-  /* ================= التحقق من التحديثات + فحص السلامة ================= */
-  const [updBusy, setUpdBusy] = useState(false);
-  const [updInfo, setUpdInfo] = useState<UpdateInfo | null>(null);
-  const [updState, setUpdState] = useState<'idle' | 'current' | 'available' | 'failed'>('idle');
-  /** هل الفحص التلقائي مفعّل؟ (افتراضي: نعم — والغياب يعني مفعّل) */
-  const [updAuto, setUpdAuto] = useState(true);
+  /* ================= أكورديون الإعدادات (5 مجموعات) ================= */
+  /**
+   * 🔷 v4.0.0 / Phase 4A-4: **كل البطاقات الخمس مغلقة افتراضياً** (null).
+   * كانت «المظهر واللغة» مفتوحة في 4A-3، وهو ما منعه دستور 4A-4: الشاشة تُفتح
+   * على خمس بطاقات رؤوس فقط، ولا محتوى ظاهر ولا سطر إصدار مكرّر أسفل الخامسة.
+   */
+  const [settingsGroup, setSettingsGroup] = useState<SettingsGroup | null>(null);
+  /** «خيارات تقنية متقدمة» داخل «حول التطبيق» — مغلق افتراضياً (قرار Phase 4A-3) */
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const toggleGroup = (group: SettingsGroup) => {
+    setSettingsGroup((current) => (current === group ? null : group));
+  };
 
   /** وضع تشفير البيانات الحالي — عرض للقراءة فقط، لا يغيّر أي مفتاح */
   const [cryptMode, setCryptMode] = useState<CryptMode>('secure');
@@ -288,78 +384,14 @@ export default function SettingsScreen() {
 
   /** الإصدار الحالي من إعدادات التطبيق — يُعرض كبيانات لا كزر */
   const currentVersion = Constants.expoConfig?.version ?? '';
-
   /**
-   * فحص تلقائي صامت عند فتح الشاشة: مرة واحدة كل ٢٤ ساعة.
-   * نسجّل المحاولة قبل الطلب حتى لا يتكرر الفحص مع كل فتح للإعدادات،
-   * وأي فشل (بلا إنترنت مثلاً) لا يُظهر شيئاً ولا يعطّل الشاشة.
-   * ملاحظة: التلقائي لا يعلن «أنت على أحدث إصدار» — `checkForUpdates` ترجع
-   * null عند الفشل أيضاً، فلا ندّعي حالة لا نعرفها؛ نعرض التحديث المتاح فقط.
+   * رقم البناء (`versionCode`) — بيانات تقنية في «خيارات تقنية متقدمة».
+   * على الويب لا يوفّر `expoConfig` حقل `android.versionCode`، فنُخفي الرقم
+   * بدل عرض شرطة «—» تبدو كقيمة ناقصة (على أندرويد يظهر 18 دائماً).
    */
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        // خيار المستخدم أولاً: الفحص التلقائي قابل للإيقاف من بطاقة التحقق أدناه
-        const autoOn = (await AsyncStorage.getItem(UPDATE_AUTO_KEY)) !== '0';
-        if (alive) setUpdAuto(autoOn);
-        if (!autoOn) return;
-        const last = Number((await AsyncStorage.getItem(UPDATE_CHECK_KEY)) ?? 0);
-        if (Number.isFinite(last) && Date.now() - last < UPDATE_CHECK_MS) return;
-        await AsyncStorage.setItem(UPDATE_CHECK_KEY, String(Date.now()));
-        const info = await checkForUpdates();
-        if (!alive || !info) return;
-        setUpdInfo(info);
-        setUpdState('available');
-      } catch {
-        // صامت بالكامل: بلا رسالة ولا تغيير في الواجهة
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  /** الفحص اليدوي: يعرض «جارٍ التحقق» ثم النتيجة أو رسالة الفشل */
-  const runUpdateCheck = async () => {
-    if (updBusy) return;
-    setUpdBusy(true);
-    setUpdState('idle');
-    setUpdInfo(null);
-    try {
-      const info = await checkForUpdates();
-      setUpdInfo(info);
-      setUpdState(info ? 'available' : 'current');
-      AsyncStorage.setItem(UPDATE_CHECK_KEY, String(Date.now())).catch(() => {});
-    } catch {
-      setUpdState('failed');
-    } finally {
-      setUpdBusy(false);
-    }
-  };
-
-  /**
-   * فتح صفحة التحديث: نسخة أمان مشفّرة أولاً ثم نافذة تأكيد.
-   * لا تنزيل ولا تثبيت من داخل التطبيق — الفتح في المتصفح/المتجر فقط.
-   */
-  const openUpdate = async (info: UpdateInfo) => {
-    let saved = false;
-    try {
-      saved = await savePreUpdateSnapshot(db);
-    } catch {
-      saved = false;
-    }
-    // 🪟 v3.9.1: نافذة بهوية التطبيق — تأكيد فتح صفحة التحديث
-    void requestConfirm({
-      title: t('update.title'),
-      message: saved ? t('update.snapshot') : t('backup2.failed'),
-      confirmLabel: t('update.open'),
-      cancelLabel: t('common.cancel'),
-      icon: '🔄',
-    }).then((ok) => {
-      if (ok) void openUpdatePage(info);
-    });
-  };
+  const buildCode = Constants.expoConfig?.android?.versionCode
+    ? String(Constants.expoConfig.android.versionCode)
+    : '';
 
   /** فحص السلامة: قراءة فقط — لا يصلح ولا يحذف أي شيء */
   const integrity = useMemo(() => {
@@ -1370,14 +1402,20 @@ export default function SettingsScreen() {
     Date.now() - new Date(usdParallel.updatedAt).getTime() > 24 * 60 * 60 * 1000;
 
   /**
-   * سطر الملخّص الوحيد لقسم الأسعار وهو مطوي: سعر السوق للدولار (أوضح مؤشر)،
-   * ويظهر «غير متوفر» بدل صفر كاذب.
+   * 🔷 Phase 4B-8 — سطر الملخّص الوحيد لقسم الأسعار (وهو مطويّ).
+   *
+   * كان يظهر «$ · غير متوفر»: رمز دولار لاتيني ثم نقطة ثم كلمة عربية، فيُقرأ
+   * مقلوباً ومبهماً في السطر العربي («غير متوفر · $» أو ملتصقاً). الآن:
+   *   - توجد أسعار  ⇒ «سعر السوق المعتد: شراء 15,000 · بيع 15,200» بعربية صافية.
+   *   - لا توجد أسعار ⇒ «لم تُحدَّد أسعار الصرف بعد» (حالة صريحة لا رمز مبهم).
+   * ولا تُكرَّر زر «تحديث»: الزر داخل القسم، وحالته (جاري الجلب/قديم) تُكتب هنا.
    */
-  const ratesSummary = `${CURRENCIES.USD.short} · ${
-    usdParallel.buy
-      ? t('settings.rates.buySell', { buy: usdParallel.buy, sell: usdParallel.sell })
-      : t('settings.rates.na')
-  }`;
+  const ratesSummary = usdParallel.buy
+    ? `${t('settings.rates.market')}: ${t('settings.rates.buySell', {
+        buy: usdParallel.buy,
+        sell: usdParallel.sell,
+      })}`
+    : t('settings.rates.noneYet');
 
   /** شرائح التصنيفات القابلة للحذف — نفس الشكل للمصروف والدخل */
   const renderCategoryChips = (categories: typeof db.categories) => (
@@ -1465,6 +1503,22 @@ export default function SettingsScreen() {
             </Card>
           ) : null}
 
+          {/*
+            🔷 v4.0.0 / Phase 4A-4 — «True Inline Accordion Cards».
+            خمس بطاقات `Accordion` فعلية بترتيب ثابت: المظهر واللغة · الأمان
+            والخصوصية · العملات وأسعار الصرف · النسخ الاحتياطي والبيانات · حول
+            التطبيق والخيارات التقنية. المحتوى يتمدّد **داخل بطاقة رأسه** وتنزاح
+            البطاقات التالية، والجميع مغلق افتراضياً.
+          */}
+          <SettingsGroupCard
+            icon="🎨"
+            title={t('settings.group.appearance')}
+            summary={t('settings.group.appearanceSummary')}
+            expanded={settingsGroup === 'appearance'}
+            onPress={() => toggleGroup('appearance')}
+          >
+          {settingsGroup === 'appearance' ? (
+            <>
           <SectionTitle>{t('settings.appearance')}</SectionTitle>
           <Card style={{ gap: 10 }}>
             <Segmented
@@ -1490,65 +1544,86 @@ export default function SettingsScreen() {
             </Text>
           </Card>
 
-          {/*
-            أقسام المزايا — كلها من السجل: كل وصف مسجَّل في
-            `src/core/registry/settingsSections.ts` يظهر هنا ببطاقة، وعنوانها
-            ووصفها من كتالوغ الترجمة وحده (`settings.sections.<id>.*` — بلا أي نص
-            مثبت في الشاشة)، ومكوّنها من الوصف المسجَّل نفسه. القفل بالأعلام عبر
-            `getEnabledSettingsSections`، وحاجز الأخطاء يُبقي بقية الشاشة سليمة
-            إن رمى مكوّن قسم خطأً. التخطيط عمودي واحد بطول الشاشة — يترابط
-            بشكل نظيف على الهاتف والتابلت مع سقف العرض الموجود في `Screen`.
-          */}
-          {featureSections.length > 0 ? (
-            <>
-              <SectionTitle>{t('settings.featureSections.title')}</SectionTitle>
-              {featureSections.map((section) => {
-                const FeatureComponent = section.component;
-                const titleKey = `settings.sections.${section.id}.title`;
-                const descKey = `settings.sections.${section.id}.description`;
-                const title = t(titleKey);
-                const desc = t(descKey);
-                return (
-                  <Card key={section.id} style={{ gap: 8 }}>
-                    {/* العنوان من الكتالوغ؛ و`label` المسجَّل ملاذ أخير إن غاب المفتاح */}
-                    <Text
-                      style={{
-                        color: theme.text,
-                        fontWeight: '900',
-                        fontSize: 14,
-                        textAlign: alignText,
-                        writingDirection: writingDir,
-                      }}
-                    >
-                      {title === titleKey ? section.label : title}
-                    </Text>
-                    {desc !== descKey ? (
-                      <Text
-                        style={{
-                          color: theme.muted,
-                          fontSize: 11.5,
-                          lineHeight: 18,
-                          textAlign: alignText,
-                          writingDirection: writingDir,
-                        }}
-                      >
-                        {desc}
-                      </Text>
-                    ) : null}
-                    <FeatureSectionBoundary
-                      fallback={t('settings.featureSections.loadFailed')}
-                      color={theme.muted}
-                    >
-                      <FeatureComponent spaceId={featureSpaceId} />
-                    </FeatureSectionBoundary>
-                  </Card>
-                );
-              })}
+          {/* 👁️ إخفاء المبالغ — انتقل إلى «المظهر واللغة» (Modal Phase 4A-3) */}
+          <SectionTitle>{t('security.hideAmounts')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
+              {t('settings.hideAmounts.note')}
+            </Text>
+            <Segmented
+              value={String(db.settings.hideAmounts === true)}
+              onChange={(value) => updateSettings({ hideAmounts: value === 'true' })}
+              options={[
+                { value: 'false', label: t('security.visible'), emoji: '👁️' },
+                { value: 'true', label: t('security.hidden'), emoji: '🙈' },
+              ]}
+            />
+          </Card>
             </>
           ) : null}
+          </SettingsGroupCard>
+
+          <SettingsGroupCard
+            icon="💱"
+            title={t('settings.group.currencies')}
+            summary={t('settings.group.currenciesSummary')}
+            expanded={settingsGroup === 'currencies'}
+            onPress={() => toggleGroup('currencies')}
+          >
+          {settingsGroup === 'currencies' ? (
+            <>
+          {/*
+            💱 العملة الأساسية — ثابتة على الليرة السورية بقرار المشروع
+            (`docs/03-decisions.md`: الأرصدة المجمّعة والتقارير تُحتسب بالليرة).
+            لذلك تُعرض هنا قراءةً صريحة مع سطر شرح، لا مبدّل عملة يفتح باباً
+            لتجميع غير متسق. المبدّل الوحيد هنا هو **السوق المعتد** للتحويل، وهو
+            الإعداد الذي يستهلكه `rateQuote` في كل الشاشات.
+          */}
+          <SectionTitle>{t('settings.baseCurrency.title')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <Text
+              style={{
+                color: theme.text,
+                fontWeight: '900',
+                fontSize: 14,
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              {t('settings.baseCurrency.value')}
+            </Text>
+            <Text
+              style={{
+                color: theme.muted,
+                fontSize: 11.5,
+                lineHeight: 18,
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              {t('settings.baseCurrency.note')}
+            </Text>
+            <Divider />
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
+              {t('settings.market.title')}
+            </Text>
+            <Segmented
+              value={db.settings.preferredMarket}
+              onChange={(value) =>
+                updateSettings({ preferredMarket: value === 'official' ? 'official' : 'parallel' })
+              }
+              options={[
+                { value: 'parallel', label: t('settings.market.parallel'), emoji: '💵' },
+                { value: 'official', label: t('settings.market.official'), emoji: '🏦' },
+              ]}
+            />
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
+              {t('settings.market.note')}
+            </Text>
+          </Card>
 
           <SectionTitle>{t('settings.rates.title')}</SectionTitle>
-          <Card style={{ gap: 12 }}>
+          <Card form style={{ gap: 12 }}>
             {/* أكورديون: سطر ملخّص واحد، وكل عناصر التحكم موجودة داخل الطيّ */}
             <Pressable
               onPress={() => setRatesOpen((open) => !open)}
@@ -1685,8 +1760,21 @@ export default function SettingsScreen() {
             ) : null}
           </Card>
 
+            </>
+          ) : null}
+          </SettingsGroupCard>
+
+          <SettingsGroupCard
+            icon="🔐"
+            title={t('settings.group.security')}
+            summary={t('settings.group.securitySummary')}
+            expanded={settingsGroup === 'security'}
+            onPress={() => toggleGroup('security')}
+          >
+          {settingsGroup === 'security' ? (
+            <>
           <SectionTitle>{t('security.title')}</SectionTitle>
-          <Card style={{ gap: 10 }}>
+          <Card form style={{ gap: 10 }}>
             <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>{t('security.lock')}</Text>
             {/* 🔒 قفل التطبيق متاح على **كل** جهاز: لا شرط بصمة ولا خيار «غير متوفر»
                 إطلاقاً. القيمة من الإعدادات المحفوظة وحدها (`lockEnabled === true`)،
@@ -1748,17 +1836,12 @@ export default function SettingsScreen() {
               {t('security.autoLock.note')}
             </Text>
 
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>{t('security.hideAmounts')}</Text>
-            <Segmented
-              value={String(db.settings.hideAmounts === true)}
-              onChange={(value) => updateSettings({ hideAmounts: value === 'true' })}
-              options={[
-                { value: 'false', label: t('security.visible'), emoji: '👁️' },
-                { value: 'true', label: t('security.hidden'), emoji: '🙈' },
-              ]}
-            />
             <Divider />
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
+              {/*
+                🔷 4B-8: النصّ صار عربياً صافياً («رمز القفل») بعد إزالة «(PIN)»
+                من الكتالوج، فلا حاجة إلى عزل اتجاهي ولا يوجد أي محرف غير مرئي.
+              */}
               {t('security.pin.title')}
             </Text>
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
@@ -2014,7 +2097,8 @@ export default function SettingsScreen() {
             <Divider />
             {/* وضع توافق الأجهزة: كان صامتاً سابقاً — صار اختياراً صريحاً بتحذير */}
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
-              {t('security.fallback.title')}
+              {/* 🔷 4A-4: «وضع توافق الأجهزة (Xiaomi / MIUI)» معزول اتجاهياً */}
+              {isolateBidi(t('security.fallback.title'))}
             </Text>
             <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
               {t('security.fallback.note')}
@@ -2058,8 +2142,42 @@ export default function SettingsScreen() {
             ) : null}
           </Card>
 
-          <SectionTitle>{t('cats.title')}</SectionTitle>
+          {/*
+            🔔 التنبيهات المحلية — مكانها «الأمان والخصوصية»: كلها تنبيهات
+            محلية على الجهاز للديون والمتكررة، بلا شبكة وبلا حساب. أصبحت الآن
+            **داخل بطاقة الأمان نفسها** (Inline Expansion) لا قسماً منفصلاً تحتها.
+          */}
+          <SectionTitle>{t('settings.notifyTitle')}</SectionTitle>
           <Card style={{ gap: 10 }}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
+              {t('settings.notifyHint')}
+            </Text>
+            <Btn
+              label={t('settings.notifyRefresh')}
+              icon="🔔"
+              variant="soft"
+              onPress={rescheduleNotifications}
+            />
+            {notifyMsg ? (
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{notifyMsg}</Text>
+            ) : null}
+          </Card>
+
+            </>
+          ) : null}
+          </SettingsGroupCard>
+
+          <SettingsGroupCard
+            icon="🗄️"
+            title={t('settings.group.backup')}
+            summary={t('settings.group.backupSummary')}
+            expanded={settingsGroup === 'backup'}
+            onPress={() => toggleGroup('backup')}
+          >
+          {settingsGroup === 'backup' ? (
+            <>
+          <SectionTitle>{t('cats.title')}</SectionTitle>
+          <Card form style={{ gap: 10 }}>
             {/* صف واحد مطوي — يفتح الأكورديون عند الضغط */}
             <Pressable
               onPress={() => setCatsOpen((open) => !open)}
@@ -2104,31 +2222,39 @@ export default function SettingsScreen() {
           </Card>
 
           <SectionTitle>{t('backup2.title')}</SectionTitle>
-          <Card style={{ gap: 10 }}>
+          <Card form style={{ gap: 10 }}>
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('backup2.note')}
             </Text>
 
-            {/* مجلد محفظتي — التصريح والحالة */}
-            <Text
-              style={{
-                color: folderPerm ? theme.primary : theme.muted,
-                fontSize: 12,
-                fontWeight: '800',
-                textAlign: alignText, writingDirection: writingDir,
-              }}
-            >
-              {folderPerm ? t('folder.granted') : t('folder.missing')}
-            </Text>
-            <View style={{ ...rowStyle, gap: 8 }}>
-              <Btn
-                label={folderPerm ? t('folder.change') : t('folder.choose')}
-                variant="soft"
-                style={{ flex: 1 }}
-                disabled={folderBusy}
-                onPress={chooseFolder}
-              />
-            </View>
+            {/*
+              📁 مجلد محفظتي (SAF) — التصريح والحالة.
+              🔷 4A-4: يختفي كلياً على الويب لأن المتصفح لا يوفّر نظام ملفات
+              مصرَّحاً، فلا معنى لبطاقة «غير مصرّح» هناك.
+            */}
+            {Platform.OS === 'web' ? null : (
+              <>
+                <Text
+                  style={{
+                    color: folderPerm ? theme.primary : theme.muted,
+                    fontSize: 12,
+                    fontWeight: '800',
+                    textAlign: alignText, writingDirection: writingDir,
+                  }}
+                >
+                  {folderPerm ? t('folder.granted') : t('folder.missing')}
+                </Text>
+                <View style={{ ...rowStyle, gap: 8 }}>
+                  <Btn
+                    label={folderPerm ? t('folder.change') : t('folder.choose')}
+                    variant="soft"
+                    style={{ flex: 1 }}
+                    disabled={folderBusy}
+                    onPress={chooseFolder}
+                  />
+                </View>
+              </>
+            )}
             {spacesCount !== null ? (
               <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
                 {t('backup2.spacesIncluded', { n: spacesCount })}
@@ -2428,129 +2554,29 @@ export default function SettingsScreen() {
             />
           </Card>
 
-          <SectionTitle>{t('settings.notifyTitle')}</SectionTitle>
+          {/*
+            👥 المستخدمون والمساحات — **موضع واحد فقط** (Phase 4A-3).
+            كان في الإعدادات مكانان لتبديل المستخدم/إدارة المساحات
+            (بطاقة «تبديل المستخدم» + بطاقة «المستخدمون»)، فحُذف الأول وبقيت
+            هذه البطاقة الواحدة: إدارة المساحات من `/profiles`، ومستخدمو الجهاز
+            (إضافة/تبديل/خروج) هنا — لا تكرار.
+          */}
+          <SectionTitle>{t('settings.usersSpaces.title')}</SectionTitle>
           <Card style={{ gap: 10 }}>
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
-              {t('settings.notifyHint')}
+              {t('settings.usersSpaces.note')}
             </Text>
             <Btn
-              label={t('settings.notifyRefresh')}
-              icon="🔔"
+              label={t('settings.usersSpaces.manage')}
+              icon="👥"
               variant="soft"
-              onPress={rescheduleNotifications}
+              onPress={() => router.push('/profiles')}
             />
-            {notifyMsg ? (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{notifyMsg}</Text>
-            ) : null}
-          </Card>
-
-          {/* التحقق من التحديثات: عرض فقط — لا تنزيل ولا تثبيت من داخل التطبيق */}
-          <SectionTitle>{t('update.title')}</SectionTitle>
-          <Card style={{ gap: 10 }}>
-            <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-              <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
-                {t('update.title')}
-              </Text>
-              {/* الإصدار الحالي قيمة تقنية لاتينية — تُعرض كبيانات لا كنص مترجم */}
-              {currentVersion ? (
-                <Tag label={`v${currentVersion}`} color={theme.muted} bg={theme.cardAlt} />
-              ) : null}
-            </View>
-
-            {updState === 'available' && updInfo ? (
-              <Text style={{ color: theme.primary, fontSize: 12.5, fontWeight: '800', textAlign: alignText, writingDirection: writingDir }}>
-                {t('update.available', { v: updInfo.version })}
-              </Text>
-            ) : updState === 'current' ? (
-              <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
-                {t('update.upToDate', { v: currentVersion })}
-              </Text>
-            ) : updState === 'failed' ? (
-              <Text style={{ color: theme.expense, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
-                {t('update.failed')}
-              </Text>
-            ) : null}
-
-            {updState === 'available' && updInfo && updInfo.notes.trim() ? (
-              <>
-                <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: '800', textAlign: alignText, writingDirection: writingDir }}>
-                  {t('update.notes')}
-                </Text>
-                <Text style={{ color: theme.text, fontSize: 11.5, lineHeight: 19, textAlign: alignText, writingDirection: writingDir }}>
-                  {updInfo.notes}
-                </Text>
-              </>
-            ) : null}
-
-            <Btn
-              label={updBusy ? t('update.checking') : t('update.check')}
-              icon="🔄"
-              variant="soft"
-              disabled={updBusy}
-              onPress={() => void runUpdateCheck()}
-            />
-
-            {/* إيقاف الفحص التلقائي: لا يمسّ زر التحقق اليدوي أعلاه */}
-            <Divider />
-            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
-              {t('update.autoTitle')}
-            </Text>
-            <Segmented
-              value={String(updAuto)}
-              onChange={(value) => {
-                const next = value === 'true';
-                setUpdAuto(next);
-                AsyncStorage.setItem(UPDATE_AUTO_KEY, next ? '1' : '0').catch(() => {});
-              }}
-              options={[
-                { value: 'true', label: t('update.autoOn'), emoji: '🔔' },
-                { value: 'false', label: t('update.autoOff'), emoji: '🔕' },
-              ]}
-            />
-            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
-              {t('update.autoNote')}
-            </Text>
-
-            {updState === 'available' && updInfo ? (
-              // نسخة أمان مشفّرة أولاً، ثم نافذة تأكيد — ثم فتح صفحة الإصدار فقط
-              <Btn label={t('update.open')} icon="🌐" onPress={() => void openUpdate(updInfo)} />
-            ) : null}
-
-            <Btn
-              label={t('update.playStore')}
-              icon="🛍️"
-              variant="ghost"
-              small
-              onPress={() => {
-                // رابط المتجر فقط: التنزيل والتثبيت يبقيان بيد نظام الجهاز
-                Linking.openURL(playStoreUrl()).catch(() => {});
-              }}
-            />
-
-            <Divider />
-
-            {/* فحص السلامة: قراءة فقط، بلا «إصلاح» تلقائي وبلا أي إجراء تدميري */}
-            <Text
-              style={{
-                color: integrity.ok ? theme.primary : theme.expense,
-                fontSize: 11.5,
-                textAlign: alignText, writingDirection: writingDir,
-              }}
-            >
-              {integrity.ok
-                ? t('settings.integrityOk')
-                : t('settings.integrityWarn', { n: integrity.issues.length })}
-            </Text>
-          </Card>
-
-          <SectionTitle>{t('profiles.switch')}</SectionTitle>
-          <Card style={{ gap: 10 }}>
-            <Btn label={t('profiles.switchHint')} variant="soft" onPress={() => router.push('/profiles')} />
           </Card>
 
           {/* مستخدمو الجهاز: بطاقة إدارة للمدير، وزر خروج فقط لبقية المستخدمين */}
           <SectionTitle>{t('users.title')}</SectionTitle>
-          <Card style={{ gap: 10 }}>
+          <Card form style={{ gap: 10 }}>
             {usersAdmin ? (
               <>
                 <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
@@ -2636,12 +2662,11 @@ export default function SettingsScreen() {
             ) : null}
           </Card>
 
-          <SectionTitle>{t('danger.title')}</SectionTitle>
           {/*
-            v3.8.1: مسافة أمان إضافية فوق منطقة الخطر — تفصل بصرياً عن حقول
-            إعداد الـ PIN وأزرار النسخ الاحتياطي أي فصل عادي (فجوة 14dp الافتراضية
-            + 10dp هنا)، وزر «Wipe all data» تدميري ولا يجب أن يقترب باللمس منها.
+            ⚠️ منطقة الخطر — آخر محتوى بطاقة «النسخ الاحتياطي والبيانات»، وأبعد ما
+            يكون عن أزرار النسخ والاستيراد (فاصل 10dp إضافي فوقها).
           */}
+          <SectionTitle>{t('danger.title')}</SectionTitle>
           <Card style={{ gap: 10, marginTop: 10 }}>
             {/* نطاق المسح صريح: المساحة الحالية فقط، لا بقية مساحات المستخدم */}
             <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
@@ -2670,10 +2695,138 @@ export default function SettingsScreen() {
                 onPress={() => setConfirmReset(true)}
               />
             )}
-            <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
-              {t('settings.footer', { ver: Constants.expoConfig?.version ?? '' })}
+          </Card>
+
+            </>
+          ) : null}
+          </SettingsGroupCard>
+
+          <SettingsGroupCard
+            icon="ℹ️"
+            title={t('settings.group.about')}
+            summary={t('settings.group.aboutSummary')}
+            expanded={settingsGroup === 'about'}
+            onPress={() => toggleGroup('about')}
+          >
+          {/*
+            ℹ️ «حول التطبيق والخيارات التقنية» — البطاقة الخامسة.
+            سطر إصدار واحد فقط هنا (حُذف السطر المكرر من أسفل منطقة الخطر)،
+            والحقوق ظاهرة، وداخلها قسم فرعي مغلق افتراضياً «خيارات تقنية متقدمة»
+            يضم SQLite/WAL/AES-256/PBKDF2 ومعلومات البناء وفحص السلامة وأقسام
+            المزايا المسجّلة في النواة. لا زر «تحقق من التحديثات» ولا متجر هنا.
+          */}
+          {settingsGroup === 'about' ? (
+            <>
+          <SectionTitle>{t('settings.about.title')}</SectionTitle>
+          <Card style={{ gap: 10 }}>
+            <View style={{ ...rowStyle, alignItems: 'center', gap: 10 }}>
+              <Text style={{ fontSize: 22, textAlign: 'center', writingDirection: 'ltr' }}>🔐</Text>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ color: theme.text, fontWeight: '900', fontSize: 16, textAlign: alignText, writingDirection: writingDir }}>
+                  {t('home.title')}
+                </Text>
+                <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
+                  {t('settings.about.tagline')}
+                </Text>
+              </View>
+              {currentVersion ? (
+                <Tag label={`v${currentVersion}`} color={theme.muted} bg={theme.cardAlt} />
+              ) : null}
+            </View>
+            <Divider />
+            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
+              {/* 🔷 4A-4: سطر الحقوق لاتيني بالكامل — يُعزل كي يُقرأ من اليسار لليمين */}
+            {isolateBidi(t('settings.about.copyright'))}
             </Text>
           </Card>
+
+          <CollapsibleSection
+            id="settings-advanced"
+            title={t('settings.advanced.title')}
+            icon="🧪"
+            summary={t('settings.advanced.summary')}
+            collapsed={!advancedOpen}
+            onToggle={() => setAdvancedOpen((open) => !open)}
+          >
+            <Text style={{ color: theme.muted, fontSize: 11.5, lineHeight: 18, textAlign: alignText, writingDirection: writingDir }}>
+              {t('settings.advanced.sqlite')}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, lineHeight: 18, textAlign: alignText, writingDirection: writingDir }}>
+              {t('settings.advanced.crypto')}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, lineHeight: 18, textAlign: alignText, writingDirection: writingDir }}>
+              {buildCode
+                ? t('settings.advanced.build', { v: currentVersion || '—', code: buildCode })
+                : t('settings.advanced.buildVersion', { v: currentVersion || '—' })}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5, lineHeight: 18, textAlign: alignText, writingDirection: writingDir }}>
+              {t('settings.advanced.engine')}
+            </Text>
+            <Divider />
+            {/* فحص السلامة: قراءة فقط، بلا «إصلاح» تلقائي وبلا أي إجراء تدميري */}
+            <Text
+              style={{
+                color: integrity.ok ? theme.primary : theme.expense,
+                fontSize: 11.5,
+                textAlign: alignText,
+                writingDirection: writingDir,
+              }}
+            >
+              {integrity.ok
+                ? t('settings.integrityOk')
+                : t('settings.integrityWarn', { n: integrity.issues.length })}
+            </Text>
+            {/*
+              أقسام المزايا المسجّلة في النواة — تفاصيل تقنية لا تُزاحم الإعدادات
+              اليومية، فمكانها الطبيعي داخل «خيارات تقنية متقدمة» المغلقة افتراضياً.
+            */}
+            {featureSections.length > 0 ? (
+              <>
+                <Divider />
+                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
+                  {t('settings.featureSections.title')}
+                </Text>
+                {featureSections.map((section) => {
+                  const FeatureComponent = section.component;
+                  const titleKey = `settings.sections.${section.id}.title`;
+                  const descKey = `settings.sections.${section.id}.description`;
+                  const title = t(titleKey);
+                  const desc = t(descKey);
+                  return (
+                    <View key={section.id} style={{ gap: 4 }}>
+                      <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
+                        {title === titleKey ? section.label : title}
+                      </Text>
+                      {desc !== descKey ? (
+                        <Text style={{ color: theme.muted, fontSize: 11, lineHeight: 17, textAlign: alignText, writingDirection: writingDir }}>
+                          {desc}
+                        </Text>
+                      ) : null}
+                      <FeatureSectionBoundary fallback={t('settings.featureSections.loadFailed')} color={theme.muted}>
+                        <FeatureComponent spaceId={featureSpaceId} />
+                      </FeatureSectionBoundary>
+                    </View>
+                  );
+                })}
+              </>
+            ) : null}
+          </CollapsibleSection>
+
+          {/* 📏 سطر الإصدار الوحيد — تذييل أنيق أسفل الإعدادات (بلا تكرار) */}
+          <Text
+            style={{
+              color: theme.muted,
+              fontSize: 10.5,
+              textAlign: 'center',
+              writingDirection: writingDir,
+              marginTop: 4,
+            }}
+          >
+            {t('settings.footer', { ver: currentVersion || '—' })}
+          </Text>
+            </>
+          ) : null}
+          </SettingsGroupCard>
 
           {/*
             نافذة الاسترجاع: حقل رمز النسخة + الاسترجاع + الاسترجاع من ملف خارجي

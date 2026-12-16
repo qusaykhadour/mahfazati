@@ -101,7 +101,7 @@ export const BackupSettingsSection: React.FC<BackupSettingsSectionProps> = ({
       <Text style={{ fontSize: 16, fontWeight: '700' }}>{backup.title}</Text>
 
       {/* حالة آخر نسخة متحقَّق منها */}
-      <Text style={{ color: allVerified ? '#0F3D2E' : '#8A5A00' }}>
+      <Text style={{ color: allVerified ? '#0D9488' : '#8A5A00' }}>
         {allVerified === null
           ? backup.noBackup
           : allVerified
@@ -115,7 +115,7 @@ export const BackupSettingsSection: React.FC<BackupSettingsSectionProps> = ({
         disabled={exporting}
         accessibilityRole="button"
         style={{
-          backgroundColor: '#0F3D2E',
+          backgroundColor: '#0D9488',
           borderRadius: 10,
           paddingVertical: 12,
           paddingHorizontal: 16,
@@ -131,10 +131,10 @@ export const BackupSettingsSection: React.FC<BackupSettingsSectionProps> = ({
       </Pressable>
 
       {lastExportOk ? (
-        <Text style={{ color: '#0F3D2E' }}>{backup.exportSuccess}</Text>
+        <Text style={{ color: '#0D9488' }}>{backup.exportSuccess}</Text>
       ) : null}
       {lastError ? (
-        <Text style={{ color: '#B3261E', fontSize: 12 }}>
+        <Text style={{ color: '#B42318', fontSize: 12 }}>
           {backup.exportFailed} — {lastError}
         </Text>
       ) : null}

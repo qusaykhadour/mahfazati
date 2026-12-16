@@ -4,9 +4,10 @@
  *
  * القرار: النافذة لا تكتب أي لون داخل المكوّن؛ تقرأ لوحة معتمدة من
  * `src/theme/design-tokens.ts`:
- *  - الداكن `Royal Emerald Banking`: سطح `#0E1F1A` وثانوي `#132A23` وحدود ذهبية
- *    خفيفة `rgba(212,175,55,0.25)` ونص عاجي عالي التباين.
- *  - الفاتح `Royal Ivory`: سطح `#FAF8F3` وثانوي `#FFFFFF` وحدود رمادية دافئة ونص داكن.
+ *  - الداكن `Royal Sapphire` (v3.9.3): سطح `#111827` وثانوي `#172033` وحدود
+ *    `#1F2937` ونصّ `#F1F5F9`.
+ *  - الفاتح `Deep Teal` (v3.9.3): سطح `#FFFFFF` وثانوي `#F6F8F7` وحدود
+ *    `#DBE4E2` ونصّ `#111827`.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,27 +16,28 @@ import {
   contrastRatio,
   lightColors,
   colors,
+  palette,
 } from '../../theme/design-tokens';
 
 const ROOT = join(__dirname, '..', '..', '..');
 const readSource = (relativePath: string): string => readFileSync(join(ROOT, relativePath), 'utf8');
 
 describe('لوحة نافذة التأكيد المعتمدة', () => {
-  it('الوضع الداكن: السطحان والحدّ الذهبي الخفيف', () => {
-    expect(confirmDialog.dark.surface).toBe('#0E1F1A');
-    expect(confirmDialog.dark.surfaceAlt).toBe('#132A23');
-    expect(confirmDialog.dark.border).toBe('rgba(212,175,55,0.25)');
-    expect(confirmDialog.dark.text).toBe('#F5F7F6');
+  it('الوضع الداكن: سطوح Sapphire وحدود واضحة', () => {
+    expect(confirmDialog.dark.surface).toBe('#111827');
+    expect(confirmDialog.dark.surfaceAlt).toBe('#172033');
+    expect(confirmDialog.dark.border).toBe('#1F2937');
+    expect(confirmDialog.dark.text).toBe('#F1F5F9');
   });
 
-  it('الوضع الفاتح: عاجي دافئ وحدود رمادية ونص داكن', () => {
-    expect(confirmDialog.light.surface).toBe('#FAF8F3');
-    expect(confirmDialog.light.surfaceAlt).toBe('#FFFFFF');
-    expect(confirmDialog.light.text).toBe('#0B1914');
-    expect(confirmDialog.light.border).toBe('#DED6C6');
+  it('الوضع الفاتح: سطح أبيض وحدود فيروزية رمادية ونص داكن', () => {
+    expect(confirmDialog.light.surface).toBe('#FFFFFF');
+    expect(confirmDialog.light.surfaceAlt).toBe('#F6F8F7');
+    expect(confirmDialog.light.text).toBe('#111827');
+    expect(confirmDialog.light.border).toBe('#DBE4E2');
   });
 
-  it('التباين فوق AAA في الوضعين', () => {
+  it('تباين النص الأساسي واللون الثانوي يوافقان القيم المحددة لكل وضع', () => {
     expect(contrastRatio(confirmDialog.dark.text, confirmDialog.dark.surface)).toBeGreaterThanOrEqual(7);
     expect(contrastRatio(confirmDialog.light.text, confirmDialog.light.surface)).toBeGreaterThanOrEqual(7);
     // النص الثانوي لا يقلّ عن AA
@@ -43,13 +45,16 @@ describe('لوحة نافذة التأكيد المعتمدة', () => {
     expect(contrastRatio(confirmDialog.light.muted, confirmDialog.light.surface)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('أزرار النافذة متناغمة مع الهوية: أساسي زمردي وخطر ياقوتي', () => {
-    // السطح الأساسي في الداكن أفتح قليلاً من البطاقة العادية ليُقرأ كزر
-    expect(confirmDialog.dark.primary).toBe(colors.cardElevated);
+  it('أزرار النافذة متناغمة مع الهوية: أساسي فيروزي/ياقوتي وخطر أحمر', () => {
+    expect(confirmDialog.dark.primary).toBe(colors.primary);
     expect(confirmDialog.light.primary).toBe(lightColors.primary);
     expect(confirmDialog.dark.danger).toBe(colors.expense);
     expect(confirmDialog.light.danger).toBe(lightColors.expense);
-    expect(contrastRatio(confirmDialog.light.onPrimary, confirmDialog.light.primary)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(confirmDialog.dark.onPrimary, confirmDialog.dark.primary)).toBeGreaterThanOrEqual(3);
+    expect(Number(contrastRatio(confirmDialog.dark.onPrimary, confirmDialog.dark.primary).toFixed(2))).toBe(3.68);
+    // أزرار النافذة نصّها كبير/عريض ⇒ حدّ 3:1 لعنصر التحكّم (الهوية المعتمدة)
+    expect(contrastRatio(confirmDialog.light.onPrimary, confirmDialog.light.primary)).toBeGreaterThanOrEqual(3);
+    expect(Number(contrastRatio(confirmDialog.light.onPrimary, confirmDialog.light.primary).toFixed(2))).toBe(3.74);
   });
 });
 

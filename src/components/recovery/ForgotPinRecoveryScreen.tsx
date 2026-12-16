@@ -35,6 +35,7 @@ import {
   validatePinFormat,
 } from '../../lib/pin-crypto';
 import { useI18n } from '../../lib/i18n';
+import { notifyFieldFocus } from '../../lib/keyboard-focus';
 import { SafeClipboard, useTemporaryClipboard } from '../../lib/safe-clipboard';
 import { useScreenCaptureGuard } from '../../lib/safe-screen-capture';
 import {
@@ -456,6 +457,7 @@ export function ForgotPinRecoveryScreen({
                     {copy.groupLabel(index + 1)}
                   </Text>
                   <TextInput
+                    onFocus={notifyFieldFocus}
                     ref={(node) => {
                       fieldsRef.current[index] = node;
                     }}
@@ -533,11 +535,12 @@ export function ForgotPinRecoveryScreen({
       <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 21, textAlign: alignText, writingDirection }}>
         {copy.newPinNote}
       </Text>
-      <Card style={{ gap: spacing[3] }}>
+      <Card form style={{ gap: spacing[3] }}>
         <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
           {copy.newPinLabel}
         </Text>
         <TextInput
+          onFocus={notifyFieldFocus}
           value={newPin}
           onChangeText={(text) => {
             setNewPin(text.replace(/[^0-9]/g, ''));
@@ -555,6 +558,7 @@ export function ForgotPinRecoveryScreen({
           {copy.confirmLabel}
         </Text>
         <TextInput
+          onFocus={notifyFieldFocus}
           value={confirmPin}
           onChangeText={(text) => {
             setConfirmPin(text.replace(/[^0-9]/g, ''));
@@ -635,7 +639,7 @@ export function ForgotPinRecoveryScreen({
     );
 
   return (
-    <Screen keyboardAvoiding>
+    <Screen form keyboardAvoiding>
       <BackBar
         title={copy.title}
         onBack={step === 'working' || step === 'rotating' ? () => undefined : handleBack}

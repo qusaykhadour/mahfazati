@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Chip, Empty, Screen, SectionTitle, useAppLayout, useTheme } from '../components/ui';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
-import { formatMoney } from '../lib/money';
+import { moneyText } from '../lib/money';
 import {
   buildCandidates,
   candidatesToTxs,
@@ -222,7 +222,7 @@ export default function ImportCsvScreen() {
                           }}
                         >
                           {item.kind === 'income' ? '+' : '-'}
-                          {formatMoney(item.amountMinor, item.currency, { hidden: db.settings.hideAmounts === true })}
+                          {moneyText(item.amountMinor, item.currency, { hidden: db.settings.hideAmounts === true })}
                         </Text>
                       ) : null}
                       {badge ? (

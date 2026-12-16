@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Field, ProgressBar, Screen, Segmented, useAppLayout, useTheme } from '../components/ui';
-import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, percent, parseAmount } from '../lib/money';
+import { amountToInput, CURRENCIES, CURRENCY_ORDER, moneyText, percent, parseAmount } from '../lib/money';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import type { Currency } from '../lib/types';
@@ -50,10 +50,10 @@ export default function GoalFormScreen() {
   };
 
   return (
-    <Screen>
+    <Screen form>
       <BackBar title={existing ? t('goals.form.editTitle') : t('goals.form.newTitle')} onBack={() => router.back()} />
 
-      <Card style={{ gap: 12 }}>
+      <Card form style={{ gap: 12 }}>
         <Field label={t('goals.form.name')} value={name} onChangeText={setName} placeholder={t('goals.form.namePh')} />
         <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('accounts.form.currency')}</Text>
         <Segmented
@@ -92,14 +92,14 @@ export default function GoalFormScreen() {
               numberOfLines={1}
               adjustsFontSizeToFit
             >
-              {formatMoney(savedMinor, currency)} / {formatMoney(targetMinor, currency)}
+              {moneyText(savedMinor, currency)} / {moneyText(targetMinor, currency)}
             </Text>
           </View>
           <ProgressBar value={targetMinor > 0 ? Math.min(1, savedMinor / targetMinor) : 0} />
           <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
             {t('goals.form.remainingPct', {
               pct: percent(savedMinor, targetMinor),
-              rem: formatMoney(Math.max(0, targetMinor - savedMinor), currency),
+              rem: moneyText(Math.max(0, targetMinor - savedMinor), currency),
             })}
           </Text>
         </Card>

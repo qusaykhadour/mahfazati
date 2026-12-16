@@ -3,18 +3,23 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
 import {
+  AddButton,
   Btn,
   Card,
+  CountText,
   Empty,
   Field,
   Header,
+  MoneyText,
   ProgressBar,
+  RoyalPanel,
   Screen,
   SectionTitle,
   Segmented,
   borderWidth,
   radius,
   useAppLayout,
+  useRoyalInk,
   useTheme,
 } from '../components/ui';
 import {
@@ -24,7 +29,7 @@ import {
   ResponsiveNavigation,
   useResponsiveLayout,
 } from '../components/ResponsiveNavigation';
-import { formatMoney, fromSypMinor, parseAmount, percent, toSypMinor } from '../lib/money';
+import { moneyText, countLabel, fromSypMinor, parseAmount, percent, toSypMinor } from '../lib/money';
 import { dayLabel, debtRemaining, todayISO } from '../lib/selectors';
 import {
   cancelDebtReminder,
@@ -131,6 +136,8 @@ export default function DebtsScreen() {
   /** الدين المعروض في عمود التفاصيل (وضع اللوحي فقط) */
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const hide = db.settings.hideAmounts === true;
+  /** ألوان النصّ فوق السطح الملكي الموحّد (بطاقة ملخّص الديون) */
+  const royalInk = useRoyalInk();
   /** معرّف الدين الذي يجري جدولة/إلغاء تذكيره الآن — يمنع النقر المزدوج */
   const [reminderBusyId, setReminderBusyId] = useState<string | null>(null);
 
@@ -265,7 +272,7 @@ export default function DebtsScreen() {
           setActionMsg(t('debts.reminderDenied'));
           return;
         }
-        const label = `${debt.person}: ${formatMoney(Math.max(0, debt.amount - debt.paid), debt.currency, { hidden: hide })}`;
+        const label = `${debt.person}: ${moneyText(Math.max(0, debt.amount - debt.paid), debt.currency, { hidden: hide })}`;
         const identifier = await scheduleDebtReminder({ ...debt, dueDate }, label);
         if (!identifier) {
           setActionMsg(t('debts.reminderDenied'));
@@ -371,7 +378,8 @@ export default function DebtsScreen() {
   const totalUsd = fromSypMinor(totalSyp, 'USD', db.settings);
 
   const isOwed = direction === 'owed';
-  const accent = isOwed ? theme.income : theme.expense;
+  // 🔷 v4.0.0 — ألوان دلالية محصورة بإشارات الحركات (＋دخل / －مصروف)؛
+  // أرقام الديون والأرصدة والإجماليات محايدة (Ink Charcoal / Ivory White).
 
   /** الدين المختار في عمود التفاصيل — مشتقّ من القائمة المحمّلة (O(n) مرة واحدة) */
   const selectedDebt = selectedId
@@ -472,41 +480,44 @@ export default function DebtsScreen() {
       onRequestClose={() => setPaymentFor(null)}
       statusBarTranslucent
     >
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 16 }}>
+      <View style={{ flex: 1, direction: locale === 'ar' ? 'rtl' : 'ltr', backgroundColor: 'rgba(0,0,0,0.55)', padding: 16 }}>
+        <AppKeyboardContainer
+          style={{ width: '100%' }}
+          extraBottom={32}
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+        >
         <View
           style={{
+            width: '100%',
+            maxWidth: 540,
+            alignSelf: 'center',
             backgroundColor: theme.card,
             borderRadius: radius.modal,
             borderWidth: borderWidth.selected,
             borderColor: theme.gold,
             padding: 16,
             gap: 10,
-            maxHeight: '90%',
           }}
         >
           <Text style={[textStyle, { color: theme.text, fontSize: 16, fontWeight: '900' }]}>
             {t('debts.paymentTitle')}
           </Text>
-          <Text style={[textStyle, { color: theme.muted, fontSize: 12 }]}>
-            {paymentFor.debt.person} · {formatMoney(paymentFor.debt.amount, paymentFor.debt.currency, { hidden: hide })}
-          </Text>
-          <Text style={[textStyle, { color: theme.muted, fontSize: 11.5 }]}>
-            {t('debts.paymentRemaining', {
-              amt: formatMoney(
-                Math.max(0, paymentFor.debt.amount - paymentFor.debt.paid),
-                paymentFor.debt.currency,
-                { hidden: hide }
-              ),
-            })}
-          </Text>
+          <View style={{ ...rowStyle, flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <Text style={[textStyle, { color: theme.muted, fontSize: 12 }]}>{paymentFor.debt.person}</Text>
+            <MoneyText amount={paymentFor.debt.amount} currency={paymentFor.debt.currency} hidden={hide} />
+          </View>
+          <View style={{ ...rowStyle, flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <Text style={[textStyle, { color: theme.muted, fontSize: 11.5 }]}>
+              {t('debts.paymentRemaining', { amt: '' }).trim()}
+            </Text>
+            <MoneyText
+              amount={Math.max(0, paymentFor.debt.amount - paymentFor.debt.paid)}
+              currency={paymentFor.debt.currency}
+              hidden={hide}
+            />
+          </View>
 
-          <AppKeyboardContainer
-            style={{ maxHeight: 260 }}
-            extraBottom={80}
-            respectBottomInset={false}
-            contentContainerStyle={{ gap: 10 }}
-            scrollViewProps={{ nestedScrollEnabled: true }}
-          >
+          <View style={{ gap: 10 }}>
             <Field
               label={t('debts.paymentAmount', { sym: paymentFor.debt.currency })}
               value={payAmount}
@@ -558,7 +569,7 @@ export default function DebtsScreen() {
             <Text style={[textStyle, { color: theme.muted, fontSize: 10.5, lineHeight: 16 }]}>
               {t('debts.paymentCurrencyNote', { cur: paymentFor.debt.currency })}
             </Text>
-          </AppKeyboardContainer>
+          </View>
 
           {payMsg ? (
             <Text style={[textStyle, { color: theme.expense, fontSize: 12, fontWeight: '800' }]}>
@@ -581,6 +592,7 @@ export default function DebtsScreen() {
             />
           </View>
         </View>
+        </AppKeyboardContainer>
       </View>
     </Modal>
   ) : null;
@@ -594,8 +606,19 @@ export default function DebtsScreen() {
     const hasReminder = reminderIdOf(debt) !== null;
     const highlighted = isMasterDetail && selectedId === debt.id;
     return (
-      <Pressable key={debt.id} onPress={() => pressDebt(entry)}>
-        <Card style={{ gap: 8, borderColor: highlighted ? theme.primary : theme.border }}>
+      /*
+       * 🔷 Phase 4B-8 — لا زرّ داخل زرّ: البطاقة `View` خالص، والجزء المعلوماتي
+       * `Pressable` واحد، وأقراص الإجراءات (تذكير/دفعة/كشف/أرشفة) خارجه تماماً.
+       * كان السطح كله `Pressable` والأقراص داخله، فيُصيَّر `<button>` داخل
+       * `<button>` على الويب (تحذير React DOM وتعطيل نقرات متفرّقة).
+       */
+      <Card key={debt.id} style={{ gap: 8, borderColor: highlighted ? theme.primary : theme.border }}>
+        <Pressable
+          onPress={() => pressDebt(entry)}
+          accessibilityRole="button"
+          accessibilityLabel={debt.person}
+          style={{ gap: 8 }}
+        >
           <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
             <Text style={{ fontSize: 18 }}>{isOwed ? '📥' : '📤'}</Text>
             <Text
@@ -610,18 +633,21 @@ export default function DebtsScreen() {
             >
               {debt.person}
             </Text>
-            <Text
-              style={{
-                color: settled ? theme.muted : accent,
+            {/*
+              🔷 4B-6: المبلغ المتبقّي لكل دين عبر `MoneyText` — الرقم أولاً ثم
+              رمز العملة، حتى في البطاقة نفسها لا في الملخّص فقط.
+            */}
+            <MoneyText
+              amount={remaining}
+              currency={debt.currency}
+              hidden={hide}
+              color={settled ? theme.muted : theme.text}
+              textStyle={{
                 fontWeight: '800',
                 fontSize: 15,
                 textDecorationLine: settled ? 'line-through' : 'none',
-                textAlign: alignText,
-                writingDirection: writingDir,
               }}
-            >
-              {formatMoney(remaining, debt.currency, { hidden: hide })}
-            </Text>
+            />
           </View>
           {debt.dueDate && status !== 'none' ? (
             <View style={{ ...rowStyle, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -681,7 +707,7 @@ export default function DebtsScreen() {
               🏠 {t('debts.space', { name: entry.spaceName })}
             </Text>
           ) : null}
-          <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={accent} />
+          <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={theme.transfer} />
           <Text
             style={{
               color: theme.muted,
@@ -690,40 +716,40 @@ export default function DebtsScreen() {
               writingDirection: writingDir,
             }}
           >
-            {t('debts.paidOf', { paid: formatMoney(debt.paid, debt.currency, { hidden: hide }), total: formatMoney(debt.amount, debt.currency, { hidden: hide }) })}
-            {settled ? t('debts.settled') : ''}
+            {t('debts.paidOf', { paid: moneyText(debt.paid, debt.currency, { hidden: hide }), total: moneyText(debt.amount, debt.currency, { hidden: hide }) })}
+            {settled ? ` · ${t('debts.settled')}` : ''}
           </Text>
-          {/* إجراءات البطاقة كأقراص واضحة: كشف/تذكير أو أرشفة — بنفس الوظائف تماماً */}
-          <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
+        </Pressable>
+        {/* إجراءات البطاقة كأقراص واضحة: كشف/تذكير أو أرشفة — بنفس الوظائف تماماً */}
+        <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
+          <ActionPill
+            icon="🧾"
+            label={t('pdf.debts')}
+            onPress={() => exportPersonPdf(entry)}
+          />
+          {!settled ? (
             <ActionPill
-              icon="🧾"
-              label={t('pdf.debts')}
-              onPress={() => exportPersonPdf(entry)}
+              icon="💵"
+              label={t('debts.recordPayment')}
+              onPress={() => startPayment(entry)}
             />
-            {!settled ? (
-              <ActionPill
-                icon="💵"
-                label={t('debts.recordPayment')}
-                onPress={() => startPayment(entry)}
-              />
-            ) : null}
-            {!settled ? (
-              <ActionPill
-                icon={hasReminder ? '🔕' : '🔔'}
-                label={hasReminder ? t('debts.reminderCancel') : t('debts.setReminder')}
-                onPress={() => setDebtReminder(entry)}
-                disabled={reminderBusyId === debt.id}
-              />
-            ) : (
-              <ActionPill
-                icon="🗄️"
-                label={t('debts.archiveBtn')}
-                onPress={() => archiveDebt(entry)}
-              />
-            )}
-          </View>
-        </Card>
-      </Pressable>
+          ) : null}
+          {!settled ? (
+            <ActionPill
+              icon={hasReminder ? '🔕' : '🔔'}
+              label={hasReminder ? t('debts.reminderCancel') : t('debts.setReminder')}
+              onPress={() => setDebtReminder(entry)}
+              disabled={reminderBusyId === debt.id}
+            />
+          ) : (
+            <ActionPill
+              icon="🗄️"
+              label={t('debts.archiveBtn')}
+              onPress={() => archiveDebt(entry)}
+            />
+          )}
+        </View>
+      </Card>
     );
   };
 
@@ -759,20 +785,20 @@ export default function DebtsScreen() {
           </Text>
         </View>
 
-        <Text
-          style={{
-            color: settled ? theme.muted : accent,
+        {/* 🔷 4B-6: الرصيد البارز في عمود التفاصيل عبر `MoneyText` */}
+        <MoneyText
+          amount={remaining}
+          currency={debt.currency}
+          hidden={hide}
+          color={settled ? theme.muted : theme.text}
+          textStyle={{
             fontSize: 26,
             fontWeight: '900',
-            textAlign: alignText,
-            writingDirection: writingDir,
             textDecorationLine: settled ? 'line-through' : 'none',
           }}
-        >
-          {formatMoney(remaining, debt.currency, { hidden: hide })}
-        </Text>
+        />
 
-        <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={accent} />
+        <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={theme.transfer} />
         <Text
           style={{
             color: theme.muted,
@@ -781,8 +807,8 @@ export default function DebtsScreen() {
             writingDirection: writingDir,
           }}
         >
-          {t('debts.paidOf', { paid: formatMoney(debt.paid, debt.currency, { hidden: hide }), total: formatMoney(debt.amount, debt.currency, { hidden: hide }) })}
-          {settled ? t('debts.settled') : ''}
+          {t('debts.paidOf', { paid: moneyText(debt.paid, debt.currency, { hidden: hide }), total: moneyText(debt.amount, debt.currency, { hidden: hide }) })}
+          {settled ? ` · ${t('debts.settled')}` : ''}
         </Text>
 
         {debt.dueDate && status !== 'none' ? (
@@ -869,24 +895,12 @@ export default function DebtsScreen() {
     <Header
       title={t('debts.title')}
       subtitle={t('debts.subtitle')}
+      // 🔷 v4.0.0 Phase 4A-1: زر الإضافة الموحّد (زمردي ملكي + إطار ذهبي + علامة بيضاء)
       right={
-        <Pressable
+        <AddButton
           onPress={() => router.push({ pathname: '/debt-form', params: { direction } })}
-          accessibilityRole="button"
-          accessibilityLabel={t('common.add')}
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: 999,
-            backgroundColor: theme.primary,
-            borderWidth: 1,
-            borderColor: theme.cardBorder ?? theme.border,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text style={{ color: theme.onPrimary, fontSize: 20, fontWeight: '800', textAlign: 'center', writingDirection: writingDir }}>+</Text>
-        </Pressable>
+          label={t('common.add')}
+        />
       }
     />
   );
@@ -902,34 +916,57 @@ export default function DebtsScreen() {
     />
   );
 
+  /**
+   * 💠 v4.0.0 / Phase 4A-4 — بطاقة ملخّص الديون بنفس القالب الملكي الموحّد:
+   * نفس السطح (`RoyalPanel`)، نفس الإطار الذهبي، عنوان صغير + الرقم البارز
+   * بالليرة + المكافئ بالدولار + سطر ملاحظة، تماماً كبطاقة الحسابات والمدخرات.
+   * الألوان من `useRoyalInk()` وحدها — لا لون يدوي هنا.
+   */
   const totalCard = (
-    <Card style={{ gap: 6 }}>
-      <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
+    <RoyalPanel style={{ gap: 6 }}>
+      <Text style={[{ color: royalInk.title, fontSize: 12.5, fontWeight: '800' }, textStyle]}>
         {t('debts.totalRemaining', { who: isOwed ? t('debts.owed') : t('debts.owing') })}
       </Text>
-      <Text
-        style={{
-          color: accent,
-          fontSize: 24,
-          fontWeight: '900',
-          textAlign: alignText,
-          writingDirection: writingDir,
-        }}
-      >
-        {formatMoney(totalSyp, 'SYP', { hidden: hide })}
-      </Text>
-      <Text
-        style={{
-          color: accent,
-          fontSize: 16,
-          fontWeight: '800',
-          textAlign: alignText,
-          writingDirection: writingDir,
-        }}
-      >
-        {formatMoney(totalUsd, 'USD', { hidden: hide })}
-      </Text>
-    </Card>
+      {/* 🔷 4B-6: الرصيد الرئيسي والمكافئ بالدولار عبر `MoneyText` — «0 ل.س» صحيحة */}
+      <MoneyText
+        amount={totalSyp}
+        currency="SYP"
+        hidden={hide}
+        color={royalInk.figure}
+        fitNumber
+        textStyle={{ fontSize: 26, fontWeight: '900' }}
+      />
+      <MoneyText
+        amount={totalUsd}
+        currency="USD"
+        hidden={hide}
+        color={royalInk.secondary}
+        textStyle={{ fontSize: 15, fontWeight: '800' }}
+      />
+      {/*
+        🔷 4B-6: العدّاد الوحيد للشخص في الشاشة يبقى **داخل** بطاقة الملخّص
+        (`0 شخص`)، وقد حُذف السطر المكرر أسفلها. عدد المؤرشف يظهر فقط إن وُجد.
+      */}
+      <View style={{ ...rowStyle, alignItems: 'baseline', gap: 8 }}>
+        <CountText
+          count={list.length}
+          unit={t('units.person')}
+          color={royalInk.note}
+          textStyle={{ fontSize: 11.5 }}
+        />
+        {archivedList.length > 0 ? (
+          <>
+            <Text style={[{ color: royalInk.note, fontSize: 11.5 }, textStyle]}>·</Text>
+            <CountText
+              count={archivedList.length}
+              unit={t('units.archived')}
+              color={royalInk.note}
+              textStyle={{ fontSize: 11.5 }}
+            />
+          </>
+        ) : null}
+      </View>
+    </RoyalPanel>
   );
 
   const reminderHint =
@@ -964,7 +1001,7 @@ export default function DebtsScreen() {
     <Btn
       label={isOwed ? t('debts.addOwed') : t('debts.addOwing')}
       icon="＋"
-      variant="soft"
+      variant="emerald"
       onPress={() => router.push({ pathname: '/debt-form', params: { direction } })}
     />
   );
@@ -986,7 +1023,7 @@ export default function DebtsScreen() {
                 }}
               >
                 {entry.debt.person} ·{' '}
-                {formatMoney(
+                {moneyText(
                   debtRemaining(entry.debt.paid, entry.debt.amount),
                   entry.debt.currency,
                   { hidden: hide }
@@ -1012,7 +1049,6 @@ export default function DebtsScreen() {
               {header}
               {segmented}
               {totalCard}
-              <SectionTitle>{t('debts.people', { n: list.length })}</SectionTitle>
               {reminderHint}
               {actionMsg ? (
                 <Text
@@ -1059,7 +1095,6 @@ export default function DebtsScreen() {
           {header}
           {segmented}
           {totalCard}
-          <SectionTitle>{t('debts.people', { n: list.length })}</SectionTitle>
           {reminderHint}
           {actionMsg ? (
             <Text

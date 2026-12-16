@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { Btn, Card, Field, Segmented, useAppLayout, useTheme } from './ui';
 import { isolateBidi } from '../lib/rtl';
-import { CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount } from '../lib/money';
+import { CURRENCIES, CURRENCY_ORDER, moneyText, parseAmount } from '../lib/money';
 import {
   convertDirect,
   directRate,
@@ -13,14 +12,10 @@ import {
   lastRateUpdate,
 } from '../lib/rates';
 import { useStore } from '../lib/store';
+import { maybeAutoRefreshRates } from '../lib/rates-auto';
 import { useI18n } from '../lib/i18n';
 import { radius, touch } from '../theme/design-tokens';
 import type { Currency, RateQuote } from '../lib/types';
-
-/** مفتاح اليوم الأخير الذي نجح فيه التحديث الصامت (YYYY-MM-DD) */
-const AUTOFETCH_KEY = 'mahfazati.rates.autofetch.v1';
-/** لا نحدّث صامتاً إن كانت الأسعار أحدث من ١٢ ساعة */
-const AUTO_FETCH_MIN_AGE_MS = 12 * 60 * 60 * 1000;
 
 /** صف عملة لها سعر بيع وشراء صالحان — العملات بلا سعر تُخفى تماماً */
 interface PricedRow {
@@ -80,7 +75,7 @@ function formatLastUpdate(iso: string): string {
  *  - المحتوى الكامل (سطر الأسعار + الحاسبة) يظهر عند التوسيع بنفس السلوك السابق:
  *    العملات المسعّرة فقط (`USD 15,000 · EUR 16,300`) بلا صفوف «غير متوفر»،
  *    حاسبة بتحويل مباشر وتقريب واحد (`convertDirect`)، احترام `hideAmounts`
- *    عند عرض النتيجة، وتحديث صامت مرة واحدة يومياً + تحديث يدوي.
+ *    عند عرض النتيجة، وتحديث تلقائي موحّد كل ٣٠ دقيقة + تحديث يدوي.
  *  - الاختيار يُحفظ في `settings.rateCardCollapsed` (اختياري في `Settings`)؛ الغياب
  *    يعني «مطويّة»، فالمستخدم القديم يرى الوضع الافتراضي نفسه بلا ترحيل.
  *  - كل جزء رقمي/لاتيني معزول بـ`isolateBidi` (LRI/PDI) كي لا يعيد bidi ترتيبه.
@@ -142,31 +137,17 @@ export function RateCard() {
     }
   };
 
-  // تحديث صامت مرة واحدة يومياً — fire-and-forget لا يحجب الإقلاع ولا يعرض أخطاء
+  // التحديث التلقائي يمرّ عبر الحاجز الدائم نفسه المستخدم في الرئيسية.
   useEffect(() => {
     let alive = true;
-    void (async () => {
-      try {
-        const last = lastRateUpdate(db.settings);
-        const age = last ? Date.now() - Date.parse(last) : Number.POSITIVE_INFINITY;
-        if (Number.isFinite(age) && age <= AUTO_FETCH_MIN_AGE_MS) return;
-        const today = new Date().toISOString().slice(0, 10);
-        const saved = await AsyncStorage.getItem(AUTOFETCH_KEY);
-        if (saved === today) return;
-        const result = await fetchRates();
-        if (!alive) return;
-        applyFetchedRates(result.quotes, result.found);
-        await AsyncStorage.setItem(AUTOFETCH_KEY, today);
-      } catch {
-        if (alive) setOffline(true);
-      }
-    })();
+    void maybeAutoRefreshRates(db.settings).then((result) => {
+      if (!alive || !result) return;
+      applyFetchedRates(result.quotes, result.found);
+    });
     return () => {
       alive = false;
     };
-    // مرة واحدة عند أول عرض الشاشة — عمداً بلا اعتماديات
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [db.settings]);
 
   const amountMinor = parseAmount(amountInput, from);
   const converted = amountMinor > 0 ? convertDirect(amountMinor, from, to, db.settings) : 0;
@@ -208,7 +189,7 @@ export function RateCard() {
   };
 
   return (
-    <Card style={{ gap: 8 }}>
+    <Card form style={{ gap: 8 }}>
       {/* الترويسة: كلها زر طيّ واحد (العنوان + الشارة + آخر تحديث + السهم)،
           وزر التحديث اليدوي 48dp مستقل بجانبها كي لا يتضارب الإجراءان. */}
       <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
@@ -319,7 +300,7 @@ export function RateCard() {
               writingDirection,
             }}
           >
-            {busy ? '⏳' : '🔄'}
+            {busy ? '⏳' : '↻'}
           </Text>
         </Pressable>
       </View>
@@ -504,7 +485,7 @@ export function RateCard() {
                   }}
                   numberOfLines={1}
                 >
-                  {hide ? '••••' : converted > 0 ? isolateBidi(formatMoney(converted, to)) : '—'}
+                  {hide ? '••••' : converted > 0 ? isolateBidi(moneyText(converted, to)) : '—'}
                 </Text>
               </View>
               {hide ? (

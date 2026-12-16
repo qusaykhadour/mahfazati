@@ -47,7 +47,16 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     let alive = true;
     hydrateLanguagePrefs()
       .then((prefs) => {
-        if (alive) setLocaleState(prefs.locale);
+        if (!alive) return;
+        /**
+         * 🔷 v4.0.0 / Phase 4A-3 — مزامنة فورية: `moneyLocale` متغيّر وحدة يقرأه
+         * `moneyText` **وقت التصيير**، وتأخيره إلى الأثر كان يترك الرمز القديم
+         * تصييراً كاملاً بعد أي تغيّر لغة (‎0 SYP‎ بدل ‎0 ل.س‎ في العربية).
+         * المزامنة هنا تسبق `setLocaleState` فيرى التصيير التالي الرمز الصحيح.
+         */
+        setMoneyLocale(prefs.locale);
+        setTranslateLocale(prefs.locale);
+        setLocaleState(prefs.locale);
       })
       .catch(() => {
         if (alive) setLocaleState('ar');
@@ -80,6 +89,9 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   }, [locale]);
 
   const setLocale = (next: Locale) => {
+    /** 🔷 v4.0.0 — نفس المزامنة الفورية عند التبديل اليدوي (انظر أثر الإقلاع). */
+    setMoneyLocale(next);
+    setTranslateLocale(next);
     setLocaleState(next);
     // v3.9.1: اللغة تُزامَن مع الذاكرة العالمية كي ترثها أي مساحة جديدة/مقروءة
     adoptLanguagePrefs(next);

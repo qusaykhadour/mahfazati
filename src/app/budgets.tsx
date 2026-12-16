@@ -5,6 +5,7 @@ import {
   Card,
   Field,
   Header,
+  MoneyText,
   ProgressBar,
   Screen,
   SectionTitle,
@@ -17,7 +18,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { budgetRows, todayMonthKey, categoryById } from '../lib/selectors';
-import { formatMoney, parseAmount } from '../lib/money';
+import { parseAmount } from '../lib/money';
 import { getContentMaxWidth, getLayoutClass } from '../theme/design-tokens';
 
 /** اسم تصنيف معروض: يُترجم فقط إن كان افتراضياً ولم يعدّله المستخدم (المنطق في lib/default-names) */
@@ -152,28 +153,62 @@ export default function BudgetsScreen() {
                           <Text style={{ color: theme.muted, fontSize: 15 }}>✕</Text>
                         </Pressable>
                       </View>
-                      {/* المصروف من الحد + النسبة — المحاذاة من جهة اللغة */}
-                      <Text style={[{ color: theme.muted, fontSize: 12, marginTop: 4 }, textStyle]}>
-                        {t('budgets.row', {
-                          spent: formatMoney(spentMinor, 'SYP', { hidden }),
-                          cap: formatMoney(budget.capMinor, 'SYP', { hidden }),
-                          pct,
-                        })}
-                      </Text>
-                      {/* المتبقي في الشهر — بلون المصروف عند تجاوز السقف */}
-                      <Text
-                        style={[
-                          {
-                            color: over ? theme.expense : theme.text,
+                      {/*
+                        🔷 Phase 4B-8 — «0 ل.س من 150,000 ل.س (0%)» بمكوّنات منفصلة.
+
+                        العطل الميداني: النصّ المدمج كان يُعرض مقلوباً
+                        («ل.س 0 من ل.س 150,000 (%0)») لأن قالباً واحداً جمع ثلاثة
+                        مبالغ ونسبة مئوية داخل فقرة RTL. الحلّ: كل مبلغ `MoneyText`
+                        مستقل (رقمٌ ثم رمز)، ورمز النسبة `<Text>` مستقل، والترتيب من
+                        `rowStyle` — فلا شيء يعيد ترتيب نفسه داخل الصفّ.
+                      */}
+                      <View style={[rowStyle, { alignItems: 'baseline', gap: 5, marginTop: 4, flexWrap: 'wrap' }]}>
+                        <MoneyText
+                          amount={spentMinor}
+                          currency="SYP"
+                          hidden={hidden}
+                          color={theme.muted}
+                          textStyle={{ fontSize: 12 }}
+                        />
+                        <Text style={[{ color: theme.muted, fontSize: 12 }, textStyle]}>
+                          {t('budgets.ofCap')}
+                        </Text>
+                        <MoneyText
+                          amount={budget.capMinor}
+                          currency="SYP"
+                          hidden={hidden}
+                          color={theme.muted}
+                          textStyle={{ fontSize: 12 }}
+                        />
+                        <Text
+                          style={{
+                            color: theme.muted,
                             fontSize: 12,
-                            fontWeight: '800',
-                            marginTop: 2,
-                          },
-                          textStyle,
-                        ]}
-                      >
-                        {t('debts.form.remaining')}: {formatMoney(remainingMinor, 'SYP', { hidden })}
-                      </Text>
+                            writingDirection: 'ltr',
+                            fontVariant: ['tabular-nums'],
+                          }}
+                        >
+                          {`(${pct}%)`}
+                        </Text>
+                      </View>
+                      {/* المتبقي في الشهر — بلون المصروف عند تجاوز السقف */}
+                      <View style={[rowStyle, { alignItems: 'baseline', gap: 5, marginTop: 2 }]}>
+                        <Text
+                          style={[
+                            { color: over ? theme.expense : theme.text, fontSize: 12, fontWeight: '800' },
+                            textStyle,
+                          ]}
+                        >
+                          {`${t('debts.form.remaining')}:`}
+                        </Text>
+                        <MoneyText
+                          amount={remainingMinor}
+                          currency="SYP"
+                          hidden={hidden}
+                          color={over ? theme.expense : theme.text}
+                          textStyle={{ fontSize: 12, fontWeight: '800' }}
+                        />
+                      </View>
                       {/* الشريط من ui.tsx: يمتلئ من جهة اللغة (يمين بالعربية) */}
                       <View style={{ marginTop: 8 }}>
                         <ProgressBar value={Math.min(ratio, 1)} color={barColor} />
@@ -185,7 +220,7 @@ export default function BudgetsScreen() {
             )}
 
             <SectionTitle>{t('budgets.addTitle')}</SectionTitle>
-            <Card>
+            <Card form>
               <Text style={[{ color: theme.muted, fontSize: 12, marginBottom: 8 }, textStyle]}>
                 {t('budgets.pickCategory')}
               </Text>

@@ -170,17 +170,153 @@ export function formatMoney(
   currency: Currency,
   opts?: { sign?: boolean; hidden?: boolean }
 ): string {
-  if (opts?.hidden) return '••••';
+  const parts = moneyParts(minor, currency, opts);
+  if (parts.hidden) return '••••';
+  return `${parts.body} ${parts.symbol}`;
+}
+
+/**
+ * أجزاء مبلغ منسّق — أساسٌ واحد لكل صيغ العرض في التطبيق.
+ *
+ * السبب (v4.0.0 / Phase 4A-1): كانت كل شاشة تُركّب المبلغ بنفسها، فظهرت صيغ
+ * متعارضة (رمز قبل الرقم في موضع، بعده في موضع آخر، ورمزان معاً في الحبّات).
+ * الصيغة المنطقية واحدة هنا، والمستهلكون يختارون الغلاف الاتجاهي فقط:
+ *   - `formatMoney` للنصّ الخام (تصدير CSV/PDF وتخزين): `body` ثم مسافة ثم `symbol`.
+ *   - `moneyText` للعرض في الواجهة: يضيف عزل اتجاه (LRI…PDI) كما سيأتي.
+ */
+export interface MoneyParts {
+  /** هل المبلغ مقنّع (`••••`)؟ عندها لا معنى للأجزاء الأخرى */
+  hidden: boolean;
+  /** الرقم بالأرقام اللاتينية مع الإشارة إن طُلبت (بلا رمز عملة) */
+  body: string;
+  /** رمز العملة بلغة العرض الحالية */
+  symbol: string;
+  /** هل الرمز كلمة بحروف عربية (ل.س)؟ — يحدّد اتجاه التركيب في `moneyText` */
+  arabicSymbol: boolean;
+  /** هل الرمز رمز نقدي لاتيني ($ € ¥ ₺) لا كود ولا كلمة عربية؟ */
+  symbolSign: boolean;
+}
+
+export function moneyParts(
+  minor: number,
+  currency: Currency,
+  opts?: { sign?: boolean; hidden?: boolean; locale?: 'ar' | 'en' }
+): MoneyParts {
+  const symbol = currencySymbolOf(currency, opts?.locale ?? moneyLocale);
+  const arabicSymbol = /[\u0600-\u06FF]/.test(symbol);
+  const symbolSign = !arabicSymbol && !/^[A-Za-z]/.test(symbol);
+  if (opts?.hidden) return { hidden: true, body: '', symbol, arabicSymbol, symbolSign };
   const { decimals } = CURRENCIES[currency];
-  const symbol = currencySymbolOf(currency);
   const value = minor / Math.pow(10, decimals);
-  const body = Math.abs(value).toLocaleString('en-US', {
+  const digits = Math.abs(value).toLocaleString('en-US', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
   const negative = value < 0;
   const prefix = negative ? '-' : opts?.sign ? '+' : '';
-  return `${prefix}${body} ${symbol}`;
+  return { hidden: false, body: `${prefix}${digits}`, symbol, arabicSymbol, symbolSign };
+}
+
+/** حدود عزل ثنائي الاتجاه: LRI…PDI — كتلةٌ واحدة لا يعيد bidi ترتيبها */
+const LRI = '\u2066';
+const PDI = '\u2069';
+
+/**
+ * 🔷 v4.0.0 / Phase 4A-4 — عزل كتلة بصيغة LTR.
+ *
+ * يُستعمل لأي تركيب عربي مختلط (شهر + سنة، نسبة مئوية، كود لاتيني) كي يُرسم
+ * **بترتيبه المكتوب** بلا تدخّل محرّك bidi في المتصفح. لا يعتمد على العزل وحده:
+ * النصّ نفسه يُكتب دائماً بالترتيب البصري المطلوب (الرقم أولاً ثم مسافة صريحة).
+ */
+export function isolateLtr(text: string): string {
+  return `${LRI}${text}${PDI}`;
+}
+
+const ENGLISH_COUNT_NOUNS: ReadonlyArray<readonly [string, string]> = [
+  ['account', 'accounts'],
+  ['person', 'people'],
+  ['transaction', 'transactions'],
+  ['goal', 'goals'],
+  ['category', 'categories'],
+];
+
+function countUnit(count: number, unit: string, locale: 'ar' | 'en'): string {
+  const word = typeof unit === 'string' ? unit.trim() : '';
+  if (locale !== 'en') return word;
+  const forms = ENGLISH_COUNT_NOUNS.find(([one, many]) => word === one || word === many);
+  return forms ? forms[count === 1 ? 0 : 1] : word;
+}
+
+/**
+ * عدّاد عربي موحّد: رقم + **مسافة صريحة** + الكلمة، داخل عزل LTR.
+ *
+ * العطل الميداني (4A-4): `{n} حساب` كانت تُرسم «حساب 0» أو «0حساب» حسب سياق
+ * السطر، لأن الأرقام في فقرة عربية تُعاد ترتيبها حول الكلمة. الدالة تضمن الشكل
+ * `0 حساب` · `13 تصنيفاً` في كل شاشة بلا استثناء، وبلا أي محرف غير مرئي في الكتلوج.
+ */
+export function countLabel(
+  count: number,
+  unit: string,
+  locale: 'ar' | 'en' = moneyLocale
+): string {
+  const safe = Number.isFinite(count) ? Math.max(0, Math.trunc(count)) : 0;
+  const word = countUnit(safe, unit, locale);
+  const text = word ? `${safe} ${word}` : String(safe);
+  return locale === 'en' ? text : isolateLtr(text);
+}
+
+/**
+ * 💱 v4.0.0 / Phase 4A-1 — صيغة العرض الاتجاهية للمبلغ (للواجهة فقط).
+ *
+ * العطل الميداني: في نصّ عربي (writingDirection: rtl) كان المبلغ `0 ل.س` يظهر
+ * معكوساً `ل.س 0` لأن محرّك bidi يعيد ترتيب الأرقام (مستوى LTR) حول الكلمة
+ * العربية، وكذلك `≈ $0.00` كان ينقلب. الحلّ: تُبنى الكتلة كوحدة معزولة ثم
+ * تُغلَّف بـLRI…PDI، فتُعرض حرفياً كما كُتبت بلا تدخّل السياق العربي حولها.
+ *
+ * قاعدة التركيب (واحدة في كل الشاشات — 🔷 4A-4: **الرقم أولاً ثم مسافة صريحة ثم
+ * رمز العملة**، ولا يُعتمد على ترتيب bidi الداخلي):
+ *  - رمز عربي (ل.س): `0 ل.س` · `125,000 ل.س` · `+125,000 ل.س`
+ *  - رمز نقدي لاتيني ($ € ¥ ₺): يُكتب قبل الرقم بلا مسافة ⇒ `$0.00`
+ *  - كود لاتيني (SYP في الإنجليزية): يُكتب بعد الرقم بمسافة ⇒ `0 SYP`
+ *  - وضع الإخفاء: `••••` وحده بلا أي رمز عملة (لا تسريب للعملة أيضاً)
+ *
+ * لا تُستخدم هذه الدالة في CSV/PDF: النصّ الخام هناك يبقى `formatMoney` كي
+ * يُقرأ كمحتوى بيانات، والمحارف غير المرئية لا تدخل ملفاً منسّقاً.
+ */
+export function moneyText(
+  minor: number,
+  currency: Currency,
+  opts?: {
+    sign?: boolean;
+    hidden?: boolean;
+    locale?: 'ar' | 'en';
+    /**
+     * إشارة حركة صريحة (+ دخل / − مصروف) تُلصق بالرقم **داخل** العزل، فلا تقفز
+     * إلى طرف السطر بعيداً عن المبلغ. لا تُستخدم لقيمة سالبة أصلاً (السالب يحمل -).
+     */
+    forceSign?: '+' | '-';
+    /** بادئة داخل العزل نفسه (مثل `≈ `) فتبقى ملتصقة بالكتلة ولا ينقلها bidi */
+    prefix?: string;
+  }
+): string {
+  const parts = moneyParts(minor, currency, opts);
+  const lead = opts?.prefix ?? '';
+  if (parts.hidden) return `${lead}••••`;
+  /** الرقم بلا إشارة — الإشارة تُضاف مرة واحدة في التركيب أدناه */
+  const absDigits = parts.body.replace(/^[-+]/, '');
+  /** الإشارة الفعلية: السالب أولاً، ثم الإشارة الصريحة، ثم `sign` الاختياري */
+  const negative = parts.body.startsWith('-');
+  const sign = negative ? '-' : (opts?.forceSign ?? (opts?.sign ? '+' : ''));
+  const inner = parts.arabicSymbol
+    // 🔷 4A-4: الرقم أولاً ثم مسافة صريحة ثم الرمز ⇒ يُرسم «1,250 ل.س» دائماً،
+    // ولا يُعتمد على قلب bidi للكتلة كي يظهر الترتيب الصحيح.
+    ? `${sign}${absDigits} ${parts.symbol}`
+    : parts.symbolSign
+      // رمز نقدي لاتيني يُكتب قبل الرقم بلا مسافة ⇒ «-$1,250.00»
+      ? `${sign}${parts.symbol}${absDigits}`
+      // كود لاتيني (SYP) يُكتب بعد الرقم بمسافة ⇒ «1,250.00 SYP»
+      : `${sign}${absDigits} ${parts.symbol}`;
+  return `${LRI}${lead}${inner}${PDI}`;
 }
 
 /** مبلغ بدون رمز العملة — للاستخدام داخل جملة */
@@ -190,6 +326,73 @@ export function formatNumber(minor: number, currency: Currency): string {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
+}
+
+/**
+ * 🧩 v4.0.0 / Phase 4B-1 — أجزاء المبلغ **لرسم مكوّنَين منفصلين** (`MoneyText`).
+ *
+ * لماذا: الدستور يمنع الاعتماد على محارف العزل `U+2066/U+2069` وحدها، لأن Chrome
+ * يعيد ترتيب الكتلة رغمها في بعض السياقات. الحلّ الفيزيائي: رقمٌ في `<Text>` ورمزٌ
+ * في `<Text>` آخر داخل `<View>` صفّي، فيضمن Flexbox ترتيبهما بلا أي محرف خفي.
+ *
+ * العقد الفيزيائي (نفس النتيجة البصرية في العربية لكل الأنواع):
+ *   - `ل.س`:  الرقم يميناً والرمز يساره ⇒ يُقرأ «0 ل.س» صحيحاً.
+ *   - `$`:    الرمز يسار الرقم (كما في `$0.00`) — نفس الموضع الفيزيائي أعلاه.
+ *   - `SYP` (إنجليزية): الرقم يساراً ثم الكود يمينه ⇒ «0 SYP».
+ * لذلك يكفي في العربية ترتيب `[number, symbol]` مع `row-reverse` دائماً.
+ */
+export interface MoneySplitParts {
+  /** هل المبلغ مقنّع؟ عندها لا يُرسم رمزٌ ولا رقم */
+  hidden: boolean;
+  /** الرقم مع الإشارة والبادئة (`+125,000` · `≈1,250.00`) */
+  number: string;
+  /** رمز العملة وحده (`ل.س` · `$` · `SYP`) */
+  symbol: string;
+  /** الرمز النقدي اللاتيني يُرسم **قبل** الرقم في اللغات اللاتينية فقط */
+  symbolFirst: boolean;
+}
+
+export function moneyTextParts(
+  minor: number,
+  currency: Currency,
+  opts?: {
+    sign?: boolean;
+    hidden?: boolean;
+    locale?: 'ar' | 'en';
+    forceSign?: '+' | '-';
+    prefix?: string;
+  }
+): MoneySplitParts {
+  const parts = moneyParts(minor, currency, opts);
+  if (parts.hidden) return { hidden: true, number: '', symbol: '', symbolFirst: false };
+  const absDigits = parts.body.replace(/^[-+]/, '');
+  const negative = parts.body.startsWith('-');
+  const sign = negative ? '-' : (opts?.forceSign ?? (opts?.sign ? '+' : ''));
+  return {
+    hidden: false,
+    number: `${opts?.prefix ?? ''}${sign}${absDigits}`,
+    symbol: parts.symbol,
+    symbolFirst: parts.symbolSign,
+  };
+}
+
+/**
+ * 🔢 v4.0.0 / Phase 4B-1 — أجزاء العدّاد العربي للرسم بمكوّنين منفصلين.
+ *
+ * يضمن بالفيزياء (`Flexbox`) أن يظهر `0 حساب` · `0 حركة` · `13 تصنيفاً`
+ * بترتيب صحيح في كل شاشة، بدل الاعتماد على عزل `LRI…PDI` وحده.
+ */
+export interface CountSplitParts {
+  /** الرقم وحده */
+  number: string;
+  /** الكلمة وحدها (`حساب` · `حركة` · `تصنيفاً`) */
+  unit: string;
+}
+
+export function countTextParts(count: number, unit: string, locale: 'ar' | 'en' = moneyLocale): CountSplitParts {
+  const safe = Number.isFinite(count) ? Math.max(0, Math.trunc(count)) : 0;
+  const word = countUnit(safe, unit, locale);
+  return { number: String(safe), unit: word };
 }
 
 export function percent(part: number, total: number): number {

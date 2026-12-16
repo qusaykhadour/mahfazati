@@ -10,14 +10,17 @@ import {
   Divider,
   Empty,
   Header,
+  MoneyText,
   ProgressBar,
+  RoyalPanel,
   Screen,
   SectionTitle,
   touch,
   useAppLayout,
+  useRoyalInk,
   useTheme,
 } from '../components/ui';
-import { CURRENCIES, formatMoney, percent } from '../lib/money';
+import { CURRENCIES, moneyText, percent } from '../lib/money';
 import { LineChart } from '../components/LineChart';
 import { RateChart } from '../components/RateChart';
 import { monthlyCompare } from '../lib/monthly-compare';
@@ -43,6 +46,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { getContentMaxWidth } from '../theme/design-tokens';
+import { isolateBidi } from '../lib/rtl';
 
 /** اسم تصنيف معروض: يُترجم فقط إن كان افتراضياً ولم يعدّله المستخدم */
 function shownName(id: string, storedName: string, locale: string): string {
@@ -68,6 +72,7 @@ export default function ReportsScreen() {
   const contentMaxWidth = getContentMaxWidth(width);
   const twoColumns = width >= 768;
   const [month, setMonth] = useState(monthKey(new Date()));
+  const atCurrentMonth = month >= monthKey(new Date());
   const [rateCurrency, setRateCurrency] = useState<Currency>('USD');
   const hide = db.settings.hideAmounts === true;
 
@@ -127,6 +132,25 @@ export default function ReportsScreen() {
    */
   const prevArrow = isRTL ? '›' : '‹';
   const nextArrow = isRTL ? '‹' : '›';
+  /** ألوان النصّ فوق السطح الملكي (مصدر واحد: `useRoyalInk`) */
+  const ink = useRoyalInk();
+
+  /**
+   * 🔷 Phase 4B-7 — أزرار التنقّل بين الأشهر بالهوية الملكية: خلفية زمردية ناعمة
+   * (`addSurface` بشفافية عبر السطح) وإطار ذهبي رقيق بدل بطاقة رمادية باهتة،
+   * وهدف لمس 48dp. الشكل واحد للزرّين في اللغتين، والسهم داخل عزل اتجاهي كي
+   * لا ينقلبه bidi.
+   */
+  const monthNavStyle = {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: 999,
+    backgroundColor: theme.addSurface ?? theme.primarySoft,
+    borderWidth: 1.5,
+    borderColor: theme.addBorder ?? theme.primary,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  };
 
   /** زر «الشهر السابق» (shiftMonth −1) */
   const prevMonthButton = (
@@ -135,18 +159,9 @@ export default function ReportsScreen() {
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={t('reports.changeMonth')}
-      style={{
-        width: touch.min,
-        height: touch.min,
-        borderRadius: 999,
-        backgroundColor: theme.card,
-        borderWidth: 1,
-        borderColor: theme.border,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
+      style={monthNavStyle}
     >
-      <Text style={{ color: theme.text, fontSize: 18, fontWeight: '800', writingDirection: writingDir }}>
+      <Text style={{ color: theme.onAddSurface ?? '#FFFFFF', fontSize: 18, fontWeight: '900', writingDirection: 'ltr' }}>
         {prevArrow}
       </Text>
     </Pressable>
@@ -156,21 +171,14 @@ export default function ReportsScreen() {
   const nextMonthButton = (
     <Pressable
       onPress={() => setMonth(shiftMonth(month, 1))}
+      disabled={atCurrentMonth}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={t('reports.changeMonth')}
-      style={{
-        width: touch.min,
-        height: touch.min,
-        borderRadius: 999,
-        backgroundColor: theme.card,
-        borderWidth: 1,
-        borderColor: theme.border,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
+      accessibilityState={{ disabled: atCurrentMonth }}
+      style={[monthNavStyle, { opacity: atCurrentMonth ? 0.35 : 1 }]}
     >
-      <Text style={{ color: theme.text, fontSize: 18, fontWeight: '800', writingDirection: writingDir }}>
+      <Text style={{ color: theme.onAddSurface ?? '#FFFFFF', fontSize: 18, fontWeight: '900', writingDirection: 'ltr' }}>
         {nextArrow}
       </Text>
     </Pressable>
@@ -231,14 +239,18 @@ export default function ReportsScreen() {
             gap: 14,
           }}
         >
-        <Header title={t('reports.title')} subtitle={monthLabel(month, locale)} />
+        {/*
+          🔷 4A-4: اسم الشهر يظهر **مرة واحدة فقط** في شريط التنقّل بين الشهور
+          (كان مكرّراً في ترويسة الشاشة وفي الشريط). الترويسة الآن عنوان فقط.
+        */}
+        <Header title={t('reports.title')} />
 
         {/* «الشهر السابق» يميناً في العربية (أول ابن في صف rtl يظهر يميناً) وبالعكس بالإنجليزية */}
         <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
           {prevMonthButton}
           <View style={{ flex: 1, alignItems: 'center', gap: 1 }}>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15, textAlign: 'center', writingDirection: writingDir }}>
-              {monthLabel(month, locale)}
+              {isolateBidi(monthLabel(month, locale))}
             </Text>
             <Text style={{ color: theme.muted, fontSize: 11, textAlign: 'center', writingDirection: writingDir }}>
               {t('reports.changeMonth')}
@@ -247,7 +259,8 @@ export default function ReportsScreen() {
           {nextMonthButton}
         </View>
 
-        <Btn label={t('pdf.monthly')} icon="🧾" variant="soft" onPress={exportMonthlyPdf} />
+        {/* 🔷 4A-4: «كشف حساب شهري PDF» يُعرض بترتيبه المكتوب داخل عزل اتجاهي */}
+        <Btn label={isolateBidi(t('pdf.monthly'))} icon="🧾" variant="soft" onPress={exportMonthlyPdf} />
         {reportError ? (
           <Text style={{ color: theme.expense, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
             {reportError}
@@ -266,55 +279,59 @@ export default function ReportsScreen() {
           {t('reports.allSyp')}
         </Text>
 
-        <View style={{ ...rowStyle, gap: 8 }}>
-          <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
-              {t('reports.income')}
-            </Text>
-            <Text
-              style={{ color: theme.income, fontWeight: '800', fontSize: 14, textAlign: alignText, writingDirection: writingDir }}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {formatMoney(income, 'SYP', { hidden: hide })}
-            </Text>
-          </Card>
-          <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
-              {t('reports.expense')}
-            </Text>
-            <Text
-              style={{ color: theme.expense, fontWeight: '800', fontSize: 14, textAlign: alignText, writingDirection: writingDir }}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {formatMoney(expense, 'SYP', { hidden: hide })}
-            </Text>
-          </Card>
-          <Card style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
-              {t('reports.net')}
-            </Text>
-            <Text
-              style={{
-                color: net >= 0 ? theme.income : theme.expense,
-                fontWeight: '800',
-                fontSize: 14,
-                textAlign: alignText,
-                writingDirection: writingDir,
-              }}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {/*
-                v3.8.1: علامة «+» صريحة عند القيمة الموجبة — مطابقة 100% لقسم
-                المقارنة (netChange) الذي يستهلك `formatMoney(..., { sign: true })`.
-                `sign: net > 0` حتى لا تُوسم القيمة الصفرية بـ«+».
-              */}
-              {formatMoney(net, 'SYP', { sign: net > 0, hidden: hide })}
-            </Text>
-          </Card>
-        </View>
+        {/*
+          🔷 Phase 4B-7 — ملخّص الشهر (دخل · مصروف · الصافي) صار **بطاقة واحدة**
+          بقالب `RoyalPanel` الملكي (سطح عاجي في الفاتح/فحمي في الداكن + حد محايد)
+          بدل ثلاث بطاقات رمادية منفصلة. الأرقام محايدة اللون (`ink.figure`)
+          والإشارة وحدها تحمل المعنى: «+» للدخل و«−» للمصروف — والأخضر/الأحمر
+          الدلاليان يبقيان محصورين بإشارات الحركات لا بأرقام الملخّص.
+        */}
+        <RoyalPanel style={{ gap: 10 }}>
+          <View style={{ ...rowStyle, gap: 10 }}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={[{ color: ink.title, fontSize: 11.5, fontWeight: '800' }, textStyle]}>
+                {t('reports.income')}
+              </Text>
+              <MoneyText
+                amount={income}
+                currency="SYP"
+                hidden={hide}
+                forceSign="+"
+                color={ink.figure}
+                fitNumber
+                textStyle={{ fontWeight: '800', fontSize: 14 }}
+              />
+            </View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={[{ color: ink.title, fontSize: 11.5, fontWeight: '800' }, textStyle]}>
+                {t('reports.expense')}
+              </Text>
+              <MoneyText
+                amount={expense}
+                currency="SYP"
+                hidden={hide}
+                forceSign="-"
+                color={ink.figure}
+                fitNumber
+                textStyle={{ fontWeight: '800', fontSize: 14 }}
+              />
+            </View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={[{ color: ink.title, fontSize: 11.5, fontWeight: '800' }, textStyle]}>
+                {t('reports.net')}
+              </Text>
+              <MoneyText
+                amount={net}
+                currency="SYP"
+                hidden={hide}
+                sign={net > 0}
+                color={ink.figure}
+                fitNumber
+                textStyle={{ fontWeight: '800', fontSize: 14 }}
+              />
+            </View>
+          </View>
+        </RoyalPanel>
 
         <SectionTitle
           right={<Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>{t('reports.vsPrevious')}</Text>}
@@ -383,19 +400,15 @@ export default function ReportsScreen() {
               <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection: writingDir }}>
                 {t('reports.netChange')}
               </Text>
-              <Text
-                style={{
-                  color: compare.netChangeMinor >= 0 ? theme.income : theme.expense,
-                  fontWeight: '900',
-                  fontSize: 13,
-                  textAlign: alignText,
-                  writingDirection: writingDir,
-                }}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              >
-                {formatMoney(compare.netChangeMinor, 'SYP', { sign: true, hidden: hide })}
-              </Text>
+                  <MoneyText
+                    amount={compare.netChangeMinor}
+                    currency="SYP"
+                    hidden={hide}
+                    sign
+                    color={compare.netChangeMinor >= 0 ? theme.income : theme.expense}
+                    fitNumber
+                    textStyle={{ fontWeight: '900', fontSize: 13 }}
+                  />
             </View>
           </View>
 
@@ -419,7 +432,7 @@ export default function ReportsScreen() {
                       {shownName(row.categoryId, row.name, locale)}
                     </Text>
                     <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
-                      {formatMoney(row.currentMinor, 'SYP', { hidden: hide })}
+                      {moneyText(row.currentMinor, 'SYP', { hidden: hide })}
                     </Text>
                     <Text
                       style={{
@@ -440,7 +453,16 @@ export default function ReportsScreen() {
           ) : null}
         </Card>
 
-        <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 18 }}>
+        {/* 🔷 4B-7: قرص التوزيع على سطح مرتفع؛ الحد ذهبي في الفاتح ومحايد في الداكن */}
+        <Card
+          style={{
+            alignItems: 'center',
+            gap: 10,
+            paddingVertical: 18,
+            borderWidth: 1,
+            borderColor: theme.cardBorder ?? theme.border,
+          }}
+        >
           {hasData ? (
             <>
               <View style={{ alignItems: 'center', justifyContent: 'center' }}>
@@ -450,7 +472,7 @@ export default function ReportsScreen() {
                     {t('reports.expenseTotal')}
                   </Text>
                   <Text style={{ color: theme.text, fontWeight: '900', fontSize: 15, textAlign: 'center', writingDirection: writingDir }}>
-                    {formatMoney(expense, 'SYP', { hidden: hide })}
+                    {moneyText(expense, 'SYP', { hidden: hide })}
                   </Text>
                 </View>
               </View>
@@ -463,8 +485,22 @@ export default function ReportsScreen() {
           )}
         </Card>
 
-        <SectionTitle>{t('reports.trend')}</SectionTitle>
-        <Card>
+            {/* 🔷 4A-4: «دخل ومصروف آخر ٦ أشهر» بترتيبه المكتوب داخل عزل اتجاهي */}
+            <SectionTitle>{isolateBidi(t('reports.trend'))}</SectionTitle>
+        {/*
+          🔷 Phase 4B-7 — خلفية المخطط: سطح مرتفع بلمسة زمردية ناعمة (`primarySoft`
+          في الفاتح / `cardAlt` في الداكن) مع حد فاتح ذهبي ومحايد داكناً وحشو داخلي، بدل بطاقة
+          بيضاء/داكنة مسطّحة تختفي فيها خطوط المخطط.
+        */}
+        <Card
+          style={{
+            backgroundColor: theme.name === 'light' ? theme.primarySoft : theme.cardAlt,
+            borderWidth: 1,
+            borderColor: theme.cardBorder ?? theme.border,
+            paddingVertical: 16,
+            paddingHorizontal: 12,
+          }}
+        >
           <LineChart data={monthlySeries(db, 6)} hide={db.settings.hideAmounts === true} />
         </Card>
 
@@ -550,19 +586,15 @@ export default function ReportsScreen() {
                         >
                           {cell.label}
                         </Text>
-                        <Text
-                          style={{
-                            color: cell.tone,
-                            fontSize: 11,
-                            fontWeight: '800',
-                            textAlign: alignText,
-                            writingDirection: writingDir,
-                          }}
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
-                        >
-                          {formatMoney(cell.value, 'SYP', { hidden: hide })}
-                        </Text>
+                        {/* 🔷 4B-7: كل مبالغ مقارنة السنوات عبر `MoneyText` */}
+                        <MoneyText
+                          amount={cell.value}
+                          currency="SYP"
+                          hidden={hide}
+                          color={cell.tone}
+                          fitNumber
+                          textStyle={{ fontSize: 11, fontWeight: '800' }}
+                        />
                       </View>
                     ))}
                   </View>
@@ -599,7 +631,7 @@ export default function ReportsScreen() {
                             {shownName(category.id, category.name, locale)}
                           </Text>
                           <Text style={{ color: theme.muted, fontSize: 11, writingDirection: writingDir, textAlign: alignText }}>
-                            {formatMoney(category.totalSypMinor, 'SYP', { hidden: hide })}
+                            {moneyText(category.totalSypMinor, 'SYP', { hidden: hide })}
                           </Text>
                         </View>
                       ))}
@@ -651,11 +683,11 @@ export default function ReportsScreen() {
                     >
                       {shownName(slice.categoryId, slice.name, locale)}
                     </Text>
-                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
+                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: 'ltr' }}>
                       {Math.round(slice.share * 100)}%
                     </Text>
                     <Text style={{ color: theme.text, fontSize: 13, fontWeight: '800', textAlign: alignText, writingDirection: writingDir }}>
-                      {formatMoney(slice.total, 'SYP', { hidden: hide })}
+                      {moneyText(slice.total, 'SYP', { hidden: hide })}
                     </Text>
                   </View>
                   {/* شريط حصة التصنيف — يمتلئ من جهة اللغة */}
@@ -682,7 +714,7 @@ export default function ReportsScreen() {
                     {shownName(slice.categoryId, slice.name, locale)}
                   </Text>
                   <Text style={{ color: theme.income, fontSize: 13, fontWeight: '800', textAlign: alignText, writingDirection: writingDir }}>
-                    {formatMoney(slice.total, 'SYP', { hidden: hide })}
+                    {moneyText(slice.total, 'SYP', { hidden: hide })}
                   </Text>
                 </View>
               ))}

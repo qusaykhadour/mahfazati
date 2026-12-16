@@ -56,7 +56,7 @@ export const SearchSettingsSection: React.FC<SearchSettingsSectionProps> = ({
     <View style={{ padding: 16, gap: 8 }}>
       <Text style={{ fontSize: 16, fontWeight: '700' }}>{search.cacheTitle}</Text>
 
-      <Text style={{ color: '#0F3D2E' }}>{search.cacheEnabled}</Text>
+      <Text style={{ color: '#0D9488' }}>{search.cacheEnabled}</Text>
       <Text style={{ color: '#666' }}>{search.cacheMemoryNote}</Text>
 
       <Text style={{ color: '#333' }}>
@@ -67,7 +67,7 @@ export const SearchSettingsSection: React.FC<SearchSettingsSectionProps> = ({
         onPress={onClearCache}
         accessibilityRole="button"
         style={{
-          backgroundColor: '#0F3D2E',
+          backgroundColor: '#0D9488',
           borderRadius: 10,
           paddingVertical: 12,
           paddingHorizontal: 16,
@@ -79,7 +79,7 @@ export const SearchSettingsSection: React.FC<SearchSettingsSectionProps> = ({
         </Text>
       </Pressable>
 
-      {cleared ? <Text style={{ color: '#0F3D2E' }}>{search.cacheCleared}</Text> : null}
+      {cleared ? <Text style={{ color: '#0D9488' }}>{search.cacheCleared}</Text> : null}
     </View>
   );
 };

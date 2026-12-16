@@ -211,6 +211,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
                     fontVariant: ['tabular-nums'],
                   },
                   textStyle,
+                  { writingDirection: 'ltr' },
                 ]}
               >
                 {hide ? '••••' : `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`}

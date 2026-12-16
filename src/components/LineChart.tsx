@@ -4,7 +4,7 @@ import type { LayoutChangeEvent } from 'react-native';
 import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
-import { formatMoney } from '../lib/money';
+import { moneyText } from '../lib/money';
 import type { MonthPoint } from '../lib/selectors';
 
 /**
@@ -65,7 +65,7 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
           ]}
           numberOfLines={1}
         >
-          {hide ? '••••' : formatMoney(max, 'SYP')}
+          {hide ? '••••' : moneyText(max, 'SYP')}
         </Text>
       </View>
 

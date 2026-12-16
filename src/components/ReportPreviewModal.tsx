@@ -126,6 +126,9 @@ export function ReportPreviewModal({
       >
         <View
           style={{
+            width: '100%',
+            maxWidth: 540,
+            alignSelf: 'center',
             backgroundColor: theme.card,
             borderTopLeftRadius: radius.modal,
             borderTopRightRadius: radius.modal,
@@ -193,6 +196,7 @@ export function ReportPreviewModal({
           {/* جسم المعاينة: أسطر التقرير كما ستظهر في الملف */}
           <ScrollView
             style={{
+              flexShrink: 1,
               maxHeight: 360,
               borderRadius: radius.card,
               borderWidth: borderWidth.default,

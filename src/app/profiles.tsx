@@ -8,9 +8,10 @@ import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
 import { useI18n } from '../lib/i18n';
 import { getContentMaxWidth } from '../theme/design-tokens';
 import { requestConfirm, requestNotice } from '../lib/confirm-queue';
+import { localizeLegacyName } from '../lib/default-names';
+import { planSpaceDelete } from '../lib/space-delete';
 import {
   createSpace,
-  deleteSpace,
   getActiveProfileId,
   getActiveUser,
   logoutToUserGate,
@@ -77,10 +78,13 @@ export default function SpacesScreen() {
   const { isRTL, rowStyle, textStyle } = useAppLayout();
   const alignText = textStyle.textAlign;
   const writingDir = textStyle.writingDirection;
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const theme = useTheme();
-  // v3.9.3: `reloadActiveProfile` تحدّث عدّاد المساحات بعد الحذف (هيدر الرئيسية)
-  const { switchProfile, updateSettings, reloadActiveProfile } = useStore();
+  /**
+   * 🗑️ v4.0.0 / Phase 4B-8 — الحذف يمرّ عبر `deleteSpaceAtomic` في المتجر
+   * (انتقال حالة ذرّي واحد) لا عبر تبديلٍ ثم حذفٍ ثم إعادة تحميل في الشاشة.
+   */
+  const { switchProfile, updateSettings, deleteSpaceAtomic } = useStore();
 
   const [user, setUser] = useState<UserMeta | null>(null);
   const [spaces, setSpaces] = useState<ProfileMeta[]>([]);
@@ -159,7 +163,8 @@ export default function SpacesScreen() {
     const name = newName.trim();
     if (!user) return;
     try {
-      const space = await createSpace(name || t('spaces.title'), user.id);
+      // 🔷 4A-4: المساحة الافتراضية عربية فصيحة («مصروف شخصي») لا «Personal spending»
+      const space = await createSpace(name || t('users.defaultSpaceName'), user.id);
       try {
         await switchProfile(space.id);
         // مساحة جديدة بلا ترحيب: نعلّمها كمُرحَّب بها كي لا تعود شاشة الترحيب
@@ -203,25 +208,26 @@ export default function SpacesScreen() {
    */
   const performDelete = async (space: ProfileMeta) => {
     try {
-      const activeId = await getActiveProfileId();
-      const isActive = activeId === space.id;
-      const other = spaces.find((item) => item.id !== space.id);
-      if (!other) return; // حماية أخيرة: المساحة الوحيدة لا تُحذف
-      if (isActive) {
-        // تبديل المساحة النشِطة أولاً ثم محو مفاتيح المساحة المحذوفة
-        await switchProfile(other.id);
-      }
-      await deleteSpace(space.id);
       /**
-       * 🔒 v3.9.3 — بعد الحذف نُحدّث عدّاد المساحات في المتجر.
+       * 🔒 قرار واحد قبل أي كتابة، ثم انتقال ذرّي واحد في المتجر.
        *
-       * العطل الميداني (لقطات en-phone-dark 169–170): هيدر الرئيسية ظلّ يقول
-       * «٢ مساحة» بعد حذف مساحة غير نشِطة، لأن `switchProfile` لم يُستدعَ في هذه
-       * الحالة (المساحة المحذوفة ليست النشِطة) فلا يتغيّر `profileCount`، وهو
-       * المصدر الوحيد لتحديث شارة «المستخدم · المساحة» وبطاقة الثروة.
+       * `planSpaceDelete` تحسب: من يبقى؟ ومن يصبح نشِطاً؟ وهل يبقى المستخدم داخل
+       * التطبيق؟ و`deleteSpaceAtomic` تنفّذ الحذف وتنشر `activeProfileId`
+       * و`profiles` و`welcomed: true` **دفعة واحدة**، فلا لحظة وسطى يقرأ فيها
+       * أحدٌ مخزوناً افتراضياً فيقفز إلى `/onboarding` (العطل الميداني).
        */
-      await reloadActiveProfile();
-      await reload();
+      const plan = planSpaceDelete(spaces, activeProfileId, space.id);
+      if (plan.nextActiveId === null) return; // المساحة الوحيدة لا تُحذف
+      await deleteSpaceAtomic(space.id);
+      const after = await refresh();
+      setUser(after.activeUser);
+      setActiveProfileId(after.activeId);
+      setSpaces(after.list);
+      /**
+       * التوجيه إلى الترحيب **فقط** عندما تنتهي المساحات فعلياً — وبعد اكتمال
+       * التحميل داخل المتجر (`bootReady` صار `true` في نهاية `deleteSpaceAtomic`).
+       */
+      if (after.list.length === 0) router.replace('/onboarding');
     } catch (error) {
       void requestNotice(t('profiles.switchFailed'), { title: t('spaces.title'), icon: '⚠️' });
       console.warn('space deletion failed:', error);
@@ -324,7 +330,14 @@ export default function SpacesScreen() {
             {t('spaces.title')}
           </Text>
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
-            {user ? t('spaces.ofUser', { name: user.name }) : t('spaces.empty')}
+            {/*
+              🔷 4B-8: «مساحات حسابي الشخصي» بدل «مساحات User» — الأسماء
+              الافتراضية الإنجليزية القديمة تُطوَّع عند العرض فقط (بلا ترحيل
+              ولا مساس بأي بيانات مخزّنة).
+            */}
+            {user
+              ? t('spaces.ofUser', { name: localizeLegacyName(user.name, locale) })
+              : t('spaces.empty')}
           </Text>
         </View>
       </View>
@@ -351,7 +364,7 @@ export default function SpacesScreen() {
             const isActive = space.id === activeProfileId;
             const renaming = editingId === space.id;
             return (
-              <Card key={space.id} style={{ gap: 8 }}>
+              <Card form key={space.id} style={{ gap: 8 }}>
                 <Pressable
                   onPress={() => void enterSpace(space)}
                   style={({ pressed }) => ({
@@ -383,7 +396,7 @@ export default function SpacesScreen() {
                       }}
                       numberOfLines={1}
                     >
-                      {space.name}
+                      {localizeLegacyName(space.name, locale)}
                     </Text>
                     <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                       {isActive ? t('spaces.current') : t('spaces.switch')}
@@ -473,7 +486,7 @@ export default function SpacesScreen() {
         )}
 
         {adding ? (
-          <Card style={{ gap: 10, marginTop: 8 }}>
+          <Card form style={{ gap: 10, marginTop: 8 }}>
             <Field
               label={t('spaces.add')}
               value={newName}

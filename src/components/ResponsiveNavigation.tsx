@@ -114,6 +114,15 @@ export function RailItem({
   const { t } = useI18n();
   const layout = useAppLayout();
   const label = t(item.key);
+  /**
+   * 🎨 v3.9.3 — ألوان الـRail من الثيم وحده (بلا رقم سداسي هنا):
+   * سطح التفعيل `activeSurface`، أيقونته `onActiveSurface`، وتسميته
+   * `onActiveSurfaceLabel`، والباهت `muted`.
+   */
+  const activeSurface = theme.activeSurface ?? theme.addSurface ?? theme.primary;
+  const activeInk = theme.onActiveSurface ?? theme.onPrimary;
+  const activeLabel = theme.onActiveSurfaceLabel ?? activeInk;
+  const inactiveInk = theme.muted;
 
   return (
     <Pressable
@@ -132,18 +141,26 @@ export function RailItem({
         paddingVertical: spacing[2],
         borderRadius: radius.card,
         borderWidth: 1,
-        borderColor: active ? colors.goldBorder : 'transparent',
-        backgroundColor: active ? theme.goldSoft : pressed ? theme.cardAlt : 'transparent',
+        // التبويب النشط بسطح التمييز، والأيقونة/التسمية بلونهما المعتمد.
+        borderColor: active ? (theme.addBorder ?? colors.goldBorder) : 'transparent',
+        backgroundColor: active
+          ? activeSurface
+          : pressed
+            ? theme.cardAlt
+            : 'transparent',
       })}
     >
-      {/* مؤشّر ذهبي على حدّ البداية للتبويب النشط (لون العلامة الصريح من الـtokens) */}
+      {/* مؤشّر التمييز على حدّ البداية للتبويب النشط */}
       {expanded && active ? (
-        <View style={{ width: 3, height: 18, borderRadius: 2, backgroundColor: colors.gold }} />
+        <View
+          style={{ width: 3, height: 18, borderRadius: 2, backgroundColor: theme.link ?? colors.gold }}
+        />
       ) : null}
       <Text
         style={{
           fontSize: 20,
-          opacity: active ? 1 : 0.55,
+          color: active ? activeInk : inactiveInk,
+          opacity: 1,
           textAlign: 'center',
           writingDirection: layout.writingDirection,
         }}
@@ -153,10 +170,13 @@ export function RailItem({
       {expanded ? (
         <Text
           numberOfLines={1}
+          /* 🔷 v4.0.0 / Phase 4A-2: سقف تكبير التسمية في الـRail الموسّع (228dp)
+             حتى لا تُقصّ التسمية مع تكبير خط النظام — مع هدف لمس 52dp أعلاه. */
+          maxFontSizeMultiplier={1.15}
           style={{
             flexShrink: 1,
-            color: active ? theme.gold : theme.muted,
-            fontWeight: active ? '900' : '600',
+            color: active ? activeLabel : inactiveInk,
+            fontWeight: active ? '800' : '600',
             fontSize: 13.5,
             ...layout.textStyle,
           }}

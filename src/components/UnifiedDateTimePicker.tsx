@@ -244,7 +244,8 @@ export function UnifiedDateTimePicker({
           <View
             style={{
               width: '100%',
-              maxWidth: 420,
+              maxWidth: 540,
+              alignSelf: 'center',
               maxHeight: '92%',
               backgroundColor: theme.card,
               borderRadius: radius.modal,

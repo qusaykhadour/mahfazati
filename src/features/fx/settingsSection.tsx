@@ -177,7 +177,7 @@ export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
         disabled={state.busy}
         accessibilityRole="button"
         style={{
-          backgroundColor: '#0F3D2E',
+          backgroundColor: '#0D9488',
           borderRadius: 10,
           paddingVertical: 12,
           paddingHorizontal: 16,
@@ -193,10 +193,10 @@ export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
       </Pressable>
       {state.busy ? <Text style={{ color: '#666', fontSize: 12 }}>{fx.fetching}</Text> : null}
       {state.error ? (
-        <Text style={{ color: '#B3261E', fontSize: 12 }}>{state.error}</Text>
+        <Text style={{ color: '#B42318', fontSize: 12 }}>{state.error}</Text>
       ) : null}
       {state.confirmedEpochNote ? (
-        <Text style={{ color: '#0F3D2E', fontSize: 12 }}>{state.confirmedEpochNote}</Text>
+        <Text style={{ color: '#0D9488', fontSize: 12 }}>{state.confirmedEpochNote}</Text>
       ) : null}
 
       {/* بانر حارس إعادة التقييم — تأكيد/رفض صريح، بلا تطبيق تلقائي */}

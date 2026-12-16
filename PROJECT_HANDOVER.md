@@ -284,6 +284,7 @@ cd android && ./gradlew bundleRelease
 | التخزين | `expo-sqlite` + WAL + تشفير على مستوى الحقول (بلا SQLCipher) |
 | مفتاح الاسترداد | `src/security/recovery/` — ٤٠ محرفاً `Base32 Crockford` (٨×٥، تدقيق `mod-37`)، تغليف `MFZREC01`، تخزين ذرّي في `expo-secure-store`، بوابة `PIN` فقط، وتذكير سنوي `opt-in` مطفأ افتراضياً |
 | الاتجاه | RTL/LTR مشتق من لغة التطبيق وحدها في `src/lib/rtl.ts` — ممنوع `I18nManager.forceRTL` |
+| تحديث أسعار الصرف | محاولة تلقائية واحدة كل 30 دقيقة عبر `src/lib/rates-auto.ts`؛ الطابع الدائم يكتب قبل الشبكة، وفشل التخزين يمنع الطلب، والأسعار المحفوظة تبقى عند فشل الشبكة. التحديث اليدوي يبقى متاحاً. |
 | البوابات المحلية | `npx tsc --noEmit` · `npm run check:i18n` · `npm run check:docs` · `npm test` — الأربع تمر على هذا الكوميت |
 
 ### 15.2 منظومة العمل (كيف يعمل أي وكيل هنا)

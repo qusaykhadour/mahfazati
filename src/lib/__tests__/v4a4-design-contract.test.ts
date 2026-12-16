@@ -1,0 +1,481 @@
+/**
+ * 🔷 v4.0.0 / Phase 4A-4 — بوابة انحدار «دستور التصميم الموحّد + RTL».
+ *
+ * تحرس بنود المرحلة السبعة:
+ *  ١) الهوية اللونية المعتمدة v3.9.3: Deep Teal في الفاتح وRoyal Sapphire في الداكن.
+ *  ٢) ترتيب العملة «الرقم أولاً ثم مسافة صريحة ثم الرمز» + عدّاد عربي موحّد.
+ *  ٣) قالب البطاقات الملكية الموحّد (حساب/ديون/مدخرات) وقائمة `⋮`.
+ *  ٤) الإعدادات: أكورديون داخلي فعلّي، والجميع مغلق افتراضياً، وبلا إصدار مكرّر.
+ *  ٥) الترحيب والمساحات: عناوين موسّطة، فصحى، أسماء افتراضية عربية، وإخفاء SAF على الويب.
+ *  ٦) الرئيسية/الحركات/التقارير: طيّ الأقسام، الفلاتر الزمردية، الحالة الفارغة، وأسهم الشهور.
+ *  ٧) الكتالوغ: مفاتيح جديدة في اللغتين، ولا «السوق السودا» في أي نصّ.
+ */
+jest.mock('react-native', () => ({
+  PixelRatio: { getFontScale: jest.fn(() => 1) },
+  Platform: {
+    OS: 'android',
+    select: (options: Record<string, unknown>) => options.android ?? options.default,
+  },
+}));
+
+import fs from 'fs';
+import path from 'path';
+import { AA, colors, contrastRatio, lightColors, palette } from '../../theme/design-tokens';
+import { themeOf } from '../theme';
+import { countLabel, formatMoney, moneyText, setMoneyLocale } from '../money';
+
+const ROOT = path.resolve(__dirname, '..', '..', '..');
+const read = (rel: string): string => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+const LRI = '\u2066';
+const PDI = '\u2069';
+const inner = (text: string): string =>
+  text.startsWith(LRI) && text.endsWith(PDI) ? text.slice(1, -1) : text;
+
+const ar = JSON.parse(read('src/lib/i18n/ar.json')) as Record<string, string>;
+const en = JSON.parse(read('src/lib/i18n/en.json')) as Record<string, string>;
+
+beforeEach(() => {
+  setMoneyLocale('ar');
+});
+
+// ────────────────────────────────────────────────────────────
+// ١) اللون الزمردي الموحّد
+// ────────────────────────────────────────────────────────────
+
+describe('الهوية المزدوجة — Deep Teal / Royal Sapphire', () => {
+  it('الوضع الداكن: أسطح Sapphire المعتمدة (bg #090d16 · card #111827 · border #1f2937)', () => {
+    const dark = themeOf('dark');
+    expect([colors.bg, colors.card, colors.modal, colors.cardElevated, colors.cardAlt, colors.border, colors.text, colors.muted]).toEqual([
+      '#090D16', '#111827', '#111827', '#1B2436', '#172033', '#1F2937', '#F1F5F9', '#94A3B8',
+    ]);
+    expect([dark.bg, dark.card, dark.cardAlt, dark.border, dark.text, dark.muted]).toEqual([
+      '#090D16', '#111827', '#172033', '#1F2937', '#F1F5F9', '#94A3B8',
+    ]);
+  });
+
+  it('الوضع الفاتح: bg #f6f8f7 · card #ffffff · border #dbe4e2 · text #111827 · muted #5f6f6d', () => {
+    expect([lightColors.bg, lightColors.card, lightColors.border, lightColors.text, lightColors.muted]).toEqual([
+      '#F6F8F7', '#FFFFFF', '#DBE4E2', '#111827', '#5F6F6D',
+    ]);
+    const light = themeOf('light');
+    expect([light.bg, light.card, light.border, light.text, light.muted]).toEqual([
+      '#F6F8F7', '#FFFFFF', '#DBE4E2', '#111827', '#5F6F6D',
+    ]);
+  });
+
+  it('الأساسي والتمييز والكبسولة النشِطة كما اعتمدها المالك حرفياً', () => {
+    expect(palette.royalEmerald).toBe('#0D9488');
+    expect(palette.royalEmeraldDark).toBe('#0F766E');
+    expect(palette.royalSapphire).toBe('#3B82F6');
+    expect(palette.royalSapphireLink).toBe('#60A5FA');
+    // primary / link
+    expect(themeOf('light').primary).toBe('#0D9488');
+    expect(themeOf('dark').primary).toBe('#3B82F6');
+    expect(lightColors.link).toBe('#0F766E');
+    expect(colors.link).toBe('#60A5FA');
+    // زر الإضافة
+    expect(colors.addSurface).toBe('#3B82F6');
+    expect(lightColors.addSurface).toBe('#0D9488');
+    expect(themeOf('dark').addSurface).toBe('#3B82F6');
+    expect(themeOf('light').addSurface).toBe('#0D9488');
+    expect(themeOf('light').onAddSurface).toBe('#FFFFFF');
+    // كبسولة التبويب النشِط
+    expect(lightColors.activeSurface).toBe('#CCFBF1');
+    expect(colors.activeSurface).toBe('#172554');
+    expect(themeOf('light').activeSurface).toBe('#CCFBF1');
+    expect(themeOf('dark').activeSurface).toBe('#172554');
+    expect(themeOf('light').onActiveSurface).toBe('#0F766E');
+    expect(themeOf('dark').onActiveSurface).toBe('#60A5FA');
+    expect(themeOf('light').onActiveSurfaceLabel).toBe('#115E59');
+  });
+
+  it('نصّ الزر يحقق 3:1 (نصّ كبير/عنصر تحكّم) في الوضعين، وتسمية الكبسولة 6.73', () => {
+    expect(contrastRatio('#FFFFFF', '#0D9488')).toBeGreaterThanOrEqual(AA['non-text']);
+    expect(Number(contrastRatio('#FFFFFF', '#0D9488').toFixed(2))).toBe(3.74);
+    expect(contrastRatio('#FFFFFF', '#3B82F6')).toBeGreaterThanOrEqual(AA['non-text']);
+    expect(Number(contrastRatio('#FFFFFF', '#3B82F6').toFixed(2))).toBe(3.68);
+    expect(Number(contrastRatio('#115E59', '#CCFBF1').toFixed(2))).toBe(6.73);
+    expect(contrastRatio(lightColors.addBorder, lightColors.addSurface)).toBeGreaterThanOrEqual(
+      AA['non-text']
+    );
+    expect(colors.addBorder).toBe('#DBEAFE');
+    expect(contrastRatio(colors.addBorder, colors.addSurface)).toBeGreaterThanOrEqual(AA['non-text']);
+  });
+
+  it('بطاقة الرصيد: تدرّج وحدّ ونصّ لكل وضع كما اعتمدها المالك', () => {
+    expect(lightColors.balanceGradient).toEqual(['#115E59', '#0D9488']);
+    expect(lightColors.balanceBorder).toBe('rgba(13, 148, 136, 0.28)');
+    expect(lightColors.onBalance).toBe('#FFFFFF');
+    expect(colors.balanceGradient).toEqual(['#172554', '#0F172A']);
+    expect(colors.balanceBorder).toBe('rgba(96, 165, 250, 0.30)');
+    expect(colors.onBalance).toBe('#F8FAFC');
+    // أبيض على #115e59 = 7.58 (AA)، وعلى #0d9488 = 3.74 (نص كبير فقط — موثّق)
+    expect(Number(contrastRatio('#FFFFFF', '#115E59').toFixed(2))).toBe(7.58);
+  });
+
+  it('لا أخضر ليلي محرَّم ولا رمادي للتبويب النشِط', () => {
+    const walk = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === '__tests__') continue;
+          out.push(...walk(abs));
+        } else if (/\.tsx?$/.test(entry.name)) out.push(abs);
+      }
+      return out;
+    };
+    const files = walk(path.join(ROOT, 'src'));
+    const offenders = files.filter((file) => {
+      const source = fs.readFileSync(file, 'utf8');
+      return source.includes('#0B3B2B') || source.includes('#052E22');
+    });
+    expect(offenders.map((file) => path.relative(ROOT, file))).toEqual([]);
+    // التبويب/القرص النشِط لا يستعمل `theme.card` (رمادي/أبيض) كخلفية تفعيل
+    const ui = read('src/components/ui.tsx');
+    expect(ui.includes("backgroundColor: active ? theme.card : 'transparent'")).toBe(false);
+    expect(ui.includes('activeSurface')).toBe(true);
+  });
+});
+
+// ────────────────────────────────────────────────────────────
+// ٢) تنسيق العملة والعدّادات
+// ────────────────────────────────────────────────────────────
+
+describe('moneyText — الرقم أولاً ثم مسافة صريحة ثم الرمز', () => {
+  it('الليرة: «0 ل.س» و«+0 ل.س» و«1,250 ل.س»', () => {
+    expect(inner(moneyText(0, 'SYP'))).toBe('0 ل.س');
+    expect(inner(moneyText(0, 'SYP', { forceSign: '+' }))).toBe('+0 ل.س');
+    expect(inner(moneyText(125000, 'SYP'))).toBe('125,000 ل.س');
+    expect(inner(moneyText(125000, 'SYP', { forceSign: '-' }))).toBe('-125,000 ل.س');
+  });
+
+  it('الكتابة نفسها بترتيبها البصري — بلا اعتماد على قلب bidi', () => {
+    const text = moneyText(0, 'SYP');
+    expect(text.indexOf('0')).toBeLessThan(text.indexOf('ل.س'));
+    // مسافة صريحة بين الرقم والرمز
+    expect(inner(text)).toBe('0 ل.س');
+    expect(inner(text)).not.toBe('ل.س 0');
+    expect(inner(text).includes('0ل.س')).toBe(false);
+  });
+
+  it('الدولار يبقى $ قبل الرقم، والعزل محفوظ', () => {
+    expect(inner(moneyText(0, 'USD'))).toBe('$0.00');
+    expect(inner(moneyText(125000, 'USD'))).toBe('$1,250.00');
+    expect(moneyText(0, 'SYP').startsWith(LRI)).toBe(true);
+  });
+
+  it('formatMoney (عقد CSV/PDF) بلا محارف عزل', () => {
+    expect(formatMoney(0, 'SYP')).toBe('0 ل.س');
+    expect(formatMoney(0, 'SYP').includes(LRI)).toBe(false);
+    expect(formatMoney(125000, 'SYP')).toBe('125,000 ل.س');
+  });
+});
+
+describe('countLabel — عدّاد عربي موحّد', () => {
+  it('رقم + مسافة صريحة + الكلمة بالترتيب البصري', () => {
+    expect(inner(countLabel(0, 'حساب'))).toBe('0 حساب');
+    expect(inner(countLabel(0, 'حركة'))).toBe('0 حركة');
+    expect(inner(countLabel(13, 'تصنيفاً'))).toBe('13 تصنيفاً');
+    expect(inner(countLabel(1, 'شخص'))).toBe('1 شخص');
+  });
+
+  it('لا التصاق ولا أرقام غير صالحة', () => {
+    expect(/[\u0600-\u06FF]0|0[\u0600-\u06FF]/.test(inner(countLabel(0, 'هدف')))).toBe(false);
+    expect(inner(countLabel(Number.NaN as unknown as number, 'حساب'))).toBe('0 حساب');
+    expect(inner(countLabel(-4 as unknown as number, 'حساب'))).toBe('0 حساب');
+  });
+
+  it('الإنجليزية بلا عزل ولا أحرف غير مرئية', () => {
+    const text = countLabel(3, 'accounts', 'en');
+    expect(text).toBe('3 accounts');
+    expect(text.includes(LRI)).toBe(false);
+  });
+});
+
+describe('MoneyText — المكوّن الموحّد', () => {
+  /**
+   * 🔷 Phase 4B-1: `MoneyText` لم يبقَ نصّاً واحداً بـ`writingDirection`
+   * وحده — صار **رقمٌ في `<Text>` ورمزٌ في `<Text>` آخر** داخل صفّ فيزيائي،
+   * لأن Chrome يعكس الكتلة العربية رغم العزل. الرقم وحده يبقى ltr.
+   */
+  it('موجود في ui.tsx ويفصل الرقم عن الرمز فيزيائياً', () => {
+    const ui = read('src/components/ui.tsx');
+    expect(ui.includes('export function MoneyText(')).toBe(true);
+    expect(ui.includes("writingDirection: 'ltr'")).toBe(true);
+    expect(ui.includes('moneyTextParts(amount, currency')).toBe(true);
+    expect(ui.includes("flexDirection: isRTL ? 'row-reverse' : 'row'")).toBe(true);
+    expect(ui.includes('export function CountText(')).toBe(true);
+  });
+});
+
+// ────────────────────────────────────────────────────────────
+// ٣) قالب البطاقات الملكية
+// ────────────────────────────────────────────────────────────
+
+describe('قالب البطاقة الملكية الموحّد', () => {
+  it('`RoyalPanel` مصدر واحد للأسطح الملكية', () => {
+    const ui = read('src/components/ui.tsx');
+    expect(ui.includes('export function RoyalPanel(')).toBe(true);
+    // v3.9.3: البطاقات الملكية أسطح محايدة من الثيم (أبيض/#111827)
+    expect(ui.includes('const gradient = [theme.card, theme.card]')).toBe(true);
+    expect(ui.includes('const edge = theme.cardBorder ?? theme.border;')).toBe(true);
+    expect(ui.includes('export function useRoyalInk(')).toBe(true);
+    expect(read('src/components/SavingsSection.tsx').includes('<RoyalPanel')).toBe(true);
+    expect(read('src/app/debts.tsx').includes('<RoyalPanel')).toBe(true);
+  });
+
+  it('بطاقة كل حساب بنفس القالب + قائمة خيارات ⋮ + زر إضافة واحد', () => {
+    const accounts = read('src/app/accounts.tsx');
+    expect(accounts.includes('<RoyalPanel')).toBe(true);
+    // ترويسة: شارة العملة + الاسم، رصيد بارز، وعدّاد حركات
+    expect(accounts.includes('currencyShortOf(account.currency)')).toBe(true);
+    expect(accounts.includes("countLabel(txs, t('units.tx'), locale)")).toBe(true);
+    // أرشفة/دمج داخل قائمة ⋮ لا أسفل البطاقة
+    expect(accounts.includes('⋮')).toBe(true);
+    expect(accounts.includes("t('accounts.options')")).toBe(true);
+    expect(accounts.split("t('accounts.archive')").length - 1).toBeGreaterThanOrEqual(1);
+    // زر إضافة واحد نظيف (زمردي) وبلا زر دائري مكرّر في الترويسة
+    expect(accounts.includes('<AddButton')).toBe(false);
+    expect(accounts.split('variant="emerald"').length - 1).toBe(1);
+  });
+
+  it('تبويب «لي / عليّ» النشِط زمردي (عبر Segmented الموحّد)', () => {
+    const ui = read('src/components/ui.tsx');
+    expect(read('src/app/debts.tsx').includes('<Segmented')).toBe(true);
+    expect(ui.includes("theme.activeSurface ?? theme.addSurface ?? theme.primary")).toBe(true);
+    expect(ui.includes("theme.onActiveSurface ?? theme.onPrimary")).toBe(true);
+  });
+});
+
+// ────────────────────────────────────────────────────────────
+// ٤) الإعدادات — True Inline Accordion
+// ────────────────────────────────────────────────────────────
+
+describe('الإعدادات — أكورديون داخلي حقيقي', () => {
+  const settings = read('src/app/settings.tsx');
+
+  it('مكوّن البطاقة يجمع الرأس والمحتوى داخل `Card` واحدة', () => {
+    const start = settings.indexOf('function SettingsGroupCard(');
+    expect(start).toBeGreaterThan(-1);
+    const component = settings.slice(start, settings.indexOf('export default function SettingsScreen'));
+    expect(component).toContain('<Card');
+    expect(component).toContain('{expanded ?');
+    expect(component).toContain('{children}');
+    // المحتوى داخل البطاقة نفسها بعد الرأس — لا بطاقة ترويسة منفصلة
+    expect(component.indexOf('{expanded ?')).toBeGreaterThan(component.indexOf('</Pressable>'));
+  });
+
+  it('خمس بطاقات أكورديون كلها مغلقة افتراضياً', () => {
+    expect(settings.includes('useState<SettingsGroup | null>(null)')).toBe(true);
+    expect(settings.split('<SettingsGroupCard').length - 1).toBe(5);
+    for (const group of ['appearance', 'security', 'currencies', 'backup', 'about']) {
+      expect(settings.includes(`expanded={settingsGroup === '${group}'}`)).toBe(true);
+      expect(settings.includes(`toggleGroup('${group}')`)).toBe(true);
+    }
+    // لا تصيير لمحتوى مجموعة قبل فتحها
+    expect(settings.includes("useState<SettingsGroup | null>('appearance')")).toBe(false);
+  });
+
+  it('بلا سطر إصدار مكرّر ولا قسم مفتوح أسفل البطاقة الخامسة', () => {
+    expect(settings.split("t('settings.footer'").length - 1).toBe(1);
+    const aboutStart = settings.indexOf("toggleGroup('about')");
+    const footerAt = settings.indexOf("t('settings.footer'");
+    expect(footerAt).toBeGreaterThan(aboutStart);
+    // آخر البطاقات الخمس تُغلق قبل نافذة الاسترجاع
+    const aboutClose = settings.indexOf('</SettingsGroupCard>', aboutStart);
+    expect(aboutClose).toBeGreaterThan(aboutStart);
+    expect(aboutClose).toBeLessThan(settings.indexOf('<KeyboardAwareModal'));
+  });
+
+  it('«السوق السودا» استُبدلت بـ«سعر السوق المعتد» في كل الشاشات والكتالوغ', () => {
+    expect(JSON.stringify(ar).includes('السوق السودا')).toBe(false);
+    expect(JSON.stringify(ar).includes('سودا')).toBe(false);
+    expect(JSON.stringify(en).toLowerCase().includes('black market')).toBe(false);
+    expect(ar['settings.market.parallel']).toBe('سعر السوق المعتد');
+    expect(ar['settings.rates.note'].includes('سعر السوق المعتد')).toBe(true);
+  });
+});
+
+// ────────────────────────────────────────────────────────────
+// ٥) الترحيب والمساحات
+// ────────────────────────────────────────────────────────────
+
+describe('الترحيب والمساحات — Phase 4A-4', () => {
+  const onboarding = read('src/app/onboarding.tsx');
+
+  it('العناوين الثلاثة موسّطة', () => {
+    expect(onboarding.includes("textAlign: 'center', width: '100%'")).toBe(true);
+    for (const key of ['onboarding.welcome', 'onboarding.askName', 'onboarding.ready']) {
+      expect(onboarding.includes(`t('${key}')`)).toBe(true);
+    }
+  });
+
+  it('فصحى: «كيف نناديك؟» و«ابدأ الآن» و«أسعار صرف حية محدثة»', () => {
+    expect(ar['onboarding.askName']).toBe('كيف نناديك؟');
+    expect(ar['onboarding.start']).toBe('ابدأ الآن');
+    expect(ar['onboarding.features'].includes('أسعار صرف حية محدثة')).toBe(true);
+    expect(ar['onboarding.features'].includes('السوق السودا')).toBe(false);
+  });
+
+  it('الاسم الافتراضي عربي في الترحيب وشاشة المساحات', () => {
+    expect(onboarding.includes("t('users.defaultUserName')")).toBe(true);
+    expect(onboarding.includes("t('users.defaultSpaceName')")).toBe(true);
+    expect(onboarding.includes("'User'")).toBe(false);
+    expect(read('src/app/profiles.tsx').includes("t('users.defaultSpaceName')")).toBe(true);
+    expect(ar['users.defaultUserName']).toBe('حسابي الشخصي');
+    expect(ar['users.defaultSpaceName']).toBe('مصروف شخصي');
+  });
+
+  it('تلميح «اكتب أي اسم أو اختر من المقترحات:» تحت حقل المساحة وفوق المقترحات', () => {
+    const fieldAt = onboarding.indexOf("t('onboarding.spaceLabel')");
+    const hintAt = onboarding.indexOf("t('onboarding.spaceHint')");
+    const chipsAt = onboarding.indexOf('QUICK_NAMES.map');
+    expect(fieldAt).toBeGreaterThan(-1);
+    expect(hintAt).toBeGreaterThan(fieldAt);
+    expect(hintAt).toBeLessThan(chipsAt);
+  });
+
+  it('بطاقة مجلد محفظتي (SAF) مخفية على الويب', () => {
+    expect(onboarding.includes("Platform.OS === 'web' ? null : (")).toBe(true);
+    expect(onboarding.includes("from 'react-native'")).toBe(true);
+  });
+});
+
+// ────────────────────────────────────────────────────────────
+// ٦) الرئيسية / الحركات / التقارير
+// ────────────────────────────────────────────────────────────
+
+describe('الرئيسية — أقسام مطويّة وسطح هادئ', () => {
+  const home = read('src/app/index.tsx');
+
+  it('بلا زر «التقارير ‹» داخل بطاقة حركات اليوم', () => {
+    expect(home.includes('home.reportsLink')).toBe(false);
+    expect(home.includes("router.push('/transactions')")).toBe(true);
+    expect(home.includes("t('home.allTxs')")).toBe(true);
+  });
+
+  it('الموازنات وتفاصيل إضافية والثروة/الأسعار مطويّة افتراضياً', () => {
+    expect(home.includes('id="budgets"')).toBe(true);
+    expect(home.includes('collapsedSections.budgets !== false')).toBe(true);
+    expect(home.includes('detailsCollapsed')).toBe(true);
+    expect(home.includes('collapsedSections.netWorthRates !== false')).toBe(true);
+  });
+
+  /**
+   * 🔷 Phase 4B-1: القفل انتقل من `useRef` داخل الشاشة إلى قفل ذاكري على مستوى
+   * الوحدة (`src/lib/rates-auto.ts`) — السبب موثّق هناك: `useRef` يُصفَّر مع كل
+   * Remount فسافرت عشرات الطلبات عند التنقّل. الشاشة تستدعي المحاولة الواحدة فقط.
+   */
+  it('التحديث التلقائي للأسعار عند أول فتح يبتلع CORS على الويب بصمت', () => {
+    expect(home.includes('maybeAutoRefreshRates(')).toBe(true);
+    expect(home.includes('rates-auto')).toBe(true);
+    // لم يبقَ حارس `useRef` داخل الشاشة (يُصفَّر مع كل إعادة تركيب)
+    expect(home.includes('autoRatesTried')).toBe(false);
+    // ولا `console.warn/error` في مسار الجلب التلقائي
+    const start = home.indexOf('maybeAutoRefreshRates(db.settings)');
+    expect(start).toBeGreaterThan(-1);
+    const block = home.slice(start, start + 900);
+    expect(block.includes('console.')).toBe(false);
+  });
+
+  it('تذييل «محفظتي · بيانات محلية 100%» بكتلتين منفصلتين (بلا عزل نصّي)', () => {
+    /**
+     * 🔷 Phase 4B-8: كان التذييل نصاً واحداً داخل `isolateBidi`، فكانت علامة «%»
+     * تقفز إلى أول السطر في Chrome. القاعدة الآن: النصّ العربي كتلة، والنسبة
+     * كتلة أخرى في `<Text>` مستقل — فلا نصّ مختلط يحتاج عزلاً.
+     */
+    expect(home.includes("t('home.footer')")).toBe(true);
+    expect(home.includes("t('home.footerPercent')")).toBe(true);
+    expect(home.includes("isolateBidi(t('home.footer'))")).toBe(false);
+    expect(ar['home.footer']).toBe('محفظتي · بيانات محلية');
+    expect(ar['home.footerPercent']).toBe('100%');
+  });
+});
+
+describe('الحركات — فلاتر زمردية وحالة فارغة نظيفة', () => {
+  const tx = read('src/app/transactions.tsx');
+
+  it('TabBar يُركَّب دائماً في المسارين', () => {
+    expect(tx.split('<TabBar />').length - 1).toBeGreaterThanOrEqual(2);
+  });
+
+  it('شريط «عرض 0 من 0» وزر «تحديد» يختفيان عند القائمة الفارغة', () => {
+    expect(tx.includes('results.length === 0 ? null : (')).toBe(true);
+    expect(tx.includes("t('tx.loadedCount'")).toBe(true);
+    expect(tx.includes("t('pdf.select')")).toBe(true);
+  });
+
+  it('زر «＋ تسجيل أول حركة» زمردي في الحالة الفارغة', () => {
+    expect(tx.includes("t('txList.firstTx')")).toBe(true);
+    const start = tx.indexOf("t('txList.firstTx')");
+    const around = tx.slice(Math.max(0, start - 300), start + 300);
+    expect(around.includes('variant="emerald"')).toBe(true);
+  });
+
+  it('القرص النشِط زمردي عبر Chip الموحّد', () => {
+    const ui = read('src/components/ui.tsx');
+    expect(tx.includes('<Chip')).toBe(true);
+    expect(ui.includes('const activeBg = theme.activeSurface ?? theme.addSurface ?? accent;')).toBe(true);
+    expect(ui.includes('const activeFg = theme.onActiveSurface ?? theme.onPrimary;')).toBe(true);
+  });
+});
+
+describe('التقارير — اسم الشهر مرة واحدة وأسهم صحيحة', () => {
+  const reports = read('src/app/reports.tsx');
+
+  it('لا تكرار لاسم الشهر في الترويسة', () => {
+    expect(reports.includes('<Header title={t(\'reports.title\')} />')).toBe(true);
+    expect(reports.split('monthLabel(month, locale)').length - 1).toBeLessThanOrEqual(2);
+    expect(reports.includes('isolateBidi(monthLabel(month, locale))')).toBe(true);
+  });
+
+  it('أسهم الأشهر: › للسابق و‹ للتالي في العربية', () => {
+    expect(reports.includes("const prevArrow = isRTL ? '›' : '‹';")).toBe(true);
+    expect(reports.includes("const nextArrow = isRTL ? '‹' : '›';")).toBe(true);
+  });
+
+  it('عملة «تطور سعر الصرف» المختارة زمردية (Chip الموحّد)', () => {
+    const start = reports.indexOf('reports.ratesTitle');
+    const section = reports.slice(start, start + 800);
+    expect(section.includes('<Chip')).toBe(true);
+    expect(section.includes('active={rateCurrency === code}')).toBe(true);
+  });
+});
+
+// ────────────────────────────────────────────────────────────
+// ٧) الكتالوغ
+// ────────────────────────────────────────────────────────────
+
+describe('كتالوغ 4A-4', () => {
+  it('المفاتيح الجديدة موجودة في اللغتين', () => {
+    for (const key of [
+      'units.account',
+      'units.tx',
+      'units.goal',
+      'units.person',
+      'units.archived',
+      'units.category',
+      'accounts.options',
+      'txList.firstTx',
+      'users.defaultUserName',
+      'home.sections.budgetsSummary',
+    ]) {
+      expect({ key, ar: typeof ar[key], en: typeof en[key] }).toEqual({
+        key,
+        ar: 'string',
+        en: 'string',
+      });
+    }
+    expect(Object.keys(ar).sort()).toEqual(Object.keys(en).sort());
+  });
+
+  it('العدّادات المطلوبة تُبنى بالدالة الموحّدة لا بنصوص ملتصقة', () => {
+    expect(inner(countLabel(0, ar['units.account']))).toBe('0 حساب');
+    expect(inner(countLabel(0, ar['units.tx']))).toBe('0 حركة');
+    expect(inner(countLabel(0, ar['units.goal']))).toBe('0 هدف');
+    expect(inner(countLabel(0, ar['units.person']))).toBe('0 شخص');
+    expect(inner(countLabel(13, ar['units.category']))).toBe('13 تصنيفاً');
+  });
+});

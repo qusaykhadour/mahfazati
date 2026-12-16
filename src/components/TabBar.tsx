@@ -25,21 +25,38 @@ import { TAB_ITEMS } from '../lib/tabs';
  * `row-reverse` في العربية، فيبدأ التبويب الأول («الرئيسية») من **أقصى اليمين**
  * وينتهي الأخير على اليسار، ويُعكس ذلك في الإنجليزية. لا اعتماد على Yoga.
  *
- * التباين: التبويب النشط له وسادة `primarySoft` + إطار `primary` 1dp + تسمية
- * `primary` بوزن 900، وغير النشط تسمية `muted` بوزن 600 — كلاهما AA في الوضعين
- * الفاتح والداكن لأن الألوان تأتي من الثيم وحده.
+ * الألوان (v3.9.3 — من الثيم وحده، بلا رقم سداسي في هذا الملف):
+ *  - الفاتح: خلفية `#ffffff`، كبسولة نشطة `#ccfbf1` بأيقونة `#0f766e` وتسمية
+ *    `#115e59` بوزن 800، والتبويبات غير النشطة `#5f6f6d`.
+ *  - الداكن: خلفية `#111827`، كبسولة نشطة `#172554` بأيقونة وتسمية `#60a5fa`
+ *    بوزن 800، والتبويبات غير النشطة `#94a3b8`.
  */
 export function TabBar() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const theme = useStore().theme;
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const layout = useAppLayout();
   const { isRail } = useResponsiveLayout();
 
+  /**
+   * 🔷 v4.0.0 / Phase 4A-2: خمس تسميات في 390dp. أطولها «Transactions» في
+   * الإنجليزية — فتُرسم أصغر بدرجة مع سقف عرض `100%` كي تُقتطع بنقاط (ellipsis)
+   * بدل أن تخرج عن حدود التبويب وتُقصّ.
+   */
+  const labelFontSize = locale === 'en' ? 9.5 : 10.5;
+
   // اللوحي: الـ Rail هو التنقّل — لا شريط سفلي
   if (isRail) return null;
+
+  /**
+   * 🎨 v3.9.3 — كبسولة التبويب النشِط وألوانها من الثيم وحده:
+   * سطح `activeSurface` + أيقونة `onActiveSurface` + تسمية `onActiveSurfaceLabel`.
+   */
+  const activeSurface = theme.activeSurface ?? theme.addSurface ?? theme.primary;
+  const onActiveSurface = theme.onActiveSurface ?? theme.onPrimary;
+  const onActiveLabel = theme.onActiveSurfaceLabel ?? onActiveSurface;
 
   return (
     <View
@@ -91,16 +108,22 @@ export function TabBar() {
                 paddingVertical: 4,
                 borderRadius: 999,
                 borderWidth: 1,
-                borderColor: active ? theme.primary : 'transparent',
-                backgroundColor: active ? theme.primarySoft : 'transparent',
+                /* كبسولة التبويب النشِط: سطح التمييز + إطار التمييز علامةً */
+                borderColor: active ? (theme.addBorder ?? activeSurface) : 'transparent',
+                backgroundColor: active ? activeSurface : 'transparent',
+                /* الأيقونة فوق أي خلفية: لا تُغطّى بطبقة مجاورة */
+                zIndex: 2,
               }}
             >
               <Text
                 style={{
                   fontSize: 17,
-                  opacity: active ? 1 : 0.6,
+                  /* الأيقونة بلون التمييز عند التفعيل، والباهت عند عدمه */
+                  color: active ? onActiveSurface : theme.muted,
+                  opacity: 1,
                   textAlign: 'center',
                   writingDirection: layout.writingDirection,
+                  zIndex: 2,
                 }}
               >
                 {item.emoji}
@@ -108,10 +131,17 @@ export function TabBar() {
             </View>
             <Text
               numberOfLines={1}
+              /* 🔷 v4.0.0 / Phase 4A-2: سقف تكبير التسمية — خمس تسميات في 390dp،
+                 وتسمية «Transactions» الإنجليزية أطول تسمية؛ السقف يمنع أي قصّ. */
+              maxFontSizeMultiplier={1.15}
               style={{
-                fontSize: 10.5,
-                color: active ? theme.primary : theme.muted,
-                fontWeight: active ? '900' : '600',
+                fontSize: labelFontSize,
+                maxWidth: '100%',
+                /* v3.9.3: تسمية التبويب النشِط بلونها المعتمد وبوزن 800 */
+                color: active ? onActiveLabel : theme.muted,
+                fontWeight: active ? '800' : '600',
+                opacity: 1,
+                zIndex: 2,
                 ...layout.textStyle,
                 textAlign: 'center',
               }}

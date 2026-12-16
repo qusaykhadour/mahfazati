@@ -267,19 +267,24 @@ describe('١٠) حارس الترميز في بوابة الوثائق', () => {
 
 describe('١١) حذف مساحة يُحدّث هيدر الرئيسية فوراً', () => {
   const profiles = readSource('src/app/profiles.tsx');
-  const card = readSource('src/components/RoyalBalanceCard.tsx');
+  // 🔷 v4.0.0 / Phase 4A-3: كتلة «ثروة المستخدم» انتقلت من بطاقة الرصيد إلى
+  // بطاقة `NetWorthCard` المستقلة (داخل قسم مطويّ في الرئيسية) — نفس العقد.
+  const card = readSource('src/components/NetWorthCard.tsx');
 
   it('الحذف يُحدّث عدّاد المساحات في المتجر بعد محو المساحة', () => {
     const block = profiles.slice(
       profiles.indexOf('const performDelete'),
       profiles.indexOf('const confirmDelete')
     );
-    // الترتيب مهم: المحو أولاً ثم تحديث العدّاد، وإلا عاد العدّاد بالعدد القديم
-    expect(block.indexOf('await deleteSpace(space.id);')).toBeGreaterThan(-1);
-    expect(block.indexOf('await reloadActiveProfile();')).toBeGreaterThan(
-      block.indexOf('await deleteSpace(space.id);')
-    );
-    expect(profiles).toContain('reloadActiveProfile } = useStore()');
+    /**
+     * 🔷 Phase 4B-8: الترتيب انتقل من الشاشة إلى المتجر — `deleteSpaceAtomic`
+     * تحذف وتنشر `activeProfileId` و`profiles` و`welcomed` في انتقال واحد،
+     * فلم يبقَ في الشاشة `deleteSpace` ثم `reloadActiveProfile` منفصلين.
+     * العقد المُختبَر هو نفسه: بعد الحذف يُحدَّث العدّاد في المتجر.
+     */
+    expect(block.indexOf('planSpaceDelete(')).toBeGreaterThan(-1);
+    expect(block.indexOf('await deleteSpaceAtomic(space.id);')).toBeGreaterThan(-1);
+    expect(profiles).toContain('deleteSpaceAtomic } = useStore()');
   });
 
   it('بطاقة الثروة تُعيد قراءة المساحات عند تغيّر عددها', () => {

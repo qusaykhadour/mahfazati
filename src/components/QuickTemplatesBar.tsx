@@ -5,7 +5,7 @@ import { Card, cardShadow, useAppLayout, useTheme } from './ui';
 import { useStore } from '../lib/store';
 import { requestConfirm } from '../lib/confirm-queue';
 import { useI18n } from '../lib/i18n';
-import { formatMoney } from '../lib/money';
+import { moneyText } from '../lib/money';
 import { categoryById } from '../lib/selectors';
 import { applyTemplate, deleteTemplate, listTemplates } from '../lib/templates';
 import type { Template } from '../lib/templates';
@@ -60,6 +60,14 @@ export function QuickTemplatesBar() {
   // قوالب حسابها محذوف/مؤرشف لا يمكن تسجيلها — نخفيها بدل بطاقة ميتة
   const visible = items.filter((item) => db.accounts.some((account) => account.id === item.accountId));
 
+  /**
+   * 🔷 v4.0.0 / Phase 4A-3 — «قوالب سريعة» لا تُعرض إطلاقاً عندما تكون فارغة.
+   * قبل هذا التغيير كانت الشاشة الرئيسية تعرض عنواناً + بطاقة فارغة «ما في قوالب»،
+   * وهو عنصر يشغل مكاناً في أول شاشة بلا أي قيمة. الآن القسم يظهر فقط عند وجود
+   * قالب قابل للاستعمال — والوضع الفارغ يبقى بلا أي أثر بصري.
+   */
+  if (visible.length === 0) return null;
+
   const record = async (template: Template) => {
     if (busyId) return;
     setBusyId(template.id);
@@ -98,23 +106,16 @@ export function QuickTemplatesBar() {
         ) : null}
       </View>
 
-      {visible.length === 0 ? (
-        <Card style={{ paddingVertical: 12 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>
-            {t('templates.empty')}
-          </Text>
-        </Card>
-      ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ ...rowStyle, gap: 8, paddingVertical: 2 }}
-        >
-          {visible.map((template) => {
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ ...rowStyle, gap: 8, paddingVertical: 2 }}
+      >
+        {visible.map((template) => {
             const category = template.categoryId ? categoryById(db, template.categoryId) : undefined;
             const amountText = hideAmounts
-              ? formatMoney(template.amountMinor, template.currency, { hidden: true })
-              : `${template.kind === 'income' ? '+' : '-'}${formatMoney(template.amountMinor, template.currency)}`;
+              ? moneyText(template.amountMinor, template.currency, { hidden: true })
+              : moneyText(template.amountMinor, template.currency, { forceSign: template.kind === 'income' ? '+' : '-' });
             return (
               <Pressable
                 key={template.id}
@@ -166,9 +167,8 @@ export function QuickTemplatesBar() {
                 </Text>
               </Pressable>
             );
-          })}
-        </ScrollView>
-      )}
+        })}
+      </ScrollView>
     </View>
   );
 }

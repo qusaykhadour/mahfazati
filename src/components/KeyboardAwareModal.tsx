@@ -126,6 +126,9 @@ export function KeyboardAwareModal({
           <View
             style={{
               direction: layout.dir,
+              width: '100%',
+              maxWidth: 540,
+              alignSelf: 'center',
               maxHeight: height * 0.9,
               backgroundColor: theme.card,
               borderRadius: 22,
@@ -174,7 +177,7 @@ export function KeyboardAwareModal({
               style={{ flexShrink: 1 }}
               // اتجاه المحتوى المُمرَّر صريح أيضاً: `ScrollView` يُصيَّر داخل شجرة
               // Modal منفصلة، فلا يفترض وراثة اتجاه من الجذر خارجها.
-              contentContainerStyle={{ direction: layout.dir, padding: 16, gap: 12 }}
+              contentContainerStyle={{ direction: layout.dir, padding: 16, paddingBottom: 32, gap: 12 }}
             >
               {children}
             </ScrollView>

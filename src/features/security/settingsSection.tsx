@@ -211,28 +211,28 @@ export const SecuritySettingsSection: React.FC<SecuritySettingsSectionProps> = (
 
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 8 },
-  title: { fontSize: 16, fontWeight: '600', color: '#0B1914' },
+  title: { fontSize: 16, fontWeight: '600', color: '#111827' },
   card: {
     borderWidth: 1,
-    borderColor: '#C8D5CE',
+    borderColor: '#DBE4E2',
     borderRadius: 12,
     padding: 12,
     gap: 8,
     backgroundColor: '#FFFFFF',
   },
-  cardTitle: { fontSize: 14, fontWeight: '600', color: '#0B1914' },
+  cardTitle: { fontSize: 14, fontWeight: '600', color: '#111827' },
   muted: { color: '#666' },
   mutedSmall: { color: '#999', fontSize: 12 },
   input: {
     borderWidth: 1,
-    borderColor: '#C8D5CE',
+    borderColor: '#DBE4E2',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: '#0B1914',
+    color: '#111827',
   },
   button: {
-    backgroundColor: '#0F3D2E',
+    backgroundColor: '#0D9488',
     borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 16,
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
   },
   buttonPressed: { opacity: 0.8 },
   buttonText: { color: '#FFFFFF', fontWeight: '600' },
-  linkDanger: { color: '#B3261E', textAlign: 'center', paddingVertical: 8 },
+  linkDanger: { color: '#B42318', textAlign: 'center', paddingVertical: 8 },
 });
 
 export default SecuritySettingsSection;

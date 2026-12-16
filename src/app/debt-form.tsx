@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Field, ProgressBar, Screen, Segmented, useAppLayout, useTheme } from '../components/ui';
-import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount, percent } from '../lib/money';
+import { amountToInput, CURRENCIES, CURRENCY_ORDER, moneyText, parseAmount, percent } from '../lib/money';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { isValidDueDate } from '../lib/storage';
@@ -67,10 +67,10 @@ export default function DebtFormScreen() {
   };
 
   return (
-    <Screen>
+    <Screen form>
       <BackBar title={existing ? t('debts.form.editTitle') : t('debts.form.newTitle')} onBack={() => router.back()} />
 
-      <Card style={{ gap: 12 }}>
+      <Card form style={{ gap: 12 }}>
         <Segmented
           value={direction}
           onChange={setDirection}
@@ -129,7 +129,7 @@ export default function DebtFormScreen() {
               numberOfLines={1}
               adjustsFontSizeToFit
             >
-              {formatMoney(Math.max(0, totalMinor - paidMinor), currency)}
+              {moneyText(Math.max(0, totalMinor - paidMinor), currency)}
             </Text>
           </View>
           <ProgressBar

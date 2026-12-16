@@ -5,13 +5,17 @@ import {
   BackBar,
   Btn,
   Card,
+  Chip,
   Field,
+  MoneyText,
+  RoyalPanel,
   Screen,
   Segmented,
   useAppLayout,
+  useRoyalInk,
   useTheme,
 } from '../components/ui';
-import { amountToInput, CURRENCIES, CURRENCY_ORDER, formatMoney, parseAmount } from '../lib/money';
+import { amountToInput, CURRENCIES, CURRENCY_ORDER, parseAmount } from '../lib/money';
 import { accountBalance } from '../lib/selectors';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
@@ -33,6 +37,8 @@ export default function AccountFormScreen() {
   const { t, currencyLabel, locale } = useI18n();
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
+  /** ألوان النص فوق السطح الملكي (مصدر واحد: `useRoyalInk`) */
+  const ink = useRoyalInk();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = db.accounts.find((a) => a.id === id);
@@ -75,10 +81,10 @@ export default function AccountFormScreen() {
 
   return (
     // v3.8.1: keyboardAvoiding — زر الحفظ يبقى مرئياً فوق الكيبورد/شريط الإيماءات
-    <Screen keyboardAvoiding>
+    <Screen form keyboardAvoiding>
       <BackBar title={existing ? t('accounts.form.editTitle') : t('accounts.form.newTitle')} onBack={() => router.back()} />
 
-      <Card style={{ gap: 12 }}>
+      <Card form style={{ gap: 12 }}>
         <Field label={t("accounts.form.name")} value={name} onChangeText={setName} placeholder={t("accounts.form.namePh")} />
 
         <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('accounts.form.kind')}</Text>
@@ -98,14 +104,22 @@ export default function AccountFormScreen() {
             {t('accounts.form.currencyLocked', { cur: currencyLabel(currency) })}
           </Text>
         ) : (
-          <Segmented
-            value={currency}
-            onChange={setCurrency}
-            options={CURRENCY_ORDER.map((code) => ({
-              value: code,
-              label: currencyLabel(code),
-            }))}
-          />
+          /*
+           * 🔷 Phase 4B-5: أزرار العملات صارت أقراصاً بارتفاع موحّد 48dp في صفّين
+           * مرنين (`flexWrap`) بدل `Segmented` أفقي يضغط خمسة أسماء طويلة في سطر
+           * واحد فتُقصّ. الاسم يُكتب بمسافته الصريحة («دولار أمريكي» · «يوان صيني»)
+           * والرمز قبله، والقرص النشِط زمردي بنصّ أبيض.
+           */
+          <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
+            {CURRENCY_ORDER.map((code) => (
+              <Chip
+                key={code}
+                label={`${CURRENCIES[code].symbol} ${currencyLabel(code)}`}
+                active={currency === code}
+                onPress={() => setCurrency(code)}
+              />
+            ))}
+          </View>
         )}
 
         <Field
@@ -121,12 +135,22 @@ export default function AccountFormScreen() {
       </Card>
 
       {existing ? (
-        <Card style={{ gap: 4 }}>
-          <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>{t('accounts.form.current')}</Text>
-          <Text style={{ color: theme.text, fontSize: 20, fontWeight: '900', ...textStyle }}>
-            {formatMoney(accountBalance(db, existing.id), existing.currency)}
+        /*
+         * 🔷 Phase 4B-5: بطاقة «الرصيد الحالي» بالهوية الملكية (`RoyalPanel`:
+         * سطح عاجي في الفاتح/زمردي في الداكن + إطار ذهبي)، والرقم أولاً ثم رمز
+         * العملة عبر `MoneyText` — «45 ل.س» لا «ل.س 45».
+         */
+        <RoyalPanel style={{ gap: 4 }}>
+          <Text style={{ color: ink.note, fontSize: 12, ...textStyle }}>
+            {t('accounts.form.current')}
           </Text>
-        </Card>
+          <MoneyText
+            amount={accountBalance(db, existing.id)}
+            currency={existing.currency}
+            color={ink.figure}
+            textStyle={{ fontSize: 22, fontWeight: '900' }}
+          />
+        </RoyalPanel>
       ) : null}
 
       {error ? (

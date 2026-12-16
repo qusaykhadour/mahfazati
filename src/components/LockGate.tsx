@@ -8,6 +8,7 @@ import { UndoSnackbar } from './UndoSnackbar';
 import ForgotPinRecoveryScreen from './recovery/ForgotPinRecoveryScreen';
 import { applyRecoveredSpaceKeyAndPin, hasRecoveryKey } from '../security/recovery';
 import { getProfileScope } from '../lib/storage';
+import { notifyAppLocked } from '../lib/lock-signal';
 import {
   authenticate,
   checkBiometric,
@@ -331,6 +332,25 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     tRef.current = t;
   }, [t]);
+
+  /**
+   * 📡 v4.0.0 / Phase 4A-2 — إشعار الشاشات لحظة القفل (بلا أي أثر على قرار القفل).
+   *
+   * شاشة «الحركات» تحمل نص بحث حساساً في حالة الواجهة؛ عند القفل يجب تفريغه كي
+   * لا يظهر لأي ناظر عند أول فتح. الإشعار يقع مرة واحدة لكل انتقال إلى `locked`
+   * (مرجع الحارس يمنع التكرار مع كل إعادة تصيير)، ولا يمسّ مكان `locked` ولا
+   * حارساته — مجرّد استماع للقراءة.
+   */
+  const lockSignalRef = useRef(false);
+  useEffect(() => {
+    if (!locked) {
+      lockSignalRef.current = false;
+      return;
+    }
+    if (lockSignalRef.current) return;
+    lockSignalRef.current = true;
+    notifyAppLocked();
+  }, [locked]);
 
   /**
    * 👤 v3.9.1 — معرّف المستخدم النشِط في مرجع، يُحدَّث مع كل تغيير مخزون

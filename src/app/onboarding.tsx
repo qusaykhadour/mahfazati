@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Text, TextStyle, View } from 'react-native';
+import { Platform, Text, TextStyle, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
 import { Btn, Card, Chip, Field, Screen, useAppLayout, useTheme } from '../components/ui';
@@ -49,11 +49,13 @@ export default function OnboardingScreen() {
   const dirText: TextStyle = layout.textStyle;
 
   /**
-   * v3.8.1: سهم «التالي» مرتبط صراحةً بـ `isRTL` — كان المحرف `‹` مدفوناً في نص
-   * الترجمة نفسه متطابقاً في اللغتين، فيبدو السهم معكوساً في الإنجليزية.
-   * الآن: `›` يشير لليمين في LTR و`‹` يشير لليسار في RTL.
+   * 🔷 Phase 4B-2: سهم «التالي» **قبل الكلمة في العربية** (`‹ التالي`) وبعدها في
+   * الإنجليزية (`Next ›`) — السهم يشير دائماً إلى جهة التقدّم الحقيقية في تلك
+   * اللغة. كان يُلحق بالكلمة في اللغتين، فيبدو في العربية كأنه رجوع.
    */
-  const nextArrow = layout.isRTL ? ' ‹' : ' ›';
+  const nextLabel = layout.isRTL ? `‹ ${t('onboarding.next')}` : `${t('onboarding.next')} ›`;
+  /** تلميح لطيف عندما يترك المستخدم حقلي الاسم فارغين: ما الاسم الذي سيُستخدم */
+  const bothNamesEmpty = userName.trim() === '' && spaceName.trim() === '';
 
   /* ================= مجلد محفظتي (اختياري تماماً) ================= */
   const [folderBusy, setFolderBusy] = useState(false);
@@ -107,9 +109,14 @@ export default function OnboardingScreen() {
         if (wantedSpace) await renameSpace(activeSpace.id, wantedSpace);
       } else {
         let owner = activeUser ?? users[0] ?? null;
-        if (!owner) owner = await createUser(wantedUser || 'User');
+        /**
+         * 🔷 v4.0.0 / Phase 4A-4: الاسم الافتراضي عربي فصيح («حسابي الشخصي»)
+         * بدل «User»، والمساحة الافتراضية «مصروف شخصي» بدل «Personal spending».
+         * لا اسم لاتيني يظهر في واجهة عربية إذا ترك المستخدم الحقول فارغة.
+         */
+        if (!owner) owner = await createUser(wantedUser || t('users.defaultUserName'));
         else if (wantedUser) await renameUser(owner.id, wantedUser);
-        const space = await createSpace(wantedSpace || t('onboarding.quickPersonal'), owner.id);
+        const space = await createSpace(wantedSpace || t('users.defaultSpaceName'), owner.id);
         await switchProfile(space.id);
       }
     } catch {
@@ -140,9 +147,20 @@ export default function OnboardingScreen() {
       */}
       <AppKeyboardContainer
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 18, gap: 14 }}
+        /*
+         * 🔷 Phase 4B-8 — `flexGrow: 1` ضروري لتثبيت التذييل: بدونه يأخذ محتوى
+         * `ScrollView` ارتفاعه الطبيعي فقط، فلا يجد `marginTop: 'auto'` مساحة
+         * فراغ يدفع التذييل عبرها إلى أسفل الشاشة.
+         */
+        contentContainerStyle={{ padding: 18, gap: 14, flexGrow: 1 }}
         extraBottom={44}
       >
+      {/*
+        🔷 Phase 4B-8 — عمود واحد يملأ الشاشة: البطاقة في الأعلى ثم `flex: 1`
+        ثم التذييل المثبَّت (`marginTop: 'auto'`)، فمؤشّر النقاط وسطر التذييل
+        يبقيان في الموضع نفسه رأسياً في الخطوات الثلاث مهما اختلف طول المحتوى.
+      */}
+      <View style={{ flex: 1, gap: 14 }}>
         {/*
           الترويسة: الشعار في صفّ مركزي (rowStyle) والمحتوى تحته نصّ كامل العرض
           يأخذ محاذاته واتجاه كتابته من `useAppLayout()` وحده — يمين في العربية
@@ -152,7 +170,13 @@ export default function OnboardingScreen() {
           <View style={[layout.rowStyle, { justifyContent: 'center' }]}>
             <BrandLogo size={74} />
           </View>
-          <Text style={[dirText, { color: theme.text, fontSize: 26, fontWeight: '900' }]}>
+          <Text
+            style={[
+              dirText,
+              // 🔷 4A-4: كل العناوين الرئيسية في الترحيب موسّطة (`textAlign: 'center'`)
+              { color: theme.text, fontSize: 26, fontWeight: '900', textAlign: 'center', width: '100%' },
+            ]}
+          >
             {step === 0 ? t('onboarding.welcome') : step === 1 ? t('onboarding.askName') : t('onboarding.ready')}
           </Text>
         </View>
@@ -166,13 +190,21 @@ export default function OnboardingScreen() {
               <Text style={[{ color: theme.muted, fontSize: 12.5, lineHeight: 22 }, dirText]}>
                 {t('onboarding.features')}
               </Text>
-              <Btn label={`${t('onboarding.next')}${nextArrow}`} onPress={() => setStep(1)} />
+              {/* 🔷 4A-4: زر التقدّم زمردي موحّد (#047857) بنصّ أبيض */}
+              <Btn
+                label={nextLabel}
+                variant="emerald"
+                onPress={() => setStep(1)}
+              />
             </Card>
 
             {/*
               اختياري: تفعيل مجلد محفظتي بنقرة واحدة. التخطي متاح دائماً،
               وفشل التصريح لا يمنع إكمال الترحيب — يُطلب لاحقاً من الإعدادات.
+              🔷 4A-4: بطاقة `SAF` لا معنى لها على الويب (لا نظام ملفات مصرَّح)،
+              لذلك تُخفى تماماً عندما `Platform.OS === 'web'`.
             */}
+            {Platform.OS === 'web' ? null : (
             <Card style={{ gap: 10 }}>
               <Text style={[{ color: theme.text, fontWeight: '800', fontSize: 14 }, dirText]}>
                 📁 {t('folder.onboardTitle')}
@@ -205,11 +237,12 @@ export default function OnboardingScreen() {
                 </>
               )}
             </Card>
+            )}
           </>
         ) : null}
 
         {step === 1 ? (
-          <Card style={{ gap: 10 }}>
+          <Card form style={{ gap: 10 }}>
             {/* المستخدم = الحساب، والمساحة = محفظة معزولة داخله */}
             <Field
               label={t('onboarding.userLabel')}
@@ -217,9 +250,8 @@ export default function OnboardingScreen() {
               onChangeText={setUserName}
               placeholder={t('onboarding.userPlaceholder')}
             />
-            {/* تلميح فوق حقل المساحة: الاسم حر، والمقترحات اختيارية */}
             <Text style={[{ color: theme.muted, fontSize: 11.5 }, dirText]}>
-              {t('onboarding.spaceHint')}
+              {t('onboarding.nameNote')}
             </Text>
             <Field
               label={t('onboarding.spaceLabel')}
@@ -227,26 +259,55 @@ export default function OnboardingScreen() {
               onChangeText={setSpaceName}
               placeholder={t('onboarding.spacePlaceholder')}
             />
+            {/*
+              🔷 4A-4: عبارت «اكتب أي اسم أو اختر من المقترحات:» تحت حقل الإدخال
+              وفوق أزرار المقترحات مباشرةً — لا فوق الحقل.
+            */}
             <Text style={[{ color: theme.muted, fontSize: 11.5 }, dirText]}>
-              {t('onboarding.nameNote')}
+              {t('onboarding.spaceHint')}
             </Text>
             {/* اقتراحات جاهزة تملأ حقل المساحة بنقرة — أسرع من الكتابة على الهاتف */}
-            <View style={[layout.rowStyle, { flexWrap: 'wrap', gap: 8 }]}>
+            {/*
+              🔷 4B-2: المقترحات تبدأ من **يمين** الشاشة في العربية: `rowStyle`
+              صفٌّ `row-reverse`، و`justifyContent: 'flex-start'` يثبّت البداية على
+              أول المحور (يمين العربية) فلا تُدفع الأقراص إلى المنتصف أو اليسار.
+            */}
+            <View style={[layout.rowStyle, { flexWrap: 'wrap', gap: 8, justifyContent: 'flex-start' }]}>
               {QUICK_NAMES.map((key) => {
                 const hint = t(key);
                 return (
                   <Chip
                     key={key}
                     label={hint}
+                    /*
+                     * `nowrap` يمنع كسر «مكتب / متجر» على سطرين داخل القرص نفسه
+                     * (كانت الكلمة تُقطع بقوس مقلوب المنظر على عرض 390px).
+                     */
+                    nowrap
                     active={spaceName.trim() === hint}
                     onPress={() => setSpaceName(hint)}
                   />
                 );
               })}
             </View>
+            {/*
+              🔷 4B-2: تلميح الاسم الافتراضي — إن تُرك الحقلان فارغين لا يظهر اسم
+              لاتيني أو «User»، بل «حسابي الشخصي» و«مصروف شخصي» (المفاتيح
+              `users.defaultUserName`/`users.defaultSpaceName`). النص هادئ لا خطأ.
+            */}
+            {bothNamesEmpty ? (
+              <Text style={[{ color: theme.muted, fontSize: 11.5, lineHeight: 19 }, dirText]}>
+                {t('onboarding.defaultsNote')}
+              </Text>
+            ) : null}
             <View style={[layout.rowStyle, { gap: 8 }]}>
               <Btn label={t('common.back')} variant="soft" style={{ flex: 1 }} onPress={() => setStep(0)} />
-              <Btn label={`${t('onboarding.next')}${nextArrow}`} style={{ flex: 1 }} onPress={() => setStep(2)} />
+              <Btn
+                label={nextLabel}
+                variant="emerald"
+                style={{ flex: 1 }}
+                onPress={() => setStep(2)}
+              />
             </View>
           </Card>
         ) : null}
@@ -259,33 +320,72 @@ export default function OnboardingScreen() {
             <Text style={[{ color: theme.muted, fontSize: 12.5 }, dirText]}>
               {t('onboarding.firstTx')}
             </Text>
-            <Btn label={t('onboarding.start')} onPress={() => void finish()} />
+            {/*
+              🔷 4B-2: زر «رجوع» هادئ بجانب «ابدأ الآن» في الخطوة الثالثة — كان
+              الرجوع ممكناً من الخطوة الثانية فقط، فالخطوة الأخيرة طريق مسدود
+              لمن يريد مراجعة اسمه قبل الإنهاء.
+            */}
+            <View style={[layout.rowStyle, { gap: 8 }]}>
+              <Btn
+                label={t('onboarding.back')}
+                variant="ghost"
+                style={{ flex: 1 }}
+                onPress={() => setStep(1)}
+              />
+              <Btn
+                label={t('onboarding.start')}
+                variant="emerald"
+                style={{ flex: 2 }}
+                onPress={() => void finish()}
+              />
+            </View>
           </Card>
         ) : null}
 
-        {/* مؤشّر الخطوات: صفّ من العقد (rowStyle) لا من اتجاه المنصّة */}
+        {/*
+          🔷 Phase 4B-8 — التذييل المثبَّت: `marginTop: 'auto'` يدفعه إلى أسفل
+          الشاشة دائماً، و`alignItems: 'center'` يجعل النقاط وسطر التذييل على
+          محور واحد في الخطوات الثلاث (كانا يتحرّكان عمودياً حسب طول البطاقة).
+        */}
         <View
-          style={[
-            layout.rowStyle,
-            { justifyContent: 'center', gap: 6, paddingVertical: 10 },
-          ]}
+          style={{
+            marginTop: 'auto',
+            alignItems: 'center',
+            gap: 8,
+            paddingTop: 12,
+            width: '100%',
+          }}
         >
-          {[0, 1, 2].map((i) => (
-            <View
-              key={i}
-              style={{
-                width: i === step ? 22 : 8,
-                height: 8,
-                borderRadius: 999,
-                backgroundColor: i === step ? theme.primary : theme.cardAlt,
-              }}
-            />
-          ))}
-        </View>
+          {/* مؤشّر الخطوات: صفّ من العقد (rowStyle) لا من اتجاه المنصّة */}
+          <View
+            style={[
+              layout.rowStyle,
+              { justifyContent: 'center', gap: 6, paddingVertical: 6 },
+            ]}
+          >
+            {[0, 1, 2].map((i) => (
+              <View
+                key={i}
+                style={{
+                  width: i === step ? 22 : 8,
+                  height: 8,
+                  borderRadius: 999,
+                  backgroundColor: i === step ? theme.primary : theme.cardAlt,
+                }}
+              />
+            ))}
+          </View>
 
-        <Text style={[dirText, { color: theme.muted, fontSize: 10.5 }]}>
-          {t('onboarding.footer')}
-        </Text>
+          <Text
+            style={[
+              dirText,
+              { color: theme.muted, fontSize: 10.5, textAlign: 'center', alignSelf: 'center' },
+            ]}
+          >
+            {t('onboarding.footer')}
+          </Text>
+        </View>
+      </View>
       </AppKeyboardContainer>
     </Screen>
   );

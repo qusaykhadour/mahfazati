@@ -74,7 +74,7 @@ export const MAX_RATE_POINTS = 3000;
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat-food', name: 'طعام', kind: 'expense', color: '#F97316', emoji: '🍽️' },
-  { id: 'cat-transport', name: 'مواصلات', kind: 'expense', color: '#0EA5E9', emoji: '🚕' },
+  { id: 'cat-transport', name: 'مواصلات', kind: 'expense', color: '#317058', emoji: '🚕' },
   { id: 'cat-bills', name: 'فواتير', kind: 'expense', color: '#8B5CF6', emoji: '🧾' },
   { id: 'cat-home', name: 'منزل', kind: 'expense', color: '#14B8A6', emoji: '🏠' },
   { id: 'cat-health', name: 'صحة', kind: 'expense', color: '#EF4444', emoji: '🩺' },
@@ -408,7 +408,7 @@ function sanitizeCategory(raw: unknown): Category | null {
   const id = boundedString(c.id, 1, 64);
   const name = boundedString(c.name, 1, 60);
   const kind = c.kind === 'expense' || c.kind === 'income' ? c.kind : null;
-  const color = boundedString(c.color, 1, 32) ?? '#0EA5E9';
+  const color = boundedString(c.color, 1, 32) ?? '#317058';
   const emoji = boundedString(c.emoji, 1, 16) ?? '🏷️';
   if (!id || !name || !kind) return null;
   return { id, name, kind, color, emoji };

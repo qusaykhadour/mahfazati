@@ -153,7 +153,11 @@ describe('ربط الرأس والإعدادات ومفتاح الضغط', () =>
   it('المخزن يحلّ system من وضع النظام ويعيش مع تغيّره', () => {
     expect(store).toContain('useColorScheme');
     expect(store).toContain('themeOf(db.settings.theme, systemScheme)');
-    expect(store).toContain('[db, ready, systemScheme]');
+    /**
+     * 🔷 Phase 4B-8: `bootReady` أُضيف إلى اعتماديات `useMemo` (بوابة استقرار
+     * الحالة قبل أي توجيه) — القيمة تُحلّ من وضع النظام كما هي، والعقد نفسه.
+     */
+    expect(store).toContain('[db, ready, bootReady, systemScheme]');
     expect(store).toContain('normalizeThemePreference(theme)');
   });
 

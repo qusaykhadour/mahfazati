@@ -2,7 +2,8 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { useColorScheme } from 'react-native';
 import { defaultDB, saveDB, loadDB, setProfileScope, parseImportedDB, purgeAll } from './storage';
 import { bootstrap } from './boot';
-import { getActiveProfileId, listProfiles, setActiveProfileId } from './profiles';
+import { deleteSpace, getActiveProfileId, listProfiles, setActiveProfileId } from './profiles';
+import { planSpaceDelete, settleDatabaseAfterDelete } from './space-delete';
 import { normalizeThemePreference, themeOf, type Theme } from './theme';
 import type {
   Account,
@@ -31,6 +32,14 @@ export function newId(prefix = 'id'): string {
 interface StoreValue {
   db: DB;
   ready: boolean;
+  /**
+   * 🚪 v4.0.0 / Phase 4B-8 — هل استقرّت الحالة بعد آخر تحميل/تبديل مساحة؟
+   *
+   * `false` خلال أي انتقال (تبديل مساحة، حذف مساحة، إعادة تحميل) و`true` بعد أن
+   * تُنشر الحالة النهائية. الشاشة الرئيسية لا توجّه إلى `/onboarding` إلا وهي
+   * `true`، فلا تلتقط حالة وسطى (`welcomed: false` مؤقتاً) وتقفز إلى الترحيب.
+   */
+  bootReady: boolean;
   /** عدد ملفات المستخدمين على الجهاز — 1 أو أقل يعني بلا تعدد مستخدمين */
   profileCount: number;
   theme: Theme;
@@ -79,6 +88,12 @@ interface StoreValue {
   replaceDB: (next: DB) => void;
   switchProfile: (id: string) => Promise<void>;
   reloadActiveProfile: () => Promise<void>;
+  /**
+   * 🗑️ حذف مساحة **ذرّياً**: يحدّث المساحة النشِطة والفهرس و`welcomed` دفعةً واحدة،
+   * بلا لحظة وسطى ينشر فيها المتجر مخزوناً افتراضياً (انظر `src/lib/space-delete.ts`).
+   * يعيد عدد المساحات المتبقية كي تقرّر الشاشة وحدها وجهة ما بعد الحذف.
+   */
+  deleteSpaceAtomic: (spaceId: string) => Promise<{ remaining: number }>;
   importFromText: (text: string) => void;
   resetAll: () => Promise<{ ok: boolean; error?: string }>;
   exportText: () => string;
@@ -89,6 +104,7 @@ const StoreContext = createContext<StoreValue | null>(null);
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<DB>(defaultDB);
   const [ready, setReady] = useState(false);
+  const [bootReady, setBootReady] = useState(false);
   const [profileCount, setProfileCount] = useState(0);
   /**
    * 🎨 v3.9.2 — وضع النظام الحالي (فاتح/داكن). يقرأه `useColorScheme` من المنصّة
@@ -111,12 +127,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setProfileCount(res.profileCount);
       } finally {
         // الجاهزية تُضبط دائماً مهما حدث — لا شاشة بداية معلقة أبداً
-        if (alive) setReady(true);
+        if (alive) {
+          setReady(true);
+          // 🚪 الحالة استقرّت بعد الإقلاع: التوجيه مسموح من الآن
+          setBootReady(true);
+        }
       }
     })().catch(() => {
       if (!alive) return;
       writableRef.current = true;
       setDb(defaultDB());
+      setBootReady(true);
     });
     return () => {
       alive = false;
@@ -139,8 +160,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const reloadActiveProfile = async () => {
       switchingProfileRef.current = true;
       writableRef.current = false;
+      setBootReady(false);
       try {
-        const [profileId, profiles] = await Promise.all([getActiveProfileId(), listProfiles()]);
+        const [storedId, profiles] = await Promise.all([getActiveProfileId(), listProfiles()]);
+        /**
+         * 🛡️ v4.0.0 / Phase 4B-8 — معرّف المساحة النشِطة لا يشير أبداً إلى
+         * مساحة محذوفة.
+         *
+         * العطل الميداني: بعد حذف مساحة بقيت `activeProfileId` تحمل معرّفها في
+         * التخزين، فيقرأ `loadDB` نطاقاً غير موجود فيعيد مخزوناً افتراضياً
+         * (`welcomed: false`) — فيُوجَّه المستخدم إلى شاشة الترحيب كأنه أول
+         * تشغيل وتضيع بياناته من أمامه. الحلّ: نتحقّق قبل أي قراءة، وإن كان
+         * المعرّف غير موجود نبدّله **ذرّياً** إلى أول مساحة متبقية ونحفظه.
+         * ولا نصعد إلى `/onboarding` إلا عندما تصبح القائمة فارغة فعلاً.
+         */
+        let profileId = storedId;
+        if (profiles.length === 0) {
+          profileId = null;
+        } else if (!storedId || !profiles.some((profile) => profile.id === storedId)) {
+          profileId = profiles[0].id;
+          await setActiveProfileId(profileId);
+        }
         setProfileScope(profileId);
         const result = await loadDB();
         setDb(result.db);
@@ -148,6 +188,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         writableRef.current = result.ok;
       } finally {
         switchingProfileRef.current = false;
+        // 🚪 نُعلن استقرار الحالة بعد نشرها — لا توجيه قبل هذه اللحظة
+        setBootReady(true);
       }
     };
 
@@ -168,9 +210,55 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
+    /**
+     * 🗑️ v4.0.0 / Phase 4B-8 — حذف مساحة في **انتقال حالة ذرّي واحد**.
+     *
+     * الخطوات كلها هنا (لا في الشاشة) لأن نشر الحالة بينها هو ما أنتج العطل:
+     *   ١) قرار نقي واحد: من يبقى؟ ومن يصبح نشِطاً؟ (`planSpaceDelete`).
+     *   ٢) تثبيت النطاق على المساحة الباقية **قبل** محو مفاتيح المحذوفة، فلا تُقرأ
+     *      لحظة واحدة نطاقٌ محذوف.
+     *   ٣) الحذف الفعلي (الفهرس + كل مفاتيح بيانات المساحة).
+     *   ٤) قراءة مخزون الباقية، ثم **فرض `welcomed: true`** عليه ما دامت هناك مساحة.
+     *   ٥) نشر واحد: `setDb` + `setProfileCount` + `bootReady` معاً.
+     *
+     * بذلك لا يوجد أي لحظة وسطى يكون فيها `db.settings.welcomed === false` مع بقاء
+     * مساحة — وهي اللحظة التي كانت الشاشة الرئيسية تلتقطها فتقفز إلى `/onboarding`.
+     */
+    const deleteSpaceAtomic = async (spaceId: string): Promise<{ remaining: number }> => {
+      switchingProfileRef.current = true;
+      writableRef.current = false;
+      setBootReady(false);
+      try {
+        const [storedId, profiles] = await Promise.all([getActiveProfileId(), listProfiles()]);
+        const plan = planSpaceDelete(profiles, storedId, spaceId);
+
+        // ٢) النطاق على الباقية أولاً (أو بلا نطاق إن لم تبقَ مساحة)
+        setProfileScope(plan.nextActiveId);
+        // ٣) الحذف: فهرس + مفاتيح البيانات
+        await deleteSpace(spaceId);
+        if (plan.nextActiveId) await setActiveProfileId(plan.nextActiveId);
+
+        // ٤) قراءة المخزون الناتج — وفرض علم الترحيب الصحيح من القرار لا من المخزون
+        const loaded = plan.nextActiveId
+          ? await loadDB()
+          : { db: defaultDB(), ok: true };
+        const nextDb = settleDatabaseAfterDelete(loaded.db, plan);
+
+        // ٥) نشر واحد ذرّي
+        writableRef.current = loaded.ok;
+        setDb(nextDb);
+        setProfileCount(plan.remainingCount);
+        return { remaining: plan.remainingCount };
+      } finally {
+        switchingProfileRef.current = false;
+        setBootReady(true);
+      }
+    };
+
     return {
       db,
       ready,
+      bootReady,
       profileCount,
       theme: themeOf(db.settings.theme, systemScheme),
       setTheme: (theme) =>
@@ -410,6 +498,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       switchProfile,
       reloadActiveProfile,
+      deleteSpaceAtomic,
 
       importFromText: (text) => {
         writableRef.current = true;
@@ -446,7 +535,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       exportText: () => JSON.stringify(db, null, 2),
     };
-  }, [db, ready, systemScheme]);
+  }, [db, ready, bootReady, systemScheme]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

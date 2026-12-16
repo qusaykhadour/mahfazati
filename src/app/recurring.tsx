@@ -16,7 +16,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { categoryById } from '../lib/selectors';
-import { CURRENCIES, formatMoney, parseAmount } from '../lib/money';
+import { CURRENCIES, moneyText, parseAmount } from '../lib/money';
 import { getContentMaxWidth, getLayoutClass } from '../theme/design-tokens';
 import type { Currency } from '../lib/types';
 
@@ -149,7 +149,7 @@ export default function RecurringScreen() {
                           <Text style={[{ color: theme.muted, fontSize: 11.5 }, textStyle]}>
                             {t('recurring.suggestionMeta', {
                               n: s.count,
-                              amt: formatMoney(s.amount, s.currency, {
+                              amt: moneyText(s.amount, s.currency, {
                                 hidden: db.settings.hideAmounts === true,
                               }),
                             })}
@@ -221,7 +221,7 @@ export default function RecurringScreen() {
                         </Text>
                         <Text style={[{ color: theme.muted, fontSize: 11.5 }, textStyle]}>
                           {t('recurring.ruleMeta', {
-                            amt: formatMoney(r.amount, r.currency, {
+                            amt: moneyText(r.amount, r.currency, {
                               hidden: db.settings.hideAmounts === true,
                             }),
                             day: r.dayOfMonth ? String(r.dayOfMonth) : t('recurring.noSchedule'),
@@ -268,7 +268,7 @@ export default function RecurringScreen() {
             )}
 
             <SectionTitle>{t('recurring.addTitle')}</SectionTitle>
-            <Card>
+            <Card form>
               <View style={[rowStyle, { gap: 6, marginBottom: 10 }]}>
                 {(['expense', 'income'] as const).map((k) => (
                   <Pressable

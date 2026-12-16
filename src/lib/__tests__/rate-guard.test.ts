@@ -91,13 +91,13 @@ function mockFetch(impl: (...args: unknown[]) => Promise<unknown>): jest.Mock {
 }
 
 /**
- * صفحة مصغّرة بنفس شكل المصدر: حمولة RSC فيها مصفوفة `rates` بأسعار ×١٠٠ (بالقرش).
- * الدولار ١٥٠٠٠ شراء/١٥٠٥٠ بيع، اليورو ١٦٠٠٠/١٦١٠٠.
+ * صفحة مصغّرة بنفس شكل المصدر: حمولة RSC بأسعار الليرة الجديدة.
+ * الدولار ١٥٩/١٥٩٫٥، اليورو ١٧٥/١٧٦.
  */
 function samplePage(): string {
   const entry = (code: string, buy: number, sell: number): string =>
     `{\\"code\\":\\"${code}\\",\\"name\\":\\"${code}\\",\\"cities\\":{\\"damascus\\":{\\"buy\\":${buy},\\"sell\\":${sell},\\"updated_at\\":\\"2026-12-07T09:00:00.000Z\\"}}}`;
-  const payload = `\\"rates\\":[${entry('USD', 1500000, 1505000)},${entry('EUR', 1600000, 1610000)}]`;
+  const payload = `\\"rates\\":[${entry('USD', 159, 159.5)},${entry('EUR', 175, 176)}]`;
   return `<html><head><title>SP Today</title></head><body><script>self.__next_f.push([1,"${payload}"])</script></body></html>`;
 }
 
@@ -330,17 +330,44 @@ describe('guardFetchedQuotes', () => {
 describe('fetchRatesSafe — النجاح', () => {
   it('parseRatesFromHtml يقرأ الحمولة المصغّرة (شراء/بيع/وقت)', () => {
     const quotes = parseRatesFromHtml(samplePage());
-    expect(quotes.USD?.buy).toBe(15000);
-    expect(quotes.USD?.sell).toBe(15050);
-    expect(quotes.EUR?.buy).toBe(16000);
+    expect(quotes.USD?.buy).toBe(159);
+    expect(quotes.USD?.sell).toBe(159.5);
+    expect(quotes.EUR?.buy).toBe(175);
     expect(quotes.USD?.updatedAt).toBe('2026-12-07T09:00:00.000Z');
+  });
+
+  it('يعتمد الليرة الجديدة ويهمل الأسعار القديمة ذات أربعة أرقام فأكثر', () => {
+    const entry = (buy: string, sell: string): string =>
+      `\\"code\\":\\"USD\\",\\"cities\\":{\\"damascus\\":{\\"buy\\":${buy},\\"sell\\":${sell}}}`;
+    const html = `<html><script>self.__next_f.push([1,"\\"rates\\":[{${entry('159', '159.5')}},{${entry('15900', '15950')}}]"])</script></html>`;
+    const quotes = parseRatesFromHtml(html);
+
+    expect(quotes.USD?.buy).toBe(159);
+    expect(quotes.USD?.sell).toBe(159.5);
+  });
+
+  it.each([15900, 15950, 1000, '15,900', '15,950'])('rejects legacy USD quote %s without rescaling it', (oldRate) => {
+    const entry = { code: 'USD', cities: { damascus: { buy: oldRate, sell: oldRate } } };
+    expect(parseRatesFromHtml(JSON.stringify({ rates: [entry] })).USD).toBeUndefined();
+  });
+
+  it.each([false, true])('selects the new denomination regardless of entry order (%s)', (oldFirst) => {
+    const entry = (buy: number, sell: number) => ({ code: 'USD', cities: { damascus: { buy, sell } } });
+    const entries = [entry(15900, 15950), entry(159, 159.5)];
+    if (!oldFirst) entries.reverse();
+    expect(parseRatesFromHtml(JSON.stringify({ rates: entries })).USD).toMatchObject({ buy: 159, sell: 159.5 });
+  });
+
+  it('does not borrow a Damascus quote from a different currency', () => {
+    const rates = [{ code: 'USD' }, { code: 'EUR', cities: { damascus: { buy: 175, sell: 176 } } }];
+    expect(parseRatesFromHtml(JSON.stringify({ rates })).USD).toBeUndefined();
   });
 
   it('جلب ناجح → أسعار مقبولة ومصدر معروف بلا رفض', async () => {
     mockFetch(async () => fakeResponse({ body: samplePage() }));
     const result = await fetchRatesSafe();
     expect(result.sourceUnavailable).toBeUndefined();
-    expect(result.quotes.USD?.buy).toBe(15000);
+    expect(result.quotes.USD?.buy).toBe(159);
     expect(result.found).toContain('USD');
     expect(result.source.length).toBeGreaterThan(0);
     expect(result.rejected).toEqual([]);
@@ -349,12 +376,12 @@ describe('fetchRatesSafe — النجاح', () => {
   it('السعر الشاذ يُرفض ويُذكر، والسعر السليم يبقى', async () => {
     mockFetch(async () => fakeResponse({ body: samplePage() }));
     const result = await fetchRatesSafe({
-      USD: quote(10000, 10100), // ١٥٠٠٠ قفزة ٥٠٪
-      EUR: quote(16000, 16100),
+      USD: quote(100, 101), // سعر الليرة الجديدة قفزة أكبر من ٣٥٪
+      EUR: quote(175, 176),
     });
     expect(result.rejected).toEqual(['USD']);
     expect(result.quotes.USD).toBeUndefined();
-    expect(result.quotes.EUR?.buy).toBe(16000);
+    expect(result.quotes.EUR?.buy).toBe(175);
     expect(result.found).toContain('EUR');
   });
 });

@@ -1665,7 +1665,7 @@ class SQLiteBudgetGoalRepository implements BudgetGoalRepository {
       }),
       name_norm: normalizeSearch(category.name),
       kind: category.kind === 'income' ? 'income' : 'expense',
-      color: category.color || '#0EA5E9',
+      color: category.color || '#317058',
       emoji_enc: await encryptField(keys, category.emoji ?? '', {
         table: 'categories',
         column: 'emoji_enc',
@@ -1699,7 +1699,7 @@ class SQLiteBudgetGoalRepository implements BudgetGoalRepository {
       id,
       name,
       kind: str(row, 'kind') === 'income' ? 'income' : 'expense',
-      color: str(row, 'color') ?? '#0EA5E9',
+      color: str(row, 'color') ?? '#317058',
       emoji: emoji ?? '',
     };
   }

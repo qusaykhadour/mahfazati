@@ -7,7 +7,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import {
   Card,
   Divider,
-  Empty,
+  MoneyText,
   Screen,
   SectionTitle,
   cardShadow,
@@ -16,6 +16,7 @@ import {
   useTheme,
 } from '../components/ui';
 import { RateCard } from '../components/RateCard';
+import { NetWorthCard } from '../components/NetWorthCard';
 import { RoyalBalanceCard } from '../components/RoyalBalanceCard';
 import { QuickTemplatesBar } from '../components/QuickTemplatesBar';
 import { CollapsibleSection } from '../components/CollapsibleSection';
@@ -24,20 +25,22 @@ import { budgetRows } from '../lib/selectors';
 import { recurringDue } from '../lib/recurring';
 import { debtsDueSoon, nettingPairs } from '../lib/netting';
 import { currencyExposure, fxSensitivity } from '../lib/exposure';
-import { formatMoney, formatNumber, fromSypMinor } from '../lib/money';
-import { isolateBidi } from '../lib/rtl';
+import { currencySymbolOf, formatNumber, fromSypMinor, moneyText } from '../lib/money';
 import { resumePendingShortcutRoute } from '../lib/pending-route';
 import {
   accountById,
   categoryById,
-  groupByDay,
+  dayKey,
   monthKey,
   monthTotals,
 } from '../lib/selectors';
-import type { Tx } from '../lib/types';
+import type { Currency, Tx } from '../lib/types';
+import { maybeAutoRefreshRates } from '../lib/rates-auto';
+import { onboardingAllowedAfterLoad } from '../lib/space-delete';
 import { useStore } from '../lib/store';
 import { bootTarget } from '../lib/boot';
 import { useI18n } from '../lib/i18n';
+import { isolateBidi } from '../lib/rtl';
 import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { listProfiles, getActiveProfileId, getActiveUser } from '../lib/profiles';
 
@@ -117,7 +120,7 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
         : tx.kind === 'income'
           ? t('home.kind.income')
           : t('home.kind.expense');
-  const emoji = tx.kind === 'transfer' ? '🔁' : (category?.emoji ?? '📦');
+  const emoji = tx.kind === 'transfer' ? '⇄' : (category?.emoji ?? '📦');
   const accent =
     tx.kind === 'income' ? theme.income : tx.kind === 'expense' ? theme.expense : theme.transfer;
   const soft =
@@ -182,13 +185,18 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
           {tx.note ? ` · ${tx.note}` : ''}
         </Text>
       </View>
-      <Text
-        style={{ color: accent, fontWeight: '900', fontSize: 14.5, textAlign: alignText, writingDirection }}
-        numberOfLines={1}
-      >
-        {sign}
-        {formatMoney(tx.amount, tx.currency, { hidden: txHidden })}
-      </Text>
+      {/*
+        🔷 Phase 4B-3: الرقم والرمز في `<Text>`ين منفصلين عبر `MoneyText`، والإشارة
+        (+ دخل / − مصروف) تُلصق بالرقم داخل كتلته فلا تقفز إلى طرف السطر.
+      */}
+      <MoneyText
+        amount={tx.amount}
+        currency={tx.currency}
+        hidden={txHidden}
+        forceSign={tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : undefined}
+        color={accent}
+        textStyle={{ fontWeight: '900', fontSize: 14.5 }}
+      />
     </Pressable>
   );
 }
@@ -262,7 +270,7 @@ export default function HomeScreen() {
   const alignText = textStyle.textAlign;
   const writingDirection = textStyle.writingDirection;
   const { t, locale, setLocale } = useI18n();
-  const { db, theme, ready, profileCount } = useStore();
+  const { db, theme, ready, profileCount, bootReady } = useStore();
   const { width } = useWindowDimensions();
   const hide = db.settings.hideAmounts === true;
   const contentMaxWidth = getContentMaxWidth(width);
@@ -284,6 +292,32 @@ export default function HomeScreen() {
     },
     [db.settings.homeSectionsCollapsed, updateSettings]
   );
+
+  /**
+   * 💱 v4.0.0 / Phase 4B-1 — التحديث التلقائي لأسعار الصرف: **طلب واحد فقط**.
+   *
+   * كان الحارس `useRef` داخل المكوّن (يُصفَّر مع كل Remount) فتسافر عشرات الطلبات
+   * عند التنقّل. الآن القفل **ذاكري على مستوى الوحدة** في `lib/rates-auto.ts`
+   * (Singleton Flag + نافذة ٣٠ دقيقة + منع التوازي)، فلا يتبع دورة حياة أي شاشة.
+   * الأسعار المحفوظة تُستخدم كما هي عند الفشل، وفشل CORS على الويب يُبتلع بصمت
+   * داخل `maybeAutoRefreshRates` (لا رمي ولا تلويث Console).
+   */
+  React.useEffect(() => {
+    if (!ready) return;
+    void maybeAutoRefreshRates(db.settings).then((result) => {
+      if (!result) return;
+      const nextRates = { ...db.settings.rates };
+      for (const code of result.found) {
+        const quote = result.quotes[code];
+        if (!quote) continue;
+        nextRates[code] = {
+          parallel: quote,
+          official: nextRates[code]?.official ?? { buy: 0, sell: 0, manual: true },
+        };
+      }
+      updateSettings({ rates: nextRates });
+    });
+  }, [ready, db.settings, updateSettings]);
 
   /**
    * ☀️🌙 v3.9.2 — تبديل المظهر السريع من الرأس.
@@ -312,10 +346,25 @@ export default function HomeScreen() {
   // نُبعّد فقط عن الرئيسية (onboarding/profiles) ولا نعيد التوجيه إلى '/' أبداً —
   // إعادة التوجيه إلى الرئيسية وهي معروضة هي سبب حلقة التنقل والشاشة السوداء.
   const redirectTarget = React.useMemo(() => {
+    /**
+     * 🔒 Phase 4B-8 — بوابة «حالة وسطية» قبل أي توجيه إلى الترحيب.
+     *
+     * العطل الميداني: بعد حذف مساحة فرعية مع بقاء الأولى، قفز التطبيق إلى
+     * `/onboarding`. الشاشة الرئيسية تبقى مركّبة تحت شاشة المساحات، فإذا قرأت
+     * مخزوناً افتراضياً لحظياً (`welcomed: false` من نطاق لم يُحمَّل بعد) بينما
+     * `bootReady` لم يستقرّ بعد، رأى هذا الأثر وجهة الترحيب ونفّذها.
+     *
+     * `onboardingAllowedAfterLoad` تجمع الشرطين معاً: اكتمال التحميل (`bootReady`)
+     * **و** عدم بقاء أي مساحة. فبقاء مساحة واحدة — حتى مع بيانات محلية قديمة
+     * تحمل `welcomed: false` — لا يوجّه إلى الترحيب في أي لحظة.
+     */
+    if (!onboardingAllowedAfterLoad(db.settings.welcomed === true, profileCount, bootReady)) {
+      return '/';
+    }
     const target = bootTarget(db, profileCount);
     if (target === '/profiles' && selectorShownThisSession) return '/';
     return target;
-  }, [db, profileCount]);
+  }, [db, profileCount, bootReady]);
   /**
    * 🈯 بوابة أول تشغيل (`v3.7.1`): لا تنقّل قبل اختيار اللغة، تماماً كما في
    * `_layout.tsx`. بدون هذا الشرط يوجّه هذا الأثر خلف نافذة اللغة (غير مرئي
@@ -324,11 +373,11 @@ export default function HomeScreen() {
    */
   const languageChosen = db.settings.hasChosenLanguage === true;
   React.useEffect(() => {
-    if (!ready || !languageChosen || redirectTarget === '/') return;
+    if (!ready || !bootReady || !languageChosen || redirectTarget === '/') return;
     if (redirectTarget === '/profiles') selectorShownThisSession = true;
     router.replace(redirectTarget);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, redirectTarget, languageChosen]);
+  }, [ready, bootReady, redirectTarget, languageChosen]);
 
   /**
    * شارة «المستخدم · المساحة» النشِطة — قراءة محلية فقط (بلا أي تعديل على المتجر).
@@ -369,7 +418,20 @@ export default function HomeScreen() {
       ? `${identity.user} · ${identity.space}`
       : identity.space ?? identity.user;
   const totals = monthTotals(db, monthKey(new Date()));
-  const groups = groupByDay([...db.txs].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 80), locale);
+  /**
+   * 🔷 v4.0.0 / Phase 4A-3 — «أحدث حركات اليوم»: آخر ٤ حركات لليوم الحالي فقط،
+   * من الأحدث للأقدم، داخل بطاقة مدمجة واحدة. قائمة التاريخ الكامل صارت في شاشة
+   * «الحركات» (تبويب جذري منذ 4A-2)، فالتكرار هنا تشتيت لا فائدة.
+   */
+  const todayKey = dayKey(new Date());
+  const todayTxs = React.useMemo(
+    () =>
+      db.txs
+        .filter((tx) => typeof tx.date === 'string' && tx.date.slice(0, 10) === todayKey)
+        .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+        .slice(0, 4),
+    [db.txs, todayKey]
+  );
 
   return (
     <ResponsiveNavigation>
@@ -493,9 +555,14 @@ export default function HomeScreen() {
               // 🎯 v3.9.2: شارة «المستخدم · المساحة» هدف لمس كامل (≥ 48dp)
               minHeight: 48,
               borderRadius: 999,
-              backgroundColor: theme.card,
+              /**
+               * 🔷 Phase 4B — خلفية الشارة صارت لمسة زمردية ناعمة في الوضع الفاتح
+               * (`primarySoft` #E2F0E9 — تباين 4.80:1 مع نصّ `primary`) بدل الأبيض
+               * الصريح، فتنسجم مع سطح `Royal Ivory` ولا تبدو كبقعة بيضاء شاذة.
+               */
+              backgroundColor: theme.name === 'light' ? theme.primarySoft : theme.card,
               borderWidth: 1,
-              borderColor: theme.border,
+              borderColor: theme.cardBorder ?? theme.border,
               opacity: pressed ? 0.7 : 1,
             })}
           >
@@ -541,7 +608,7 @@ export default function HomeScreen() {
             onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'income' } })}
           />
           <QuickAction
-            emoji="🔁"
+            emoji="⇄"
             label={t('home.transfer')}
             tint={theme.transfer}
             soft={theme.primarySoft}
@@ -558,24 +625,45 @@ export default function HomeScreen() {
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
                 {t('home.monthIncome')}
               </Text>
-              <Text style={{ color: theme.income, fontWeight: '900', fontSize: 15, textAlign: alignText, writingDirection }}>
-                {formatMoney(totals.income, 'SYP', { hidden: hide })}
-              </Text>
-              <Text style={{ color: theme.income, fontWeight: '700', fontSize: 12, textAlign: alignText, writingDirection }}>
-                {formatMoney(fromSypMinor(totals.income, 'USD', db.settings), 'USD', { hidden: hide })}
-              </Text>
+              {/*
+                🔷 v4.0.0 — الإجماليات محايدة (Ink Charcoal / Ivory White) لا خضراء
+                ولا حمراء: الأخضر والأحمر محصوران بإشارات الحركات (+ دخل / − مصروف)
+                داخل القائمة، ويبقى التمييز هنا بالتسمية الموضوعة فوق الرقم وحده.
+              */}
+              <MoneyText
+                amount={totals.income}
+                currency="SYP"
+                hidden={hide}
+                color={theme.text}
+                textStyle={{ fontWeight: '900', fontSize: 15 }}
+              />
+              <MoneyText
+                amount={fromSypMinor(totals.income, 'USD', db.settings)}
+                currency="USD"
+                hidden={hide}
+                color={theme.muted}
+                textStyle={{ fontWeight: '700', fontSize: 12 }}
+              />
             </View>
             <View style={{ width: 1, height: 52, backgroundColor: theme.border }} />
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
                 {t('home.monthExpense')}
               </Text>
-              <Text style={{ color: theme.expense, fontWeight: '900', fontSize: 15, textAlign: alignText, writingDirection }}>
-                {formatMoney(totals.expense, 'SYP', { hidden: hide })}
-              </Text>
-              <Text style={{ color: theme.expense, fontWeight: '700', fontSize: 12, textAlign: alignText, writingDirection }}>
-                {formatMoney(fromSypMinor(totals.expense, 'USD', db.settings), 'USD', { hidden: hide })}
-              </Text>
+              <MoneyText
+                amount={totals.expense}
+                currency="SYP"
+                hidden={hide}
+                color={theme.text}
+                textStyle={{ fontWeight: '900', fontSize: 15 }}
+              />
+              <MoneyText
+                amount={fromSypMinor(totals.expense, 'USD', db.settings)}
+                currency="USD"
+                hidden={hide}
+                color={theme.muted}
+                textStyle={{ fontWeight: '700', fontSize: 12 }}
+              />
             </View>
           </View>
         </Card>
@@ -616,13 +704,20 @@ export default function HomeScreen() {
         ) : null}
 
         {/*
-          🔒 v3.9.3 — بطاقة الموازنات ظاهرة **دائماً**.
-          العطل: كان الشرط `budgetRows(db).length > 0` يخفي البطاقة — وهي الطريق
-          الوحيد إلى `/budgets` (لا `router.push('/budgets')` آخر في التطبيق) — فلا
-          يستطيع أي مستخدم جديد إنشاء أول موازنة أبداً: ميزة بلا مدخل (رفعته ٤ شخصيات
-          في تقرير v3.9.2: ar-tablet-dark، ar-tablet-light، ar-phone-dark، en-phone-dark).
-          الآن البطاقة مدخل دائم، وتعرض «أنشئ أول موازنة» عندما لا توجد موازنات.
+          🔷 v4.0.0 / Phase 4A-4 — «الموازنات» قسم ثانوي مطويّ افتراضياً
+          (`defaultExpanded={false}`)، لكن رأسه يبقى ظاهراً دائماً فهو الطريق
+          الوحيد إلى `/budgets` (قرار v3.9.3): لا يُخفى المدخل، بل يُطوى محتواه
+          فيبقى السطح الرئيسي هادئاً. البطاقة نفسها تعرض «أنشئ أول موازنة» إن لم
+          تكن هناك موازنات.
         */}
+        <CollapsibleSection
+          id="budgets"
+          title={t('budgets.strip')}
+          icon="🧮"
+          summary={t('home.sections.budgetsSummary')}
+          collapsed={collapsedSections.budgets !== false}
+          onToggle={() => toggleSection('budgets')}
+        >
         <Pressable onPress={() => router.push('/budgets')}>
             <Card
               style={{
@@ -665,6 +760,7 @@ export default function HomeScreen() {
               </View>
             </Card>
           </Pressable>
+        </CollapsibleSection>
 
         {/*
           🧩 v3.9.2 — الأقسام الثانوية (توزيع العملات، صافي الديون، الحركات المتكررة)
@@ -689,39 +785,98 @@ export default function HomeScreen() {
               .map((r) => {
                 const pct = Math.round(r.share * 100);
                 const sens = fxSensitivity(db, r.currency);
-                // عزل ثنائي الاتجاه (LRI/PDI): كل جزء رقمي/لاتيني يُغلَّف كي لا يعيد
-                // محرّك bidi ترتيبه داخل الجملة العربية. كانت العبارة تظهر مشوّهة
-                // بهذا الشكل: «ل.س / 0 ل.س ل.س 0 :±10% USD» بسبب خلط الاتجاهات
-                // وتكرار رمز العملة (formatMoney يحمل «ل.س» والقالب يضيفها ثانية).
-                const shareText = t('exposure.share', {
-                  cur: isolateBidi(r.currency),
-                  pct: isolateBidi(String(pct)),
-                });
-                const impactText = t('exposure.impact', {
-                  cur: isolateBidi(r.currency),
-                  up: isolateBidi(hide ? '••••' : formatNumber(sens.up, 'SYP')),
-                  down: isolateBidi(hide ? '••••' : formatNumber(sens.down, 'SYP')),
-                });
+                /**
+                 * 🔷 Phase 4B-8 — «مؤشر التعرض للعملة» صار ثلاثة أسطر فيزيائية
+                 * منفصلة بدل جملة واحدة مختلطة الاتجاهات.
+                 *
+                 * العطل الميداني: كانت الجملة تُركَّب داخل `<Text>` واحد بقوالب
+                 * `exposure.share` + `exposure.impact`، فتظهر مقلوبة ومكرّرة الرمز:
+                 * «ل.س / 0 ل.س ل.س 0 :±10% USD». السبب بنيوي: رقمٌ لاتيني + كود
+                 * عملة لاتيني + كلمة عربية في فقرة RTL واحدة، فيعيد محرّك bidi
+                 * ترتيب الكتل ولا ينفع معه محرف العزل وحده.
+                 * الحلّ: كل كتلة `<Text>` مستقلة (Flexbox هو من يرتّبها)، ورمز
+                 * العملة في `<Text>` ثالث صريح — فلا شيء يعيد ترتيب نفسه.
+                 */
+                const unit = currencySymbolOf('SYP', locale);
+                const upText = hide ? '••••' : formatNumber(sens.up, 'SYP');
+                const downText = hide ? '••••' : formatNumber(sens.down, 'SYP');
                 return (
-                  <View key={r.currency} style={{ marginTop: 8 }}>
-                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection }}>
-                      {shareText} · {impactText}
+                  <View key={r.currency} style={{ marginTop: 10, gap: 4 }}>
+                    {/* السطر ١: العملة ثم النسبة ثم «من ثروتك» — ثلاث كتل منفصلة */}
+                    <View style={[rowStyle, { alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }]}>
+                      <Text style={{ color: theme.text, fontSize: 12, fontWeight: '800' }}>
+                        {r.currency}
+                      </Text>
+                      <Text
+                        style={{
+                          color: theme.muted,
+                          fontSize: 12,
+                          writingDirection: 'ltr',
+                          fontVariant: ['tabular-nums'],
+                        }}
+                      >
+                        {`${pct}%`}
+                      </Text>
+                      <Text style={{ color: theme.muted, fontSize: 12 }}>
+                        {t('exposure.shareSuffix')}
+                      </Text>
+                    </View>
+                    {/* السطر ٢: عنوان الأثر عند تحرك ±10% */}
+                    <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection }}>
+                      {t('exposure.impactLead', {
+                        cur: isolateBidi(r.currency),
+                        change: isolateBidi('±10%'),
+                      })}
                     </Text>
-                    <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.cardAlt, marginTop: 4, overflow: 'hidden' }}>
+                    {/* السطر ٣: ▲ المبلغ ▲ · ▼ المبلغ ▼ — الرقم ثم الرمز، كتلتان لكل قيمة */}
+                    <View style={[rowStyle, { alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }]}>
+                      <Text style={{ color: theme.transfer, fontSize: 11, fontWeight: '900' }}>▲</Text>
+                      <Text
+                        style={{
+                          color: theme.text,
+                          fontSize: 11,
+                          fontWeight: '700',
+                          writingDirection: 'ltr',
+                          fontVariant: ['tabular-nums'],
+                        }}
+                      >
+                        {upText}
+                      </Text>
+                      <Text style={{ color: theme.muted, fontSize: 11 }}>{unit}</Text>
+                      <Text style={{ color: theme.muted, fontSize: 11 }}>·</Text>
+                      <Text style={{ color: theme.expense, fontSize: 11, fontWeight: '900' }}>▼</Text>
+                      <Text
+                        style={{
+                          color: theme.text,
+                          fontSize: 11,
+                          fontWeight: '700',
+                          writingDirection: 'ltr',
+                          fontVariant: ['tabular-nums'],
+                        }}
+                      >
+                        {downText}
+                      </Text>
+                      <Text style={{ color: theme.muted, fontSize: 11 }}>{unit}</Text>
+                    </View>
+                    <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.cardAlt, marginTop: 2, overflow: 'hidden' }}>
                       <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.gold, width: `${Math.max(2, pct)}%` }} />
                     </View>
                   </View>
                 );
               })}
-            <Text style={{ color: theme.muted, fontSize: 11, marginTop: 8, textAlign: alignText, writingDirection }}>
-              {t('exposure.total', {
-                amt: isolateBidi(
-                  formatMoney(currencyExposure(db).totalSypMinor, 'SYP', {
-                    hidden: db.settings.hideAmounts === true,
-                  }),
-                ),
-              })}
-            </Text>
+            {/* الثروة الإجمالية: تسميةٌ في `<Text>` ومبلغٌ في `MoneyText` — لا نصّ مختلط */}
+            <View style={[rowStyle, { alignItems: 'baseline', gap: 6, marginTop: 10 }]}>
+              <Text style={{ color: theme.muted, fontSize: 11 }}>
+                {t('exposure.totalLabel')}
+              </Text>
+              <MoneyText
+                amount={currencyExposure(db).totalSypMinor}
+                currency="SYP"
+                hidden={db.settings.hideAmounts === true}
+                color={theme.muted}
+                textStyle={{ fontSize: 11, fontWeight: '800' }}
+              />
+            </View>
           </Card>
         ) : null}
 
@@ -738,9 +893,11 @@ export default function HomeScreen() {
                     {nettingPairs(db)
                       .slice(0, 3)
                       .map(({ person, netSypMinor }) =>
-                        netSypMinor > 0
-                          ? `${person}: +${formatMoney(netSypMinor, 'SYP', { hidden: db.settings.hideAmounts === true })}`
-                          : `${person}: ${formatMoney(netSypMinor, 'SYP', { hidden: db.settings.hideAmounts === true })}`,
+                        `${person}: ${moneyText(netSypMinor, 'SYP', {
+                          // الإشارة تُلصق بالرقم **داخل** كتلة العزل، فلا تقفز لطرف السطر
+                          sign: netSypMinor > 0,
+                          hidden: db.settings.hideAmounts === true,
+                        })}`,
                       )
                       .join(' · ')}
                   </Text>
@@ -771,7 +928,7 @@ export default function HomeScreen() {
               }}
             >
               <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                <Text style={{ fontSize: 16, textAlign: 'center', writingDirection }}>🔁</Text>
+                <Text style={{ fontSize: 16, textAlign: 'center', writingDirection }}>⇄</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection }}>
                     {recurringDue(db).length > 0 ? t('recurring.dueTitle') : t('recurring.title')}
@@ -801,72 +958,115 @@ export default function HomeScreen() {
 
         </CollapsibleSection>
 
-        <SectionTitle
-          right={
-            <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-              {/* إجراءان نصّيان صغيران — أقراص واضحة بإطار وخلفية بدل نص عائم */}
-              <LinkPill
-                label={t('txList.open')}
-                color={theme.text}
-                bg={theme.cardAlt}
-                onPress={() => router.push('/transactions')}
-              />
-              <LinkPill
-                label={t('home.reportsLink')}
-                color={theme.primary}
-                bg={theme.card}
-                onPress={() => router.push('/reports')}
-              />
-            </View>
-          }
+        {/*
+          🔷 v4.0.0 / Phase 4A-3 — «أحدث حركات اليوم» بطاقة مدمجة: آخر ٤ حركات
+          لليوم فقط + زر واضح «كل الحركات ←» إلى شاشة الحركات. لم يعد هناك قسم
+          تاريخي كامل في الرئيسية (مكانه تبويب «الحركات» منذ 4A-2).
+        */}
+        {/*
+          🔷 4A-4: رأس «أحدث حركات اليوم» بلا زر «التقارير ‹» — التقارير صارت
+          تبويباً مستقلاً في الشريط الخماسي، فلا تكرار داخل رأس البطاقة. الزر
+          الوحيد هنا «كل الحركات ←» إلى `/transactions`.
+        */}
+        <SectionTitle>{t('home.todayTxs')}</SectionTitle>
+
+        <Card style={{ paddingVertical: 8, paddingHorizontal: 14, gap: 6 }}>
+          {todayTxs.length === 0 ? (
+            <Text
+              style={{
+                color: theme.muted,
+                fontSize: 12,
+                textAlign: alignText,
+                writingDirection,
+                paddingVertical: 10,
+              }}
+            >
+              {t('home.todayTxsEmpty')}
+            </Text>
+          ) : (
+            todayTxs.map((tx, index) => (
+              <View key={tx.id}>
+                {index > 0 ? <Divider /> : null}
+                <TxRow
+                  tx={tx}
+                  onPress={() => router.push({ pathname: '/tx-edit', params: { id: tx.id } })}
+                />
+              </View>
+            ))
+          )}
+          {/* الزر الواضح: «كل الحركات ←» — سهم منفصل لاتيني الاتجاه فلا ينقلب */}
+          <Pressable
+            onPress={() => router.push('/transactions')}
+            accessibilityRole="button"
+            accessibilityLabel={t('home.allTxs')}
+            style={({ pressed }) => ({
+              ...rowStyle,
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              minHeight: 48,
+              borderRadius: radius.pill,
+              backgroundColor: theme.cardAlt,
+              borderWidth: 1,
+              borderColor: theme.cardBorder ?? theme.border,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Text style={{ color: theme.primary, fontWeight: '900', fontSize: 13, textAlign: 'center', writingDirection }}>
+              {t('home.allTxs')}
+            </Text>
+            <Text style={{ color: theme.primary, fontSize: 14, fontWeight: '900', textAlign: 'center', writingDirection: 'ltr' }}>
+              ←
+            </Text>
+          </Pressable>
+        </Card>
+
+        {/*
+          🧩 v4.0.0 / Phase 4A-3 — «الثروة الإجمالية» + «أسعار الصرف» في قسم واحد
+          قابل للطيّ **مغلق افتراضياً** (`homeSectionsCollapsed` — الغياب = مطويّ):
+          بطاقة الرصيد العلوية تبقى وحدها مركز الشاشة عند الفتح.
+        */}
+        <CollapsibleSection
+          id="netWorthRates"
+          title={t('home.sections.netWorthRates')}
+          icon="💰"
+          summary={t('home.sections.netWorthRatesSummary')}
+          collapsed={collapsedSections.netWorthRates !== false}
+          onToggle={() => toggleSection('netWorthRates')}
         >
-          {t('home.recentTxs')}
-        </SectionTitle>
-
-        {groups.length === 0 ? (
-          <Card>
-            <Empty
-              emoji="🧾"
-              text={t('home.noTxs')}
-              hint={t('home.noTxsHint')}
-            />
-          </Card>
-        ) : (
-          groups.map((group) => (
-            <Card key={group.day} style={{ paddingVertical: 8, paddingHorizontal: 14 }}>
-              <Text
-                style={{
-                  color: theme.muted,
-                  fontSize: 11.5,
-                  fontWeight: '800',
-                  textAlign: alignText, writingDirection,
-                  paddingVertical: 4,
-                }}
-              >
-                {group.label}
-              </Text>
-              {group.txs.map((tx, index) => (
-                <View key={tx.id}>
-                  {index > 0 ? <Divider /> : null}
-                  <TxRow
-                    tx={tx}
-                    onPress={() => router.push({ pathname: '/tx-edit', params: { id: tx.id } })}
-                  />
-                </View>
-              ))}
-            </Card>
-          ))
-        )}
-
-        {/* بطاقة أسعار الصرف — آخر الشاشة بعد «آخر الحركات»: وظيفة مساندة لا تزاحم
-            بطاقة الرصيد ولا إجراءاتها. مطويّة افتراضياً، والاختيار يُحفظ في الإعدادات. */}
-        <RateCard />
+          <NetWorthCard />
+          <RateCard />
+        </CollapsibleSection>
 
         <View style={{ alignItems: 'center', gap: 4, marginTop: 6 }}>
           <BrandLogo size={22} />
-          <Text style={[textStyle, { color: theme.muted, fontSize: 10.5, textAlign: 'center' }]}>
-            {t('home.footer')}
-          </Text>
+          {/*
+            🔷 Phase 4B-8 — تذييل «محفظتي · بيانات محلية 100%» بكتلتين منفصلتين.
+
+            العطل الميداني: كان التذييل نصاً واحداً فيه عربي + نسبة مئوية، فيقفز
+            «%» إلى أول السطر («% محفظتي · بيانات محلية 100») أو ينقلب «100%»
+            رغم عزل الاتجاه. القاعدة الذهبية هنا: الرقم والرمز لا يُرسمان في فقرة
+            RTL واحدة أبداً.
+            الحلّ: نصّ التذييل مقسوم مسبقاً في الكتالوج إلى جزأين
+            (`home.footer` بلا علامة النسبة، و`home.footerPercent` = «100%»)،
+            وكل جزء `<Text>` مستقل داخل صفّ `rowStyle` — فيرسم Flexbox الترتيب
+            العربي من اليمين لليسار بلا أي تدخّل من bidi.
+          */}
+          <View style={[rowStyle, { alignItems: 'baseline', justifyContent: 'center', gap: 4 }]}>
+            <Text style={[textStyle, { color: theme.muted, fontSize: 10.5 }]}>
+              {t('home.footer')}
+            </Text>
+            <Text
+              style={{
+                color: theme.muted,
+                fontSize: 10.5,
+                writingDirection: 'ltr',
+                fontVariant: ['tabular-nums'],
+              }}
+            >
+              {t('home.footerPercent')}
+            </Text>
+          </View>
         </View>
         </View>
       </Screen>

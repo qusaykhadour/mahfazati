@@ -21,7 +21,7 @@
  * `useAppLayout()` وحده. النافذة تستخدم `Modal` من RN — لا تبعية جديدة.
  */
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
@@ -93,15 +93,22 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
         />
         <View
           style={{
+            width: '100%',
+            maxWidth: 540,
+            alignSelf: 'center',
+            maxHeight: '100%',
             backgroundColor: scheme.surface,
             borderRadius: radius.modal,
             borderWidth: borderWidth.selected,
             // تحذير أحمر، وعادي ذهبي — الإطار وحده يفرّق بين الحالتين
             borderColor: request.danger ? scheme.borderDanger : scheme.border,
-            padding: spacing[4],
-            gap: spacing[3],
           }}
         >
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            style={{ flexGrow: 0 }}
+            contentContainerStyle={{ padding: spacing[4], paddingBottom: 32, gap: spacing[3] }}
+          >
           <View style={[rowStyle, { alignItems: 'center', gap: spacing[2] }]}>
             <Text style={{ fontSize: 22 }}>{request.icon ?? '⚠️'}</Text>
             <Text
@@ -173,6 +180,7 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
               );
             })}
           </View>
+          </ScrollView>
         </View>
       </View>
   );

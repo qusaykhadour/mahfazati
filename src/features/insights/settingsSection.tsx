@@ -90,7 +90,7 @@ export const InsightsSettingsSection: React.FC<InsightsSettingsSectionProps> = (
       <Text style={{ fontSize: 16, fontWeight: '700' }}>{insights.title}</Text>
 
       {/* وسم الصدق: تحليل إحصائي محلي — ليس ذكاءً اصطناعياً سحابياً ولا تنبؤاً */}
-      <Text style={{ color: '#0F3D2E', fontSize: 12, fontWeight: '600' }}>
+      <Text style={{ color: '#0D9488', fontSize: 12, fontWeight: '600' }}>
         {insights.localBadge}
       </Text>
 
@@ -112,7 +112,7 @@ export const InsightsSettingsSection: React.FC<InsightsSettingsSectionProps> = (
         disabled={running || getInsightsCacheReader() === null}
         accessibilityRole="button"
         style={{
-          backgroundColor: '#0F3D2E',
+          backgroundColor: '#0D9488',
           borderRadius: 10,
           paddingVertical: 12,
           paddingHorizontal: 16,
@@ -131,7 +131,7 @@ export const InsightsSettingsSection: React.FC<InsightsSettingsSectionProps> = (
         <Text style={{ color: '#999', fontSize: 12 }}>{insights.noReader}</Text>
       ) : null}
       {lastError ? (
-        <Text style={{ color: '#B3261E', fontSize: 12 }}>
+        <Text style={{ color: '#B42318', fontSize: 12 }}>
           {insights.reanalyzeFailed} — {lastError}
         </Text>
       ) : null}

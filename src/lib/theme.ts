@@ -7,9 +7,9 @@
 // قواعد:
 // - أسماء حقول `Theme` ثابتة تماماً (المخزن والشاشات تقرأها).
 // - إشارة `themeOf()` لا تتغيّر.
-// - الوضع الداكن (dark) هو الأساس: Royal Emerald Banking.
-// - الوضع الفاتح (light) أُعيد بناؤه في v3.7.1 من `lightColors` حصراً:
-//   Royal Ivory & Emerald Light — لا رقم لون يدوي واحد في هذا الملف.
+// - الوضع الداكن (dark): Royal Sapphire — خلفية #090d16 وبطاقات #111827.
+// - الوضع الفاتح (light): Deep Teal — خلفية #f6f8f7 وبطاقات #ffffff.
+// - لا رقم لون يدوي واحد في هذا الملف: كل قيمة من `design-tokens.ts`.
 // ============================================================
 
 import { colors, lightColors, palette } from '../theme/design-tokens';
@@ -20,6 +20,10 @@ export interface Theme {
   bg: string;
   card: string;
   cardAlt: string;
+  /** Semantic surfaces shared by forms and dialogs. */
+  modal?: string;
+  cardElevated?: string;
+  inputBg?: string;
   text: string;
   muted: string;
   border: string;
@@ -41,6 +45,10 @@ export interface Theme {
   headerCard: string;
   headerCardAlt: string;
   onHeaderMuted: string;
+  /** v3.9.3 — الروابط وأسهم التنقل (#0f766e فاتح / #60a5fa داكن) */
+  link?: string;
+  /** v3.9.3 — تسمية التبويب النشِط حين تختلف عن لون أيقونتها */
+  onActiveSurfaceLabel?: string;
 
   // ── إضافات v3.7.1 (اختيارية: لا تكسر أي مستهلك قائم) ──
   /** حدّ البطاقة — في الفاتح #C8D5CE، وفي الداكن نفس border */
@@ -51,39 +59,67 @@ export interface Theme {
   badgeBorder?: string;
   /** النص فوق أي مساحة ذهبية صلبة */
   onGold?: string;
+
+  // ── إضافات v4.0.0 / Phase 4A-1 (اختيارية: لا تكسر أي مستهلك قائم) ──
+  /** سطح زر الإضافة الموحّد "+" — زمردي ملكي في الوضعين (لا أسود ولا رمادي) */
+  addSurface?: string;
+  /** النص/الأيقونة فوق زر الإضافة — أبيض عالي التباين في الوضعين */
+  onAddSurface?: string;
+  /** إطار زر الإضافة — ذهبي علامةً للهوية (حدّ عنصر تحكّم، يمرّ 3:1) */
+  addBorder?: string;
+
+  // ── إضافات v4.0.0 / Phase 4A-4 (اختيارية: لا تكسر أي مستهلك قائم) ──
+  /**
+   * سطح التبويب/القرص النشِط — نفس الزمردي الملكي `#047857` في الوضعين،
+   * ونصّه `onActiveSurface` أبيض. مصدر واحد لكل `Segmented`/`Chip`/`TabBar`.
+   */
+  activeSurface?: string;
+  /** النص/الأيقونة فوق التبويب النشِط — أبيض دائماً */
+  onActiveSurface?: string;
+
+  // ── إضافات v4.0.0 / Phase 4B-1 (اختيارية: لا تكسر أي مستهلك قائم) ──
+  /**
+   * سطح شريط التراجع — **زمردي ملكي داكن `#064E3B`** في الوضعين، بنصّ أبيض
+   * وإطار ذهبي ناعم. ينهي الشريط الذهبي القديم (كان يبدو خردلياً شاذاً).
+   */
+  undoSurface?: string;
+  /** النص/الأيقونة فوق شريط التراجع — أبيض ناصع (10.45:1 على الزمردي الداكن) */
+  onUndoSurface?: string;
+  /** إطار شريط التراجع — ذهبي فاتح ناعم (6.99:1 على السطح = حدّ عنصر تحكّم) */
+  undoBorder?: string;
 }
 
 /**
- * الوضع الفاتح: Royal Ivory & Emerald Light — مبنيّ حرفياً من `lightColors`.
+ * الوضع الفاتح: Deep Teal — مبنيّ حرفياً من `lightColors`.
  *
  * قرارات التسمية (لأن الشاشات توقّعاتها ثابتة):
- * - `muted` يأخذ `textSub` الفاتح (#384E45) لا `muted` (#4A6157): التفاصيل
- *   الصغيرة (caption/hint) تحتاج مستوى قراءة أعلى، والاثنان يمرّان AA.
+ * - `muted` يأخذ `muted` الفاتح (#5F6F6D) — القيمة المعتمدة من المالك،
+ *   وتقيس 5.27:1 على البطاقة البيضاء و4.94:1 على خلفية الشاشة (AA).
  * - `incomeSoft`/`expenseSoft` يأخذان `incomeSoft`/`expenseSoft` الخفيفين
- *   (#E3F7EC / #FBE7E7) لا الأسطح الصلبة.
- * - `transfer` ذهبي عميق `#6E5415` (7.14 على الأبيض) بدل ذهب `gold` نفسه
+ *   (#E6F4F2 / #FDEAEA) لا الأسطح الصلبة.
+ * - `transfer` فيروزي عميق `#115E59` (7.36 على الأبيض) بدل `gold` نفسه
  *   حتى يبقى الرقم مميّزاً عن أرقام الدخل.
- * - `primary` زمردي `#0F3D2E` ونصّه أبيض — الزر الرئيسي في الفاتح زمردي.
+ * - `primary` فيروزي `#0D9488` ونصّه أبيض — الزر الرئيسي في الفاتح فيروزي.
  *
- * نِسَب التباين المقاسة (bg #F2F5F3 / card #FFFFFF / cardAlt #E6EEEA / modal #FFFFFF):
- *   text    16.44 / 18.05 / 15.29 / 18.05 — muted(#384E45) 8.16 / 8.96 / 7.59 / 8.96
- *   gold(#856419) 4.99 / 5.48 / 4.64 / 5.48 — gold على goldSoft 4.99
- *   income 4.90 / 5.38 / 4.56 / 5.38 — expense 5.99 / 6.57 / 5.57 / 6.57
- *   transfer(#6E5415) 6.50 / 7.14 / 6.04 / 7.14
- *   onPrimary(#FFFFFF) على primary(#0F3D2E) 12.16
- *   onGold(#0B1914) على goldSurface(#D4AF37) 8.58
- *   onHeader(#FFFFFF) على gradient[0](#0F3D2E) 12.16 وgradient[1](#1B5540) 8.68
- *   onHeaderMuted(rgba(255,255,255,0.82) فوق #0F3D2E ≈ #D4DCD9) 8.71
- *   income على incomeSoft(#E3F7EC) 4.82 — expense على expenseSoft(#FBE7E7) 5.54
- *   primary على primarySoft(#DDEBE4) 9.89
+ * نِسَب التباين المقاسة (bg #F6F8F7 / card #FFFFFF / cardAlt #EFF3F2 / modal #FFFFFF):
+ *   text(#111827) 16.63 / 17.74 / 15.86 / 17.74 — muted(#5F6F6D) 4.94 / 5.27 / 4.72 / 5.27
+ *   link/gold(#0F766E) 5.13 / 5.47 / 4.89 / 5.47 — goldAccent(#0D9488) 3.51 / 3.74 (نص كبير)
+ *   income 5.13 / 5.47 / 4.89 — expense(#B42318) 5.73 / 6.57 / 5.6
+ *   transfer(#115E59) 6.9 / 7.58 — onGold(#115E59) على goldSurface(#CCFBF1) 6.73
+ *   onPrimary(#FFFFFF) على primary(#0D9488) 3.74 (AA كبير/عنصر تحكّم)
+ *   onHeader(#FFFFFF) على gradient[0](#115E59) 7.58 — onHeaderMuted ≈ 6.4
+ *   border(#DBE4E2) 1.3 فاصل زخرفي — controlBorder(#71807D) 4.13 حدّ عنصر تحكّم
  */
 const light: Theme = {
   name: 'light',
   bg: lightColors.bg,
   card: lightColors.card,
   cardAlt: lightColors.cardAlt,
+  modal: lightColors.modal,
+  cardElevated: lightColors.cardElevated,
+  inputBg: lightColors.cardAlt,
   text: lightColors.text,
-  muted: lightColors.textSub,
+  muted: lightColors.muted,
   border: lightColors.border,
   primary: lightColors.primary,
   primarySoft: lightColors.primarySoft,
@@ -103,21 +139,31 @@ const light: Theme = {
   headerCard: lightColors.headerCard,
   headerCardAlt: lightColors.headerCardAlt,
   onHeaderMuted: lightColors.onHeaderMuted,
+  link: lightColors.link,
+  onActiveSurfaceLabel: lightColors.onActiveSurfaceLabel,
   cardBorder: lightColors.cardBorder,
   cardElevation: 2,
   badgeBorder: lightColors.goldBorder,
   onGold: lightColors.onGold,
+  addSurface: lightColors.addSurface,
+  onAddSurface: lightColors.onAddSurface,
+  addBorder: lightColors.addBorder,
+  activeSurface: lightColors.activeSurface,
+  onActiveSurface: lightColors.onActiveSurface,
+  undoSurface: lightColors.undoSurface,
+  onUndoSurface: lightColors.onUndoSurface,
+  undoBorder: lightColors.undoBorder,
 };
 
 /**
- * الوضع الداكن: Royal Emerald Banking، مبنيّ حرفياً من Design Tokens.
- * نِسَب التباين (bg #0B1914 / card #0E211A / cardAlt #11261E):
- *   text 16.78/15.60/14.79 — muted 7.72/7.18/6.81 — gold(#D4AF37) 8.58/7.98/7.57
- *   gold(#F5D061 كما primary) 12.10/11.25/10.67 — onPrimary(#07120E) على primary 12.78
- *   income 9.39/8.73/8.28 — expense 6.85/6.37/6.03 — transfer(#E3C456) 10.66/9.92/9.40
- *   onHeader #F5F7F6 على تدرّج الترويسة (#152E25) 13.47
+ * الوضع الداكن: Royal Sapphire، مبنيّ حرفياً من Design Tokens.
+ * نِسَب التباين المقاسة (bg #090D16 / card #111827 / cardAlt #172033):
+ *   text(#F1F5F9) 17.74/16.19/14.85 — muted(#94A3B8) 7.58/6.92/6.34
+ *   link/gold(#60A5FA) 7.64/6.98/6.40 — income 9.23 — expense 6.59
+ *   transfer(#93C5FD) 9.84 — onPrimary(#FFFFFF) على primary(#3B82F6) 3.68 (AA كبير)
+ *   onHeader(#F8FAFC) على gradient[0](#172033) 15.55
+ *   border(#1F2937) 1.21 فاصل زخرفي — focus(#60A5FA) 6.98 حدّ عنصر تحكّم
  *
- * لم يتغيّر سلوك الوضع الداكن في v3.7.1: أُضيفت الحقول الاختيارية فقط
  * (cardBorder = border، cardElevation = 0، onGold = onPrimary).
  */
 const dark: Theme = {
@@ -125,15 +171,18 @@ const dark: Theme = {
   bg: colors.bg,
   card: colors.card,
   cardAlt: colors.cardAlt,
+  modal: colors.modal,
+  cardElevated: colors.cardElevated,
+  inputBg: colors.cardElevated,
   text: colors.text,
   muted: colors.muted,
   border: colors.border,
-  // الذهب هو `primary` في الداكن: نصه دائماً onPrimary (زمردي عميق) لا الأبيض
-  primary: colors.gold,
-  primarySoft: colors.goldSoft,
+  // v3.9.3: أساسي الداكن أزرق Sapphire `#3b82f6` بنصّ أبيض (3.68:1 — كبير/عنصر تحكّم)
+  primary: colors.primary,
+  primarySoft: colors.primarySoft,
   onPrimary: colors.onPrimary,
   // تدرّج الترويسة يبقى نقطتين لأن نوع `Theme.gradient` زوج ثابت
-  gradient: [palette.emerald[750], palette.emerald[900]] as const,
+  gradient: [colors.gradient[0], colors.gradient[1]] as const,
   income: colors.income,
   expense: colors.expense,
   transfer: palette.gold[400],
@@ -147,10 +196,20 @@ const dark: Theme = {
   headerCard: colors.headerCard,
   headerCardAlt: colors.headerCardAlt,
   onHeaderMuted: colors.onHeaderMuted,
+  link: colors.link,
+  onActiveSurfaceLabel: colors.onActiveSurfaceLabel,
   cardBorder: colors.border,
   cardElevation: 0,
   badgeBorder: colors.goldBorder,
   onGold: colors.onPrimary,
+  addSurface: colors.addSurface,
+  onAddSurface: colors.onAddSurface,
+  addBorder: colors.addBorder,
+  activeSurface: colors.activeSurface,
+  onActiveSurface: colors.onActiveSurface,
+  undoSurface: colors.undoSurface,
+  onUndoSurface: colors.onUndoSurface,
+  undoBorder: colors.undoBorder,
 };
 
 export const themes = { light, dark };

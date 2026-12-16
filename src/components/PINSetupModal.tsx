@@ -184,6 +184,9 @@ export function PINSetupModal({
           <View
             accessibilityViewIsModal
             style={{
+              width: '100%',
+              maxWidth: 540,
+              alignSelf: 'center',
               backgroundColor: theme.card,
               borderRadius: radius.modal,
               borderWidth: borderWidth.selected,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -42,6 +42,16 @@ function RootStack() {
   // مزدوج يرجع الصفوف إلى اليسار. الاتجاه هنا فيزيائي ثابت، وترتيب العربية يأتي
   // من `flexDirection` وحده.
   const { isRTL } = useRtlLayout();
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+    const style = document.createElement('style');
+    style.setAttribute('data-mahfazati-scrollbar', 'true');
+    /* v3.9.3: لون شريط التمرير من الثيم (حدّ الداكن #1f2937 / الفاتح #dbe4e2) */
+    style.textContent = `::-webkit-scrollbar { width: 5px; height: 5px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: ${theme.border}; border-radius: 999px; }`;
+    document.head.appendChild(style);
+    return () => style.remove();
+    }
+  }, [theme.name]);
   // ── تهيئة النواة (WS-G): فتح اتصال SQLite مرة واحدة واستدعاء bootstrapCore ──
   // يسجّل دورة حياة الأمان + إبطال الحقبة + هجرات 0040..0045 + أقسام الإعدادات
   // الحقيقية وحزم الترجمة — قبل أن تعتمد الواجهة على السجل (شاشة الإعدادات).

@@ -106,3 +106,32 @@ export function isUntouchedDefault(id: string, name: string): boolean {
   if (!target) return false;
   return target === normalizeName(names.ar) || target === normalizeName(names.en);
 }
+
+/**
+ * 🔷 Phase 4B-8 — أسماء افتراضية **إنجليزية قديمة** في طبقة المستخدم/المساحة.
+ *
+ * المستخدم/المساحة ليسا في `defaultDB()` بل في فهرس `profiles.ts`، ولهذا لم
+ * تشملهما خريطة `DEFAULT_NAMES`. الترحيل القديم كان يكتب «User» و«User 1»
+ * و«Personal spending»، فتظهر لاتينية في واجهة عربية (عطل لقطة المساحات).
+ *
+ * القرار: لا نُعدّل التخزين (صفر هجرة وصفر فقد)، بل نطوّع **العرض** فقط:
+ *  - `User` / `User 1`  ⇒ «حسابي الشخصي» (و`My account` بالإنجليزية)
+ *  - `Personal spending` ⇒ «مصروف شخصي» (`Personal spending` بالإنجليزية)
+ *  - `Space` / `Space 1` ⇒ «مصروف شخصي» (`Space` بالإنجليزية)
+ * أي اسم عدّله المستخدم (ليس واحداً من هذه) يُعاد كما هو حرفياً.
+ */
+const LEGACY_DEFAULT_NAMES: Readonly<Record<string, DefaultNamePair>> = {
+  user: { ar: 'حسابي الشخصي', en: 'My account' },
+  'user 1': { ar: 'حسابي الشخصي', en: 'My account' },
+  'personal spending': { ar: 'مصروف شخصي', en: 'Personal spending' },
+  space: { ar: 'مصروف شخصي', en: 'Space' },
+  'space 1': { ar: 'مصروف شخصي', en: 'Space' },
+};
+
+/** الاسم الوحيد المعروض لمستخدم/مساحة بعد تطويع الأسماء الافتراضية الإنجليزية القديمة */
+export function localizeLegacyName(name: string, locale: string): string {
+  if (typeof name !== 'string' || !name.trim()) return name;
+  const pair = LEGACY_DEFAULT_NAMES[normalizeName(name)];
+  if (!pair) return name;
+  return locale === 'en' ? pair.en : pair.ar;
+}

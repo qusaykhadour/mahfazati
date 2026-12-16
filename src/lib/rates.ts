@@ -129,8 +129,8 @@ function resolveFetch(): RatesFetch {
 /**
  * صفحة س بي توداي الرئيسية تحمل بيانات السوق السودا (الموازي) داخل حمولة React Server
  * Components: مصفوفة «rates» فيها عنصر لكل عملة بصيغة:
- *   "code":"USD" ... "cities":{"damascus":{"buy":14950,"sell":15000, ...}}
- * القيم مضروبة ×100 (بالقرش السوري). الناتج دائماً بالليرة الجديدة لكل وحدة من العملة.
+ *   "code":"USD" ... "cities":{"damascus":{"buy":159,"sell":159.5, ...}}
+ * Values are new Syrian pounds. Legacy quotes >= 1000 are rejected, never rescaled.
  * العملات المتوفرة تلقائياً: الدولار واليورو والليرة التركية (وغيرها).
  * اليوان الصيني والسعر الرسمي (المصرف) غير متوفرين في الصفحة — يُدخلان يدوياً.
  */
@@ -169,10 +169,6 @@ function decodePayload(html: string): string {
   return html.replace(/\\"/g, '"');
 }
 
-function valueFromPiastres(raw: number): number {
-  return Number((raw >= 1000 ? raw / 100 : raw).toFixed(2));
-}
-
 /** يستخرج أسعار دمشق لكل عملة معروفة من النص الخام */
 export function parseRatesFromHtml(html: string): Partial<Record<Currency, RateQuote>> {
   const clean = decodePayload(html);
@@ -183,15 +179,28 @@ export function parseRatesFromHtml(html: string): Partial<Record<Currency, RateQ
   const region =
     marker >= 0 ? clean.slice(marker, marker + 40000) : clean.slice(0, 60000);
 
-  for (const code of wanted) {
-    const entryRegex = new RegExp(`"code"\\s*:\\s*"${code}"[\\s\\S]{0,2000}?"damascus"\\s*:\\s*\\{\\s*"buy"\\s*:\\s*(\\d+)\\s*,\\s*"sell"\\s*:\\s*(\\d+)`);
-    const match = entryRegex.exec(region);
-    if (!match) continue;
-    const buy = valueFromPiastres(Number(match[1]));
-    const sell = valueFromPiastres(Number(match[2]));
-    if (buy <= 0 || sell <= 0) continue;
+  // Bound each record by the next currency marker: never borrow another currency's city.
+  const entries = [...region.matchAll(/"code"\s*:\s*"([A-Z]{3})"/g)];
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    const code = entry[1] as Currency;
+    if (!wanted.includes(code) || quotes[code]) continue;
+    const record = region.slice(entry.index, entries[index + 1]?.index ?? region.length);
+    const city = /"damascus"\s*:\s*\{([^{}]*)\}/.exec(record)?.[1];
+    if (!city) continue;
+    const numberOf = (field: 'buy' | 'sell'): number => {
+      const token = new RegExp(`"${field}"\\s*:\\s*("[^"\\r\\n]*"|-?\\d+(?:\\.\\d+)?)(?=\\s*[,}])`).exec(`${city}}`)?.[1];
+      if (!token) return Number.NaN;
+      // Accept plain decimals and correctly grouped thousands, without guessing units.
+      const text = token.replace(/^"|"$/g, '');
+      if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text)) return Number.NaN;
+      return Number(text.replace(/,/g, ''));
+    };
+    const buy = numberOf('buy');
+    const sell = numberOf('sell');
+    if (!Number.isFinite(buy) || !Number.isFinite(sell) || buy <= 0 || sell <= 0 || buy >= 1000 || sell >= 1000) continue;
 
-    const updatedMatch = /"updated_at"\s*:\s*"([^"]+)"/.exec(region);
+    const updatedMatch = /"updated_at"\s*:\s*"([^"]+)"/.exec(city);
     quotes[code] = {
       buy,
       sell,

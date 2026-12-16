@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { authenticate, checkBiometric, type BiometricStatus } from '../lib/security';
 import {
   getPinAttemptState,
@@ -10,7 +10,8 @@ import {
   verifyPin,
 } from '../lib/pin-crypto';
 import { useI18n } from '../lib/i18n';
-import { Btn, useAppLayout, useTheme } from './ui';
+import { Btn, Field, useAppLayout, useTheme } from './ui';
+import { AppKeyboardContainer } from './AppKeyboardContainer';
 
 /**
  * إثبات حضور قبل تصدير ملف غير مشفّر (PDF / CSV).
@@ -200,6 +201,11 @@ export function ExportProofHost(): React.ReactElement | null {
       statusBarTranslucent
     >
       <View style={[styles.backdrop, { direction: layout.dir }]}>
+        <AppKeyboardContainer
+          style={{ width: '100%' }}
+          extraBottom={32}
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+        >
         <View
           style={[
             styles.sheet,
@@ -252,7 +258,8 @@ export function ExportProofHost(): React.ReactElement | null {
           </Text>
 
           {pinSet ? (
-            <TextInput
+            <Field
+              accessibilityLabel={t('lock.pinHint')}
               value={pin}
               onChangeText={(next) => {
                 setPin(next.replace(/[^0-9]/g, '').slice(0, 6));
@@ -265,7 +272,7 @@ export function ExportProofHost(): React.ReactElement | null {
               autoFocus
               placeholder={t('lock.pinHint')}
               placeholderTextColor={theme.muted}
-              style={[
+              inputStyle={[
                 styles.input,
                 {
                   color: theme.text,
@@ -303,6 +310,7 @@ export function ExportProofHost(): React.ReactElement | null {
             <Btn label={t('common.cancel')} variant="ghost" onPress={() => settle(false)} />
           </View>
         </View>
+        </AppKeyboardContainer>
       </View>
     </Modal>
   );
@@ -318,7 +326,8 @@ const styles = StyleSheet.create({
   },
   sheet: {
     width: '100%',
-    maxWidth: 420,
+    maxWidth: 540,
+    alignSelf: 'center',
     borderRadius: 20,
     borderWidth: 1,
     padding: 20,

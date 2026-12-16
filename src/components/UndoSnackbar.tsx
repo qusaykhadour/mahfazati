@@ -13,7 +13,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { isSessionUnlocked } from '../lib/lock-guard';
-import { lightColors } from '../theme/design-tokens';
 import { useAppLayout } from './ui';
 import { UNDO_WINDOW_MS, useUndo } from '../context/UndoContext';
 
@@ -35,19 +34,22 @@ import { UNDO_WINDOW_MS, useUndo } from '../context/UndoContext';
  *  - تقليل الحركة: عند تفعيل «تقليل الحركة» في النظام لا نحرّك شريط التقدّم
  *    إطلاقاً (نافذة الخمس ثوانٍ تعمل كما هي — النص وحده يكفي).
  *
- * اللون في `v3.7.1`: سطح **ذهبي صلب** ونصّ **`onGold`** (`theme.onGold ?? '#0B1914'`)
- * — ينهي اللون السداسي المثبّت سابقاً. في الداكن السطح `theme.gold` (#D4AF37) وفي
- * الفاتح `lightColors.goldSurface` (#D4AF37) لأن ذهب الفاتح العميق (#856419) يقيس
- * 3.30:1 فقط مع `onGold` بينما goldSurface يقيس 8.58:1. زر التراجع مخطّط
- * (إطار ونصّ `onGold`) فلا يختفي على السطح الذهبي في أي وضع.
+ * اللون (🔷 Phase 4B-1): **زمردي ملكي داكن `#064E3B`** في الوضعين، بنصّ أبيض
+ * ناصع، وزرّ `تراجع` مخطّط أبيض، وإطار ذهبي ناعم 1dp. أنهى الشريط الذهبي القديم
+ * الذي كان يُقرأ خردلياً شاذاً خارج هوية التطبيق (قرار المالك في دستور 4B-1).
+ * النِسب المقاسة: أبيض على `#064E3B` = 10.45:1 (AAA)، الإطار الذهبي = 6.99:1.
+ * كل الألوان من رموز الثيم (`undoSurface`/`onUndoSurface`/`undoBorder`) — لا رقم
+ * سداسي محلي، والهوية واحدة في الفاتح والداكن.
  */
 
 /** مساحة شريط التبويبات فوق منطقة الأمان (بلا inset) */
 const TAB_BAR_CLEARANCE = 62;
 /** هامش جانبي/سفلي */
 const EDGE = 12;
-/** النص فوق الذهبي: من الثيم إن توفّر، وإلا القيمة الإجبارية */
-const FORCED_ON_GOLD = '#0B1914';
+/** السطح والنصّ والإطار الاحتياطية لشريط التراجع — مطابقة لرموز v3.9.3 حرفياً */
+const FORCED_UNDO_SURFACE = '#115E59';
+const FORCED_ON_UNDO = '#FFFFFF';
+const FORCED_UNDO_BORDER = '#CCFBF1';
 
 export function UndoSnackbar(): React.JSX.Element | null {
   const { current, undo } = useUndo();
@@ -57,16 +59,13 @@ export function UndoSnackbar(): React.JSX.Element | null {
   const insets = useSafeAreaInsets();
 
   /**
-   * `onGold` من الثيم إن توفّر (`Theme.onGold` اختياري)، وإلا `#0B1914` إجباراً.
-   *
-   * السطح الذهبي الصلب: في الداكن `theme.gold` هو الذهب الساطع (#D4AF37) بنسبة
-   * 8.58:1 مع `onGold`. أما في الفاتح فـ`theme.gold` ذهب عميق (#856419) يقيس
-   * 3.30:1 مع `onGold`، بينما `lightColors.goldSurface` (#D4AF37) يقيس 8.58:1 —
-   * فالسطح في الفاتح يأخذ `goldSurface` من الـtokens (لا hex محلي)، على قاعدة
-   * `design-tokens` نفسها: «أي مساحة ذهبية صلبة تستخدم goldSurface».
+   * 🔷 Phase 4B-1 — سطح الشريط ونصّه وإطاره من رموز الثيم. الحقول اختيارية
+   * (لا تكسر أي نسخة قائمة)، والاحتياطي مطابق لها حرفياً: زمردي داكن + أبيض +
+   * ذهبي فاتح ناعم. لا رقم سداسي «صامت» خارج الرموز.
    */
-  const onGold: string = theme.onGold ?? FORCED_ON_GOLD;
-  const goldSurface: string = theme.name === 'light' ? lightColors.goldSurface : theme.gold;
+  const onUndo: string = theme.onUndoSurface ?? FORCED_ON_UNDO;
+  const undoSurface: string = theme.undoSurface ?? FORCED_UNDO_SURFACE;
+  const undoBorder: string = theme.undoBorder ?? FORCED_UNDO_BORDER;
 
   /** ارتفاع لوحة المفاتيح الحالي (0 = مغلقة) */
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -172,8 +171,9 @@ export function UndoSnackbar(): React.JSX.Element | null {
           paddingVertical: 12,
           borderRadius: 16,
           borderWidth: 1,
-          borderColor: theme.gold,
-          backgroundColor: goldSurface,
+          /* إطار ذهبي ناعم 1dp (6.99:1) فوق الزمردي الملكي الداكن */
+          borderColor: undoBorder,
+          backgroundColor: undoSurface,
           overflow: 'hidden',
           shadowColor: '#000000',
           shadowOffset: { width: 0, height: 8 },
@@ -185,7 +185,7 @@ export function UndoSnackbar(): React.JSX.Element | null {
           numberOfLines={2}
           style={{
             flex: 1,
-            color: onGold,
+            color: onUndo,
             fontSize: 13.5,
             fontWeight: '800',
             ...layout.textStyle,
@@ -200,10 +200,10 @@ export function UndoSnackbar(): React.JSX.Element | null {
           accessibilityRole="button"
           accessibilityLabel={t('undo.button')}
           style={({ pressed }) => ({
-            // زر مخطّط على السطح الذهبي: إطار ونص `onGold` — لا زر بلا إطار
-            backgroundColor: pressed ? 'rgba(11, 25, 20, 0.14)' : 'transparent',
+            // زر «تراجع» مخطّط أبيض على السطح الزمردي — واضح وأنيق بلا تعبئة
+            backgroundColor: pressed ? 'rgba(255,255,255,0.18)' : 'transparent',
             borderWidth: 1.5,
-            borderColor: onGold,
+            borderColor: onUndo,
             borderRadius: 10,
             paddingHorizontal: 14,
             paddingVertical: 8,
@@ -214,7 +214,7 @@ export function UndoSnackbar(): React.JSX.Element | null {
         >
           <Text
             style={{
-              color: onGold,
+              color: onUndo,
               fontSize: 13,
               fontWeight: '900',
               ...layout.textStyle,
@@ -236,7 +236,7 @@ export function UndoSnackbar(): React.JSX.Element | null {
             right: 0,
             bottom: 0,
             height: 3,
-            backgroundColor: 'rgba(11, 25, 20, 0.22)',
+            backgroundColor: 'rgba(255,255,255,0.20)',
             ...layout.rowStyle,
           }}
         >
@@ -245,7 +245,7 @@ export function UndoSnackbar(): React.JSX.Element | null {
               alignSelf: 'flex-start',
               height: 3,
               width: barWidth,
-              backgroundColor: onGold,
+              backgroundColor: onUndo,
             }}
           />
         </View>

@@ -11,6 +11,7 @@ import {
   ViewStyle,
   useWindowDimensions,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useDir } from './rtl';
 import { AppKeyboardContainer } from './AppKeyboardContainer';
@@ -18,6 +19,8 @@ import { useI18n } from '../lib/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
 import { themeOf, type Theme } from '../lib/theme';
+import { countTextParts, moneyTextParts } from '../lib/money';
+import type { Currency } from '../lib/types';
 import { screenBottomPadding } from '../lib/keyboard-insets';
 import { notifyFieldFocus } from '../lib/keyboard-focus';
 import {
@@ -173,6 +176,7 @@ export function Screen({
   style,
   keyboardAvoiding = false,
   footer,
+  form = false,
 }: {
   children: React.ReactNode;
   scroll?: boolean;
@@ -184,6 +188,8 @@ export function Screen({
    * `behavior="padding"` على أندرويد (mode = resize في app.json) وiOS كما هو متعارف.
    */
   keyboardAvoiding?: boolean;
+  /** Keep tablet forms within a readable, reachable column. */
+  form?: boolean;
   /**
    * 🔒 v3.9.3 — شريط إجراءات ثابت أسفل الشاشة، خارج منطقة التمرير.
    *
@@ -199,7 +205,7 @@ export function Screen({
   const insets = useSafeAreaInsets();
   // سقف المحتوى على التابلت: 0 على الهاتف تعني «بلا سقف» فلا يتغيّر شيء هناك
   const { width } = useWindowDimensions();
-  const cap = getContentMaxWidth(width);
+  const cap = form && width >= 768 ? 540 : getContentMaxWidth(width);
   const capped = cap > 0;
   // إطاران: داخل ScrollView يقتصر على العرض، وخارجه يأخذ flex:1 أيضاً
   // حتى لا ينهار أي محتوى يعتمد على flex:1 (شاشات splash/settings بلا تمرير).
@@ -256,7 +262,7 @@ export function Screen({
             gap: 8,
           }}
         >
-          {footer}
+          <View style={[{ gap: 8 }, contentFrame]}>{footer}</View>
         </View>
       ) : null}
     </View>
@@ -462,10 +468,12 @@ export function Card({
   children,
   style,
   tone,
+  form = false,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   tone?: 'default' | 'primary';
+  form?: boolean;
 }) {
   const theme = useTheme();
   return (
@@ -479,11 +487,88 @@ export function Card({
           borderWidth: components.card.borderWidth,
         },
         style,
+        form ? { width: '100%', maxWidth: 540, alignSelf: 'center' } : null,
       ]}
     >
       {children}
     </View>
   );
+}
+
+/**
+ * 💠 v4.0.0 / Phase 4A-4 — السطح الملكي الموحّد (`Royal Ivory` / `Royal Emerald`).
+ *
+ * قالب واحد لكل بطاقة ملكية في التطبيق: بطاقة ملخّص المدخرات، بطاقة كل حساب
+ * (نقداً/دولار/أي عملة)، وبطاقة ملخّص الديون. قبل 4A-4 كانت كل شاشة تبني
+ * تدرّجها وإطارها بنفسها فتختلف الحواشي والظلال والإطار بين شاشة وأخرى.
+ *
+ * الهوية (من `design-tokens.ts` حصراً — لا لون يدوي هنا):
+ *  - الفاتح (Deep Teal): سطح أبيض `#ffffff` + إطار `#dbe4e2` بعرض 1dp.
+ *  - الداكن (Royal Sapphire): سطح `#111827` + إطار `#1f2937` بعرض 1dp.
+ *  - بطاقة الرصيد الرئيسية وحدها تحمل التدرّج (`RoyalBalanceCard`).
+ */
+export function RoyalPanel({
+  children,
+  style,
+  gap = 6,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  gap?: number;
+}) {
+  const theme = useTheme();
+  const { width } = useWindowDimensions();
+  /** السطح الملكي للبطاقات: أبيض في الفاتح، `#111827` في الداكن — من الثيم */
+  const gradient = [theme.card, theme.card] as readonly [string, string, ...string[]];
+  const edge = theme.cardBorder ?? theme.border;
+  return (
+    <LinearGradient
+      colors={gradient}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[
+        {
+          borderColor: edge,
+          borderWidth: 1,
+          borderRadius: radius.card,
+          padding: width >= 600 ? spacing[5] : spacing[4],
+          gap,
+        },
+        cardShadow(theme),
+        style,
+      ]}
+    >
+      {children}
+    </LinearGradient>
+  );
+}
+
+/**
+ * ألوان النصّ فوق `RoyalPanel` — مصدر واحد يستهلكه كل من يرسم على السطح الملكي،
+ * فلا يكتب أي مكوّن لوناً يدوياً على التدرّج.
+ */
+export function useRoyalInk(): {
+  title: string;
+  figure: string;
+  secondary: string;
+  note: string;
+  /** خلفية شارة/زر داخل السطح الملكي (شفافة مركّبة، تُقرأ عليها نصوص `title`) */
+  badgeBg: string;
+  badgeBorder: string;
+} {
+  const theme = useTheme();
+  /**
+   * v3.9.3: البطاقات الملكية صارت أسطحاً محايدة (أبيض/`#111827`)، فحبرها من
+   * الثيم: النصّ الأساسي `text`، والثانوي `muted`، والتمييز `link`.
+   */
+  return {
+    title: theme.link ?? theme.gold,
+    figure: theme.text,
+    secondary: theme.link ?? theme.gold,
+    note: theme.muted,
+    badgeBg: theme.cardAlt,
+    badgeBorder: theme.cardBorder ?? theme.border,
+  };
 }
 
 export function SectionTitle({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
@@ -519,7 +604,11 @@ export function SectionTitle({ children, right }: { children: React.ReactNode; r
   );
 }
 
-type BtnVariant = 'primary' | 'soft' | 'ghost' | 'danger';
+/**
+ * `emerald` (v4.0.0 / Phase 4A-1): زيادة/إضافة موحّدة بلون الزمردي الملكي في
+ * الوضعين — لا تعتمد `theme.primary` لأنه ذهبي في الداكن فيختلّ توحيد الهوية.
+ */
+type BtnVariant = 'primary' | 'soft' | 'ghost' | 'danger' | 'emerald';
 
 export function Btn({
   label,
@@ -547,7 +636,9 @@ export function Btn({
   // في الوضع الفاتح كان أبيض على أبيض فيبدو غير مرئي، وفي الداكن كان باهتاً على البطاقة.
   const bg =
     variant === 'primary'
-      ? theme.primary
+      ? (theme.addSurface ?? theme.primary)
+      : variant === 'emerald'
+        ? (theme.addSurface ?? theme.primary)
       : variant === 'soft'
         ? theme.cardAlt
         : variant === 'danger'
@@ -555,7 +646,9 @@ export function Btn({
           : 'transparent';
   const fg =
     variant === 'primary'
-      ? theme.onPrimary
+      ? (theme.onAddSurface ?? theme.onPrimary)
+      : variant === 'emerald'
+        ? (theme.onAddSurface ?? theme.onPrimary)
       : variant === 'danger'
         ? theme.expense
         : theme.text;
@@ -578,10 +671,16 @@ export function Btn({
           minHeight: touch.min,
         },
         variant === 'primary' && cardShadow(theme),
+        variant === 'emerald' && cardShadow(theme),
         {
           backgroundColor: bg,
           // soft وghost يحتاجان إطاراً مرئياً — ghost بلا خلفية ولا إطار = زرّ خفيّ
-          borderColor: variant === 'soft' || ghost ? theme.border : bg,
+          borderColor:
+            variant === 'primary' || variant === 'emerald'
+              ? (theme.addSurface ?? theme.primary)
+              : variant === 'soft' || ghost
+                ? theme.border
+                : bg,
           opacity: disabled ? 0.45 : pressed ? 0.78 : 1,
         },
         style,
@@ -600,6 +699,73 @@ export function Btn({
         }}
       >
         {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * ⊕ v4.0.0 / Phase 4A-1 — زر الإضافة الدائري الموحّد (`+`).
+ *
+ * كان كل شاشة ترسم زرّها بنفسها: `accounts`/`debts` بـ`theme.primary` (أسود
+ * عملياً في الفاتح؟ لا: زمردي، لكن ذهبي في الداكن)، و`settings` أسود، و`savings`
+ * زمردي بإطار ذهبي. النتيجة ثلاث هويات لزرّ واحد. هذا المكوّن مصدرٌ واحد:
+ *  - السطح زمردي بحسب الوضع، والحد ذهبي في الفاتح وأبيض في الداكن، والأيقونة بيضاء.
+ *    التباين الداكن 3.77:1، أقل من AA للنص العادي، وموثق في رموز التصميم.
+ *  - هدف لمس `touch.min` = 48dp دائماً، ودور «زر» مع تسمية وصول صريحة.
+ *  - الشكل دائري (`radius.pill`). النصّ `+` يبقى محرفاً بسيطاً فلا يتأثر بالاتجاه.
+ */
+export function AddButton({
+  onPress,
+  label,
+  size = touch.min,
+  glyph = '+',
+  style,
+}: {
+  onPress: () => void;
+  /** تسمية الوصول — وصف الإجراء («إضافة حساب») وليست الرمز */
+  label: string;
+  size?: number;
+  glyph?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const theme = useTheme();
+  const layout = useAppLayout();
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        {
+          width: size,
+          height: size,
+          minWidth: touch.min,
+          minHeight: touch.min,
+          borderRadius: radius.pill,
+          backgroundColor: theme.addSurface ?? theme.primary,
+          borderWidth: borderWidth.default,
+          borderColor: theme.addBorder ?? theme.badgeBorder ?? theme.border,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: pressed ? 0.78 : 1,
+        },
+        cardShadow(theme),
+        style,
+      ]}
+    >
+      <Text
+        style={{
+          color: theme.onAddSurface ?? theme.onPrimary,
+          fontSize: Math.round(size * 0.42),
+          lineHeight: Math.round(size * 0.52),
+          fontWeight: '900',
+          textAlign: 'center',
+          writingDirection: layout.writingDirection,
+        }}
+      >
+        {glyph}
       </Text>
     </Pressable>
   );
@@ -713,7 +879,11 @@ export function Segmented<T extends string>({
                 // الضغط العمودي وحده يعطي ~37dp على الخط القياسي
                 minHeight: 48,
                 borderRadius: 11,
-                backgroundColor: active ? theme.card : 'transparent',
+                // 🔷 4A-4: التبويب النشِط زمردي ملكي موحّد (`#047857`) بنصّ أبيض —
+                // لا رمادي باهت ولا ذهب ولا خلفية بطاقة.
+                backgroundColor: active
+                  ? (theme.activeSurface ?? theme.addSurface ?? theme.primary)
+                  : 'transparent',
                 alignItems: 'center',
                 justifyContent: 'center',
               },
@@ -722,7 +892,7 @@ export function Segmented<T extends string>({
           >
             <Text
               style={{
-                color: active ? theme.text : theme.muted,
+                color: active ? (theme.onActiveSurface ?? theme.onPrimary) : theme.muted,
                 fontWeight: active ? '800' : '600',
                 fontSize: 13.5,
                 textAlign: 'center',
@@ -744,15 +914,28 @@ export function Chip({
   active,
   onPress,
   color,
+  nowrap = false,
 }: {
   label: string;
   active?: boolean;
   onPress: () => void;
   color?: string;
+  /**
+   * 🔷 Phase 4B-8 — يمنع كسر النصّ على سطرين داخل القرص (`مكتب / متجر`).
+   * الافتراضي `false` كي لا يُقتطع اسم تصنيف طويل في بقية الشاشات.
+   */
+  nowrap?: boolean;
 }) {
   const theme = useTheme();
   const { writingDirection } = useDir();
   const accent = color ?? theme.primary;
+  /**
+   * 🔷 4A-4: القرص النشِط واحد في كل الشاشات — زمردي `#047857` ونصّه أبيض.
+   * `color` يبقى مدخلاً (لون التصنيف) لكنه لا يغيّر شكل التفعيل، كي لا يُقرأ
+   * القرص النشِط بلون فاتح باهت أو لون تصنيف شاذ.
+   */
+  const activeBg = theme.activeSurface ?? theme.addSurface ?? accent;
+  const activeFg = theme.onActiveSurface ?? theme.onPrimary;
   return (
     <Pressable
       onPress={onPress}
@@ -761,19 +944,21 @@ export function Chip({
       accessibilityLabel={label}
       style={{
         paddingVertical: 9,
-        paddingHorizontal: 13,
+        // المساحة الأفقية تمنح `nowrap` متنفَّساً بدل أن يُقصّ النصّ
+        paddingHorizontal: nowrap ? 14 : 13,
         // v3.8.1: هدف لمس 48dp (معيار Google Play Accessibility) — كان 40dp
         minHeight: 48,
         justifyContent: 'center',
         borderRadius: radius.pill,
         borderWidth: borderWidth.default,
-        borderColor: active ? accent : theme.border,
-        backgroundColor: active ? accent + '1F' : theme.card,
+        borderColor: active ? (theme.addBorder ?? accent) : theme.border,
+        backgroundColor: active ? activeBg : theme.card,
       }}
     >
       <Text
+        numberOfLines={nowrap ? 1 : undefined}
         style={{
-          color: active ? accent : theme.muted,
+          color: active ? activeFg : theme.muted,
           fontWeight: '700',
           fontSize: 12.5,
           textAlign: 'center',
@@ -858,6 +1043,162 @@ export function ProgressBar({ value, color }: { value: number; color?: string })
 export function Divider() {
   const theme = useTheme();
   return <View style={{ height: 1, backgroundColor: theme.border }} />;
+}
+
+/**
+ * 💱 v4.0.0 / Phase 4B-1 — مكوّن المبلغ الوحيد في الواجهة (فصلٌ بصري حقيقي).
+ *
+ * العطل الذي يمنعه: `Chrome` يعيد ترتيب الكتلة العربية المختلطة فيقلب `0 ل.س`
+ * إلى `ل.س 0`، ولا يكفي محرف العزل `U+2066…U+2069` وحده (الدستور يمنعه).
+ * الحلّ فيزيائي: **رقمٌ في `<Text>` ورمزٌ في `<Text>` آخر** داخل صفّ `View`
+ * بـ`row-reverse` في العربية — فيُرسم الرقم في الجهة الأولى من القراءة ثم مسافة
+ * `gap` صريحة ثم رمز العملة، بلا أي محرف غير مرئي في الشجرة.
+ *
+ * اتجاه الصفّ:
+ *  - العربية: `row-reverse` والابن الأول هو الرقم ⇒ الرقم يميناً والرمز يساره،
+ *    فيُقرأ «0 ل.س» و«+125,000 ل.س» و«$0.00» صحيحة (الرمز النقدي اللاتيني
+ *    يقع فيزيائياً في الجهة نفسها التي يطلبها `$0.00`).
+ *  - الإنجليزية: `row`؛ والرمز النقدي (`$`) يُقدَّم على الرقم كي يبقى `$0.00`.
+ *
+ * المحاذاة تُختار صراحةً بـ`align` (افتراضياً بداية سطر اللغة).
+ */
+export function MoneyText({
+  amount,
+  currency,
+  hidden,
+  sign,
+  forceSign,
+  prefix,
+  color,
+  align = 'start',
+  numberOfLines = 1,
+  fitNumber = false,
+  style,
+  textStyle,
+}: {
+  amount: number;
+  currency: Currency;
+  hidden?: boolean;
+  sign?: boolean;
+  forceSign?: '+' | '-';
+  prefix?: string;
+  color?: string;
+  /** موضع الكتلة داخل حاويتها: بداية القراءة (افتراضي) أو المركز أو النهاية */
+  align?: 'start' | 'center' | 'end';
+  /** عدد الأسطر المسموح لكل من الرقم والرمز (افتراضي ١) */
+  numberOfLines?: number;
+  /** تصغير الرقم تلقائياً ليتّسع بدل قطعه (الأرقام الكبيرة في البطاقات) */
+  fitNumber?: boolean;
+  /** أنماط حاوية الصفّ (الحجم/الهامش) */
+  style?: StyleProp<ViewStyle>;
+  /** أنماط نصّي الرقم والرمز (الحجم/الوزن/اللون) */
+  textStyle?: StyleProp<TextStyle>;
+}) {
+  const theme = useTheme();
+  const { isRTL } = useAppLayout();
+  const parts = moneyTextParts(amount, currency, { hidden, sign, forceSign, prefix });
+  const justify = align === 'center' ? 'center' : align === 'end' ? 'flex-end' : 'flex-start';
+  const ink = color ?? theme.text;
+
+  if (parts.hidden) {
+    return (
+      <View style={[{ direction: 'ltr', flexDirection: isRTL ? 'row-reverse' : 'row', justifyContent: justify }, style]}>
+        <Text style={[{ color: ink, fontWeight: '800' }, textStyle]}>••••</Text>
+      </View>
+    );
+  }
+
+  const numberNode = (
+    <Text
+      key="n"
+      numberOfLines={numberOfLines}
+      adjustsFontSizeToFit={fitNumber}
+      style={[
+        {
+          color: ink,
+          // الرقم وحده لاتيني الاتجاه: يمنع bidi من مسّه داخل سياق عربي
+          writingDirection: 'ltr',
+          fontVariant: ['tabular-nums'],
+        },
+        textStyle,
+      ]}
+    >
+      {parts.number}
+    </Text>
+  );
+  const symbolNode = (
+    <Text key="s" numberOfLines={numberOfLines} style={[{ color: ink }, textStyle]}>
+      {parts.symbol}
+    </Text>
+  );
+  /** في الإنجليزية فقط يُقدَّم الرمز النقدي ($ € ¥ ₺) على الرقم */
+  const children = !isRTL && parts.symbolFirst ? [symbolNode, numberNode] : [numberNode, symbolNode];
+
+  return (
+    <View
+      style={[
+        {
+          direction: 'ltr',
+          flexDirection: isRTL ? 'row-reverse' : 'row',
+          alignItems: 'baseline',
+          justifyContent: justify,
+          gap: 4,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+/**
+ * 🔢 v4.0.0 / Phase 4B-1 — العدّاد العربي الموحّد (`0 حساب` · `13 تصنيفاً`).
+ *
+ * نفس مبدأ `MoneyText`: رقمٌ في `<Text>` وكلمةٌ في `<Text>` آخر داخل صفّ
+ * `row-reverse` في العربية، فلا يُعاد ترتيبهما أبداً (`0حساب` أو `حساب 0`).
+ * للجُمل التي يحتاج فيها العدّاد داخل نصّ واحد تبقى `countLabel()` في money.ts.
+ */
+export function CountText({
+  count,
+  unit,
+  color,
+  align = 'start',
+  style,
+  textStyle,
+}: {
+  count: number;
+  unit: string;
+  color?: string;
+  align?: 'start' | 'center' | 'end';
+  style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
+}) {
+  const theme = useTheme();
+  const { isRTL } = useAppLayout();
+  const parts = countTextParts(count, unit);
+  if (!parts.unit) return null;
+  const justify = align === 'center' ? 'center' : align === 'end' ? 'flex-end' : 'flex-start';
+  const ink = color ?? theme.text;
+  return (
+    <View
+      style={[
+        {
+          direction: 'ltr',
+          flexDirection: isRTL ? 'row-reverse' : 'row',
+          alignItems: 'baseline',
+          justifyContent: justify,
+          gap: 4,
+        },
+        style,
+      ]}
+    >
+      <Text style={[{ color: ink, writingDirection: 'ltr', fontVariant: ['tabular-nums'] }, textStyle]}>
+        {parts.number}
+      </Text>
+      <Text style={[{ color: ink }, textStyle]}>{parts.unit}</Text>
+    </View>
+  );
 }
 
 /**
