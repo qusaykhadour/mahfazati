@@ -1,3 +1,4 @@
+import { AppIcon, resolveAppIconName } from './AppIcon';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 /**
  * 🧩 `CollapsibleSection` — بطاقة قابلة للطيّ في الشاشة الرئيسية (v3.9.2).
@@ -17,9 +18,10 @@
  *    يحفظ الأداء والحالة معاً.
  */
 import React from 'react';
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Card, useAppLayout, useTheme } from './ui';
-import { radius, touch } from '../theme/design-tokens';
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Text } from './AppText';
+import { Card, IconTile, useAppLayout, useTheme } from './ui';
+import { radius } from '../theme/design-tokens';
 
 export interface CollapsibleSectionProps {
   /** معرّف ثابت للقسم — مفتاح الحفظ في الإعدادات */
@@ -65,7 +67,7 @@ export function CollapsibleSection({
   }, [onToggle]);
 
   return (
-    <Card style={[{ gap: 8 }, style]}>
+    <Card style={[{ gap: 0, paddingVertical: 0, paddingHorizontal: 14 }, style]}>
       <Pressable
         onPress={handleToggle}
         accessibilityRole="button"
@@ -77,46 +79,35 @@ export function CollapsibleSection({
           ...rowStyle,
           alignItems: 'center',
           gap: 8,
-          minHeight: touch.min,
-          paddingVertical: 6,
+          minHeight: 66,
+          paddingVertical: 9,
           paddingHorizontal: 2,
           borderRadius: radius.input,
           opacity: pressed ? 0.72 : 1,
         })}
       >
         {icon ? (
-          <Text style={{ fontSize: 16, textAlign: 'center' }}>{icon}</Text>
+          <IconTile name={resolveAppIconName(icon)} />
         ) : null}
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[textStyle, { color: theme.text, fontWeight: '800', fontSize: 13 }]}>
+          <Text style={[textStyle, { color: theme.text, fontWeight: '600', fontSize: 15 }]}>
             {title}
           </Text>
           {summary ? (
             <Text
               numberOfLines={1}
-              style={[textStyle, { color: theme.muted, fontSize: 11 }]}
+              style={[textStyle, { color: theme.muted, fontSize: 13 }]}
             >
               {summary}
             </Text>
           ) : null}
         </View>
-        {/* السهم يدور بدل تبديل المحرف — يبقى منطقياً في الاتجاهين */}
-        <Text
-          style={{
-            color: theme.muted,
-            fontSize: 12,
-            fontWeight: '900',
-            textAlign: 'center',
-            transform: [{ rotate: collapsed ? '0deg' : '180deg' }],
-          }}
-        >
-          ▾
-        </Text>
+        <AppIcon name={collapsed ? "chevron-down" : "chevron-up"} color={theme.muted} size={18} />
       </Pressable>
 
       <View
         nativeID={contentId}
-        style={{ gap: 8, display: collapsed ? 'none' : 'flex' }}
+        style={{ gap: 14, paddingBottom: 14, display: collapsed ? 'none' : 'flex' }}
       >
         {children}
       </View>

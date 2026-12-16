@@ -1,5 +1,7 @@
 import React from 'react';
-import { Linking, Platform, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, View } from 'react-native';
+import { useFonts } from 'expo-font';
+import { localFonts } from '../theme/local-fonts';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,6 +14,9 @@ import { LanguageFirstRunModal } from '../components/LanguageFirstRunModal';
 import { PrivacyOverlay, usePrivacyCoverVisible } from '../components/PrivacyOverlay';
 import { ExportProofHost } from '../components/ExportProof';
 import { ThemedConfirmDialogHost } from '../components/ThemedConfirmDialog';
+import { ObscuredContent } from '../components/ProtectedContent';
+import { currentConfirmRequest, subscribeConfirmQueue } from '../lib/confirm-queue';
+import { getTopModalLayer, subscribeModalLayers } from '../lib/modal-layers';
 import { UndoProvider } from '../context/UndoContext';
 import { migrateCryptoV1ToV2 } from '../lib/migration';
 import { bootTarget } from '../lib/boot';
@@ -30,6 +35,14 @@ import { useEffect, useMemo } from 'react';
  * أي أن هذا الموضع لا يحمل منطق حفظ ولا توجيه — عن قصد.
  */
 function noop(): void {}
+
+function FontReady({ children }: { children: React.ReactNode }) {
+  const [loaded, error] = useFonts(localFonts);
+  const theme = useStore().theme;
+  if (error) throw error;
+  if (!loaded) return <View style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center' }}><ActivityIndicator color={theme.primary} /></View>;
+  return <>{children}</>;
+}
 
 function RootStack() {
   const theme = useStore().theme;
@@ -74,7 +87,9 @@ function RootStack() {
   // ستارة الخصوصية: مستمع AppState ذاتي (بلا مؤقت) يغطي الشاشة عند inactive/background.
   // لا علاقة لها بقرار القفل — طبقة بصرية فقط، ومستمع البوابة يبقى وحده من يقفل.
   const privacyCoverVisible = usePrivacyCoverVisible();
-  const [navigated, setNavigated] = React.useState(false);
+  const confirmation = React.useSyncExternalStore(subscribeConfirmQueue, currentConfirmRequest, currentConfirmRequest);
+  const topModalLayer = React.useSyncExternalStore(subscribeModalLayers, getTopModalLayer, getTopModalLayer);
+  const navigated = React.useRef(false);
   useEffect(() => {
     if (!ready) return;
     // ترحيل التشفير عند الإقلاع (SPEC §4): آمن للتكرار، لا يحذف v1 قبل نجاح إعادة التشفير
@@ -113,13 +128,13 @@ function RootStack() {
   // الشرط أُضيف هنا فقط: نفس القرار ونفس `markBootNavigationSettled` كما كانا.
   const languageChosen = db.settings.hasChosenLanguage === true || isLanguageChosen();
   useEffect(() => {
-    if (!ready || navigated || !languageChosen) return;
-    setNavigated(true);
+    if (!ready || navigated.current || !languageChosen) return;
+    navigated.current = true;
     router.replace(bootTarget(db, profileCount));
     // حاجز سباق الاختصار: يُعلن أن قرار الإقلاع صدر فعلاً، فلا يستأنف الاختصار
     // إلا بعده — ولو دهسه replace الإقلاع لضاعت وجهة المستخدم.
     markBootNavigationSettled();
-  }, [ready, navigated, languageChosen]);
+  }, [ready, languageChosen, db, profileCount, router]);
 
   // مزامنة التنبيهات المحلية المجدولة (ديون مستحقة + معاملات متكررة) بعد أي تغيير يمسّها.
   // الحماية من التكرار: بصمة الحالة (notificationSignature) — نفس البصمة لا تُعيد الجدولة.
@@ -159,6 +174,7 @@ function RootStack() {
     // Yoga لا يعكس الصفوف، والانعكاس العربي يحدث في `flexDirection` (rowStyle) وحده.
     <View style={{ flex: 1, backgroundColor: theme.bg, direction: 'ltr' }}>
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />
+      <ObscuredContent covered={privacyCoverVisible || !!confirmation || topModalLayer !== 'root'}>
       <LockGate>
         <Stack
           screenOptions={{
@@ -200,6 +216,7 @@ function RootStack() {
         تُركَّب مرة واحدة تحت ستارة الخصوصية (8500 < 9000) فلا يبقى نصها في لقطة
         شريط المهام عند خروج التطبيق.
       */}
+      </ObscuredContent>
       <ThemedConfirmDialogHost />
       <PrivacyOverlay visible={privacyCoverVisible} />
       {/*
@@ -220,7 +237,7 @@ export default function RootLayout() {
         <StoreProvider>
           <UndoProvider>
             <RootErrorBoundary>
-              <RootStack />
+              <FontReady><RootStack /></FontReady>
             </RootErrorBoundary>
           </UndoProvider>
         </StoreProvider>

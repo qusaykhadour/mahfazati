@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { AppIcon } from './AppIcon';
+import React, { useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -6,15 +7,16 @@ import {
   Keyboard,
   Platform,
   Pressable,
-  Text,
   View,
 } from 'react-native';
+import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { isSessionUnlocked } from '../lib/lock-guard';
 import { useAppLayout } from './ui';
 import { UNDO_WINDOW_MS, useUndo } from '../context/UndoContext';
+import { colors } from '../theme/design-tokens';
 
 /**
  * شريط التراجع العائم (Undo Snackbar).
@@ -47,9 +49,6 @@ const TAB_BAR_CLEARANCE = 62;
 /** هامش جانبي/سفلي */
 const EDGE = 12;
 /** السطح والنصّ والإطار الاحتياطية لشريط التراجع — مطابقة لرموز v3.9.3 حرفياً */
-const FORCED_UNDO_SURFACE = '#115E59';
-const FORCED_ON_UNDO = '#FFFFFF';
-const FORCED_UNDO_BORDER = '#CCFBF1';
 
 export function UndoSnackbar(): React.JSX.Element | null {
   const { current, undo } = useUndo();
@@ -63,16 +62,16 @@ export function UndoSnackbar(): React.JSX.Element | null {
    * (لا تكسر أي نسخة قائمة)، والاحتياطي مطابق لها حرفياً: زمردي داكن + أبيض +
    * ذهبي فاتح ناعم. لا رقم سداسي «صامت» خارج الرموز.
    */
-  const onUndo: string = theme.onUndoSurface ?? FORCED_ON_UNDO;
-  const undoSurface: string = theme.undoSurface ?? FORCED_UNDO_SURFACE;
-  const undoBorder: string = theme.undoBorder ?? FORCED_UNDO_BORDER;
+  const onUndo: string = theme.onUndoSurface ?? colors.onUndoSurface;
+  const undoSurface: string = theme.undoSurface ?? colors.undoSurface;
+  const undoBorder: string = theme.undoBorder ?? colors.undoBorder;
 
   /** ارتفاع لوحة المفاتيح الحالي (0 = مغلقة) */
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   /** هل طلب النظام تقليل الحركة؟ */
   const [reduceMotion, setReduceMotion] = useState(false);
   /** ١ = كامل الوقت متبقٍ، ٠ = انتهت النافذة */
-  const progress = useRef(new Animated.Value(1)).current;
+  const [progress] = useState(() => new Animated.Value(1));
 
   // متابعة لوحة المفاتيح: الشريط يجب أن يبقى مرئياً فوق الحقول أيضاً
   useEffect(() => {
@@ -191,7 +190,7 @@ export function UndoSnackbar(): React.JSX.Element | null {
             ...layout.textStyle,
           }}
         >
-          {t('undo.deleted', { name: current.label })}
+          {db.settings.hideAmounts ? t('undo.hidden') : t('undo.deleted', { name: current.label })}
         </Text>
 
         <Pressable
@@ -207,11 +206,12 @@ export function UndoSnackbar(): React.JSX.Element | null {
             borderRadius: 10,
             paddingHorizontal: 14,
             paddingVertical: 8,
-            minHeight: 40,
+            ...layout.rowStyle, alignItems: 'center', gap: 6, minHeight: 48,
             justifyContent: 'center',
             opacity: pressed ? 0.92 : 1,
           })}
         >
+          <AppIcon name="undo2" color={onUndo} size={19} />
           <Text
             style={{
               color: onUndo,

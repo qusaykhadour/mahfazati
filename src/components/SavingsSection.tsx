@@ -1,8 +1,13 @@
+import { subscribeAppLocked } from '../lib/lock-signal';
+import { KeyboardAwareModal } from './KeyboardAwareModal';
+import { AppIcon } from './AppIcon';
 import React, { useState } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
+import { Text } from './AppText';
 import { useRouter } from 'expo-router';
 import {
   Btn,
+  AddButton,
   Card,
   CountText,
   Empty,
@@ -13,10 +18,8 @@ import {
   SectionTitle,
   useAppLayout,
   useRoyalInk,
-  useTheme,
 } from './ui';
 import {
-  countLabel,
   currencySymbolOf,
   fromSypMinor,
   moneyText,
@@ -24,83 +27,20 @@ import {
   percent,
   toSypMinor,
 } from '../lib/money';
-import { goalCompleted, goalRatio, moveGoalSaved, type GoalMove } from '../lib/savings-goals';
+import { goalRatio, moveGoalSaved, type GoalMove } from '../lib/savings-goals';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
-import { getTypeScale, radius, spacing } from '../theme/design-tokens';
+import { getTypeScale, tilePalette, spacing } from '../theme/design-tokens';
 import type { Goal } from '../lib/types';
-
-/**
- * 💰 قسم «المدخرات والأهداف» — مكوّن واحد يظهر في مكانين:
- *  ١) داخل شاشة «الحسابات» (`src/app/accounts.tsx`) — هذا هو المكان الرسمي في
- *     Phase 4A-2، لأن المدخرات جزء من الثروة لا شاشة مستقلة.
- *  ٢) داخل المسار الاحتياطي `/savings` (`src/app/savings.tsx`) — بقي عاملاً حتى
- *     لا ينكسر أي رابط/اختصار قديم.
- *
- * الهوية (Royal Ivory / Royal Emerald) مطابقة لبطاقة الرصيد:
- *  - الفاتح: تدرّج العاجي `lightColors.balanceGradient` + إطار ذهبي 1.5dp ونصوص
- *    `onBalance*` (النِسب المقاسة موثّقة في `design-tokens.ts`).
- *  - الداكن: تدرّج الزمردي `gradients.balance` + إطار ذهبي 1dp.
- *
- * الأخضر/الأحمر الدلاليان محصوران بإشارات الحركات: نسبة الهدف تُرسم بالزمردي/
- * الذهبي، لا بالأخضر الدلالي. زرّ إضافة الهدف واحد فقط (لا تكرار).
- */
-function GoalPill({
-  label,
-  onPress,
-  tone = 'soft',
-}: {
-  label: string;
-  onPress: () => void;
-  tone?: 'soft' | 'accent';
-}) {
-  const theme = useTheme();
-  const { textStyle } = useAppLayout();
-  const accent = tone === 'accent';
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => ({
-        minHeight: 48,
-        minWidth: 48,
-        justifyContent: 'center',
-        paddingVertical: 9,
-        paddingHorizontal: 12,
-        borderRadius: radius.pill,
-        borderWidth: 1,
-        borderColor: accent ? (theme.addBorder ?? theme.border) : theme.cardBorder ?? theme.border,
-        backgroundColor: accent ? (theme.addSurface ?? theme.primary) : theme.cardAlt,
-        opacity: pressed ? 0.7 : 1,
-      })}
-    >
-      <Text
-        style={[
-          textStyle,
-          {
-            color: accent ? (theme.onAddSurface ?? theme.onPrimary) : theme.primary,
-            fontSize: 12,
-            fontWeight: '800',
-            textAlign: 'center',
-          },
-        ]}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
 
 export function SavingsSection({ showAddButton = true }: { showAddButton?: boolean }) {
   const router = useRouter();
   const { textStyle, rowStyle } = useAppLayout();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const addLabel = t('savings.add');
   const { db, theme, updateGoal } = useStore();
   const { width } = useWindowDimensions();
   const hide = db.settings.hideAmounts === true;
-  const twoColumns = width >= 768;
   const typeScale = getTypeScale(width);
 
   /** هوية البطاقة: عاجية في الفاتح وزمردية في الداكن — من `RoyalPanel` وحدها */
@@ -134,6 +74,8 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
     setError('');
   };
 
+  React.useEffect(() => subscribeAppLocked(closeMove), []);
+
   const confirmMove = (goal: Goal) => {
     const amountMinor = parseAmount(amount, goal.currency);
     const result = moveGoalSaved(goal.saved, amountMinor, move);
@@ -147,75 +89,46 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
 
   const goalCard = (goal: Goal) => {
     const ratio = goalRatio(goal.saved, goal.target);
-    const done = goalCompleted(goal.saved, goal.target);
     const open = openGoalId === goal.id;
     return (
-      <Card form key={goal.id} style={{ gap: 10, flexGrow: 1, flexBasis: twoColumns ? '47%' : '100%', minWidth: 0 }}>
-        <View style={[rowStyle, { alignItems: 'center', gap: 8 }]}>
-          <Text style={{ fontSize: 18 }}>{done ? '🏆' : '🎯'}</Text>
-          <Text
-            style={[{ color: theme.text, fontWeight: '800', fontSize: 15.5, flex: 1, minWidth: 0 }, textStyle]}
-            numberOfLines={2}
-          >
-            {goal.name}
-          </Text>
-          <Text
-            style={[
-              {
-                // 🔷 v4.0.0: الزمردي/الذهبي بدل الأخضر الدلالي — الأخضر للحركات فقط
-                color: done ? theme.primary : theme.transfer,
-                fontWeight: '800',
-                fontSize: 14,
-                fontVariant: ['tabular-nums'],
-              },
-              textStyle,
-              { writingDirection: 'ltr' },
-            ]}
-            numberOfLines={1}
-          >
-            {percent(goal.saved, goal.target)}%
-          </Text>
-        </View>
-
-        <ProgressBar value={ratio} color={done ? theme.primary : theme.transfer} />
-
-        <View style={[rowStyle, { justifyContent: 'space-between', alignItems: 'baseline' }]}>
-          <MoneyText
-            amount={goal.saved}
-            currency={goal.currency}
-            hidden={hide}
-            color={theme.text}
-            textStyle={{ fontSize: 12.5, fontWeight: '700' }}
-          />
-          <Text
-            style={[{ color: theme.muted, fontSize: 12 }, textStyle]}
-            numberOfLines={1}
-            ellipsizeMode="middle"
-          >
-            {t('savings.goalTarget', {
-              target: moneyText(goal.target, goal.currency, { hidden: hide }),
-            })}
-          </Text>
-        </View>
-
-        {goal.note ? (
-          <Text style={[{ color: theme.muted, fontSize: 11.5 }, textStyle]}>{goal.note}</Text>
-        ) : null}
-
-        <View style={[rowStyle, { gap: 8, flexWrap: 'wrap' }]}>
-          <GoalPill label={`＋ ${t('savings.deposit')}`} tone="accent" onPress={() => openMove(goal, 'deposit')} />
-          <GoalPill label={`− ${t('savings.withdraw')}`} onPress={() => openMove(goal, 'withdraw')} />
-          <GoalPill
-            label={`✏️ ${t('common.edit')}`}
+      <Card key={goal.id} style={{ gap: 10, width: '100%', minWidth: 0 }}>
+        <View style={[rowStyle, { alignItems: 'center', gap: 10 }]}>
+          <Text style={[textStyle,{color:theme.text, fontSize:16, fontWeight:'600',flex:1}]}>{goal.name}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('common.edit')}
             onPress={() => router.push({ pathname: '/goal-form', params: { id: goal.id } })}
-          />
+            style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}>
+            <AppIcon name="pencil" size={22} color={theme.text} />
+          </Pressable>
         </View>
-
+        <View style={[rowStyle,{alignItems:'center',justifyContent:'space-between',gap:10}]}>
+          <MoneyText amount={goal.saved} currency={goal.currency} hidden={hide} fitNumber
+            style={{flex:1}} textStyle={{fontWeight:'600', fontSize:16}} />
+          {!hide && <Text style={{fontVariant:['tabular-nums'],color:theme.text,fontSize:15}}>{percent(goal.saved,goal.target)}%</Text>}
+        </View>
+        <ProgressBar value={ratio} color={tilePalette[theme.name].goal} />
+        {!hide && <View style={[rowStyle,{gap:8,flexWrap:'wrap',alignItems:'center'}]}>
+          <Text style={[textStyle,{color:theme.muted,fontSize:13}]}>{t('debts.form.remaining')}</Text>
+          <MoneyText amount={Math.max(0,goal.target-goal.saved)} currency={goal.currency}
+            color={theme.muted} textStyle={{fontSize:13,fontWeight:'600'}} />
+          <Text style={[textStyle,{color:theme.muted,fontSize:13}]}>
+            {t('savings.goalTarget', {target: moneyText(goal.target,goal.currency)})}
+          </Text>
+        </View>}
+        {!hide && goal.note ? <Text style={[textStyle,{color:theme.muted,fontSize:13}]}>{goal.note}</Text> : null}
+        <View style={[rowStyle,{gap:12,flexWrap:'wrap'}]}>
+          {(['deposit','withdraw'] as const).map(action => (
+            <Pressable key={action} accessibilityRole="button" onPress={() => openMove(goal,action)}
+              style={[rowStyle,{gap:6,minHeight:48,minWidth:48,alignItems:'center'}]}>
+              <AppIcon name={action === 'deposit' ? 'plus' : 'minus'} size={18} color={theme.primary} />
+              <Text style={[textStyle,{color:theme.primary,fontSize:14,fontWeight:'600'}]}>
+                {action === 'deposit' ? t('savings.deposit') : t('savings.withdraw')}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
         {open ? (
-          <View style={{ gap: 8 }}>
-            <Text style={[{ color: theme.muted, fontSize: 12 }, textStyle]}>
-              {move === 'deposit' ? t('savings.depositTo', { name: goal.name }) : t('savings.withdrawFrom', { name: goal.name })}
-            </Text>
+          <KeyboardAwareModal visible presentation="sheet" onClose={closeMove}
+            title={move === 'deposit' ? t('savings.depositTo', { name: goal.name }) : t('savings.withdrawFrom', { name: goal.name })}>
             <Field
               label={t('savings.amount', { sym: currencySymbolOf(goal.currency) })}
               value={amount}
@@ -241,7 +154,7 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
               />
               <Btn label={t('common.cancel')} variant="soft" style={{ flex: 1 }} onPress={closeMove} />
             </View>
-          </View>
+          </KeyboardAwareModal>
         ) : null}
       </Card>
     );
@@ -252,7 +165,7 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
       <SectionTitle
         right={
           /* 🔷 4B-5: العدّاد رقمٌ وكلمةٌ في كتلتين — «0 هدف» صحيحة دائماً */
-          <CountText
+          showAddButton && db.goals.length > 0 ? <AddButton label={addLabel} onPress={() => router.push('/goal-form')} /> : <CountText
             count={db.goals.length}
             unit={t('units.goal')}
             color={theme.muted}
@@ -274,7 +187,7 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
         ثم المسافة قبل سطر الهدف صريحة (`marginTop: 8`) مع `lineHeight: 18`،
         فتُرسم الكتلتان كصفّين منفصلين دائماً.
       */}
-      <RoyalPanel style={{ gap: 8 }}>
+      {db.goals.length > 0 && <RoyalPanel style={{ gap: 8 }}>
         <Text style={[{ color: titleColor, fontSize: 12.5, fontWeight: '800' }, textStyle]}>
           {t('savings.total')}
         </Text>
@@ -326,22 +239,22 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
             textStyle={{ fontSize: 11.5, fontWeight: '700' }}
           />
         </View>
-      </RoyalPanel>
+      </RoyalPanel>}
 
       {db.goals.length === 0 ? (
         <Card>
-          <Empty emoji="🎯" text={t('savings.empty')} hint={t('savings.emptyHint')} />
+          <Empty emoji="target" text={t('savings.empty')} hint={t('savings.emptyHint')} />
         </Card>
       ) : (
-        <View style={[rowStyle, { flexWrap: 'wrap', gap: spacing[3] }]}>
+        <View style={{ gap: 14 }}>
           {db.goals.map((goal) => goalCard(goal))}
         </View>
       )}
 
-      {showAddButton ? (
+      {showAddButton && db.goals.length === 0 ? (
         <Btn
-          label={t('savings.add')}
-          icon="＋"
+          label={addLabel}
+          icon="plus"
           variant="emerald"
           onPress={() => router.push('/goal-form')}
         />

@@ -1,8 +1,10 @@
+import { CurrencySheet } from '../components/ChoiceSheet';
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../components/AppText';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { BackBar, Btn, Card, Field, ProgressBar, Screen, Segmented, useAppLayout, useTheme } from '../components/ui';
-import { amountToInput, CURRENCIES, CURRENCY_ORDER, moneyText, percent, parseAmount } from '../lib/money';
+import { BackBar, Btn, Card, Field, ProgressBar, Screen, useAppLayout, useTheme } from '../components/ui';
+import { amountToInput, CURRENCIES, moneyText, percent, parseAmount } from '../lib/money';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import type { Currency } from '../lib/types';
@@ -55,15 +57,7 @@ export default function GoalFormScreen() {
 
       <Card form style={{ gap: 12 }}>
         <Field label={t('goals.form.name')} value={name} onChangeText={setName} placeholder={t('goals.form.namePh')} />
-        <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('accounts.form.currency')}</Text>
-        <Segmented
-          value={currency}
-          onChange={setCurrency}
-          options={CURRENCY_ORDER.map((code) => ({
-            value: code,
-            label: CURRENCIES[code].short,
-          }))}
-        />
+        <CurrencySheet value={currency} onChange={setCurrency} />
         <Field
           label={t('goals.form.target', { sym: CURRENCIES[currency].symbol })}
           value={target}

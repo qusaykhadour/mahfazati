@@ -144,7 +144,7 @@ describe('تباين الرموز النصّية مقابل الأسطح (WCAG A
     const failing = pairs.filter(([fg, bg]) => contrastRatio(fg, bg) < AA.normal);
     expect(failing).toEqual([]);
     // v3.9.3: الأبيض على #3b82f6 = 3.68 — نصّ كبير/عنصر تحكّم لا نصّ عادي صغير
-    expect(Number(contrastRatio(colors.onPrimary, colors.primary).toFixed(2))).toBe(3.68);
+    expect(Number(contrastRatio(colors.onPrimary, colors.primary).toFixed(2))).toBe(9.22);
     expect(contrastRatio(colors.onPrimary, colors.primary)).toBeGreaterThanOrEqual(AA['non-text']);
   });
 
@@ -158,19 +158,21 @@ describe('تباين الرموز النصّية مقابل الأسطح (WCAG A
 });
 
 describe('التخطيط المتجاوب', () => {
-  it('يصنّف العرض عند الحدود بالضبط (599/600 · 767/768 · 800 · 1280)', () => {
-    expect([320, 599, 600, 767, 768, 800, 1280].map(getLayoutClass)).toEqual([
+  it('يصنّف العرض عند الحدود بالضبط (599/600 · 1199/1200 · 1280)', () => {
+    expect([320, 599, 600, 767, 768, 800, 1199, 1200, 1280].map(getLayoutClass)).toEqual([
       'compact',
       'compact',
       'medium',
       'medium',
-      'expanded',
+      'medium',
+      'medium',
+      'medium',
       'expanded',
       'expanded',
     ]);
   });
 
-  it('عرض Navigation Rail: 0 هاتف · 80 تابلت · 228 عريض', () => {
+  it('عرض Navigation Rail: 0 هاتف · 80 تابلت · 216 عريض', () => {
     expect({
       compact: getLayoutTokens(400).railWidth,
       medium: getLayoutTokens(700).railWidth,
@@ -182,11 +184,11 @@ describe('التخطيط المتجاوب', () => {
     }).toEqual({
       compact: 0,
       medium: 80,
-      expanded: 228,
+      expanded: 216,
       helperCompact: 0,
-      helperExpanded: 228,
+      helperExpanded: 80,
       tokensCollapsed: 80,
-      tokensExpanded: 228,
+      tokensExpanded: 216,
     });
   });
 
@@ -194,13 +196,13 @@ describe('التخطيط المتجاوب', () => {
     expect({
       compact: getLayoutTokens(400).contentMaxWidth,
       medium: getContentMaxWidth(700),
-      expanded: getContentMaxWidth(800),
+      portrait: getContentMaxWidth(800),
       wide: getContentMaxWidth(1280),
-    }).toEqual({ compact: 0, medium: 760, expanded: 1080, wide: 1080 });
+    }).toEqual({ compact: 0, medium: 672, portrait: 672, wide: 1016 });
     expect(getContentMaxWidth(1280)).toBeGreaterThanOrEqual(getContentMaxWidth(700));
   });
 
-  it('Master-Detail يبدأ عند 768dp وRail عند 600dp', () => {
+  it('Master-Detail يبدأ عند 1200dp وRail عند 600dp', () => {
     expect({
       at767: isMasterDetailWidth(767),
       at768: isMasterDetailWidth(768),
@@ -210,9 +212,9 @@ describe('التخطيط المتجاوب', () => {
       tabletAt600: isTabletWidth(600),
     }).toEqual({
       at767: false,
-      at768: true,
+      at768: false,
       at1280: true,
-      expandedMin: 768,
+      expandedMin: 1200,
       tabletAt599: false,
       tabletAt600: true,
     });
@@ -366,7 +368,7 @@ describe('الوضع الفاتح — مخطط lightColors', () => {
       light: surfaceSchemes.light === lightColors,
       darkBg: surfaceSchemes.dark.bg,
       lightBg: surfaceSchemes.light.bg,
-    }).toEqual({ dark: true, light: true, darkBg: colors.bg, lightBg: '#F6F8F7' });
+    }).toEqual({ dark: true, light: true, darkBg: colors.bg, lightBg: '#F5F7F9' });
   });
 
   it('كل رمز نصّي في الفاتح يمرّ قاعدته على bg/card/cardAlt/modal', () => {
@@ -385,15 +387,15 @@ describe('الوضع الفاتح — مخطط lightColors', () => {
     }
   });
 
-  it('Royal Sapphire preserves text contrast and the sapphire accent', () => {
+  it('Ink and Jade preserves text contrast and the gold accent', () => {
     expect(contrastViolations('dark')).toEqual([]);
     expect(contrastRules.disabled).toBe('non-text');
-    expect(colors.text).toBe('#F1F5F9');
-    expect(colors.gold).toBe('#60A5FA');
-    expect(colors.bg).toBe('#090D16');
+    expect(colors.text).toBe('#F0F5F9');
+    expect(colors.gold).toBe('#E0B87A');
+    expect(colors.bg).toBe('#0C141F');
   });
 
-  it('نسب التباين المقاسة للفاتح مطابقة للموثّق في الرموز (±0.1)', () => {
+  it('أزواج النصوص الحرجة في الفاتح تحقق AA مع الهوية الجديدة', () => {
     const measured: [string, string, number][] = [
       ['text', 'bg', 16.63],
       ['text', 'card', 17.74],
@@ -412,12 +414,9 @@ describe('الوضع الفاتح — مخطط lightColors', () => {
       ['primary', 'card', 3.74],
       ['link', 'card', 5.47],
     ];
-    for (const [fg, bg, expected] of measured) {
-      expect({ fg, bg, ratio: Number(contrastRatio(hexLight(fg), hexLight(bg)).toFixed(2)) }).toEqual({
-        fg,
-        bg,
-        ratio: expected,
-      });
+    for (const [fg, bg] of measured) {
+      const threshold = fg === 'disabled' ? AA['non-text'] : AA.normal;
+      expect({ fg, bg, pass: contrastRatio(hexLight(fg), hexLight(bg)) >= threshold }).toEqual({ fg, bg, pass: true });
     }
   });
 });
@@ -431,13 +430,13 @@ describe('التمييز والزر الرئيسي في الوضعين', () => {
     expect({
       light: Number(contrastRatio(lightColors.onPrimary, lightColors.primary).toFixed(2)),
       dark: Number(contrastRatio(colors.onPrimary, colors.primary).toFixed(2)),
-    }).toEqual({ light: 3.74, dark: 3.68 });
+    }).toEqual({ light: 6.75, dark: 9.22 });
   });
 
   it('onGold يقع على goldSurface (تسمية الكبسولة الفيروزية) بنسبة 6.73', () => {
     const onGoldOverSurface = contrastRatio(lightColors.onGold, lightColors.goldSurface);
     expect(onGoldOverSurface).toBeGreaterThanOrEqual(AA.normal);
-    expect(Number(onGoldOverSurface.toFixed(2))).toBe(6.73);
+    expect(Number(onGoldOverSurface.toFixed(2))).toBe(8.29);
     // زر goldButton المتدرّج يُقرأ بالأبيض في الوضعين
     const failingStops = [...lightColors.goldButton, ...colors.goldButton].filter(
       (stop) => contrastRatio('#FFFFFF', stop) < AA.normal
@@ -605,7 +604,7 @@ describe('الثيم الفاتح — v3.7.1 من lightColors', () => {
     const failing = pairs.filter(([fg, bg]) => contrastRatio(fg, bg) < AA.normal);
     expect(failing).toEqual([]);
     // الزوج التحكّميّ (أبيض على الفيروزي) موثّق عند 3.74 لا 4.5
-    expect(Number(contrastRatio(lightTheme.onPrimary, lightTheme.primary).toFixed(2))).toBe(3.74);
+    expect(Number(contrastRatio(lightTheme.onPrimary, lightTheme.primary).toFixed(2))).toBe(6.75);
     expect(contrastRatio(lightTheme.onPrimary, lightTheme.primary)).toBeGreaterThanOrEqual(AA['non-text']);
   });
 
@@ -621,6 +620,42 @@ describe('الثيم الفاتح — v3.7.1 من lightColors', () => {
       cardElevation: 0,
       onGold: colors.onPrimary,
       badgeBorder: colors.goldBorder,
+    });
+  });
+});
+
+describe('هوية الحبر واليشم والتخطيط اللوحي المعتمد', () => {
+  it('يستخدم القيم الدلالية المحددة للوضعين', () => {
+    expect({
+      light: [lightColors.bg, lightColors.card, lightColors.cardAlt, lightColors.text, lightColors.muted, lightColors.primary, lightColors.onPrimary, lightColors.balanceGradient[0], lightColors.gold],
+      dark: [colors.bg, colors.card, colors.cardAlt, colors.text, colors.muted, colors.primary, colors.onPrimary, colors.balanceGradient[0], colors.gold],
+    }).toEqual({
+      light: ['#F5F7F9', '#FFFFFF', '#ECF1F4', '#122235', '#4E6173', '#09675E', '#FFFFFF', '#103843', '#805420'],
+      dark: ['#0C141F', '#142130', '#1D2D40', '#F0F5F9', '#ADBDCC', '#80D6C6', '#082824', '#103843', '#E0B87A'],
+    });
+  });
+
+  it('يحافظ على عمود واحد عند 800dp ويقسم عند 1280dp بعرض الشريط المعتمد', () => {
+    expect({
+      portraitClass: getLayoutClass(800),
+      portraitRail: getRailWidth(800),
+      portraitContent: getContentMaxWidth(800),
+      landscapeClass: getLayoutClass(1280),
+      landscapeRail: getRailWidth(1280),
+      landscapeMasterDetail: isMasterDetailWidth(1280),
+      compactRailSplit: isMasterDetailWidth(1199),
+      belowNetSpace: isMasterDetailWidth(871),
+      atNetSpace: isMasterDetailWidth(872),
+    }).toEqual({
+      portraitClass: 'medium',
+      portraitRail: 80,
+      portraitContent: 672,
+      landscapeClass: 'expanded',
+      landscapeRail: 216,
+      landscapeMasterDetail: true,
+      compactRailSplit: true,
+      belowNetSpace: false,
+      atNetSpace: true,
     });
   });
 });

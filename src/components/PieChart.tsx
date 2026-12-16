@@ -32,16 +32,18 @@ export function PieChart({
   slices,
   size = 176,
   thickness = 22,
+  hide = false,
 }: {
   slices: Slice[];
   size?: number;
   thickness?: number;
+  hide?: boolean;
 }) {
   const theme = useTheme();
-  const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+  const visibleSlices = hide ? [] : slices.filter((slice) => Number.isFinite(slice.value) && slice.value > 0);
+  const total = visibleSlices.reduce((sum, slice) => sum + slice.value, 0);
   const radius = (size - thickness) / 2;
   const center = size / 2;
-  const visibleSlices = slices.filter((slice) => slice.value > 0);
 
   let cursor = 0;
   const arcs = visibleSlices.length === 1
@@ -49,7 +51,7 @@ export function PieChart({
     : visibleSlices.map((slice, index) => {
       const sweep = total > 0 ? (slice.value / total) * 360 : 0;
       const start = cursor;
-      const end = Math.min(360, cursor + sweep);
+      const end = index === visibleSlices.length - 1 ? 360 : Math.min(360, cursor + sweep);
       cursor = end;
       return (
         <Path

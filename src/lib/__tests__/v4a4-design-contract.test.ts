@@ -47,20 +47,20 @@ describe('الهوية المزدوجة — Deep Teal / Royal Sapphire', () => {
   it('الوضع الداكن: أسطح Sapphire المعتمدة (bg #090d16 · card #111827 · border #1f2937)', () => {
     const dark = themeOf('dark');
     expect([colors.bg, colors.card, colors.modal, colors.cardElevated, colors.cardAlt, colors.border, colors.text, colors.muted]).toEqual([
-      '#090D16', '#111827', '#111827', '#1B2436', '#172033', '#1F2937', '#F1F5F9', '#94A3B8',
+      '#0C141F', '#142130', '#142130', '#1D2D40', '#1D2D40', '#304355', '#F0F5F9', '#ADBDCC',
     ]);
     expect([dark.bg, dark.card, dark.cardAlt, dark.border, dark.text, dark.muted]).toEqual([
-      '#090D16', '#111827', '#172033', '#1F2937', '#F1F5F9', '#94A3B8',
+      '#0C141F', '#142130', '#1D2D40', '#304355', '#F0F5F9', '#ADBDCC',
     ]);
   });
 
   it('الوضع الفاتح: bg #f6f8f7 · card #ffffff · border #dbe4e2 · text #111827 · muted #5f6f6d', () => {
     expect([lightColors.bg, lightColors.card, lightColors.border, lightColors.text, lightColors.muted]).toEqual([
-      '#F6F8F7', '#FFFFFF', '#DBE4E2', '#111827', '#5F6F6D',
+      '#F5F7F9', '#FFFFFF', '#DCE3E9', '#122235', '#4E6173',
     ]);
     const light = themeOf('light');
     expect([light.bg, light.card, light.border, light.text, light.muted]).toEqual([
-      '#F6F8F7', '#FFFFFF', '#DBE4E2', '#111827', '#5F6F6D',
+      '#F5F7F9', '#FFFFFF', '#DCE3E9', '#122235', '#4E6173',
     ]);
   });
 
@@ -70,24 +70,24 @@ describe('الهوية المزدوجة — Deep Teal / Royal Sapphire', () => {
     expect(palette.royalSapphire).toBe('#3B82F6');
     expect(palette.royalSapphireLink).toBe('#60A5FA');
     // primary / link
-    expect(themeOf('light').primary).toBe('#0D9488');
-    expect(themeOf('dark').primary).toBe('#3B82F6');
-    expect(lightColors.link).toBe('#0F766E');
-    expect(colors.link).toBe('#60A5FA');
+    expect(themeOf('light').primary).toBe('#09675E');
+    expect(themeOf('dark').primary).toBe('#80D6C6');
+    expect(lightColors.link).toBe('#09675E');
+    expect(colors.link).toBe('#80D6C6');
     // زر الإضافة
-    expect(colors.addSurface).toBe('#3B82F6');
-    expect(lightColors.addSurface).toBe('#0D9488');
-    expect(themeOf('dark').addSurface).toBe('#3B82F6');
-    expect(themeOf('light').addSurface).toBe('#0D9488');
+    expect(colors.addSurface).toBe('#80D6C6');
+    expect(lightColors.addSurface).toBe('#09675E');
+    expect(themeOf('dark').addSurface).toBe('#80D6C6');
+    expect(themeOf('light').addSurface).toBe('#09675E');
     expect(themeOf('light').onAddSurface).toBe('#FFFFFF');
     // كبسولة التبويب النشِط
-    expect(lightColors.activeSurface).toBe('#CCFBF1');
-    expect(colors.activeSurface).toBe('#172554');
-    expect(themeOf('light').activeSurface).toBe('#CCFBF1');
-    expect(themeOf('dark').activeSurface).toBe('#172554');
-    expect(themeOf('light').onActiveSurface).toBe('#0F766E');
-    expect(themeOf('dark').onActiveSurface).toBe('#60A5FA');
-    expect(themeOf('light').onActiveSurfaceLabel).toBe('#115E59');
+    expect(lightColors.activeSurface).toBe('#E0F1EE');
+    expect(colors.activeSurface).toBe('#163B3B');
+    expect(themeOf('light').activeSurface).toBe('#E0F1EE');
+    expect(themeOf('dark').activeSurface).toBe('#163B3B');
+    expect(themeOf('light').onActiveSurface).toBe('#09675E');
+    expect(themeOf('dark').onActiveSurface).toBe('#80D6C6');
+    expect(themeOf('light').onActiveSurfaceLabel).toBe('#064E47');
   });
 
   it('نصّ الزر يحقق 3:1 (نصّ كبير/عنصر تحكّم) في الوضعين، وتسمية الكبسولة 6.73', () => {
@@ -96,20 +96,21 @@ describe('الهوية المزدوجة — Deep Teal / Royal Sapphire', () => {
     expect(contrastRatio('#FFFFFF', '#3B82F6')).toBeGreaterThanOrEqual(AA['non-text']);
     expect(Number(contrastRatio('#FFFFFF', '#3B82F6').toFixed(2))).toBe(3.68);
     expect(Number(contrastRatio('#115E59', '#CCFBF1').toFixed(2))).toBe(6.73);
-    expect(contrastRatio(lightColors.addBorder, lightColors.addSurface)).toBeGreaterThanOrEqual(
+    expect(contrastRatio(lightColors.addSurface, lightColors.card)).toBeGreaterThanOrEqual(
       AA['non-text']
     );
-    expect(colors.addBorder).toBe('#DBEAFE');
-    expect(contrastRatio(colors.addBorder, colors.addSurface)).toBeGreaterThanOrEqual(AA['non-text']);
+    expect(colors.addBorder).toBe('#80D6C6');
+    expect(contrastRatio(colors.onAddSurface, colors.addSurface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(colors.addBorder, colors.card)).toBeGreaterThanOrEqual(AA['non-text']);
   });
 
-  it('بطاقة الرصيد: تدرّج وحدّ ونصّ لكل وضع كما اعتمدها المالك', () => {
-    expect(lightColors.balanceGradient).toEqual(['#115E59', '#0D9488']);
-    expect(lightColors.balanceBorder).toBe('rgba(13, 148, 136, 0.28)');
+  it('بطاقة الرصيد: حبر ثابت في السطحين وقيم توافق لكل وضع كما اعتمدها المالك', () => {
+    expect(lightColors.balanceGradient).toEqual(['#103843', '#103843']);
+    expect(lightColors.balanceBorder).toBe('rgba(128,84,32,0.55)');
     expect(lightColors.onBalance).toBe('#FFFFFF');
-    expect(colors.balanceGradient).toEqual(['#172554', '#0F172A']);
-    expect(colors.balanceBorder).toBe('rgba(96, 165, 250, 0.30)');
-    expect(colors.onBalance).toBe('#F8FAFC');
+    expect(colors.balanceGradient).toEqual(['#103843', '#103843']);
+    expect(colors.balanceBorder).toBe('rgba(128,214,198,0.30)');
+    expect(colors.onBalance).toBe('#F0F5F9');
     // أبيض على #115e59 = 7.58 (AA)، وعلى #0d9488 = 3.74 (نص كبير فقط — موثّق)
     expect(Number(contrastRatio('#FFFFFF', '#115E59').toFixed(2))).toBe(7.58);
   });
@@ -233,12 +234,12 @@ describe('قالب البطاقة الملكية الموحّد', () => {
     expect(accounts.includes('currencyShortOf(account.currency)')).toBe(true);
     expect(accounts.includes("countLabel(txs, t('units.tx'), locale)")).toBe(true);
     // أرشفة/دمج داخل قائمة ⋮ لا أسفل البطاقة
-    expect(accounts.includes('⋮')).toBe(true);
+    expect(accounts).toContain('accessibilityState={{ expanded: menuOpen }}');
     expect(accounts.includes("t('accounts.options')")).toBe(true);
     expect(accounts.split("t('accounts.archive')").length - 1).toBeGreaterThanOrEqual(1);
-    // زر إضافة واحد نظيف (زمردي) وبلا زر دائري مكرّر في الترويسة
-    expect(accounts.includes('<AddButton')).toBe(false);
-    expect(accounts.split('variant="emerald"').length - 1).toBe(1);
+    expect(accounts.match(/<AddButton\b/g)).toHaveLength(1);
+    expect(accounts).toContain('name="ellipsis"');
+    expect(accounts).toContain("label={t('accounts.add')}");
   });
 
   it('تبويب «لي / عليّ» النشِط زمردي (عبر Segmented الموحّد)', () => {
@@ -312,10 +313,10 @@ describe('الترحيب والمساحات — Phase 4A-4', () => {
     }
   });
 
-  it('فصحى: «كيف نناديك؟» و«ابدأ الآن» و«أسعار صرف حية محدثة»', () => {
-    expect(ar['onboarding.askName']).toBe('كيف نناديك؟');
-    expect(ar['onboarding.start']).toBe('ابدأ الآن');
-    expect(ar['onboarding.features'].includes('أسعار صرف حية محدثة')).toBe(true);
+  it('تطابق الترحيب مع العناوين والشروح المعتمدة', () => {
+    expect(ar['onboarding.askName']).toBe('لنجهّز محفظتك');
+    expect(ar['onboarding.start']).toBe('الدخول إلى محفظتي');
+    expect(ar['onboarding.featureNotes'].includes('تقارير وأسعار صرف ونسخ احتياطية')).toBe(true);
     expect(ar['onboarding.features'].includes('السوق السودا')).toBe(false);
   });
 
@@ -397,8 +398,10 @@ describe('الرئيسية — أقسام مطويّة وسطح هادئ', () =>
 describe('الحركات — فلاتر زمردية وحالة فارغة نظيفة', () => {
   const tx = read('src/app/transactions.tsx');
 
-  it('TabBar يُركَّب دائماً في المسارين', () => {
-    expect(tx.split('<TabBar />').length - 1).toBeGreaterThanOrEqual(2);
+  it('TabBar stays mounted once in the adaptive tree', () => {
+    expect(tx.split('<TabBar />').length - 1).toBe(1);
+    expect(tx).toContain('<MasterDetailView');
+    expect(tx).not.toMatch(/if\s*\(isMasterDetail\)\s*\{\s*return/);
   });
 
   it('شريط «عرض 0 من 0» وزر «تحديد» يختفيان عند القائمة الفارغة', () => {
@@ -409,7 +412,8 @@ describe('الحركات — فلاتر زمردية وحالة فارغة نظ�
 
   it('زر «＋ تسجيل أول حركة» زمردي في الحالة الفارغة', () => {
     expect(tx.includes("t('txList.firstTx')")).toBe(true);
-    const start = tx.indexOf("t('txList.firstTx')");
+    expect(tx).toContain("db.txs.length ? t('txList.clear') : t('txList.firstTx')");
+    const start = tx.lastIndexOf("t('txList.firstTx')");
     const around = tx.slice(Math.max(0, start - 300), start + 300);
     expect(around.includes('variant="emerald"')).toBe(true);
   });
@@ -426,14 +430,15 @@ describe('التقارير — اسم الشهر مرة واحدة وأسهم ص
   const reports = read('src/app/reports.tsx');
 
   it('لا تكرار لاسم الشهر في الترويسة', () => {
-    expect(reports.includes('<Header title={t(\'reports.title\')} />')).toBe(true);
+    expect(reports).toContain("<Header title={t('reports.title')} right={");
+    expect(reports).toContain('onPress={exportMonthlyPdf}');
     expect(reports.split('monthLabel(month, locale)').length - 1).toBeLessThanOrEqual(2);
     expect(reports.includes('isolateBidi(monthLabel(month, locale))')).toBe(true);
   });
 
   it('أسهم الأشهر: › للسابق و‹ للتالي في العربية', () => {
-    expect(reports.includes("const prevArrow = isRTL ? '›' : '‹';")).toBe(true);
-    expect(reports.includes("const nextArrow = isRTL ? '‹' : '›';")).toBe(true);
+    expect(reports.includes("const prevArrow = isRTL ? 'chevron-right' : 'chevron-left';")).toBe(true);
+    expect(reports.includes("const nextArrow = isRTL ? 'chevron-left' : 'chevron-right';")).toBe(true);
   });
 
   it('عملة «تطور سعر الصرف» المختارة زمردية (Chip الموحّد)', () => {

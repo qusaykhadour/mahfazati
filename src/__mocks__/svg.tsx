@@ -10,6 +10,7 @@ const make = (name: string) => {
 };
 
 export const Svg = make('svg');
+export const Text = make('text');
 export const Circle = make('circle');
 export const Defs = make('defs');
 export const G = make('g');

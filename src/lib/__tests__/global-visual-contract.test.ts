@@ -22,15 +22,16 @@ const layout = read('src/app/_layout.tsx');
 describe('global visual contract — Deep Teal (light) & Royal Sapphire (dark)', () => {
   it('uses the approved active and inactive navigation colors in both schemes', () => {
     // v3.9.3: كبسولة التبويب النشط #ccfbf1 (فاتح) و#172554 (داكن)
-    expect(lightColors.activeSurface).toBe('#CCFBF1');
-    expect(colors.activeSurface).toBe('#172554');
-    expect(lightColors.onActiveSurface).toBe('#0F766E');
-    expect(colors.onActiveSurface).toBe('#60A5FA');
-    expect(lightColors.onActiveSurfaceLabel).toBe('#115E59');
-    expect(colors.onActiveSurfaceLabel).toBe('#60A5FA');
-    expect(tabBar).toContain('const activeSurface = theme.activeSurface ?? theme.addSurface ?? theme.primary;');
-    expect(tabBar).toContain('color: active ? onActiveSurface : theme.muted');
-    expect(tabBar).toContain("fontWeight: active ? '800' : '600'");
+    expect(lightColors.activeSurface).toBe('#E0F1EE');
+    expect(colors.activeSurface).toBe('#163B3B');
+    expect(lightColors.onActiveSurface).toBe('#09675E');
+    expect(colors.onActiveSurface).toBe('#80D6C6');
+    expect(lightColors.onActiveSurfaceLabel).toBe('#064E47');
+    expect(colors.onActiveSurfaceLabel).toBe('#F0F5F9');
+    expect(tabBar).toContain('const ink = active ? theme.primary : theme.muted;');
+    expect(tabBar).toContain('color={ink}');
+    expect(tabBar).toContain("fontWeight: active ? '600' : '500'");
+    expect(tabBar).toContain('backgroundColor: ink');
     expect(tabBar).not.toContain("'#059669'");
     expect(navigation).toContain('const activeSurface = theme.activeSurface ?? theme.addSurface ?? theme.primary;');
     expect(navigation).not.toContain("'#047857'");
@@ -47,10 +48,12 @@ describe('global visual contract — Deep Teal (light) & Royal Sapphire (dark)',
   });
 
   it('draws the balance card from the approved per-scheme tokens (no hard-coded hex)', () => {
-    expect(balance).toContain('const balance = isLight ? lightColors : colors;');
-    expect(balance).toContain('balance.balanceGradient');
-    expect(balance).toContain('balance.balanceBorder');
-    expect(balance).toContain('balance.onBalance');
+    expect(balance).toContain('backgroundColor: inkHero.surface');
+    expect(balance).toContain('color={inkHero.ink}');
+    expect(balance).toContain('inkHero.divider');
+    expect(balance).not.toContain('LinearGradient');
+    expect(balance).not.toMatch(/#[a-f0-9]{6}/i);
+    expect(balance.match(/M-?\d+ 210 C/g)).toHaveLength(22);
     expect(balance).not.toContain("'#072920'");
     expect(balance).not.toContain("'rgba(16, 185, 129, 0.30)'");
   });
@@ -64,8 +67,8 @@ describe('global visual contract — Deep Teal (light) & Royal Sapphire (dark)',
   });
 
   it('wraps the latest-today-transactions section in one themed card', () => {
-    expect(home).toContain("<SectionTitle>{t('home.todayTxs')}</SectionTitle>");
-    expect(home).toMatch(/<Card style=\{\{ paddingVertical: 8, paddingHorizontal: 14, gap: 6 \}\}>[\s\S]*?todayTxs\.map/);
+    expect(home).toContain("}>{t('home.todayTxs')}</SectionTitle>");
+    expect(home).toMatch(/<Card style=\{\{ paddingVertical: 0, paddingHorizontal: 14 \}\}>[\s\S]*?todayTxs\.map/);
   });
 
   it('injects a 5px theme-colored scrollbar only for web', () => {

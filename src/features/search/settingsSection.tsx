@@ -10,7 +10,8 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Pressable } from 'react-native';
+import { Text } from '../../components/AppText';
 
 import { flags } from '../../core/flags';
 import { getSessionRecordCache } from '../../cache/sessionRecordCache';

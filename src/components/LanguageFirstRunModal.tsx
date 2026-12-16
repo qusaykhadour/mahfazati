@@ -1,8 +1,10 @@
+import { AppIcon } from './AppIcon';
 import React, { useCallback, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandLogo } from './BrandLogo';
-import { useAppLayout, useTheme } from './ui';
+import { IconTile, useAppLayout, useTheme } from './ui';
 import { useI18n, type Locale } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { adoptLanguagePrefs, persistLanguageChoice } from '../lib/language-prefs';
@@ -155,7 +157,7 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
           style={{
             backgroundColor: theme.card,
             borderWidth: borderWidth.default,
-            borderColor: theme.gold,
+            borderColor: theme.primary,
             borderRadius: radius.modal,
             padding: spacing[5],
             gap: spacing[3],
@@ -167,13 +169,13 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
               { alignItems: 'center', justifyContent: 'center', paddingBottom: spacing[1] },
             ]}
           >
-            <BrandLogo size={96} />
+            <BrandLogo size={64} />
           </View>
 
           <Text
             style={[
               layout.textStyle,
-              { color: theme.text, fontSize: 24, fontWeight: '900' },
+              { color: theme.text, fontSize: 18, fontWeight: '600' },
             ]}
           >
             {t('firstRun.title')}
@@ -201,49 +203,26 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
                 style={[
                   layout.rowStyle,
                   {
-                    minHeight: touch.large,
+                    minHeight: 66,
                     alignItems: 'center',
                     gap: spacing[3],
-                    paddingVertical: spacing[3] + 2,
-                    paddingHorizontal: spacing[4],
-                    borderRadius: radius.card,
+                    paddingVertical: 9,
+                    paddingHorizontal: 14,
+                    borderRadius: radius.input,
                     borderWidth: borderWidth.selected,
                     // ذهبي عند الاختيار، وإطار الحقل القياسي (واضح في الفاتح) بلا اختيار
-                    borderColor: active ? theme.gold : theme.cardBorder ?? theme.border,
-                    backgroundColor: active ? theme.goldSoft : theme.cardAlt,
+                    borderColor: active ? theme.primary : theme.cardBorder ?? theme.border,
+                    backgroundColor: active ? theme.primarySoft : theme.cardAlt,
                     opacity: saving ? 0.7 : 1,
                   },
                 ]}
               >
-                {/* قرص الاختيار: نقطة ذهبية ممتلئة عند الاختيار */}
-                <View
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: radius.pill,
-                    borderWidth: 2,
-                    borderColor: active ? theme.gold : theme.cardBorder ?? theme.border,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  {active ? (
-                    <View
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: radius.pill,
-                        backgroundColor: theme.gold,
-                      }}
-                    />
-                  ) : null}
-                </View>
-
+                <IconTile name="languages" />
                 <View style={{ flex: 1, gap: 3 }}>
                   <Text
                     style={[
                       layout.textStyle,
-                      { color: theme.text, fontSize: 16, fontWeight: '900' },
+                      { color: theme.text, fontSize: 15, fontWeight: '600' },
                     ]}
                   >
                     {label}
@@ -251,12 +230,13 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
                   <Text
                     style={[
                       layout.textStyle,
-                      { color: theme.muted, fontSize: 11.5, lineHeight: 18 },
+                      { color: theme.muted, fontSize: 13, lineHeight: 20 },
                     ]}
                   >
                     {t(choice.noteKey)}
                   </Text>
                 </View>
+                <AppIcon name={active ? "circle-check" : "circle"} color={active ? theme.primary : theme.muted} size={22} />
               </Pressable>
             );
           })}
@@ -268,7 +248,7 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
               { alignItems: 'center', justifyContent: 'flex-start', gap: spacing[2] },
             ]}
           >
-            <Text style={[layout.textStyle, { fontSize: 12.5 }]}>📴</Text>
+            <AppIcon name="smartphone" color={theme.primary} size={20} />
             <Text
               style={[
                 layout.textStyle,
@@ -285,7 +265,7 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
               { alignItems: 'center', justifyContent: 'flex-start', gap: spacing[2] },
             ]}
           >
-            <Text style={[layout.textStyle, { fontSize: 12.5 }]}>🔒</Text>
+            <AppIcon name="lock" color={theme.primary} size={20} />
             <Text
               style={[
                 layout.textStyle,
@@ -327,7 +307,7 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
                 borderRadius: radius.button,
                 backgroundColor: theme.primary,
                 borderWidth: borderWidth.selected,
-                borderColor: theme.gold,
+                borderColor: theme.primary,
                 opacity: saving ? 0.6 : pressed ? 0.85 : 1,
               },
             ]}

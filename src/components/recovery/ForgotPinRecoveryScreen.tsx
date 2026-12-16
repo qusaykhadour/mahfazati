@@ -27,7 +27,8 @@
  */
 
 import React from 'react';
-import { ActivityIndicator, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, TextInput, View, useWindowDimensions } from 'react-native';
+import { Text } from '../AppText';
 
 import {
   PIN_MAX_LENGTH,
@@ -224,7 +225,7 @@ export function ForgotPinRecoveryScreen({
   const [confirmPin, setConfirmPin] = React.useState('');
   const [pinError, setPinError] = React.useState<string | null>(null);
   const [rotated, setRotated] = React.useState<ProvisionedRecoveryKey | null>(null);
-  const [rotationFailed, setRotationFailed] = React.useState(false);
+  const [, setRotationFailed] = React.useState(false);
 
   const keyRingRef = React.useRef<Uint8Array | null>(null);
   const fieldsRef = React.useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
@@ -375,6 +376,11 @@ export function ForgotPinRecoveryScreen({
     await rotateKey(keyRing);
   }, [confirmPin, newPin, onApplyNewPin, rotateKey]);
 
+  const retryRotation = React.useCallback(() => {
+    const keyRing = keyRingRef.current;
+    if (keyRing) void rotateKey(keyRing);
+  }, [rotateKey]);
+
   const finish = React.useCallback(() => {
     onComplete(rotated);
   }, [onComplete, rotated]);
@@ -510,9 +516,9 @@ export function ForgotPinRecoveryScreen({
             {notice}
           </Text>
         ) : null}
-        <Btn label={copy.paste} variant="soft" icon="📋" onPress={() => void pasteWholeKey()} />
+        <Btn label={copy.paste} variant="soft" icon="copy" onPress={() => void pasteWholeKey()} />
       </Card>
-      <Btn label={copy.submit} onPress={() => void submitKey()} icon="🔓" />
+      <Btn label={copy.submit} onPress={() => void submitKey()} icon="lock-open" />
       <Btn label={copy.cancel} variant="ghost" onPress={onCancel} />
     </>
   );
@@ -603,7 +609,7 @@ export function ForgotPinRecoveryScreen({
         <Btn
           label={clipboard.copied ? copy.copied(clipboard.secondsLeft) : copy.copy}
           variant={clipboard.copied ? 'soft' : 'primary'}
-          icon={clipboard.copied ? '⏳' : '📋'}
+          icon={clipboard.copied ? 'clock' : 'copy'}
           onPress={clipboard.copy}
         />
         {clipboard.copied ? (
@@ -628,11 +634,8 @@ export function ForgotPinRecoveryScreen({
         </Card>
         <Btn
           label={copy.retryRotation}
-          onPress={() => {
-            const keyRing = keyRingRef.current;
-            if (keyRing) void rotateKey(keyRing);
-          }}
-          icon="🔄"
+          onPress={retryRotation}
+          icon="refresh-cw"
         />
         <Btn label={copy.finish} variant="ghost" onPress={finish} />
       </>

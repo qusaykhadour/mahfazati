@@ -96,6 +96,19 @@ export function resolveConfirmRequest(id: string | null): void {
   emit();
 }
 
+/** A newly displayed lock invalidates decisions requested by the previous screen. */
+export function cancelPendingConfirmRequests(): void {
+  const pending = queue.splice(0);
+  for (const request of pending) {
+    try {
+      request.resolve(null);
+    } catch {
+      // One failed consumer must not retain another screen's pending request.
+    }
+  }
+  if (pending.length > 0) emit();
+}
+
 /** للاختبارات فقط: تفريغ الطابور والمستمعين بلا أي نافذة */
 export function __resetConfirmQueueForTests(): void {
   while (queue.length > 0) {

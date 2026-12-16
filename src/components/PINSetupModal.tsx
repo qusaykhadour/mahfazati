@@ -1,3 +1,4 @@
+import { AppIcon } from './AppIcon';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 /**
  * 🔐 `PINSetupModal` — نافذة ضبط/تغيير/إزالة رمز القفل، متمركزة **في النصف العلوي**
@@ -21,7 +22,9 @@
  * ولا تُكتب أرقام الرمز في أي سجل: تُمسح من الحالة فور النجاح أو الإغلاق.
  */
 import React from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Modal } from './AppModal';
+import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppKeyboardContainer } from './AppKeyboardContainer';
 import { Btn, Field, useAppLayout, useTheme } from './ui';
@@ -189,19 +192,19 @@ export function PINSetupModal({
               alignSelf: 'center',
               backgroundColor: theme.card,
               borderRadius: radius.modal,
-              borderWidth: borderWidth.selected,
-              borderColor: theme.gold,
+              borderWidth: borderWidth.default,
+              borderColor: theme.border,
               padding: spacing[4],
               gap: spacing[3],
             }}
           >
             {/* الترويسة: عنوان العملية + إغلاق بهدف لمس ≥ 48dp */}
             <View style={[rowStyle, { alignItems: 'center', gap: spacing[2] }]}>
-              <Text style={{ fontSize: 18 }}>🔐</Text>
+              <AppIcon name="lock-keyhole" color={theme.primary} size={24} />
               <Text
                 style={[
                   textStyle,
-                  { flex: 1, color: theme.text, fontSize: 16, fontWeight: '900' },
+                  { flex: 1, color: theme.text, fontSize: 18, fontWeight: '600' },
                 ]}
               >
                 {t(TITLE_KEYS[mode])}
@@ -222,11 +225,11 @@ export function PINSetupModal({
                   opacity: pressed ? 0.7 : 1,
                 })}
               >
-                <Text style={{ color: theme.text, fontSize: 16, fontWeight: '900' }}>✕</Text>
+                <AppIcon name="close" color={theme.primary} size={20} />
               </Pressable>
             </View>
 
-            <Text style={[textStyle, { color: theme.muted, fontSize: 11.5, lineHeight: 18 }]}>
+            <Text style={[textStyle, { color: theme.muted, fontSize: 14, lineHeight: 22 }]}>
               {t(NOTE_KEYS[mode])}
             </Text>
 

@@ -12,7 +12,7 @@
 // - لا رقم لون يدوي واحد في هذا الملف: كل قيمة من `design-tokens.ts`.
 // ============================================================
 
-import { colors, lightColors, palette } from '../theme/design-tokens';
+import { colors, lightColors } from '../theme/design-tokens';
 import type { ThemePreference } from './types';
 
 export interface Theme {
@@ -185,7 +185,7 @@ const dark: Theme = {
   gradient: [colors.gradient[0], colors.gradient[1]] as const,
   income: colors.income,
   expense: colors.expense,
-  transfer: palette.gold[400],
+  transfer: colors.transfer,
   danger: colors.danger,
   incomeSoft: colors.incomeSurface,
   expenseSoft: colors.expenseSurface,

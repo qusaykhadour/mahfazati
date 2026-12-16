@@ -1,22 +1,30 @@
 <div align="center">
 
+<a href="https://qusaykhadour.github.io/mahfazati/demo.html">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/hero-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/hero-light.svg">
   <img src="assets/banners/hero-light.svg" alt="Mahfazati · محفظتي — Your finances. Your device. Offline first, encrypted locally." width="100%">
 </picture>
+</a>
 
 # محفظتي · Mahfazati
 
-**أموالك منظّمة. خصوصيتك محفوظة. جهازك هو المكان.**
+**[جرّب محفظتي الآن](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar)　·　[Try the live demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en)**
 
-![Version v4.0.0](https://img.shields.io/badge/Version-v4.0.0-0d9488?style=flat-square)
+تجوّل في محفظة تجريبية قبل التنزيل. لا تحتاج إلى تسجيل أو بيانات مالية حقيقية.
+
+Explore a sample wallet in your browser. No sign-up or installation.
+
+[الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
+
+![Version v4.1.0](https://img.shields.io/badge/Version-v4.1.0-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB Ready](https://img.shields.io/badge/Android-16KB_Ready-1d4ed8?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
 
-[العربية](#arabic) · [English](#english) · [الموقع الرسمي / Website](https://qusaykhadour.github.io/mahfazati/) · [تنزيل / Download](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.0.0)
+[العربية](#arabic) · [English](#english) · [الموقع الرسمي / Website](https://qusaykhadour.github.io/mahfazati/) · [تنزيل / Download](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.1.0)
 
 </div>
 
@@ -29,11 +37,13 @@
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**الإصدار الحالي: 4.0.0 · versionCode 19.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**الإصدار الحالي: 4.1.0 · versionCode 20 — هوية «الحبر واليشم».** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
-[تنزيل حزمة التثبيت الرسمية](https://github.com/qusaykhadour/mahfazati/releases/download/v4.0.0/mahfazati-4.0.0.apk) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.0.0)
+[تنزيل حزمة التثبيت الرسمية](https://github.com/qusaykhadour/mahfazati/releases/download/v4.1.0/mahfazati-4.1.0.apk) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.1.0)
+
+> **خصوصية التجربة** — استخدم بيانات وهمية فقط. تعود المحفظة التجريبية إلى حالتها الأولى عند إعادة تحميل الصفحة. النسخ والتشفير والبصمة محاكاة للواجهة.
 
 1. نزّل الحزمة من المستودع الرسمي وثبّتها على أندرويد ٧ أو أحدث.
 2. أنشئ مساحتك وحسابك الأول، ثم اضبط رمز الدخول إن رغبت.
@@ -41,11 +51,11 @@
 
 حزمة المتجر متاحة في صفحة الإصدار أيضاً، لكنها ليست ملف تثبيت مباشر. تشير شارة **Android 16KB Ready** إلى تهيئة توافق صفحات الذاكرة الموثّقة؛ لا تعني اعتماداً من متجر أو ضماناً لكل جهاز.
 
-### ما الذي يقدّمه الإصدار 4.0.0؟
+### ما الذي يقدّمه الإصدار 4.1.0؟
 
 | المجال | تجربة الإصدار الحالي | ما يعنيه لك |
 |---|---|---|
-| الهوية | فيروزي هادئ في الفاتح، وياقوتي بنكي في الداكن | أسطح أوضح وتباين وأزرار متناسقة |
+| الهوية | الحبر واليشم في الوضعين الفاتح والداكن | أسطح أوضح وتباين وأزرار متناسقة |
 | التنقّل | خمسة تبويبات بأسماء ظاهرة | الوصول المباشر إلى الأقسام اليومية |
 | الليرة السورية الجديدة | قبول أسعار الدولار مقابل الليرة الأقل من 1000، دون تحجيم الأسعار القديمة آلياً | لا تحويل صامت للقيم القديمة؛ يبقى الإدخال اليدوي متاحاً |
 | تحديث الأسعار | قفل محاولة دائم لمدة ٣٠ دقيقة، يُكتب قبل الشبكة | منع الجلب المتكرر مع إبقاء السعر المحفوظ عند الفشل |
@@ -55,17 +65,15 @@
 | التابلت، بما فيه Redmi Pad 2 | شريط جانبي ونماذج متجاوبة واتجاهان عربي وإنجليزي | تخطيط مخصص للمساحة المتاحة؛ لا تتضمن هذه الصفحة نتيجة اختبار جهاز جديدة |
 | حذف المساحة | تحديث الحالة ذرياً عند بقاء مساحة أخرى | استمرار العمل دون ظهور ترحيب مؤقت |
 
-### الهوية الجديدة
+### اختر طريقة التجربة
 
-**البطاقات التالية رسوم عرض لهوية 4.0.0، وليست لقطات من التطبيق.** أُزيلت صور الإصدارات القديمة من هذه الصفحة؛ ستُضاف لقطات المحاكي السحابي الجديدة بعد التقاطها والتحقق منها.
+| جرّب | ما يمكنك استكشافه |
+| --- | --- |
+| [هاتف بالمظهر الداكن](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&theme=dark&screen=accounts) | تنقّل بين الحسابات وجرّب إخفاء المبالغ. |
+| [تابلت عمودي](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&device=portrait&screen=reports) | راجع توزيعات المصروف واتجاه الإنفاق. |
+| [تابلت أفقي](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&device=landscape&screen=tx) | اختر حركة من القائمة واقرأ تفاصيلها بجانبها. |
 
-<table>
-<tr>
-<td width="50%"><img src="assets/banners/preview-light.svg" width="100%" alt="بطاقة عرض للهوية الفيروزية الفاتحة؛ رسم توضيحي وليست لقطة من التطبيق"></td>
-<td width="50%"><img src="assets/banners/preview-dark.svg" width="100%" alt="بطاقة عرض للهوية الياقوتية الداكنة؛ رسم توضيحي وليست لقطة من التطبيق"></td>
-</tr>
-<tr><td align="center">الفاتح · فيروزي هادئ</td><td align="center">الداكن · ياقوتي بنكي</td></tr>
-</table>
+من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
 ### الأمان وحدوده
 
@@ -114,11 +122,13 @@
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Current release: 4.0.0 · versionCode 19.** [Release notes and historical changelog](CHANGELOG.md).
+**Current release: 4.1.0 · versionCode 20 — the Ink & Jade identity.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
-[Download the official APK](https://github.com/qusaykhadour/mahfazati/releases/download/v4.0.0/mahfazati-4.0.0.apk) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.0.0)
+[Live Interactive Demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en) · [Download the official APK](https://github.com/qusaykhadour/mahfazati/releases/download/v4.1.0/mahfazati-4.1.0.apk) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.1.0)
+
+> **Demo privacy** — Use fictional data only. Reload to reset the sample wallet. Backups, encryption and biometrics are simulated.
 
 1. Install the official APK on Android 7 or newer.
 2. Create your first space and account; set an app PIN if desired.
@@ -126,11 +136,11 @@
 
 The release also contains the store bundle; it is not a directly installable APK. The **Android 16KB Ready** badge describes the documented page-size compatibility configuration, not store certification or a promise for every device.
 
-### What is in 4.0.0?
+### What is in 4.1.0?
 
 | Area | Current experience | Why it matters |
 |---|---|---|
-| Identity | Deep Teal light mode and Royal Sapphire dark mode | Consistent surfaces, buttons and navigation |
+| Identity | Ink & Jade in light and dark modes | Consistent surfaces, buttons and navigation |
 | Navigation | Five clearly labelled tabs | Direct access to everyday sections |
 | New Syrian pound | USD/SYP rates below 1000; no automatic rescaling of old rates | No silent conversion of legacy values; manual entry stays available |
 | Rate refresh | A durable 30-minute attempt lock, stored before the network request | Prevents repeated automatic fetches and preserves saved rates on failure |
@@ -140,16 +150,17 @@ The release also contains the store bundle; it is not a directly installable APK
 | Tablets, including Redmi Pad 2 | Navigation rail, responsive forms and RTL/LTR layouts | Uses available space; this page reports no new device test |
 | Space deletion | Atomic state transition when another space remains | No transient onboarding screen |
 
-### Identity preview
+### Explore the wallet
 
-**The cards below are design illustrations of 4.0.0, not app screenshots.** Older screenshots have been removed from this page. New cloud-emulator captures will be added after capture and review.
+[Home](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en&screen=home) · [Transactions](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en&screen=tx) · [Accounts](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en&screen=accounts) · [Debts](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en&screen=debts) · [Reports](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en&screen=reports)
 
-<table>
-<tr>
-<td width="50%"><img src="assets/banners/preview-light.svg" width="100%" alt="Deep Teal light-mode design illustration, not an app screenshot"></td>
-<td width="50%"><img src="assets/banners/preview-dark.svg" width="100%" alt="Royal Sapphire dark-mode design illustration, not an app screenshot"></td>
-</tr>
-</table>
+| Start with | What to try |
+| --- | --- |
+| [Dark mode on a phone](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en&theme=dark&screen=accounts) | Switch accounts and hide balances. |
+| [Portrait tablet](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en&device=portrait&screen=reports) | Inspect spending categories and trends. |
+| [Landscape tablet](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en&device=landscape&screen=tx) | Open transaction details alongside the list. |
+
+Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
 ### Security and its boundaries
 
@@ -190,6 +201,6 @@ The app, source, documentation and graphics are **Proprietary**. Public readabil
 
 **Copyright © 2026 Qusay Khadour. All Rights Reserved.**
 
-Proprietary · [License](LICENSE) · [Official release](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.0.0)
+Proprietary · [License](LICENSE) · [Official release](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.1.0)
 
 </div>

@@ -1,56 +1,18 @@
-// src/components/RoyalBalanceCard.tsx
-// ============================================================
-// بطاقة الرصيد الملكية "Royal Emerald Banking" — مركز الشاشة الرئيسية.
-//
-// المبادئ:
-//  - تدرّج زمردي داكن مع حدّ زمردي منخفض الشفافية؛ لا لمعة ذهبية تغطي السطح.
-//  - **المال دائماً أعداد صحيحة بأصغر وحدة**، والجمع يتم بـ`BigInt` كي لا يتراكم
-//    خطأ الفاصلة العائمة عند جمع أرصدة بعدة عملات. التحويل يُقرَّب مرة واحدة لكل
-//    عملة ثم مرة واحدة للإجمالي — لا جمع عائم في أي خطوة.
-//  - الأسعار مجمّدة من `rateQuote` (السوق المعتد في الإعدادات) كما تفعل بقية الشاشات.
-//  - زر العين يقلب `settings.hideAmounts` عبر `updateSettings`؛ عند الإخفاء:
-//    يظهر قناع `••••`، والقيمة الحقيقية **لا تدخل شجرة الوصول إطلاقاً**
-//    (`importantForAccessibility="no-hide-descendants"` + `accessibilityElementsHidden`)،
-//    وقارئ الشاشة يقرأ تسمية الإجراء فقط («إظهار المبالغ»/«إخفاء المبالغ»).
-//  - RTL/LTR من `useAppLayout()` وحده (لغة التطبيق): `rowStyle` للصفوف و`textStyle`
-//    للنصوص، وكل جزء رقمي/لاتيني مغلّف بـ`isolateBidi` كي لا يعيد bidi ترتيبه. لا فرض
-//    اتجاه على مستوى مدير الاتجاهات (`I18nManager`) في أي مكان.
-//  - تابلت: العرض محدود بـ`contentMaxWidth` من رموز التصميم، والخط من مقياس
-//    `getTypeScale(width)` مع سقف تكبير `maxFontSizeMultiplier` وأرقام جدولية.
-//
-// v3.9.3 — الهوية المزدوجة المعتمدة من المالك (كل قيمة من `design-tokens.ts`):
-//  - الفاتح (Deep Teal): تدرّج `['#115e59', '#0d9488']` بحدّ
-//    `rgba(13,148,136,0.28)` ونصّ أبيض.
-//  - الداكن (Royal Sapphire): تدرّج `['#172554', '#0f172a']` بحدّ
-//    `rgba(96,165,250,0.30)` ونصّ `#f8fafc`.
-//  - لا رقم لون يدوي واحد هنا: `lightColors.balance*` أو `colors.balance*`.
-//  - Net profit uses `moneyText(..., { sign: true })` so positive values show
-//    an explicit "+", matching the reports comparison section formatting.
-// ============================================================
-
+/** Current-space balances. Conversion and aggregation stay in integer minor units. */
 import React from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
+import { Text } from './AppText';
+import { AppIcon } from './AppIcon';
+import Svg, { Path } from 'react-native-svg';
+import { KeyboardAwareModal } from './KeyboardAwareModal';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
-import { MoneyText, cardShadow, useAppLayout, useTheme } from './ui';
+import { MoneyText, useAppLayout, useTheme } from './ui';
 import { accountBalance } from '../lib/selectors';
 import { minorFactor, rateQuote } from '../lib/money';
 import { countActiveAccounts } from '../lib/account-count';
 import { isolateBidi } from '../lib/rtl';
-import {
-  MONEY_MAX_SCALE,
-  breakpoints,
-  colors,
-  components,
-  getContentMaxWidth,
-  getTypeScale,
-  lightColors,
-  palette,
-  radius,
-  spacing,
-  touch,
-} from '../theme/design-tokens';
+import { breakpoints, inkHero, components, getTypeScale, touch } from '../theme/design-tokens';
 import type { Currency, DB, Settings } from '../lib/types';
 
 /* ==================== جمع BigInt للمال ==================== */
@@ -203,417 +165,125 @@ export function summarizeWealth(db: DB): WealthSummary {
   };
 }
 
-/* ==================== مفاتيح ترجمة احتياطية ==================== */
-
-/**
- * نصوص احتياطية للمفاتيح الجديدة التي يضيفها المنسّق إلى `ar.json`/`en.json`.
- * `t()` يعيد المفتاح نفسه عند غيابه، فنعرض نصاً عربياً/إنجليزياً مفهوماً بدل
- * مفتاح خام في الواجهة. لا تُستخدم إلا عند الغياب فقط.
- */
-const FALLBACK_TEXT: Record<string, { ar: string; en: string }> = {
-  'home.wealth.title': { ar: 'إجمالي الثروة', en: 'Total wealth' },
-  'home.amounts.show': { ar: 'إظهار المبالغ', en: 'Show amounts' },
-  'home.amounts.hide': { ar: 'إخفاء المبالغ', en: 'Hide amounts' },
-};
-
-function useFallbackLabel() {
-  const { t, locale } = useI18n();
-  return React.useCallback(
-    (key: string, vars?: Record<string, string | number>): string => {
-      const value = t(key);
-      // المفتاح موجود في الكتالوغ؟ نستعمله (بعد استبدال المتغيّرات) — وإلا الاحتياطي
-      const template = value !== key ? value : FALLBACK_TEXT[key]?.[locale === 'en' ? 'en' : 'ar'];
-      if (!template) return key;
-      if (!vars) return template;
-      return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-        vars[name] !== undefined ? String(vars[name]) : match,
-      );
-    },
-    [t, locale],
+const waves = [
+  "M-110 210 C 60 180,-35 30,245 -25",
+  "M-104 210 C 66 175,-29 26,251 -29",
+  "M-98 210 C 72 170,-23 22,257 -33",
+  "M-92 210 C 78 165,-17 18,263 -37",
+  "M-86 210 C 84 160,-11 14,269 -41",
+  "M-80 210 C 90 155,-5 10,275 -45",
+  "M-74 210 C 96 150,1 6,281 -49",
+  "M-68 210 C 102 145,7 2,287 -53",
+  "M-62 210 C 108 140,13 -2,293 -57",
+  "M-56 210 C 114 135,19 -6,299 -61",
+  "M-50 210 C 120 130,25 -10,305 -65",
+  "M-44 210 C 126 125,31 -14,311 -69",
+  "M-38 210 C 132 120,37 -18,317 -73",
+  "M-32 210 C 138 115,43 -22,323 -77",
+  "M-26 210 C 144 110,49 -26,329 -81",
+  "M-20 210 C 150 105,55 -30,335 -85",
+  "M-14 210 C 156 100,61 -34,341 -89",
+  "M-8 210 C 162 95,67 -38,347 -93",
+  "M-2 210 C 168 90,73 -42,353 -97",
+  "M4 210 C 174 85,79 -46,359 -101",
+  "M10 210 C 180 80,85 -50,365 -105",
+  "M16 210 C 186 75,91 -54,371 -109"
+];
+const WaveLayer = React.memo(function WaveLayer() {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}>
+      {/* v4.1.0 — decorative waves: `accessible` must stay off the DOM <svg> on web (React DOM
+          rejects a boolean for a non-boolean attribute), hidden natively and on web alike. */}
+      <Svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 360 200"
+        preserveAspectRatio="none"
+        accessible={Platform.OS === 'web' ? undefined : false}
+        aria-hidden
+      >
+        {waves.map(d => <Path key={d} d={d} stroke={inkHero.wave} strokeWidth={0.75} opacity={0.14} fill="none" />)}
+      </Svg>
+    </View>
   );
-}
+});
 
-/** قناع الأرقام — النص الوحيد الذي يُعرض فعلياً عند الإخفاء */
-const MASK = '••••';
-
-/** الشرائح التي تُعرض فعلاً (لا نُغرق البطاقة بكل العملات) */
-const MAX_CHIPS = 3;
-
-/**
- * بطاقة الرصيد الملكية.
- * `compact` يقلّص الحشو وحجم الرقم فقط (استخدام اختياري داخل الشاشات المزدحمة).
- */
 export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
   const { db, updateSettings } = useStore();
-  const label = useFallbackLabel();
+  const { t } = useI18n();
   const theme = useTheme();
-
-  /**
-   * 🎨 v3.9.3 — كل ألوان البطاقة من مخطط الوضع النشِط وحده:
-   * `lightColors.balance*` في الفاتح و`colors.balance*` في الداكن.
-   */
-  const isLight = theme.name === 'light';
-  const balance = isLight ? lightColors : colors;
-  const cardGradient = balance.balanceGradient as readonly [string, string, ...string[]];
-  const cardEdgeColor = balance.balanceBorder;
-  const cardEdgeWidth = components.balanceCard.borderWidth;
-  const headerText = balance.onBalance;
-  const headerTextSub = balance.onBalanceSub;
-  const chipSurface = balance.balanceChip;
-  const chipEdge = balance.balanceChipBorder;
-  const accentText = balance.onBalanceAccent;
-  // Net profit colors: a deeper green reads on the ivory gradient (the shared
-  // light income #0F7A49 measures 4.46 on the middle stop); dark stays exact.
-  // 🔷 4B-3: سطر «الصافي» أُزيل من البطاقة (كان يكرّر الرصيد الرئيسي بالعملة
-  // نفسها ثلاث مرات)، فلم يبقَ إلا الرصيد الكبير + المعادل بالدولار + شريط الأسعار.
-  // Eye toggle control: نفس شريحة العملة (سطح/حدّ من مخطط البطاقة).
-  const eyeSurface = balance.balanceChip;
-  const eyeEdge = balance.balanceChipBorder;
-  // الاتجاه من العقد وحده: `rowStyle` للصفوف و`textStyle` للنصوص — لا `direction` ثابت
   const { rowStyle, textStyle } = useAppLayout();
-  // المحاذاة واتجاه الكتابة من `textStyle` (لغة التطبيق) — لا حرف اتجاه ثابت
-  const alignText = textStyle.textAlign;
-  const writingDirection = textStyle.writingDirection;
   const { width } = useWindowDimensions();
-
-  const isTablet = width >= breakpoints.mediumMin;
-  const typeScale = getTypeScale(width);
-  const contentMaxWidth = getContentMaxWidth(width);
-
-  /** وضع الإخفاء الفعلي — يُقرأ مباشرة من المتجر فيعمل به حتى لو كان مفعّلاً قبل الإقلاع */
+  const tablet = width >= breakpoints.mediumMin && !compact;
+  const scale = getTypeScale(width);
   const hidden = db.settings.hideAmounts === true;
-
-  // الإجمالي يُحسب مرة واحدة لكل تغيير في القاعدة (useMemo يمنع جمع BigInt كل تصيير)
   const wealth = React.useMemo(() => summarizeWealth(db), [db]);
-  /**
-   * 🔢 v3.9.2: العدد الحقيقي للحسابات النشطة — لا صفوف البذرة غير المستعملة.
-   * تثبيت جديد لا حركات فيه ⇒ «٠ حساب» بدل «٢ حساب» الكاذبة (منطق
-   * `countActiveAccounts` النقي في `src/lib/account-count.ts`).
-   */
   const activeAccounts = countActiveAccounts(db);
-
-  /**
-   * 🔷 Phase 4B-3 — شرائح العملات بلا تكرار: تُستبعد الشريحة التي تساوي رصيد
-   * البطاقة الرئيسي حرفياً (الحالة الشائعة: مساحة كلها بالليرة)، فكانت تُطبع
-   * «0 ل.س» ثلاث مرات (الرصيد + سطر الصافي المحذوف + شريحة الليرة). المعلومات
-   * المفيدة — العملات الأخرى ونصيبها — تبقى كما هي.
-   */
-  const currencyChips = wealth.rows
-    .filter(
-      (row) =>
-        !(row.code === wealth.primaryCurrency && row.nativeMinor === wealth.primaryMinor)
-    )
-    .slice(0, MAX_CHIPS);
-
-  const pad = compact ? spacing[4] : isTablet ? components.card.paddingTablet : components.card.paddingPhone;
-  // نصف قطر بطاقة الرصيد من رموز التصميم (22dp) — والوضع المضغوط يستخدم بطاقة عادية
-  const cardRadius = compact ? radius.card : components.balanceCard.radius;
-  // الحد الأدنى للارتفاع يمنع «قفزة» البطاقة إذا كانت كل الأرصدة صفراً
-  const minHeight = compact
-    ? undefined
-    : isTablet
-      ? components.balanceCard.minimumHeightTablet
-      : components.balanceCard.minimumHeightPhone;
-  const amountSize = compact ? typeScale.h2.fontSize : typeScale.balance.fontSize;
+  const [detail, setDetail] = React.useState(false);
+  const market = rateQuote(db.settings, 'USD');
+  const official = rateQuote(db.settings, 'USD', 'official');
+  const quote = (n: number) => n ? isolateBidi(String(n)) : '—';
+  const base = compact ? scale.h2 : scale.balance;
   return (
-    <View
-      style={{
-        width: '100%',
-        maxWidth: contentMaxWidth > 0 ? contentMaxWidth : undefined,
-        alignSelf: 'center',
-      }}
-    >
-      <LinearGradient
-        colors={cardGradient}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[
-          {
-            borderRadius: cardRadius,
-            padding: pad,
-            gap: spacing[2],
-            minHeight,
-            justifyContent: 'center',
-            overflow: 'hidden',
-            borderWidth: cardEdgeWidth,
-            // Light mode keeps its gold frame; dark mode uses the specified emerald border.
-            borderColor: cardEdgeColor,
-          },
-          cardShadow(theme),
-        ]}
-      >
-        {/* الترويسة: العنوان + عدد الحسابات + زر العين */}
-        <View style={{ ...rowStyle, alignItems: 'center', gap: spacing[2] }}>
-          <Text
-            style={{
-              // v3.8.1: light mode reads on the ivory card, dark keeps onHeaderMuted
-              color: headerTextSub,
-              fontSize: typeScale.label.fontSize,
-              fontWeight: '800',
-              flex: 1,
-              textAlign: alignText,
-              writingDirection,
-            }}
-            maxFontSizeMultiplier={1.4}
-          >
-            {label('home.wealth.currentSpace')}
-          </Text>
-
-          <View
-            style={{
-              paddingHorizontal: spacing[2] + 2,
-              paddingVertical: 4,
-              borderRadius: radius.pill,
-              backgroundColor: chipSurface,
-            }}
-          >
-            <Text
-              style={{
-                color: headerText,
-                fontSize: 10.5,
-                fontWeight: '800',
-                textAlign: alignText,
-                writingDirection,
-              }}
-              maxFontSizeMultiplier={1.3}
-            >
-              {label('home.accountsCount', { n: isolateBidi(String(activeAccounts)) })}
-            </Text>
-          </View>
-
-          {/*
-            زر العين: هدف لمس最小值 48dp (touch.min)، ودور «button»، وحالة
-            «selected» = الإخفاء مفعّل. التسمية تصف الإجراء ولا تحمل أي رقم.
-          */}
-          <Pressable
-            onPress={() => updateSettings({ hideAmounts: !hidden })}
-            accessibilityRole="button"
-            accessibilityState={{ selected: hidden }}
-            accessibilityLabel={hidden ? label('home.amounts.show') : label('home.amounts.hide')}
-            hitSlop={4}
-            style={({ pressed }) => ({
-              width: touch.min,
-              height: touch.min,
-              borderRadius: radius.pill,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: eyeSurface,
-              borderWidth: 1,
-              borderColor: eyeEdge,
-              opacity: pressed ? 0.7 : 1,
-            })}
-          >
-            {/* الأيقونة تعكس الحالة لا الإجراء؛ القارئ يعتمد على التسمية */}
-            <Text style={{ fontSize: 19, textAlign: 'center', writingDirection }} maxFontSizeMultiplier={1.2}>
-              {hidden ? '🙈' : '👁️'}
-            </Text>
-          </Pressable>
-        </View>
-
-        {/*
-          كتلة الأرقام. عند الإخفاء تُعزل بالكامل عن شجرة الوصول:
-          لا `accessible` ولا `accessibilityLabel` ولا `accessibilityValue` تحمل رقماً،
-          و`no-hide-descendants` يمنع حتى قراءة النص الزخرفي.
-        */}
-        <View
-          accessible={false}
-          accessibilityElementsHidden={hidden}
-          importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
-          style={{ gap: 2 }}
-        >
-          {/*
-            🔷 Phase 4B-3 — الرصيد الرئيسي صار `MoneyText` (رقمٌ في `<Text>`
-            ورمزٌ في `<Text>` آخر داخل صفّ `row-reverse`)، فالرسم «0 ل.س» مضمون
-            بالفيزياء في Chrome، ولا يُطبع سطر «الصافي» المكرر بعد الآن.
-            عند الإخفاء يُرسم القناع وحده (بلا رمز عملة).
-          */}
-          {hidden ? (
-            <Text
-              style={{
-                color: headerText,
-                fontSize: amountSize,
-                lineHeight: Math.round(amountSize * 1.22),
-                fontWeight: '900',
-                textAlign: alignText,
-                writingDirection,
-              }}
-              numberOfLines={1}
-              maxFontSizeMultiplier={MONEY_MAX_SCALE}
-            >
-              {MASK}
-            </Text>
-          ) : (
-            <MoneyText
-              amount={wealth.primaryMinor}
-              currency={wealth.primaryCurrency}
-              color={headerText}
-              fitNumber
-              textStyle={{
-                fontSize: amountSize,
-                lineHeight: Math.round(amountSize * 1.22),
-                fontWeight: '900',
-              }}
-            />
-          )}
-
-          {hidden ? (
-            <Text
-              style={{
-                color: headerTextSub,
-                fontSize: typeScale.body.fontSize - 1,
-                fontWeight: '700',
-                textAlign: alignText,
-                writingDirection,
-              }}
-              numberOfLines={1}
-              maxFontSizeMultiplier={1.4}
-            >
-              {MASK}
-            </Text>
-          ) : (
-            /*
-             * «≈» بادئةٌ داخل الكتلة نفسها («≈ $0.00»)، والرمز النقدي يُرسم في
-             * الجهة الصحيحة عبر `MoneyText` — لا يعكسه bidi.
-             */
-            <MoneyText
-              amount={wealth.secondaryMinor}
-              currency={wealth.secondaryCurrency}
-              prefix="≈ "
-              color={headerTextSub}
-              textStyle={{
-                fontSize: typeScale.body.fontSize - 1,
-                fontWeight: '700',
-              }}
-            />
-          )}
-        </View>
-
-        {/* شريط العملات: شرائح صغيرة تعرض رصيد كل عملة ونصيبها (بلا تكرار الرصيد) */}
-        {currencyChips.length > 0 ? (
-          <View
-            style={{
-              ...rowStyle,
-              gap: spacing[2],
-              marginTop: spacing[2],
-              flexWrap: 'wrap',
-            }}
-          >
-            {currencyChips.map((row) => {
-              return (
-                <View
-                  key={row.code}
-                  accessible={false}
-                  accessibilityElementsHidden={hidden}
-                  importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
-                  style={{
-                    ...rowStyle,
-                    alignItems: 'center',
-                    gap: 6,
-                    paddingHorizontal: spacing[2],
-                    paddingVertical: 5,
-                    borderRadius: radius.pill,
-                    backgroundColor: chipSurface,
-                    borderWidth: 1,
-                    borderColor: chipEdge,
-                  }}
-                >
-                  {/*
-                    🔷 v4.0.0 — حُذف وسم العملة المستقل (`short`): كان يُطبع «ل.س»
-                    ثم يتبعه مبلغ `formatMoney` الذي يحمل «ل.س» ثانية، فتظهر الحبّة
-                    «ل.س ل.س 0». `moneyText` وحدها تحمل الرمز مرة واحدة بالاتجاه الصحيح.
-
-                    🔷 Phase 4B-8 — صار `MoneyText` بدل نصّ `moneyText` داخل `<Text>`:
-                    الرقم والرمز في كتلتين فيرسمهما Flexbox بترتيبهما الصحيح،
-                    بدل الاعتماد على محارف العزل داخل فقرة عربية (كانت تنقلب في Chrome).
-                  */}
-                  <MoneyText
-                    amount={row.nativeMinor}
-                    currency={row.code}
-                    hidden={hidden}
-                    color={headerText}
-                    textStyle={{ fontSize: 10.5, fontWeight: '800' }}
-                  />
-                  {row.sharePct !== null && !hidden ? (
-                    <Text
-                      style={{
-                        color: accentText,
-                        fontSize: 9.5,
-                        fontWeight: '800',
-                        textAlign: alignText,
-                        writingDirection,
-                      }}
-                      maxFontSizeMultiplier={1.3}
-                    >
-                      {isolateBidi(`${row.sharePct}%`)}
-                    </Text>
-                  ) : null}
-                </View>
-              );
-            })}
-          </View>
-        ) : null}
-
-        {/*
-          سطرا السوق: أسعار صرف عامة لا أرصدة شخصية، لذا تبقى ظاهرة عند الإخفاء
-          (نفس سلوك البطاقة السابقة). معزولة اتجاهياً كي لا ينقلب ترتيبها.
-        */}
-        <View style={{ ...rowStyle, gap: spacing[2], marginTop: spacing[2], flexWrap: 'wrap' }}>
-          {(() => {
-            const market = rateQuote(db.settings, 'USD');
-            return (
-              <View
-                style={{
-                  paddingHorizontal: spacing[2] + 2,
-                  paddingVertical: 5,
-                  borderRadius: radius.pill,
-                  backgroundColor: chipSurface,
-                }}
-              >
-                <Text
-                  style={{
-                    color: headerText,
-                    fontSize: 10.5,
-                    fontWeight: '700',
-                    textAlign: alignText,
-                    writingDirection,
-                  }}
-                  maxFontSizeMultiplier={1.3}
-                >
-                  {label('home.marketBuy', {
-                    buy: market.buy ? isolateBidi(String(market.buy)) : '—',
-                    sell: market.sell ? isolateBidi(String(market.sell)) : '—',
-                  })}
+    <View style={{
+      overflow: 'hidden', backgroundColor: inkHero.surface,
+      borderRadius: components.balanceCard.radius, justifyContent: 'center',
+      minHeight: tablet ? components.balanceCard.minimumHeightTablet : components.balanceCard.minimumHeightPhone,
+      paddingHorizontal: tablet ? 24 : 20, paddingTop: tablet ? 20 : 13, paddingBottom: tablet ? 12 : 8,
+    }}>
+      <WaveLayer />
+      <View style={[rowStyle, { alignItems: 'center', justifyContent: 'space-between' }]}>
+        <Text style={[textStyle, { color: inkHero.secondary, flex: 1, fontSize: 14, fontWeight: '500' }]}>
+          {t('home.wealth.currentSpace')}
+        </Text>
+        <Pressable onPress={() => updateSettings({ hideAmounts: !hidden })}
+          accessibilityRole="button" accessibilityState={{ selected: hidden }}
+          accessibilityLabel={hidden ? t('home.amounts.show') : t('home.amounts.hide')}
+          style={{ width: touch.min, height: touch.min, marginHorizontal: -9, marginVertical: -6,
+            alignItems: 'center', justifyContent: 'center' }}>
+          <AppIcon name={hidden ? 'eye-off' : 'eye'} color={inkHero.ink} size={20} />
+        </Pressable>
+      </View>
+      <View accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
+        {hidden ? <Text style={[textStyle, { ...base, color: inkHero.ink }]}>••••</Text> : (
+          <>
+            <MoneyText amount={wealth.primaryMinor} currency={wealth.primaryCurrency}
+              fitNumber unitSize={18} color={inkHero.ink} style={{ paddingVertical: tablet ? 8 : 2 }}
+              textStyle={{ ...base, fontWeight: '600' }} />
+            <MoneyText amount={wealth.secondaryMinor} currency={wealth.secondaryCurrency}
+              prefix="≈ " color={inkHero.secondary} fitNumber unitSize={12}
+              textStyle={{ fontSize: 15, lineHeight: 21, fontWeight: '500' }} />
+          </>
+        )}
+      </View>
+      <View style={[rowStyle, { minHeight: 48, borderTopWidth: 1, borderTopColor: inkHero.divider,
+        marginTop: 13, alignItems: 'center', justifyContent: 'space-between', gap: 6 }]}>
+        <Text style={[textStyle, { color: inkHero.footer, fontSize: 13, flexShrink: 1 }]}>
+          {hidden ? '••••' : t('home.accountsCount', { n: isolateBidi(String(activeAccounts)) })}
+        </Text>
+        <Pressable accessibilityRole="button" onPress={() => setDetail(true)}
+          style={[rowStyle, { alignItems: 'center', minHeight: 48, gap: 7 }]}>
+          <AppIcon name="chart-pie" color={inkHero.link} size={18} />
+          <Text style={{ color: inkHero.link, fontSize: 13, fontWeight: '600' }}>{t('home.currencyDetails')}</Text>
+        </Pressable>
+      </View>
+      <KeyboardAwareModal title={t('home.currencyDetails')} presentation="sheet" visible={detail} onClose={() => setDetail(false)}>
+        {hidden ? <Text style={[textStyle, { color: theme.text }]}>••••</Text> : (
+          <>
+            {wealth.rows.map(row => (
+              <View key={row.code} style={[rowStyle, { justifyContent: 'space-between', minHeight: 52,
+                alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: theme.border }]}>
+                <MoneyText amount={row.nativeMinor} currency={row.code} fitNumber style={{ flex: 1 }} />
+                <Text style={{ color: theme.muted, fontVariant: ['tabular-nums'] }}>
+                  {row.sharePct === null ? '—' : isolateBidi(row.sharePct.toFixed(1) + '%')}
                 </Text>
               </View>
-            );
-          })()}
-          <View
-            style={{
-              paddingHorizontal: spacing[2] + 2,
-              paddingVertical: 5,
-              borderRadius: radius.pill,
-              backgroundColor: chipSurface,
-            }}
-          >
-            <Text
-              style={{
-                color: headerText,
-                fontSize: 10.5,
-                fontWeight: '700',
-                textAlign: alignText,
-                writingDirection,
-              }}
-              maxFontSizeMultiplier={1.3}
-            >
-              {label('home.official', {
-                buy: rateQuote(db.settings, 'USD', 'official').buy
-                  ? isolateBidi(String(rateQuote(db.settings, 'USD', 'official').buy))
-                  : '—',
-              })}
-            </Text>
-          </View>
-        </View>
-      </LinearGradient>
+            ))}
+            <Text style={[textStyle, { color: theme.muted }]}>{t('home.marketBuy', { buy: quote(market.buy), sell: quote(market.sell) })}</Text>
+            <Text style={[textStyle, { color: theme.muted }]}>{t('home.official', { buy: quote(official.buy) })}</Text>
+          </>
+        )}
+      </KeyboardAwareModal>
     </View>
   );
 }

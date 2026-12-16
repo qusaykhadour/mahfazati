@@ -1,5 +1,7 @@
+import { IconTile } from './ui';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Btn, Tag, useAppLayout, useTheme } from './ui';
 import { BrandLogo } from './BrandLogo';
@@ -67,7 +69,6 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
 
   useEffect(() => {
     let alive = true;
-    setState({ status: 'loading' });
     void (async () => {
       try {
         const users = await listUsers();
@@ -151,6 +152,7 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
 
   const retry = useCallback(() => {
     cancelAutoEnter();
+    setState({ status: 'loading' });
     setNonce((value) => value + 1);
   }, [cancelAutoEnter]);
 
@@ -167,11 +169,11 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
       >
         {/* الترويسة: الهوية البصرية ثم سؤال واحد واضح */}
         <View style={{ alignItems: 'center', gap: 10, paddingTop: 10 }}>
-          <BrandLogo size={54} />
+          <BrandLogo size={64} />
           <Text
             style={[
               layout.textStyle,
-              { color: theme.text, fontSize: 23, fontWeight: '900', textAlign: 'center' },
+              { color: theme.text, fontSize: 18, fontWeight: '600', textAlign: 'center' },
             ]}
           >
             {t('users.gateTitle')}
@@ -233,35 +235,22 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
               style={({ pressed }) => ({
                 ...layout.rowStyle,
                 alignItems: 'center',
-                gap: 12,
-                padding: 14,
-                borderRadius: 18,
+                gap: 10, minHeight: 66,
+                paddingVertical: 9, paddingHorizontal: 14,
+                borderRadius: 16,
                 backgroundColor: theme.card,
                 borderWidth: 1.5,
                 borderColor: busy ? theme.primary : theme.cardBorder ?? theme.border,
                 opacity: dimmed ? 0.5 : pressed ? 0.78 : 1,
               })}
             >
-              {/* رمز المستخدم: تاج للمدير، وأيقونة عادية لغيره */}
-              <View
-                style={{
-                  width: 46,
-                  height: 46,
-                  borderRadius: 999,
-                  backgroundColor: user.isAdmin ? theme.goldSoft : theme.primarySoft,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text style={{ fontSize: 20 }}>{user.isAdmin ? '👑' : '👤'}</Text>
-              </View>
-
+              <IconTile name="user-round" />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text
                   numberOfLines={1}
                   style={[
                     layout.textStyle,
-                    { color: theme.text, fontSize: 16, fontWeight: '900' },
+                    { color: theme.text, fontSize: 15, fontWeight: '600' },
                   ]}
                 >
                   {user.name}

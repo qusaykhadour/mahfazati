@@ -1,8 +1,8 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 4.0.0 (`versionCode` 19)
-**تاريخ السريان · Effective date:** 2026-12-16
+**الإصدار · Version:** 4.1.0 (`versionCode` 20)
+**تاريخ السريان · Effective date:** 2026-12-17
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
 > هذه الوثيقة هي النصّ الرسمي المعتمد لسياسة الخصوصية في صفحة Google Play. النسخة العربية والإنجليزية متطابقتان في المعنى، وأي تعارض يُحسم بالنصّ العربي.
@@ -268,6 +268,16 @@ profileId / profileName / exportedAt
 - **بوابة `PIN` فقط**: التوليد والتدوير والإبطال تُرفض بلا رمز صحيح صريح، ولا بصمة في أي مسار من مسارات المفتاح. وتذكير الاختبار السنوي **اختياري ومطفأ افتراضياً**، وداخل التطبيق فقط — **لا إشعار نظام خارجي**.
 - **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
 - الإصدار المعلن في `app.json` و`package.json`: **3.9.0**، و`versionCode` **15**.
+
+### ٢٧. ما تغيّر في 4.1.0 — هوية «الحبر واليشم»، ولا بيانات جديدة ولا صلاحية جديدة
+
+هذا إصدار **هوية بصرية وتفاعل** داخل التطبيق: لا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد يُجمع، ولا خادم ولا مزامنة ولا حساب. إجابات نموذج «أمان البيانات» تبقى حرفياً: **لا جمع ولا مشاركة ولا حساب**.
+
+- **الهوية:** ألوان الحبر واليشم، والخطوط المحلية المضمّنة، والأيقونات المتجهة، وأنماط النوافذ والأوراق السفلية — كلها عرض على الجهاز. لا يُرسل أي شيء، والخطوط تُحمَّل من ملفات التطبيق نفسها بلا أي طلب شبكة.
+- **٢٢ شاشة و٥٢ نافذة:** إعادة تنظيم التخطيط والأقسام والملخصات لا تُغيّر ما يُخزَّن. القيم المالية تُحسب محلياً كما كانت، ولا يُصدَّر أي ملف جديد بلا قرار صريح من المستخدم.
+- **إخفاء المبالغ يبقى حاكماً:** قناع الأرقام يُطبَّق في كل موضع جديد أُضيف في هذه الهوية، ويبقى شرط إثبات الحضور قائماً قبل أي تصدير غير مشفّر.
+- **تنبيه Console على الويب:** إصلاح سمة زخرفية (`accessible`) لا يمسّ أي بيانات ولا صلاحية؛ الغرض منه أن تبقى أدوات المطوّر نظيفة أثناء المعاينة، وهو خارج تأثير الخصوصية تماماً.
+- الإصدار المعلن في `app.json` و`package.json`: **4.1.0**، و`versionCode` **20**.
 
 ### ٢٦. ما تغيّر في 4.0.0 — تحسينات محلية، ولا بيانات جديدة ولا صلاحية جديدة
 
@@ -560,6 +570,16 @@ This is a **local recovery feature** release: no new permission, no new network 
 - **PIN-only gate**: provisioning, rotation and revocation are refused without an explicit correct PIN, and biometrics are absent from every path of the key. The yearly test reminder is **opt-in and off by default**, and it lives **inside the app only** — never an external system notification.
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
 - Declared version in `app.json` and `package.json`: **3.9.0**, `versionCode` **15**.
+
+### 26. What changed in 4.1.0 — the Ink & Jade identity, no new data and no new permission
+
+This is an in-app **visual identity and interaction** release: no new permission, no new network scope, no new data type collected, no server, no sync and no account. The data-safety answers remain exactly **nothing collected, nothing shared, no account**.
+
+- **Identity:** Ink & Jade colours, bundled local fonts, vector icons, and the window/sheet styles are all on-device rendering. Nothing is transmitted, and the fonts load from the app bundle itself with no network request.
+- **22 screens and 52 modals:** the layout, section and summary rework does not change what is stored. Financial values are computed locally as before, and no file is exported without an explicit user action.
+- **Hide-amounts still governs:** the digit mask covers every new surface added by this identity, and proof of presence is still required before any plaintext export.
+- **The web-console warning fix:** it corrects one decorative prop (`accessible`) and touches no data and no permission; its only purpose is a clean developer console during preview.
+- Declared version in `app.json` and `package.json`: **4.1.0**, `versionCode` **20**.
 
 ### 25. What changed in 4.0.0 — local UX improvements, no new data and no new permission
 

@@ -8,9 +8,10 @@ describe('global bidi and money presentation contract', () => {
   it('keeps month arrows pointed by app locale in both directions', () => {
     const reports = read('src/app/reports.tsx');
     const onboarding = read('src/app/onboarding.tsx');
-    expect(reports).toContain("const prevArrow = isRTL ? '›' : '‹'");
-    expect(reports).toContain("const nextArrow = isRTL ? '‹' : '›'");
-    expect(onboarding).toContain("layout.isRTL ? `‹ ${t('onboarding.next')}` : `${t('onboarding.next')} ›`");
+    expect(reports).toContain("const prevArrow = isRTL ? 'chevron-right' : 'chevron-left'");
+    expect(reports).toContain("const nextArrow = isRTL ? 'chevron-left' : 'chevron-right'");
+    expect(onboarding).toContain("const nextLabel = t('onboarding.next');");
+    expect(onboarding).toContain('layout.rowStyle');
   });
 
   it('isolates the exposure currency and signed ten-percent movement', () => {

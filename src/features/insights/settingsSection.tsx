@@ -12,7 +12,8 @@
  */
 
 import React, { useCallback, useState } from 'react';
-import { View, Text, Pressable, ActivityIndicator } from 'react-native';
+import { View, Pressable, ActivityIndicator } from 'react-native';
+import { Text } from '../../components/AppText';
 
 import { flags } from '../../core/flags';
 import type { CacheReader, NormalizedQuery } from '../../core/contracts';

@@ -64,3 +64,36 @@ maestro/tests/
 # generated native folders
 /ios
 /android
+
+# Local design review materials. The public demo lives in docs/demo.html.
+/00-START-HERE.md
+/01-EXECUTION-PROMPT.md
+/02-DESIGN-CONSTITUTION.md
+/03-REFERENCE-MANIFEST.json
+/04-DESIGN-TOKENS.json
+/05-ICON-CONTRACT.json
+/06-SCREENS.json
+/07-WINDOWS.json
+/08-REFERENCE-STYLES.css
+/09-PHASES.json
+/10-REVIEW-MATRIX.json
+/11-ACCEPTANCE.md
+/12-SAFETY.md
+/13-GATES.md
+/14-PROGRESS-TRACKER.json
+/15-COMPONENTS.md
+/16-SCENE-MAP.md
+/17-BLUEPRINT.txt
+/18-FONT-MANIFEST.json
+/19-VERIFY-REFERENCE.cjs
+/20-COMPARE-PNG.cjs
+/21-VISUAL-REVIEW.md
+/22-HANDOFF.md
+/23-REVIEW-BOARD.html
+/24-ICON-ATLAS.html
+/Mahfazati-Ink-And-Jade-Implementation-Blueprint.html
+/Mahfazati-Ink-And-Jade-Implementation-Blueprint.pdf
+/Mahfazati-Ink-And-Jade-Interactive-Mockup.html
+/Mahfazati-v4-Redesign-Comparison-Report.html
+/Mahfazati-v4-Redesign-Comparison-Report.pdf
+/docs/design-blueprint/

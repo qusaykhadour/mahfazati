@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
-import { BrandLogo } from './BrandLogo';
+import { AppState, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
+import { AppIcon } from './AppIcon';
+import { inkHero } from '../theme/design-tokens';
 import { useAppLayout } from './ui';
 import { useI18n } from '../lib/i18n';
-import { useStore } from '../lib/store';
 import { shouldShowPrivacyCover } from '../lib/lock-guard';
 
 /**
@@ -64,7 +65,7 @@ export function usePrivacyCoverVisible(): boolean {
 }
 
 export function PrivacyOverlay({ visible }: { visible: boolean }) {
-  const theme = useStore().theme;
+
   const { t } = useI18n();
   const layout = useAppLayout();
 
@@ -80,21 +81,21 @@ export function PrivacyOverlay({ visible }: { visible: boolean }) {
         StyleSheet.absoluteFill,
         {
           direction: layout.dir,
-          backgroundColor: theme.bg,
+          backgroundColor: inkHero.surface,
           alignItems: 'center',
           justifyContent: 'center',
-          gap: 14,
+          gap: 19,
           padding: 24,
           zIndex: 9000,
           elevation: 9000,
         },
       ]}
     >
-      <BrandLogo size={64} />
+      <AppIcon name="lock-keyhole" size={88} color={inkHero.ink} />
       <Text
         style={{
-          color: theme.text,
-          fontSize: 19,
+          color: inkHero.ink,
+          fontSize: 30,
           fontWeight: '900',
           ...layout.textStyle,
           textAlign: 'center',
@@ -104,7 +105,7 @@ export function PrivacyOverlay({ visible }: { visible: boolean }) {
       </Text>
       <Text
         style={{
-          color: theme.muted,
+          color: inkHero.secondary,
           fontSize: 13,
           ...layout.textStyle,
           textAlign: 'center',

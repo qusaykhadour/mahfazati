@@ -138,7 +138,7 @@ describe('ربط الرأس والإعدادات ومفتاح الضغط', () =>
   it('الرئيسية فيها زر ☀️/🌙 وزر ع/EN بهدف 48dp وتسمية وصول', () => {
     expect(home).toContain('toggleTheme');
     expect(home).toContain('toggleLocale');
-    expect(home).toContain("effectiveDark ? '☀️' : '🌙'");
+    expect(home).toContain("effectiveDark ? 'sun' : 'moon'");
     expect(home).toContain("locale === 'ar' ? 'EN' : 'ع'");
     expect(home).toContain('home.theme.toLight');
     expect(home).toContain('home.theme.toDark');
@@ -146,8 +146,13 @@ describe('ربط الرأس والإعدادات ومفتاح الضغط', () =>
     expect(home).toContain('home.lang.toArabic');
     // الحفظ الفوري: كتابة منتظرة على القرص قبل عودة الوعد
     expect(home).toContain('updateSettingsNow({ theme: next })');
-    expect(home).toContain('minWidth: 48');
-    expect(home).toContain('minHeight: 48');
+    /*
+     * v4.1.0 — صار هدف اللمس ثابتاً 48×48 في ثابت واحد (`headerAction`) بدل
+     * `minWidth`/`minHeight` على كل زر، بعد إعادة تصميم رأس الرئيسية.
+     * العقد المقاس واحد: مساحة اللمس لا تنزل تحت 48dp على المحورين.
+     */
+    expect(home).toContain('const headerAction = { width: 48, height: 48');
+    expect(home).toContain('style={headerAction}');
   });
 
   it('المخزن يحلّ system من وضع النظام ويعيش مع تغيّره', () => {

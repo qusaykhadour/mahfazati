@@ -60,32 +60,31 @@ describe('زر الإضافة الموحّد — Deep Teal / Royal Sapphire', ()
     });
   });
 
-  it('تباين نص الزر يحقق حد 3:1 لعنصر التحكّم في الوضعين (الهوية المعتمدة)', () => {
+  it('تباين نص الزر يحقق الحد الأدنى للنص العادي في الوضعين', () => {
     const lightRatio = contrastRatio(lightColors.onAddSurface, lightColors.addSurface);
     const darkRatio = contrastRatio(colors.onAddSurface, colors.addSurface);
-    expect(lightRatio).toBeGreaterThanOrEqual(AA['non-text']);
-    expect(darkRatio).toBeGreaterThanOrEqual(AA['non-text']);
-    expect(Number(lightRatio.toFixed(2))).toBe(3.74);
-    expect(Number(darkRatio.toFixed(2))).toBe(3.68);
+    expect(lightRatio).toBeGreaterThanOrEqual(AA.normal);
+    expect(darkRatio).toBeGreaterThanOrEqual(AA.normal);
+    expect(Number(lightRatio.toFixed(2))).toBe(6.75);
+    expect(Number(darkRatio.toFixed(2))).toBe(9.22);
   });
 
-  it('إطار الزر يمرّ 3:1 على سطحه (حدّ عنصر تحكّم)', () => {
-    expect(contrastRatio(lightColors.addBorder, lightColors.addSurface)).toBeGreaterThanOrEqual(
+  it('حافة الزر المصمت تتباين مع البطاقة المحيطة بمقدار ٣ على الأقل', () => {
+    expect(contrastRatio(lightColors.addSurface, lightColors.card)).toBeGreaterThanOrEqual(
       AA['non-text']
     );
-    expect(lightColors.addBorder).toBe('#CCFBF1');
-    expect(colors.addBorder).toBe('#DBEAFE');
-    expect(contrastRatio(colors.addBorder, colors.addSurface)).toBeGreaterThanOrEqual(AA['non-text']);
+    expect(lightColors.addBorder).toBe('#09675E');
+    expect(colors.addBorder).toBe('#80D6C6');
+    expect(contrastRatio(colors.addBorder, colors.card)).toBeGreaterThanOrEqual(AA['non-text']);
   });
 
-  it('سطح الزر فيروزي في الفاتح وياقوتي في الداكن (ليس ذهباً ولا أسود)', () => {
-    // v3.9.3: أساسي الداكن أزرق Sapphire، والزر يأخذ نفس العائلة
+  it('يتطابق سطح الزر مع اليشم في كلا المظهرين', () => {
     expect(themeOf('dark').primary).toBe(colors.primary);
-    expect(themeOf('dark').primary).toBe('#3B82F6');
-    expect(themeOf('dark').addSurface).toBe('#3B82F6');
+    expect(themeOf('dark').primary).toBe('#80D6C6');
+    expect(themeOf('dark').addSurface).toBe('#80D6C6');
     expect(themeOf('dark').addSurface).not.toBe(colors.gold);
     expect(themeOf('light').addSurface).toBe(lightColors.primary);
-    expect(themeOf('light').addSurface).toBe('#0D9488');
+    expect(themeOf('light').addSurface).toBe('#09675E');
     expect(themeOf('light').addSurface).not.toBe(lightColors.gold);
   });
 });
@@ -262,13 +261,9 @@ describe('كتالوغ ar.json / en.json', () => {
 
 describe('الشاشات تستهلك المصدر الموحّد', () => {
   it('كل شاشة فيها زر إضافة تستعمل المكوّن الموحّد', () => {
-    /**
-     * 🔷 v4.0.0 / Phase 4A-4: شاشة الحسابات صارت فيها **إضافة واحدة** فقط —
-     * زر `＋ إضافة حساب` الزمردي السفلي (قرار «اكتفِ بزر واحد نظيف»)، وأُزيل
-     * زر `+` الدائري من الترويسة. الشاشتان الأخريان على `AddButton` كما هما.
-     */
-    expect(read('src/app/accounts.tsx').includes('<AddButton')).toBe(false);
-    expect(read('src/app/accounts.tsx').includes('variant="emerald"')).toBe(true);
+    const accounts = read('src/app/accounts.tsx');
+    expect(accounts.match(/<AddButton\b/g)).toHaveLength(1);
+    expect(accounts).toContain("onPress={() => router.push('/account-form')}");
     for (const file of ['src/app/debts.tsx', 'src/app/savings.tsx']) {
       const source = read(file);
       expect({ file, hasAddButton: source.includes('<AddButton') }).toEqual({
@@ -286,7 +281,7 @@ describe('الشاشات تستهلك المصدر الموحّد', () => {
     // 🔷 v4.0.0 / Phase 4A-2: زر الإضافة السفلي لشاشة المدخرات انتقل إلى المكوّن
     // المشترك `SavingsSection` (صار قسم «المدخرات والأهداف» داخل الحسابات أيضاً)،
     // فنتحقّق من المكوّن المشترك نفسه — لا من الشاشة الاحتياطية `/savings`.
-    for (const file of ['src/app/accounts.tsx', 'src/app/debts.tsx', 'src/components/SavingsSection.tsx']) {
+    for (const file of ['src/app/debts.tsx', 'src/components/SavingsSection.tsx']) {
       const source = read(file);
       expect({ file, emerald: source.includes('variant="emerald"') }).toEqual({ file, emerald: true });
     }

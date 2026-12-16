@@ -1,7 +1,9 @@
+import { AppIcon, resolveAppIconName } from './AppIcon';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import { useFocusEffect } from 'expo-router';
-import { Card, cardShadow, useAppLayout, useTheme } from './ui';
+import { cardShadow, useAppLayout, useTheme } from './ui';
 import { useStore } from '../lib/store';
 import { requestConfirm } from '../lib/confirm-queue';
 import { useI18n } from '../lib/i18n';
@@ -34,20 +36,16 @@ export function QuickTemplatesBar() {
     setItems(await listTemplates());
   }, []);
 
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  // تبديل المساحة يعيد تحميل قاعدة بيانات كاملة (مرجع accounts جديد) → نعيد قراءة قوالب المساحة
-  useEffect(() => {
-    void reload();
-  }, [reload, db.accounts]);
-
-  // إعادة القراءة عند العودة إلى الرئيسية (حُفظ قالب من شاشة أخرى مثلاً)
+  // Refresh once on focus and on space changes. Ignore results from the previous space.
   useFocusEffect(
     useCallback(() => {
-      void reload();
-    }, [reload])
+      let active = true;
+      const accounts = db.accounts;
+      void listTemplates().then(rows => {
+        if (active) setItems(rows.filter(item => accounts.some(a => a.id === item.accountId)));
+      });
+      return () => { active = false; };
+    }, [db.accounts])
   );
 
   // رسالة التأكيد تختفي وحدها — لا نُبقي حالة عالقة
@@ -79,11 +77,11 @@ export function QuickTemplatesBar() {
   const askDelete = (template: Template) => {
     void requestConfirm({
       title: t('templates.delete'),
-      message: template.name,
+      message: hideAmounts ? '••••' : template.name,
       confirmLabel: t('templates.delete'),
       cancelLabel: t('tx.cancel'),
       danger: true,
-      icon: '🗑️',
+      icon: 'trash2',
     }).then((ok) => {
       if (!ok) return;
       void (async () => {
@@ -96,11 +94,12 @@ export function QuickTemplatesBar() {
   return (
     <View style={{ gap: 8 }}>
       <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-        <Text style={{ color: theme.text, fontWeight: '900', fontSize: 13.5, flex: 1, ...textStyle }}>
-          ⚡ {t('templates.title')}
+        <AppIcon name="zap" color={theme.primary} size={20} />
+        <Text style={{ color: theme.text, fontWeight: '600', fontSize: 17, flex: 1, ...textStyle }}>
+          {t('templates.title')}
         </Text>
         {flash ? (
-          <Text style={{ color: theme.income, fontSize: 11, fontWeight: '800', ...textStyle }}>
+          <Text style={{ color: theme.income, fontSize: 11, fontWeight: '600', ...textStyle }}>
             {flash}
           </Text>
         ) : null}
@@ -124,8 +123,12 @@ export function QuickTemplatesBar() {
                 }}
                 onLongPress={() => askDelete(template)}
                 delayLongPress={450}
+                accessibilityActions={[{name:'delete',label:t('templates.delete')}]}
+                onAccessibilityAction={({ nativeEvent }) => {
+                  if (nativeEvent.actionName === 'delete') askDelete(template);
+                }}
                 accessibilityRole="button"
-                accessibilityLabel={`${template.name} · ${t('templates.use')}`}
+                accessibilityLabel={`${hideAmounts ? "••••" : template.name} · ${t('templates.use')}`}
                 style={({ pressed }) => [
                   {
                     width: 136,
@@ -141,18 +144,18 @@ export function QuickTemplatesBar() {
                   cardShadow(theme),
                 ]}
               >
-                <Text style={{ fontSize: 17, ...textStyle }}>{template.emoji}</Text>
+                <AppIcon name={hideAmounts ? "zap" : resolveAppIconName(template.emoji)} color={theme.primary} size={20} />
                 <Text
                   numberOfLines={1}
-                  style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, ...textStyle }}
+                  style={{ color: theme.text, fontWeight: '600', fontSize: 14, ...textStyle }}
                 >
-                  {template.name}
+                  {hideAmounts ? '••••' : template.name}
                 </Text>
                 <Text
                   numberOfLines={1}
                   style={{
-                    color: template.kind === 'income' ? theme.income : theme.expense,
-                    fontWeight: '800',
+                    color: hideAmounts ? theme.muted : template.kind === 'income' ? theme.income : theme.expense,
+                    fontWeight: '600',
                     fontSize: 12,
                     ...textStyle,
                   }}
@@ -161,9 +164,9 @@ export function QuickTemplatesBar() {
                 </Text>
                 <Text
                   numberOfLines={1}
-                  style={{ color: theme.muted, fontSize: 10, ...textStyle }}
+                  style={{ color: theme.muted, fontSize: 12, ...textStyle }}
                 >
-                  {category ? `${category.emoji} ${categoryName(category)}` : t('templates.use')}
+                  {hideAmounts ? t('templates.use') : category ? `${categoryName(category)}` : t('templates.use')}
                 </Text>
               </Pressable>
             );

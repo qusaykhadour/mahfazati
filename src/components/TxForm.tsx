@@ -1,5 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Pressable, Text, View } from 'react-native';
+import { ChoiceSheet } from './ChoiceSheet';
+import { KeyboardAwareModal } from './KeyboardAwareModal';
+import { AppIcon, resolveAppIconName } from './AppIcon';
+import React, { useEffect, useState } from 'react';
+import { Image, Pressable, View } from 'react-native';
+import { Text } from './AppText';
 import { useRouter } from 'expo-router';
 import {
   BackBar,
@@ -74,15 +78,15 @@ export function TxForm({
   prefill?: Partial<Tx>;
 }) {
   const { db, addTx, updateTx, removeTx } = useStore();
-  const { t, currencyLabel, locale } = useI18n();
+  const { t, locale } = useI18n();
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
   const router = useRouter();
   const activeAccounts = db.accounts.filter((item) => !item.archived);
   const KIND_OPTIONS: { value: TxKind; label: string; emoji: string }[] = [
-    { value: 'expense', label: t('tx.kindExpense'), emoji: '➖' },
-    { value: 'income', label: t('tx.kindIncome'), emoji: '➕' },
-    { value: 'transfer', label: t('tx.kindTransfer'), emoji: '⇄' },
+    { value: 'expense', label: t('tx.kindExpense'), emoji: 'arrow-up-right' },
+    { value: 'income', label: t('tx.kindIncome'), emoji: 'arrow-down-left' },
+    { value: 'transfer', label: t('tx.kindTransfer'), emoji: 'arrow-right-left' },
   ];
 
   const [kind, setKind] = useState<TxKind>(initial?.kind ?? prefill?.kind ?? defaultKind);
@@ -129,34 +133,41 @@ export function TxForm({
   );
   // إيصال مشفّر: uri صورة مختارة لم تُحفظ بعد، أو معاينة مفكوكة لحركة موجودة
   const [receiptUri, setReceiptUri] = useState<string | null>(null);
-  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [loadedReceipt, setLoadedReceipt] = useState<{ ref: ReceiptRef; uri: string } | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
   const [receiptMsg, setReceiptMsg] = useState('');
   const [receiptRemoved, setReceiptRemoved] = useState(false);
   /** 👁️ معاينة السند قبل المشاركة (v3.9.1) — لا مشاركة تلقائية */
-  const [preview, setPreview] = useState<{ html: string; fileName: string; title: string } | null>(null);
+  const [preview, setPreview] = useState<{ html: string; fileName: string; title: string; action: 'save' | 'share' } | null>(null);
   /** رسالة نجاح/فشل داخل الشاشة — بدل النوافذ النظامية السوداء */
   const [reportMsg, setReportMsg] = useState('');
   const existingReceipt: ReceiptRef | undefined = initial?.receipt;
+  const hasAttachment = !receiptRemoved && !!(receiptUri || existingReceipt);
+  const receiptPreview = receiptRemoved || db.settings.hideAmounts ? null :
+    receiptUri ?? (loadedReceipt && loadedReceipt.ref === existingReceipt ? loadedReceipt.uri : null);
+  const [beforeSplit, setBeforeSplit] = useState<{active:boolean; rows:SplitDraftRow[]} | null>(null);
+  const cancelSplit = () => {
+    if (beforeSplit) { setSplitMode(beforeSplit.active); setSplitRows(beforeSplit.rows); }
+    setBeforeSplit(null);
+  };
+  const accountOptions = activeAccounts.map(item => ({
+    value:item.id, label:shownName(item.id,item.name,locale)+' · '+CURRENCIES[item.currency].symbol,
+    icon:resolveAppIconName(item.kind==='bank'?'landmark':item.kind==='wallet'?'wallet':'banknote'),
+  }));
 
   // فك تشفير الإيصال المحفوظ للعرض — في الذاكرة فقط، ولا ملف صريح على القرص
   useEffect(() => {
     let alive = true;
-    if (!existingReceipt) {
-      setReceiptPreview(null);
-      return () => {
-        alive = false;
-      };
-    }
+    if (!existingReceipt || db.settings.hideAmounts) return;
     loadReceiptDataUri(existingReceipt)
       .then((uri) => {
-        if (alive) setReceiptPreview(uri);
+        if (alive && uri) setLoadedReceipt({ref:existingReceipt,uri});
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [existingReceipt]);
+  }, [existingReceipt, db.settings.hideAmounts]);
 
   const account = db.accounts.find((a) => a.id === accountId);
   const currency = account?.currency ?? 'SYP';
@@ -174,10 +185,7 @@ export function TxForm({
   /* ==================== تقسيم الحركة ==================== */
   // التحويل لا يُقسَّم: له حسابان ومبلغ واصل مستقل
   const splitActive = splitMode && kind !== 'transfer';
-  const splitDrafts = useMemo(
-    () => (splitActive ? draftToSplits(splitRows, currency) : []),
-    [splitActive, splitRows, currency]
-  );
+  const splitDrafts = splitActive ? draftToSplits(splitRows, currency) : [];
   // المتبقي والتطابق بـBigInt داخل selectors — لا جمع عائم ولا «مطابقة» تقريبية
   const splitRest = splitRemaining(amountMinor, splitDrafts);
   const splitSumOk = splitsBalanced(amountMinor, splitDrafts);
@@ -212,11 +220,7 @@ export function TxForm({
     setSplitMode(true);
   };
 
-  const autoReceived = useMemo(() => {
-    if (currency === targetCurrency) return amountMinor;
-    return convertMinor(amountMinor, currency, targetCurrency, db.settings);
-  }, [amountMinor, currency, targetCurrency, db.settings]);
-
+  const autoReceived = currency === targetCurrency ? amountMinor : convertMinor(amountMinor, currency, targetCurrency, db.settings);
   const receivedMinor = toAmount ? parseAmount(toAmount, targetCurrency) : autoReceived;
 
   const attachReceipt = async () => {
@@ -236,7 +240,6 @@ export function TxForm({
       const asset = picked.canceled ? undefined : picked.assets?.[0];
       if (!asset?.uri) return;
       setReceiptUri(asset.uri);
-      setReceiptPreview(asset.uri);
       setReceiptRemoved(false);
     } catch {
       setReceiptMsg(t('receipt.failed'));
@@ -247,7 +250,7 @@ export function TxForm({
     setReceiptMsg('');
     if (existingReceipt) await removeReceiptFile(existingReceipt);
     setReceiptUri(null);
-    setReceiptPreview(null);
+    setLoadedReceipt(null);
     setReceiptRemoved(true);
     if (initial) updateTx(initial.id, { receipt: undefined });
   };
@@ -344,7 +347,26 @@ export function TxForm({
     return singleTxHtml(db, txId, { locale, profileName, reveal: true });
   };
 
-  /** المشاركة صراحةً: الحارس أولاً ثم sharePdf — لا شيء يخرج بلا قرار المستخدم */
+  const openReceiptPreview = async (action: 'save' | 'share') => {
+    setReportMsg('');
+    try {
+      const html = await receiptHtml();
+      if (!html) {
+        setReportMsg(t('pdf.failed'));
+        return;
+      }
+      const savedDate = initial?.date ?? date;
+      const prefix = action === 'save' ? 'Mahfazati-Receipt-' : 'mahfazati-receipt-';
+      setPreview({
+        html, action,
+        fileName: prefix + savedDate.slice(0, 10) + '.pdf',
+        title: reportPreviewTitle('receipt', locale, new Date(savedDate).toLocaleDateString(locale)),
+      });
+    } catch {
+      setReportMsg(t('pdf.failed'));
+    }
+  };
+
   const sharePreview = async (): Promise<boolean> => {
     if (!preview) return false;
     const allowed = await guardPlaintextExport({
@@ -354,6 +376,11 @@ export function TxForm({
       verify: () => requestExportProof('pdf'),
     });
     if (!allowed) return false;
+    if (preview.action === 'save') {
+      const saved = await savePdfQuietly(preview.html, preview.fileName);
+      if (saved) setReportMsg(t('pdf.savedFolder', { name: preview.fileName }));
+      return Boolean(saved);
+    }
     return sharePdf(preview.html, preview.fileName);
   };
 
@@ -362,7 +389,7 @@ export function TxForm({
       <Screen>
         <BackBar title={t('tx.newTitle')} onBack={() => router.back()} />
         <Card>
-          <Empty emoji="💳" text={t("tx.needAccountFirst")} hint={t("tx.needAccountHint")} />
+          <Empty emoji="wallet" text={t("tx.needAccountFirst")} hint={t("tx.needAccountHint")} />
         </Card>
         <Btn label={t("tx.addAccount")} onPress={() => router.replace('/account-form')} />
       </Screen>
@@ -429,44 +456,20 @@ export function TxForm({
           keyboardType="decimal-pad"
           inputStyle={{ fontSize: 26, fontWeight: '800', paddingVertical: 14 }}
         />
-        {amountMinor > 0 ? (
+        {amountMinor > 0 && !db.settings.hideAmounts ? (
           <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>
             {moneyText(amountMinor, currency)}
           </Text>
         ) : null}
 
-        <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>
-          {kind === 'transfer' ? t('tx.fromAccount') : t('tx.account')}
-        </Text>
-        <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
-          {activeAccounts.map((item) => (
-            <Chip
-              key={item.id}
-              label={`${shownName(item.id, item.name, locale)} · ${CURRENCIES[item.currency].symbol}`}
-              active={item.id === accountId}
-              onPress={() => setAccountId(item.id)}
-            />
-          ))}
-        </View>
+        <ChoiceSheet title={kind === 'transfer' ? t('tx.fromAccount') : t('tx.account')}
+          options={accountOptions} value={accountId} onChange={setAccountId} />
 
         {kind === 'transfer' ? (
           <>
-            <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('tx.toAccount')}</Text>
-            <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
-              {activeAccounts
-                .filter((item) => item.id !== accountId)
-                .map((item) => (
-                  <Chip
-                    key={item.id}
-                    label={`${shownName(item.id, item.name, locale)} · ${CURRENCIES[item.currency].symbol}`}
-                    active={item.id === toAccountId}
-                    onPress={() => {
-                      setToAccountId(item.id);
-                      setToAmount('');
-                    }}
-                  />
-                ))}
-            </View>
+            <ChoiceSheet title={t('tx.toAccount')} options={accountOptions.filter(item => item.value !== accountId)}
+              value={toAccountId} placeholder={t('tx.chooseTarget')}
+              onChange={value => { setToAccountId(value); setToAmount(''); }} />
 
             <Field
               label={t('tx.receivedAmount', { sym: CURRENCIES[targetCurrency].symbol })}
@@ -476,37 +479,22 @@ export function TxForm({
               keyboardType="decimal-pad"
             />
             <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
-              {targetAccount
+              {targetAccount && !db.settings.hideAmounts
                 ? t('tx.receivedNote', { amt: moneyText(receivedMinor, targetCurrency) })
                 : t('tx.chooseTarget')}
             </Text>
           </>
         ) : (
           <>
-            {splitMode ? null : (
-              <>
-                <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('tx.category')}</Text>
-                <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
-                  {categories.map((category) => (
-                    <Chip
-                      key={category.id}
-                      label={`${category.emoji} ${shownName(category.id, category.name, locale)}`}
-                      active={category.id === activeCategoryId}
-                      color={category.color}
-                      onPress={() => setCategoryId(category.id)}
-                    />
-                  ))}
-                </View>
-              </>
-            )}
-
-            {/* مفتاح وضع التقسيم — يفتح المحرّر ويغلقه، ومعه تحقّق فوري بـBigInt */}
-            <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-              <Chip label={`🧩 ${t('split.title')}`} active={splitMode} onPress={toggleSplit} />
-            </View>
-
-            {splitMode ? (
-              <View style={{ gap: 10 }}>
+            {!splitMode && <ChoiceSheet title={t('tx.category')} value={activeCategoryId} onChange={setCategoryId}
+              options={categories.map(c=>({value:c.id,label:shownName(c.id,c.name,locale),icon:resolveAppIconName(c.emoji)}))} />}
+            <Btn label={splitMode ? t('split.summary',{n:splitRows.length}) : t('split.title')} icon="split" variant="soft"
+              onPress={() => {
+                setBeforeSplit({active:splitMode,rows:splitRows});
+                if (!splitMode) toggleSplit();
+              }} />
+            {beforeSplit ? (
+              <KeyboardAwareModal visible presentation="sheet" title={t('split.title')} onClose={cancelSplit}>
                 {splitRows.map((splitRow, index) => (
                   <View
                     key={splitRow.id}
@@ -542,8 +530,8 @@ export function TxForm({
                         accessibilityLabel={t('split.remove')}
                         accessibilityState={{ disabled: splitRows.length <= 1 }}
                         style={({ pressed }) => ({
-                          minWidth: 40,
-                          minHeight: 40,
+                          minWidth: 48,
+                          minHeight: 48,
                           paddingHorizontal: 12,
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -554,17 +542,7 @@ export function TxForm({
                           opacity: splitRows.length <= 1 ? 0.35 : pressed ? 0.7 : 1,
                         })}
                       >
-                        <Text
-                          style={{
-                            color: theme.expense,
-                            fontWeight: '900',
-                            fontSize: 15,
-                            textAlign: 'center',
-                            writingDirection: textStyle.writingDirection,
-                          }}
-                        >
-                          ✕
-                        </Text>
+                        <AppIcon name="trash2" color={theme.expense} size={20} />
                       </Pressable>
                     </View>
 
@@ -572,7 +550,7 @@ export function TxForm({
                       {categories.map((category) => (
                         <Chip
                           key={category.id}
-                          label={`${category.emoji} ${shownName(category.id, category.name, locale)}`}
+                          label={`${shownName(category.id, category.name, locale)}`}
                           active={category.id === splitRow.categoryId}
                           color={category.color}
                           onPress={() => setSplitRow(splitRow.id, { categoryId: category.id })}
@@ -603,7 +581,7 @@ export function TxForm({
                     */}
                     <Btn
                       variant="soft"
-                      icon="➕"
+                      icon="plus"
                       label={t('split.add')}
                       onPress={addSplitRow}
                       style={{ minHeight: 48, alignSelf: 'stretch' }}
@@ -611,7 +589,7 @@ export function TxForm({
 
                 <View style={{ gap: 4 }}>
                   <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>
-                    {t('split.remaining')}: {moneyText(splitRest, currency)}
+                    {t('split.remaining')}: {moneyText(splitRest, currency, {hidden:db.settings.hideAmounts})}
                   </Text>
                   <Text
                     style={{
@@ -624,7 +602,9 @@ export function TxForm({
                     {splitSumOk && splitCategoriesOk ? t('split.match') : t('split.mismatch')}
                   </Text>
                 </View>
-              </View>
+                <Btn label={t('split.done')} disabled={!splitValid} onPress={() => setBeforeSplit(null)} />
+                <Btn label={t('split.disable')} variant="ghost" onPress={() => {setSplitMode(false);setBeforeSplit(null);}} />
+              </KeyboardAwareModal>
             ) : null}
           </>
         )}
@@ -663,19 +643,19 @@ export function TxForm({
             <Btn
               small
               variant="soft"
-              icon="📎"
+              icon="paperclip"
               style={{ flex: 1 }}
               label={
                 receiptBusy
                   ? t('receipt.loading')
-                  : receiptPreview
+                  : hasAttachment
                     ? t('receipt.replace')
                     : t('receipt.attach')
               }
               onPress={attachReceipt}
               disabled={receiptBusy}
             />
-            {receiptPreview ? (
+            {hasAttachment ? (
               <Btn
                 small
                 variant="danger"
@@ -702,65 +682,18 @@ export function TxForm({
         <View style={{ gap: 8 }}>
           <Btn
             label={t('pdf.saveReceipt')}
-            icon="🧾"
-            onPress={() => {
-              // حارس التصدير: لا نُخرج أرقاماً حقيقية في PDF بلا إثبات حضور عند تفعيل الإخفاء
-              void (async () => {
-                const allowed = await guardPlaintextExport({
-                  kind: 'pdf',
-                  hideAmounts: db.settings.hideAmounts === true,
-                  t,
-                  verify: () => requestExportProof('pdf'),
-                });
-                if (!allowed) return;
-                const name = `Mahfazati-Receipt-${date.slice(0, 10)}.pdf`;
-                try {
-                  const html = await receiptHtml();
-                  if (!html) {
-                    setReportMsg(t('pdf.failed'));
-                    return;
-                  }
-                  // حفظ صامت داخل مجلد «محفظتي» — بلا نافذة مشاركة، والمؤقت يُحذف داخلياً
-                  const saved = await savePdfQuietly(html, name);
-                  // تأكيد بنص داخل الشاشة (لا نافذة نظامية) بعد نجاح الكتابة الفعلية
-                  setReportMsg(saved ? t('pdf.savedFolder', { name }) : t('pdf.failed'));
-                } catch {
-                  setReportMsg(t('pdf.failed'));
-                }
-              })();
-            }}
+            icon="receipt-text"
+            onPress={() => void openReceiptPreview('save')}
           />
-          <Btn
-            label={t('pdf.share')}
-            icon="📤"
-            variant="soft"
-            onPress={() => {
-              /*
-               * 👁️ v3.9.1: لا نافذة مشاركة نظامية تلقائياً. نبني السند ثم نعرضه
-               * في `ReportPreviewModal`؛ المشاركة تصير بقرار صريح من زرها هناك.
-               */
-              void (async () => {
-                try {
-                  const html = await receiptHtml();
-                  if (!html) {
-                    setReportMsg(t('pdf.failed'));
-                    return;
-                  }
-                  setPreview({
-                    html,
-                    fileName: `mahfazati-receipt-${date.slice(0, 10)}.pdf`,
-                    title: reportPreviewTitle(
-                      'receipt',
-                      locale,
-                      new Date(date).toLocaleDateString(locale)
-                    ),
-                  });
-                } catch {
-                  setReportMsg(t('pdf.failed'));
-                }
-              })();
-            }}
-          />
+          <Btn label={t('pdf.share')} icon="share2" variant="soft"
+            onPress={() => void openReceiptPreview('share')} />
+          {preview && (
+            <ReportPreviewModal visible title={preview.title} html={preview.html}
+              hideAmounts={db.settings.hideAmounts === true}
+              actionLabel={preview.action === 'save' ? t('reportPreview.save') : t('reportPreview.share')}
+              actionIcon={preview.action === 'save' ? 'save' : 'share2'}
+              onShare={sharePreview} onClose={() => setPreview(null)} />
+          )}
           {reportMsg ? (
             <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>{reportMsg}</Text>
           ) : null}
@@ -769,7 +702,9 @@ export function TxForm({
 
       {initial ? (
         confirmDelete ? (
-          <View style={{ ...rowStyle, gap: 8 }}>
+          <KeyboardAwareModal visible presentation="dialog" title={t('tx.delete')} onClose={() => setConfirmDelete(false)}>
+            <Text style={[textStyle,{color:theme.muted}]}>{new Date(initial.date).toLocaleDateString(locale)}</Text>
+            <View style={{ ...rowStyle, gap: 8 }}>
             <Btn
               label={t("tx.confirmDelete")}
               variant="danger"
@@ -780,9 +715,10 @@ export function TxForm({
               }}
             />
             <Btn label={t("tx.cancel")} variant="soft" style={{ flex: 1 }} onPress={() => setConfirmDelete(false)} />
-          </View>
+            </View>
+          </KeyboardAwareModal>
         ) : (
-          <Btn label={t("tx.delete")} variant="ghost" onPress={() => setConfirmDelete(true)} />
+          <Btn icon="trash2" label={t("tx.delete")} variant="ghost" onPress={() => setConfirmDelete(true)} />
         )
       ) : null}
     </Screen>

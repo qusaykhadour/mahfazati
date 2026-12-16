@@ -1,13 +1,17 @@
+import { AppIcon, resolveAppIconName } from '../components/AppIcon';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from 'react-native';
+import { Text } from '../components/AppText';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
 import { TabBar } from '../components/TabBar';
-import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
+import { ResponsiveNavigation, useResponsiveLayout } from '../components/ResponsiveNavigation';
 import { CollapsibleSection } from '../components/CollapsibleSection';
 import {
   Btn,
+  IconTile,
+  Empty,
   Card,
   Divider,
   Field,
@@ -20,7 +24,7 @@ import {
 } from '../components/ui';
 import { CURRENCIES, rateQuote, MAX_RATE } from '../lib/money';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getContentMaxWidth, radius, touch } from '../theme/design-tokens';
+import { getContentMaxWidth } from '../theme/design-tokens';
 import { screenBottomPadding } from '../lib/keyboard-insets';
 import { isolateBidi } from '../lib/rtl';
 import Constants from 'expo-constants';
@@ -34,10 +38,10 @@ import {
 } from '../lib/lock-guard';
 import { PINSetupModal } from '../components/PINSetupModal';
 import { ReportPreviewModal } from '../components/ReportPreviewModal';
-import { reportPreviewTitle, textToPreviewLines } from '../lib/report-preview';
+import { reportPreviewTitle } from '../lib/report-preview';
 import { fetchRatesSafe, type FetchedRates } from '../lib/rates';
 import { getProfileScope, parseImportedDB } from '../lib/storage';
-import { requestConfirm, requestNotice } from '../lib/confirm-queue';
+import { requestConfirm } from '../lib/confirm-queue';
 import { preservePrivacySettings } from '../lib/privacy-settings';
 import {
   buildMfzFileName,
@@ -86,7 +90,7 @@ import {
   type UserMeta,
 } from '../lib/profiles';
 import { useStore } from '../lib/store';
-import type { Currency, RateMarket, RateQuote } from '../lib/types';
+import type { Currency, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
 import { getMigrationStatus, migrateCryptoV1ToV2, type MigrationStatus } from '../lib/migration';
 import { monthlyReportHtml, txsToCsv } from '../lib/export';
@@ -218,8 +222,11 @@ function SettingsGroupCard({
 }) {
   const theme = useStore().theme;
   const { rowStyle, textStyle } = useAppLayout();
+  const { isMasterDetail } = useResponsiveLayout();
+  const { isRTL } = useAppLayout();
+  const disclosure = isMasterDetail ? (isRTL ? 'chevron-left' : 'chevron-right') : expanded ? 'chevron-up' : 'chevron-down';
   return (
-    <Card style={{ paddingVertical: 2, gap: 0 }}>
+    <Card style={{ paddingVertical: 0, paddingHorizontal: 14, gap: 0 }}>
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
@@ -229,26 +236,14 @@ function SettingsGroupCard({
           ...rowStyle,
           alignItems: 'center',
           gap: 10,
-          minHeight: touch.min + 8,
-          paddingVertical: 6,
+          minHeight: 66, paddingVertical: 9, backgroundColor: expanded ? theme.primarySoft : theme.card,
           opacity: pressed ? 0.72 : 1,
         })}
       >
-        <View
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: radius.input,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: expanded ? theme.primarySoft : theme.cardAlt,
-          }}
-        >
-          <Text style={{ fontSize: 18, textAlign: 'center', writingDirection: 'ltr' }}>{icon}</Text>
-        </View>
+        <IconTile name={resolveAppIconName(icon)} tone={['palette','coins','shield-check','archive','info'].indexOf(icon) + 5} />
         <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
           <Text
-            style={[textStyle, { color: theme.text, fontWeight: '900', fontSize: 15 }]}
+            style={[textStyle, { color: expanded ? theme.primary : theme.text, fontWeight: '600', fontSize: 15 }]}
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
           >
@@ -256,34 +251,47 @@ function SettingsGroupCard({
           </Text>
           {summary ? (
             <Text
-              style={[textStyle, { color: theme.muted, fontSize: 11.5 }]}
-              numberOfLines={1}
+              style={[textStyle, { color: theme.muted, fontSize: 13 }]}
+              numberOfLines={2}
               maxFontSizeMultiplier={1.2}
             >
               {summary}
             </Text>
           ) : null}
         </View>
-        <Text
-          style={{
-            color: expanded ? theme.primary : theme.muted,
-            fontSize: 13,
-            fontWeight: '900',
-            textAlign: 'center',
-            writingDirection: 'ltr',
-            transform: [{ rotate: expanded ? '180deg' : '0deg' }],
-          }}
-        >
-          ▾
-        </Text>
+        <AppIcon name={disclosure} color={theme.muted} size={19} />
       </Pressable>
-      {expanded ? (
+      {expanded ? !isMasterDetail && (
         <View style={{ gap: 12, paddingTop: 4, paddingBottom: 10 }}>
           <Divider />
           {children}
         </View>
       ) : null}
     </Card>
+  );
+}
+
+function SettingsPanels({children}: {children: React.ReactNode}) {
+  const { isMasterDetail } = useResponsiveLayout();
+  const { rowStyle } = useAppLayout();
+  const { t } = useI18n();
+  const groups = React.Children.toArray(children).filter(
+    (child): child is React.ReactElement<React.ComponentProps<typeof SettingsGroupCard>> =>
+      React.isValidElement(child) && child.type === SettingsGroupCard
+  );
+  const current = groups.find(child => child.props.expanded);
+  return (
+    <View style={[isMasterDetail ? rowStyle : {flexDirection:'column'}, {gap:isMasterDetail?24:18}]}>
+      <View style={{gap:18,width:isMasterDetail ? 384 : '100%',flexShrink:1}}>
+        {groups.map(child => isMasterDetail ? React.cloneElement(child,{children:null}) : child)}
+      </View>
+      {isMasterDetail && <View style={{flex:1,minWidth:400}}>
+        <Card style={{gap:14}}>
+          <SectionTitle>{current?.props.title ?? t('settings.title')}</SectionTitle>
+          {current ? current.props.children : <Empty emoji="settings" text={t('settings.chooseGroup')} />}
+        </Card>
+      </View>}
+    </View>
   );
 }
 
@@ -309,7 +317,7 @@ export default function SettingsScreen() {
     replaceDB,
     switchProfile,
   } = useStore();
-  const { t, locale } = useI18n();
+  const { t, locale, currencyLabel } = useI18n();
 
   const [migrationStatus, setMigrationStatus] = useState<MigrationStatus>('pending');
   const [retrying, setRetrying] = useState(false);
@@ -330,12 +338,14 @@ export default function SettingsScreen() {
   // التصنيفات — أكورديون مطوي افتراضياً
   const [catsOpen, setCatsOpen] = useState(false);
   const [catName, setCatName] = useState('');
-  const [catEmoji, setCatEmoji] = useState('🏷️');
+  const [catSymbol, setCatSymbol] = useState('🏷️');
+  const [catEmoji, setCatEmoji] = useState('');
   const [catKind, setCatKind] = useState<'expense' | 'income'>('expense');
   const [catMsg, setCatMsg] = useState('');
 
   // أسعار الصرف — أكورديون مطوي افتراضياً (سطر ملخّص واحد فقط)
-  const [ratesOpen, setRatesOpen] = useState(false);
+  const { panel } = useLocalSearchParams<{panel?:string}>();
+  const [ratesOpen, setRatesOpen] = useState(panel === 'currencies');
 
   const [backupMsg, setBackupMsg] = useState('');
   const [exportMsg, setExportMsg] = useState('');
@@ -346,11 +356,14 @@ export default function SettingsScreen() {
    * كانت «المظهر واللغة» مفتوحة في 4A-3، وهو ما منعه دستور 4A-4: الشاشة تُفتح
    * على خمس بطاقات رؤوس فقط، ولا محتوى ظاهر ولا سطر إصدار مكرّر أسفل الخامسة.
    */
-  const [settingsGroup, setSettingsGroup] = useState<SettingsGroup | null>(null);
+  const [pickedGroup, setSettingsGroup] = useState<SettingsGroup | null>(null);
+  const [leftShortcut, setLeftShortcut] = useState(false);
+  const settingsGroup = !leftShortcut && (panel === 'security' || panel === 'currencies' || panel === 'backup') ? panel : pickedGroup;
   /** «خيارات تقنية متقدمة» داخل «حول التطبيق» — مغلق افتراضياً (قرار Phase 4A-3) */
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const toggleGroup = (group: SettingsGroup) => {
-    setSettingsGroup((current) => (current === group ? null : group));
+    setLeftShortcut(true);
+    setSettingsGroup(settingsGroup === group ? null : group);
   };
 
   /** وضع تشفير البيانات الحالي — عرض للقراءة فقط، لا يغيّر أي مفتاح */
@@ -513,9 +526,7 @@ export default function SettingsScreen() {
     }
   };
 
-  useEffect(() => {
-    void refreshDeviceUsers();
-  }, []);
+  useFocusEffect(React.useCallback(() => { void refreshDeviceUsers(); }, []));
 
   /** إضافة مستخدم جديد + مساحته الافتراضية (المستخدم بلا مساحة لا يستطيع الدخول) */
   const addDeviceUser = async () => {
@@ -638,10 +649,9 @@ export default function SettingsScreen() {
    * تُقرأ الحالة مرة عند الإقلاع ومرة عند تغيّر المساحة النشطة: `getProfileScope`
    * لا يُضبط إلا بعد اكتمال الإقلاع، وقراءته قبل ذلك تعطي مساحة فارغة.
    */
-  useEffect(() => {
-    if (!ready) return;
-    void refreshRecoveryState();
-  }, [ready]);
+  useFocusEffect(React.useCallback(() => {
+    if (ready) void refreshRecoveryState();
+  }, [ready]));
 
   /** تذكير سنوي اختياري (معطّل افتراضياً): الحالة المحسوبة من البيانات الوصفية */
   const recoveryReminder = useMemo(() => recoveryReminderState(recoveryMeta), [recoveryMeta]);
@@ -650,10 +660,10 @@ export default function SettingsScreen() {
    * تنبيه لطيف داخل التطبيق عند مرور ٣٦٥ يوماً على آخر تحقق — **لا يُطلق إلا**
    * إذا فعّل المستخدم التذكير صراحةً، ولا يظهران معاً في كل مرة يفتح فيها الشاشة.
    */
-  const [recoveryDueDismissed, setRecoveryDueDismissed] = useState(false);
+  const recoveryDueDismissed = React.useRef(false);
   useEffect(() => {
-    if (!recoveryReminder.due || recoveryDueDismissed) return;
-    setRecoveryDueDismissed(true);
+    if (!recoveryReminder.due || recoveryDueDismissed.current) return;
+    recoveryDueDismissed.current = true;
     // 🪟 v3.9.1: تذكير «مرّ عام على آخر تحقق» في نافذة بهوية التطبيق
     void requestConfirm({
       message: t('recovery.reminder.dueBody', { days: recoveryReminder.daysSinceVerified ?? 0 }),
@@ -667,7 +677,7 @@ export default function SettingsScreen() {
       setRecoveryTestKey('');
       setRecoveryPanel('test');
     });
-  }, [recoveryDueDismissed, recoveryReminder.daysSinceVerified, recoveryReminder.due, t]);
+  }, [recoveryReminder.daysSinceVerified, recoveryReminder.due, t]);
 
   /** جلب الـ`KeyRing` الحي (قراءة فقط) قبل فتح شاشة الإنشاء/التدوير */
   const openRecoverySetup = async (mode: 'provision' | 'rotate') => {
@@ -825,9 +835,7 @@ export default function SettingsScreen() {
     }
   };
 
-  useEffect(() => {
-    void refreshUserScope();
-  }, []);
+  useFocusEffect(React.useCallback(() => { void refreshUserScope(); }, []));
 
   /**
    * أقسام المزايا المسجَّلة في سجل الإعدادات (WS-0): تُقرأ مرة عند فتح الشاشة،
@@ -1386,20 +1394,27 @@ export default function SettingsScreen() {
     addCategory({
       name: catName.trim(),
       kind: catKind,
-      emoji: catEmoji.trim() || '🏷️',
+      emoji: catEmoji.trim() || catSymbol,
       color: catKind === 'income' ? theme.income : theme.transfer,
     });
     setCatName('');
-    setCatEmoji('🏷️');
+    setCatEmoji('');
+    setCatSymbol('🏷️');
     setCatMsg(t('cats.added'));
   };
 
   const expenseCats = db.categories.filter((c) => c.kind === 'expense');
   const incomeCats = db.categories.filter((c) => c.kind === 'income');
   const usdParallel = rateQuote(db.settings, 'USD');
+  const [rateTime, setRateTime] = useState(() => Date.now());
+  useFocusEffect(React.useCallback(() => {
+    setRateTime(Date.now());
+    const timer = setInterval(() => setRateTime(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []));
   const stale =
     usdParallel.updatedAt &&
-    Date.now() - new Date(usdParallel.updatedAt).getTime() > 24 * 60 * 60 * 1000;
+    rateTime - new Date(usdParallel.updatedAt).getTime() > 24 * 60 * 60 * 1000;
 
   /**
    * 🔷 Phase 4B-8 — سطر الملخّص الوحيد لقسم الأسعار (وهو مطويّ).
@@ -1433,15 +1448,15 @@ export default function SettingsScreen() {
             backgroundColor: theme.cardAlt,
           }}
         >
-          <Text style={{ color: theme.text, fontSize: 12.5 }}>
-            {category.emoji} {category.name}
+          <AppIcon name={resolveAppIconName(category.emoji)} color={theme.primary} size={18} />
+          <Text style={{ color: theme.text, fontSize: 13, flexShrink:1 }}>
+            {category.name}
           </Text>
-          <Text
-            onPress={() => removeCategory(category.id)}
-            style={{ color: theme.expense, fontSize: 13, fontWeight: '900' }}
-          >
-            ×
-          </Text>
+          <Pressable onPress={() => removeCategory(category.id)} accessibilityRole="button"
+            accessibilityLabel={t('common.delete')+' · '+category.name}
+            style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}>
+            <AppIcon name="trash2" color={theme.expense} size={19} />
+          </Pressable>
         </View>
       ))}
     </View>
@@ -1464,16 +1479,16 @@ export default function SettingsScreen() {
         <AppKeyboardContainer
           style={{ flex: 1 }}
           contentContainerStyle={{
-            padding: 18,
-            gap: 14,
+            paddingHorizontal: width >= 600 ? 24 : 20,
+            gap: 18,
             width: '100%',
             // حدّ عرض المحتوى على التابلت (0 = بلا سقف على الهاتف) — لا فراغ ميت
-            maxWidth: contentMaxWidth > 0 ? contentMaxWidth : undefined,
+            maxWidth: contentMaxWidth > 0 ? contentMaxWidth + 48 : undefined,
             alignSelf: 'center',
           }}
           extraBottom={screenBottomPadding(insets.bottom)}
         >
-          <Header title={t('settings.title')} subtitle={t('settings.subtitle')} showSettings={false} />
+          <Header title={t('settings.title')} showSettings={false} />
           {migrationStatus === 'done' ? (
             <Card>
               <Text style={{ color: theme.income, fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
@@ -1510,8 +1525,9 @@ export default function SettingsScreen() {
             التطبيق والخيارات التقنية. المحتوى يتمدّد **داخل بطاقة رأسه** وتنزاح
             البطاقات التالية، والجميع مغلق افتراضياً.
           */}
+          <SettingsPanels>
           <SettingsGroupCard
-            icon="🎨"
+            icon="palette"
             title={t('settings.group.appearance')}
             summary={t('settings.group.appearanceSummary')}
             expanded={settingsGroup === 'appearance'}
@@ -1564,7 +1580,7 @@ export default function SettingsScreen() {
           </SettingsGroupCard>
 
           <SettingsGroupCard
-            icon="💱"
+            icon="coins"
             title={t('settings.group.currencies')}
             summary={t('settings.group.currenciesSummary')}
             expanded={settingsGroup === 'currencies'}
@@ -1627,20 +1643,19 @@ export default function SettingsScreen() {
             {/* أكورديون: سطر ملخّص واحد، وكل عناصر التحكم موجودة داخل الطيّ */}
             <Pressable
               onPress={() => setRatesOpen((open) => !open)}
-              style={{ ...rowStyle, alignItems: 'center', gap: 8, paddingVertical: 2 }}
+              accessibilityRole="button" accessibilityState={{expanded:ratesOpen}}
+              style={{ minHeight:48, ...rowStyle, alignItems: 'center', gap: 8, paddingVertical: 2 }}
             >
               <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
-                {ratesSummary}
+                {db.settings.hideAmounts ? '••••' : ratesSummary}
               </Text>
               {stale ? (
-                <Text style={{ color: theme.expense, fontSize: 12, fontWeight: '900' }}>⚠️</Text>
+                <AppIcon name="triangle-alert" color={theme.expense} size={20} />
               ) : null}
-              <Text style={{ color: theme.muted, fontSize: 15, fontWeight: '900' }}>
-                {ratesOpen ? '▴' : '▾'}
-              </Text>
+              <AppIcon name={ratesOpen ? "chevron-up" : "chevron-down"} color={theme.muted} size={20} />
             </Pressable>
 
-            {ratesOpen ? (
+            {ratesOpen && db.settings.hideAmounts ? <Text style={[textStyle,{color:theme.muted}]}>{t('rates.hideHint')}</Text> : ratesOpen ? (
               <>
                 <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                   {t('settings.rates.note')}
@@ -1648,7 +1663,7 @@ export default function SettingsScreen() {
 
                 <Btn
                   label={busy ? t('settings.rates.refreshing') : t('settings.rates.refreshBtn')}
-                  icon="🔄"
+                  icon="refresh-cw"
                   variant="soft"
                   disabled={busy}
                   onPress={refreshRates}
@@ -1677,7 +1692,7 @@ export default function SettingsScreen() {
                     >
                       <View style={{ ...rowStyle, alignItems: 'center' }}>
                         <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14, flex: 1, textAlign: alignText, writingDirection: writingDir }}>
-                          {CURRENCIES[code].flag ?? ''} {CURRENCIES[code].label}
+                          {currencyLabel(code)}
                         </Text>
                         {isEditing ? (
                           <Btn
@@ -1765,7 +1780,7 @@ export default function SettingsScreen() {
           </SettingsGroupCard>
 
           <SettingsGroupCard
-            icon="🔐"
+            icon="shield-check"
             title={t('settings.group.security')}
             summary={t('settings.group.securitySummary')}
             expanded={settingsGroup === 'security'}
@@ -2154,7 +2169,7 @@ export default function SettingsScreen() {
             </Text>
             <Btn
               label={t('settings.notifyRefresh')}
-              icon="🔔"
+              icon="bell"
               variant="soft"
               onPress={rescheduleNotifications}
             />
@@ -2168,7 +2183,7 @@ export default function SettingsScreen() {
           </SettingsGroupCard>
 
           <SettingsGroupCard
-            icon="🗄️"
+            icon="archive"
             title={t('settings.group.backup')}
             summary={t('settings.group.backupSummary')}
             expanded={settingsGroup === 'backup'}
@@ -2181,14 +2196,13 @@ export default function SettingsScreen() {
             {/* صف واحد مطوي — يفتح الأكورديون عند الضغط */}
             <Pressable
               onPress={() => setCatsOpen((open) => !open)}
-              style={{ ...rowStyle, alignItems: 'center', gap: 8, paddingVertical: 2 }}
+              accessibilityRole="button" accessibilityState={{expanded:catsOpen}}
+              style={{ minHeight:48, ...rowStyle, alignItems: 'center', gap: 8, paddingVertical: 2 }}
             >
               <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
                 {t('cats.summary', { n: db.categories.length })}
               </Text>
-              <Text style={{ color: theme.muted, fontSize: 15, fontWeight: '900' }}>
-                {catsOpen ? '▴' : '▾'}
-              </Text>
+              <AppIcon name={catsOpen ? "chevron-up" : "chevron-down"} color={theme.muted} size={20} />
             </Pressable>
 
             {catsOpen ? (
@@ -2212,7 +2226,23 @@ export default function SettingsScreen() {
                   ]}
                 />
                 <Field label={t('cats.newName')} value={catName} onChangeText={setCatName} placeholder={t('cats.namePh')} />
-                <Field label={t('cats.emoji')} value={catEmoji} onChangeText={setCatEmoji} placeholder="☕" />
+                <Text style={[textStyle, { color: theme.text, fontSize: 14 }]}>{t('cats.chooseIcon')}</Text>
+                <View style={[rowStyle, { flexWrap:'wrap', gap:6 }]}>
+                  {([['🏷️','category.cat-other'], ['🍽️','category.cat-food'], ['🚗','category.cat-transport'],
+                    ['🏠','category.cat-home'], ['💊','category.cat-health'], ['🎓','category.cat-study'],
+                    ['🛒','category.cat-shopping'], ['☕','cats.coffeeIcon'], ['💼','category.cat-freelance'],
+                    ['⚡','category.cat-bills'], ['🎵','category.cat-fun']] as const).map(([symbol,key]) => {
+                    const chosen = !catEmoji.trim() && symbol === catSymbol;
+                    return <Pressable key={symbol} accessibilityRole="button" accessibilityLabel={t(key)}
+                      accessibilityState={{selected:chosen}} onPress={() => {setCatSymbol(symbol);setCatEmoji('');}}
+                      style={{ width:48,height:48,alignItems:'center',justifyContent:'center',borderRadius:12,
+                        backgroundColor:chosen ? theme.activeSurface : theme.cardAlt, borderWidth:1,
+                        borderColor:chosen ? theme.primary : theme.border }}>
+                      <AppIcon name={resolveAppIconName(symbol)} color={chosen ? theme.onActiveSurface ?? theme.primary : theme.muted} />
+                    </Pressable>;
+                  })}
+                </View>
+                <Field label={t('cats.emoji')} value={catEmoji} onChangeText={setCatEmoji} />
                 <Btn label={t('cats.add')} variant="soft" onPress={submitCategory} />
                 {catMsg ? (
                   <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{catMsg}</Text>
@@ -2223,6 +2253,11 @@ export default function SettingsScreen() {
 
           <SectionTitle>{t('backup2.title')}</SectionTitle>
           <Card form style={{ gap: 10 }}>
+            <View style={[rowStyle,{alignItems:'center',gap:10}]}>
+              <AppIcon name="archive" color={theme.primary} />
+              <Text style={[textStyle,{flex:1,fontSize:16,fontWeight:'600',color:theme.text}]}>{t('backup2.encryptedFile')}</Text>
+              <Text style={{color:theme.primary,backgroundColor:theme.cardAlt,paddingHorizontal:10,paddingVertical:5,borderRadius:8,writingDirection:'ltr'}}>.mfz</Text>
+            </View>
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {t('backup2.note')}
             </Text>
@@ -2269,13 +2304,13 @@ export default function SettingsScreen() {
             {/* إنشاء نسخة مشفّرة */}
             <Btn
               label={t('backup2.now')}
-              icon="🔐"
+              icon="lock-keyhole"
               disabled={backupBusy || restoreBusy}
               onPress={() => startBackup('save')}
             />
             <Btn
               label={t('backup2.share')}
-              icon="📤"
+              icon="share2"
               variant="soft"
               disabled={backupBusy || restoreBusy}
               onPress={() => void shareLastOrStart()}
@@ -2455,7 +2490,7 @@ export default function SettingsScreen() {
             */}
             <Btn
               label={t('backup2.restoreTitle')}
-              icon="📥"
+              icon="import"
               variant="soft"
               disabled={restoreBusy || folderBusy}
               onPress={() => openRestoreModal()}
@@ -2548,7 +2583,7 @@ export default function SettingsScreen() {
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{t('csv.hint')}</Text>
             <Btn
               label={t('settings.importCsv')}
-              icon="📥"
+              icon="import"
               variant="soft"
               onPress={() => router.push('/import-csv')}
             />
@@ -2568,7 +2603,7 @@ export default function SettingsScreen() {
             </Text>
             <Btn
               label={t('settings.usersSpaces.manage')}
-              icon="👥"
+              icon="users"
               variant="soft"
               onPress={() => router.push('/profiles')}
             />
@@ -2594,7 +2629,7 @@ export default function SettingsScreen() {
                 />
                 <Btn
                   label={t('users.add')}
-                  icon="➕"
+                  icon="plus"
                   variant="soft"
                   disabled={usersBusy || !newUserName.trim()}
                   onPress={() => void addDeviceUser()}
@@ -2652,7 +2687,7 @@ export default function SettingsScreen() {
 
             <Btn
               label={t('users.logout')}
-              icon="🚪"
+              icon="log-out"
               variant={usersAdmin ? 'ghost' : 'soft'}
               disabled={usersBusy}
               onPress={() => void logoutDeviceUser()}
@@ -2690,7 +2725,7 @@ export default function SettingsScreen() {
             ) : (
               <Btn
                 label={t('danger.wipeAll')}
-                icon="🗑️"
+                icon="trash2"
                 variant="danger"
                 onPress={() => setConfirmReset(true)}
               />
@@ -2702,7 +2737,7 @@ export default function SettingsScreen() {
           </SettingsGroupCard>
 
           <SettingsGroupCard
-            icon="ℹ️"
+            icon="info"
             title={t('settings.group.about')}
             summary={t('settings.group.aboutSummary')}
             expanded={settingsGroup === 'about'}
@@ -2720,7 +2755,7 @@ export default function SettingsScreen() {
           <SectionTitle>{t('settings.about.title')}</SectionTitle>
           <Card style={{ gap: 10 }}>
             <View style={{ ...rowStyle, alignItems: 'center', gap: 10 }}>
-              <Text style={{ fontSize: 22, textAlign: 'center', writingDirection: 'ltr' }}>🔐</Text>
+              <AppIcon name="lock-keyhole" color={theme.primary} size={20} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={{ color: theme.text, fontWeight: '900', fontSize: 16, textAlign: alignText, writingDirection: writingDir }}>
                   {t('home.title')}
@@ -2743,7 +2778,7 @@ export default function SettingsScreen() {
           <CollapsibleSection
             id="settings-advanced"
             title={t('settings.advanced.title')}
-            icon="🧪"
+            icon="activity"
             summary={t('settings.advanced.summary')}
             collapsed={!advancedOpen}
             onToggle={() => setAdvancedOpen((open) => !open)}
@@ -2827,6 +2862,7 @@ export default function SettingsScreen() {
             </>
           ) : null}
           </SettingsGroupCard>
+          </SettingsPanels>
 
           {/*
             نافذة الاسترجاع: حقل رمز النسخة + الاسترجاع + الاسترجاع من ملف خارجي
@@ -2963,7 +2999,7 @@ export default function SettingsScreen() {
         summary={exportPreview?.summary}
         hideAmounts={db.settings.hideAmounts === true}
         actionLabel={t('reportPreview.save')}
-        actionIcon="💾"
+        actionIcon="save"
         onShare={saveExportPreview}
         onClose={() => setExportPreview(null)}
       />

@@ -1,12 +1,46 @@
 # Changelog
 
-## [Unreleased] — Repository presentation · 2026-12-16
+## [4.1.0] — 2026-12-17 · «الحبر واليشم · Ink & Jade»
 
-- Rebuilt the README around v4.0.0 with complete Arabic then English sections, verified official download links and an explicit proprietary ownership notice.
-- Replaced old screenshot references in the README and landing page with clearly labelled Deep Teal / Royal Sapphire design illustrations. New emulator screenshots are still pending.
-- Added original dual-mode SVG brand and architecture assets. The recovery diagram distinguishes the independent MFZREC01 branch from database storage.
-- Redesigned the static landing page with local language/theme controls, responsive navigation, accessible focus states, privacy/deletion summaries and no external libraries.
-- Moved previous-release README descriptions into the historical archive below. Application code, plugins, workflows, version settings and crypto modules are outside this change.
+يقدم هذا الإصدار واجهة الحبر واليشم ومعاينة تفاعلية ببيانات وهمية. يمكن فتح الحسابات والحركات والتقارير مباشرة من صفحة المشروع. بقي رقم البناء `versionCode` **20**، ولم تتغيّر ملفات التشفير الثلاثة في جولة الاستعادة.
+
+- تحديث الرئيسية وصفوف الحسابات والديون والحركات والتفاصيل، وإعادة توزيع الأعمدة في التابلت.
+- توحيد اختيار التصنيفات والنماذج والدفعات والقوالب ورسائل التأكيد. إضافة عرض سجل سعر الصرف داخل البطاقة وتبديل العملتين.
+- توسيع حجب التفاصيل في المعاينة والتصنيفات والقوالب والأسعار، وإضافة اختبارات تصيير محلية ببيانات اصطناعية دون نشر المراجع الخاصة.
+
+### Added
+
+- **هوية «الحبر واليشم»:** أسطح حبرية داكنة وورقية فاتحة مع لمسة يشم، وبطاقة رصيد بموجات حبر مرسومة (٢٢ موجة)، وتدرّجات وحوافّ ونصوص من رموز التصميم وحدها في `src/theme/design-tokens.ts`.
+- **الخطوط المحلية:** `src/theme/local-fonts.ts` يسجّل `Plex` بأوزان 400/500/600/700 و`Inter` للأرقام ذات العرض الثابت و`Mono 500` للاسترداد، كلها من ملفات داخل `assets/fonts/` — **لا طلب شبكة ولا مزوّد خطوط خارجي**، وغلاف نص يمنع التثخين المصطنع للعربية.
+- **الأيقونات المتجهة:** `src/components/AppIcon.tsx` يحمل مسارات 24×24 بسماكة 1.75 من ورقة Lucide المعتمدة (رخصة ISC/MIT مضمّنة)، مع خريطة توافق للأيقونات التعبيرية القديمة حتى لا يُكسر أي مخزون قائم.
+- **نظام النوافذ:** `src/lib/modal-layers.ts` + `AppModal`/`KeyboardAwareModal` — نافذة واحدة تملك التأكيد والستارة، وإغلاق الأعلى قبل الأب، واستعادة التركيز، وحصر `Tab` على الويب، واحترام «تقليل الحركة».
+- **اختبارات عقود جديدة:** `ink-jade-layout.test.ts` · `modal-layers.test.ts` · `confirm-lifecycle.test.ts` · `whole-percentages.test.ts` · `v410-web-console-clean.test.ts`.
+
+### Changed
+
+- **٢٢ شاشة:** الرئيسية والحركات والحسابات والديون والتقارير والإعدادات والنماذج والترحيب والمساحات والاستيراد والمتكررة والأهداف والموازنات — ترويسات وإجراءات وملخصات موحّدة، و«أحدث حركات اليوم»، وتفاصيل العملات داخل نافذة محمية.
+- **٥٢ نافذة/ورقة:** أوراق سفلية وملء تام للحوارات، ونقل دمج الحسابات ودفعات الديون وإيداع/سحب الأهداف إلى أوراق محمية مرتبطة بإجراءات التأكيد القائمة.
+- **المحاسبة:** جمع الثروة يبقى `BigInt` في كل خطوة مع تقريب نصف-بعيداً-عن-الصفر، ونسب القطاعات صارت **أكبر البواقي** (`wholePercentages`) فتصل مجموعها إلى 100% بلا انزلاق، وإشارة صافي التقرير صريحة.
+- **الترجمات:** مزامنة كاملة عربي/إنجليزي للهوية الجديدة، وتنظيف النصوص من الرموز الزخرفية التي صارت أيقونات متجهة.
+
+### Fixed
+
+- **تحذير Console على الويب:** `Received false for a non-boolean attribute accessible`. السبب الجذري أن `react-native-svg` على الويب يبثّ بقية السمات على عنصر `<svg>` في DOM عبر `prepare()`، فكانت `accessible={false}` تصل إلى DOM. صارت `accessible={Platform.OS === 'web' ? undefined : false}` في `AppIcon` و`RoyalBalanceCard` مع `aria-hidden`، وبقاء `accessibilityElementsHidden` و`importantForAccessibility="no-hide-descendants"` على الحاوية — فلا يتغيّر سلوك TalkBack ولا تُضعَّف حماية «إخفاء المبالغ».
+- **إخفاء المبالغ في كل سطح جديد:** أيقونات الحركة وأنواعها وملاحظاتها وشرائح العملات وأشرطة الموازنات ونِسب الادخار مقيَّدة بالقناع نفسه، ويبقى شرط إثبات الحضور قبل أي تصدير غير مشفّر.
+- **التدوير وفقدان الحالة:** شجرة عرض واحدة عبر `MasterDetailView`، فالقائمة والتفاصيل لا تُفكَّك عند تغيير حدّ التقسيم، مع إبقاء حشوة أسفل الهاتف لشريط التنقل.
+- **الإيصال والتصدير:** مسار الإيصال يُنشئ من الحركة المحفوظة فقط، والكتابة والمشاركة من قرار صريح بعد المعاينة والحارس.
+
+### Repository and documentation
+
+- `README.md` و`docs/index.html` يعرضان **رسومين مزدوجين (فاتح/داكن)** بهوية الحبر واليشم، مع رابط بارز للمعاينة التفاعلية الحية `docs/demo.html`.
+- `docs/demo.html` **محلي 100%**: الخطوط والأنماط والسكربتات مضمّنة داخل الملف (`data:` URIs)، ولا `@import` ولا خطوط أو سكربتات أو صور من أي نطاق خارجي، ولا كوكي ولا تحليلات.
+- تستبعد حزمة النشر ملفات العمل والمراجعات المحلية. تتوفر [التجربة التفاعلية](https://qusaykhadour.github.io/mahfazati/demo.html) و[إشعارات حقوق الخطوط والأيقونات](assets/fonts/THIRD-PARTY-NOTICES.txt).
+
+### Release checks
+
+- `expo.version` = **4.1.0** و`android.versionCode` = **20** (`package.json` · `package-lock.json` · `app.json`)، وبوابة الوثائق تثبّت `versionCode` **20**.
+- `npx tsc --noEmit` ✓ · `npm run check:i18n` ✓ · `npm run check:docs` ✓ · `npm test` ✓ — التفاصيل في `docs/02-progress-log.md`.
+- لا `QR` ولا كاميرا، والملفات المجمّدة `src/lib/crypt.ts` و`src/lib/pin-crypto.ts` و`src/db/sqlite-crypto.ts` لم تُعدّل.
 
 ## [4.0.0] — 2026-12-16
 

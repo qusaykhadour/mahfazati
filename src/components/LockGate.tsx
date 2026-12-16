@@ -1,10 +1,14 @@
+import { LockAction } from './LockAction';
+import { AppIcon } from './AppIcon';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { usePathname } from 'expo-router';
 import { Btn, useAppLayout, useTheme } from './ui';
 import { BrandLogo } from './BrandLogo';
 import { UserGate } from './UserGate';
 import { UndoSnackbar } from './UndoSnackbar';
+import { ProtectedContent } from './ProtectedContent';
 import ForgotPinRecoveryScreen from './recovery/ForgotPinRecoveryScreen';
 import { applyRecoveredSpaceKeyAndPin, hasRecoveryKey } from '../security/recovery';
 import { getProfileScope } from '../lib/storage';
@@ -311,9 +315,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const manualOnlyRef = useRef(false);
   const appActiveRef = useRef(true);
 
-  // يعمل في كل تصيير (لا في تأثير): إذا تجاوزت التصييرات الحدّ داخل ثانيتين فهناك
-  // حلقة JS — نُوقف التلقائي ونعرض الزر اليدوي فقط. لا setState أثناء التصيير.
-  {
+  // Count committed frames only. Discarded renders must not schedule timers.
+  React.useLayoutEffect(() => {
     const now = Date.now();
     const times = renderTimesRef.current;
     times.push(now);
@@ -327,7 +330,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         trace('RENDER_STORM');
       }, 0);
     }
-  }
+  });
 
   useEffect(() => {
     tRef.current = t;
@@ -1257,9 +1260,23 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     setPin((prev) => prev.slice(0, -1));
   };
 
+  const lockFromRail = () => {
+    if (!enabled || locked || appCovered || isAuthenticatingRef.current) return;
+    autoTriggeredRef.current = true;
+    markSessionLocked();
+    clearUserSession();
+    void clearPersistedUnlock();
+    setPin('');
+    setPinMsg(null);
+    setRecoveryOpen(false);
+    setLocked(true);
+  };
+
   return (
     <View style={{ flex: 1 }}>
-      {children}
+      <LockAction.Provider value={enabled ? lockFromRail : null}>
+        <ProtectedContent covered={appCovered}>{children}</ProtectedContent>
+      </LockAction.Provider>
 
       {/* 👥 بوابة المستخدمين: طبقة مطلقة معتمة فوق المحتوى المركّب — لا تفكيك */}
       {showGate ? (
@@ -1300,7 +1317,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             elevation: 70,
           }}
         >
-          <BrandLogo size={56} />
+          <BrandLogo size={64} />
         </View>
       ) : null}
 
@@ -1313,15 +1330,13 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             right: 0,
             bottom: 0,
             backgroundColor: theme.bg,
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 14,
-            padding: 24,
             zIndex: 40,
             elevation: 40,
           }}
         >
-          <BrandLogo size={56} />
+          <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 12 }}>
+          <View style={{ width: '100%', maxWidth: 440, alignItems: 'center', gap: 12 }}>
+          <BrandLogo size={64} />
           <Text
             style={[
               layout.textStyle,
@@ -1350,7 +1365,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
               </Text>
               <Btn
                 label={t('lock.unlockBtn', { label })}
-                icon="🔐"
+                icon="lock-keyhole"
                 onPress={() => void attemptDeviceUnlock()}
                 disabled={checking}
               />
@@ -1363,7 +1378,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                 style={{
                   direction: 'ltr',
                   flexDirection: 'row',
-                  gap: 10,
+                  gap: 15,
                   alignItems: 'center',
                 }}
               >
@@ -1371,11 +1386,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                   <View
                     key={`dot-${index}`}
                     style={{
-                      width: 13,
-                      height: 13,
+                      width: 12,
+                      height: 12,
                       borderRadius: 999,
                       borderWidth: 1.5,
-                      borderColor: theme.primary,
+                      borderColor: index < pin.length ? theme.primary : theme.muted,
                       backgroundColor: index < pin.length ? theme.primary : 'transparent',
                     }}
                   />
@@ -1404,7 +1419,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                 {PAD_ROWS.map((row) => (
                   <View
                     key={`pad-${row.join('')}`}
-                    style={{ direction: 'ltr', flexDirection: 'row', gap: 12 }}
+                    style={{ direction: 'ltr', flexDirection: 'row', gap: 16 }}
                   >
                     {row.map((key) => {
                       const blank = key === '';
@@ -1418,10 +1433,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                           }}
                           disabled={blank || padDisabled}
                           accessibilityRole={blank ? undefined : 'button'}
+                          accessibilityLabel={isBackspace ? backspaceLabel : key}
                           style={{
-                            width: 64,
-                            height: 50,
-                            borderRadius: 16,
+                            width: 76,
+                            height: 60,
+                            borderRadius: 19,
                             alignItems: 'center',
                             justifyContent: 'center',
                             backgroundColor: blank ? 'transparent' : theme.card,
@@ -1431,19 +1447,10 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                             opacity: blank ? 0 : padDisabled ? 0.45 : 1,
                           }}
                         >
-                          <Text
-                            style={[
-                              layout.textStyle,
-                              {
-                                color: theme.text,
-                                fontSize: isBackspace ? 19 : 22,
-                                fontWeight: '800',
-                                textAlign: 'center',
-                              },
-                            ]}
-                          >
-                            {isBackspace ? backspaceLabel : key}
-                          </Text>
+                          {isBackspace ? <AppIcon name="delete" size={22} color={theme.text} /> : (
+                            <Text style={{ color: theme.text, fontSize: 26, fontWeight: '500',
+                              fontVariant: ['tabular-nums'], textAlign: 'center' }}>{key}</Text>
+                          )}
                         </Pressable>
                       );
                     })}
@@ -1453,7 +1460,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
 
               <Btn
                 label={t('lock.pinUnlock')}
-                icon="🔐"
+                icon="lock-keyhole"
                 onPress={() => void submitPin()}
                 disabled={padDisabled || pin.length < PIN_MIN_LENGTH}
                 small
@@ -1464,6 +1471,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
               {lockAvailability.biometricOffered ? (
                 <Btn
                   label={t('lock.pinUseBiometric', { label })}
+                  icon="fingerprint"
                   variant="soft"
                   onPress={() => void attemptUnlock()}
                   disabled={checking || pinBusy}
@@ -1477,7 +1485,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                   (بعد الدخول برمز PIN الذي يتذكّره). لا يُفتح شيء تلقائياً. */}
               <Btn
                 label={t('lock.recoveryForgot')}
-                icon="🗝️"
+                icon="key-round"
                 variant="ghost"
                 onPress={openRecovery}
                 disabled={pinBusy || checking}
@@ -1498,7 +1506,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
               {profileCount > 1 ? (
                 <Btn
                   label={t('profiles.switch')}
-                  icon="👥"
+                  icon="users"
                   variant="ghost"
                   onPress={() => {
                     // فشل رفع العلم لا يحبس المستخدم: تبقى شاشة الرمز قائمة كما هي
@@ -1529,7 +1537,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
               {/* زر الفتح اليدوي متاح دائماً — معطّل فقط أثناء نافذة قائمة (منع النوافذ المتداخلة) */}
               <Btn
                 label={t('lock.unlockBtn', { label })}
-                icon="🔐"
+                icon="lock-keyhole"
                 onPress={() => void attemptUnlock()}
                 disabled={checking}
               />
@@ -1544,6 +1552,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
           >
             {t('lock.note')}
           </Text>
+          </View>
+          </ScrollView>
         </View>
       ) : null}
 

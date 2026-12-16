@@ -22,7 +22,10 @@
  * الضيقة كي لا يصغر أي هدف تحت الإصبع.
  */
 import React from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Modal } from './AppModal';
+import { Text } from './AppText';
+import { AppIcon, type AppIconName } from './AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
@@ -45,7 +48,7 @@ import {
   type CalendarMode,
   type DateParts,
 } from '../lib/date-time';
-import { borderWidth, radius, spacing, touch } from '../theme/design-tokens';
+import { borderWidth, confirmDialog, getCalendarGeometry, radius, spacing, touch } from '../theme/design-tokens';
 
 export interface UnifiedDateTimePickerProps {
   /** `datetime` للحركات المالية، `date` لمواعيد استحقاق الديون */
@@ -77,9 +80,11 @@ export function UnifiedDateTimePicker({
   onClear,
 }: UnifiedDateTimePickerProps): React.JSX.Element {
   const theme = useTheme();
-  const { rowStyle, textStyle } = useAppLayout();
+  const { rowStyle, textStyle, isRTL } = useAppLayout();
   const { t, locale } = useI18n();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const calendar = getCalendarGeometry(width - insets.left - insets.right);
 
   const parsed = React.useMemo(() => parseISODateTime(value), [value]);
   const [open, setOpen] = React.useState(false);
@@ -134,7 +139,8 @@ export function UnifiedDateTimePicker({
   const stepButton = (
     labelText: string,
     onPress: () => void,
-    accessibilityLabel: string
+    accessibilityLabel: string,
+    icon?: AppIconName
   ) => (
     <Pressable
       onPress={onPress}
@@ -152,9 +158,9 @@ export function UnifiedDateTimePicker({
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <Text style={[textStyle, { color: theme.text, fontSize: 20, fontWeight: '900' }]}>
+      {icon ? <AppIcon name={icon} color={theme.text} size={22} /> : labelText.length === 1 ? <AppIcon name={labelText === '+' ? 'plus' : 'minus'} color={theme.text} size={21} /> : <Text style={[textStyle, { color: theme.text, fontSize: 20, fontWeight: '900' }]}>
         {labelText}
-      </Text>
+      </Text>}
     </Pressable>
   );
 
@@ -189,7 +195,7 @@ export function UnifiedDateTimePicker({
           },
         ]}
       >
-        <Text style={{ fontSize: 15 }}>🗓️</Text>
+        <AppIcon name="calendar" color={theme.muted} />
         <Text
           style={[
             textStyle,
@@ -226,10 +232,11 @@ export function UnifiedDateTimePicker({
         <View
           style={{
             flex: 1,
-            backgroundColor: 'rgba(0,0,0,0.55)',
+            backgroundColor: confirmDialog[theme.name === 'light' ? 'light' : 'dark'].scrim,
             justifyContent: 'center',
             alignItems: 'center',
-            padding: spacing[4],
+            paddingLeft: calendar.outerPadding + insets.left,
+            paddingRight: calendar.outerPadding + insets.right,
             paddingTop: insets.top + spacing[4],
             paddingBottom: insets.bottom + spacing[4],
           }}
@@ -250,8 +257,8 @@ export function UnifiedDateTimePicker({
               backgroundColor: theme.card,
               borderRadius: radius.modal,
               borderWidth: borderWidth.selected,
-              borderColor: theme.gold,
-              padding: spacing[4],
+              borderColor: theme.primary,
+              padding: calendar.innerPadding,
               gap: spacing[3],
             }}
           >
@@ -279,7 +286,7 @@ export function UnifiedDateTimePicker({
                   opacity: pressed ? 0.7 : 1,
                 })}
               >
-                <Text style={{ color: theme.text, fontSize: 16, fontWeight: '900' }}>✕</Text>
+                <AppIcon name="close" color={theme.text} size={22} />
               </Pressable>
             </View>
 
@@ -290,7 +297,7 @@ export function UnifiedDateTimePicker({
             >
               {/* التنقل: سنة أقدم ← الشهر ← سنة أحدث، مع شرائح سنوات سريعة */}
               <View style={[rowStyle, { alignItems: 'center', gap: spacing[2] }]}>
-                {stepButton('‹', () => setView(shiftMonth(view, -1)), t('datePicker.prevMonth'))}
+                {stepButton('', () => setView(shiftMonth(view, -1)), t('datePicker.prevMonth'), isRTL ? 'chevron-right' : 'chevron-left')}
                 <Text
                   style={[
                     textStyle,
@@ -307,7 +314,7 @@ export function UnifiedDateTimePicker({
                 >
                   {monthName}
                 </Text>
-                {stepButton('›', () => setView(shiftMonth(view, 1)), t('datePicker.nextMonth'))}
+                {stepButton('', () => setView(shiftMonth(view, 1)), t('datePicker.nextMonth'), isRTL ? 'chevron-left' : 'chevron-right')}
               </View>
 
               {/* شرائح السنوات: 2026 · 2027 · 2028 ... بضغطة واحدة */}
@@ -334,8 +341,8 @@ export function UnifiedDateTimePicker({
                           justifyContent: 'center',
                           borderRadius: radius.pill,
                           borderWidth: borderWidth.selected,
-                          borderColor: active ? theme.gold : theme.cardBorder ?? theme.border,
-                          backgroundColor: active ? theme.goldSoft : theme.cardAlt,
+                          borderColor: active ? theme.primary : theme.cardBorder ?? theme.border,
+                          backgroundColor: active ? theme.primarySoft : theme.cardAlt,
                         }}
                       >
                         <Text
@@ -356,6 +363,8 @@ export function UnifiedDateTimePicker({
                 </View>
               </ScrollView>
 
+              <ScrollView horizontal showsHorizontalScrollIndicator={calendar.needsHorizontalScroll}>
+              <View style={{ width: calendar.gridWidth, gap: spacing[3] }}>
               {/* أسماء الأيام — ثابتة (الأحد أولاً) في اللغتين */}
               <View style={[rowStyle, { flexWrap: 'wrap' }]}>
                 {header.map((day) => (
@@ -378,7 +387,7 @@ export function UnifiedDateTimePicker({
                   return (
                     <View
                       key={cell.key ?? `empty-${index}`}
-                      style={{ width: `${100 / 7}%`, padding: 2 }}
+                      style={{ width: `${100 / 7}%` }}
                     >
                       <Pressable
                         onPress={() => pickDay(cell.key)}
@@ -393,7 +402,7 @@ export function UnifiedDateTimePicker({
                           borderRadius: radius.button,
                           borderWidth: isSelected ? borderWidth.selected : 1,
                           borderColor: isSelected
-                            ? theme.gold
+                            ? theme.primary
                             : theme.cardBorder ?? theme.border,
                           backgroundColor: isSelected
                             ? theme.primary
@@ -419,13 +428,16 @@ export function UnifiedDateTimePicker({
                 })}
               </View>
 
+              </View>
+              </ScrollView>
+
               {/* الوقت — وضع الحركات المالية فقط */}
               {mode === 'datetime' ? (
                 <View style={{ gap: spacing[2] }}>
                   <Text style={[textStyle, { color: theme.muted, fontSize: 12, fontWeight: '800' }]}>
                     {t('datePicker.time')}
                   </Text>
-                  <View style={[rowStyle, { alignItems: 'center', gap: spacing[2] }]}>
+                  <View style={[rowStyle, { alignItems: 'center', flexWrap: 'wrap', gap: spacing[2] }]}>
                     <Text style={[textStyle, { color: theme.muted, fontSize: 11.5, width: 46 }]}>
                       {t('datePicker.hour')}
                     </Text>
@@ -437,7 +449,7 @@ export function UnifiedDateTimePicker({
                           color: theme.text,
                           fontSize: 18,
                           fontWeight: '900',
-                          minWidth: 44,
+                          minWidth: touch.min,
                           textAlign: 'center',
                           fontVariant: ['tabular-nums'],
                         },
@@ -460,7 +472,7 @@ export function UnifiedDateTimePicker({
                           color: theme.text,
                           fontSize: 18,
                           fontWeight: '900',
-                          minWidth: 44,
+                          minWidth: touch.min,
                           textAlign: 'center',
                           fontVariant: ['tabular-nums'],
                         },
@@ -500,13 +512,13 @@ export function UnifiedDateTimePicker({
                     gap: spacing[2],
                     borderRadius: radius.button,
                     borderWidth: borderWidth.selected,
-                    borderColor: theme.gold,
-                    backgroundColor: theme.goldSoft,
+                    borderColor: theme.primary,
+                    backgroundColor: theme.primarySoft,
                     opacity: pressed ? 0.8 : 1,
                   },
                 ]}
               >
-                <Text style={{ fontSize: 15 }}>⚡</Text>
+                <AppIcon name="zap" color={theme.primary} size={20} />
                 <Text style={[textStyle, { color: theme.text, fontSize: 14, fontWeight: '900' }]}>
                   {mode === 'datetime' ? t('datePicker.now') : t('datePicker.today')}
                 </Text>
@@ -566,7 +578,7 @@ export function UnifiedDateTimePicker({
                     borderRadius: radius.button,
                     backgroundColor: theme.primary,
                     borderWidth: borderWidth.selected,
-                    borderColor: theme.gold,
+                    borderColor: theme.primary,
                   }}
                 >
                   <Text style={[textStyle, { color: theme.onPrimary, fontSize: 13.5, fontWeight: '900' }]}>

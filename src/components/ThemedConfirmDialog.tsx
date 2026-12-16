@@ -21,7 +21,8 @@
  * `useAppLayout()` وحده. النافذة تستخدم `Modal` من RN — لا تبعية جديدة.
  */
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
@@ -32,8 +33,12 @@ import {
   type ConfirmRequest,
 } from '../lib/confirm-queue';
 import { borderWidth, confirmDialog, radius, spacing, touch } from '../theme/design-tokens';
+import { getTopModalLayer, subscribeModalLayers } from '../lib/modal-layers';
+import { useDialogFocus } from './useDialogFocus';
+import { usePrivacyCoverVisible } from './PrivacyOverlay';
+import { AppIcon, resolveAppIconName } from './AppIcon';
 
-export function ThemedConfirmDialogHost(): React.JSX.Element | null {
+export function ThemedConfirmDialogHost({ layerId = 'root' }: { layerId?: string }): React.JSX.Element | null {
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
   const { t } = useI18n();
@@ -55,7 +60,15 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
     return subscribeConfirmQueue(sync);
   }, []);
 
-  if (!request) return null;
+  const topLayer = React.useSyncExternalStore(subscribeModalLayers, getTopModalLayer, getTopModalLayer);
+  const covered = usePrivacyCoverVisible();
+  const ownsRequest = !!request && topLayer === layerId;
+  const active = ownsRequest && !covered;
+  const focusRef = useDialogFocus(active, () => {
+    const current = currentConfirmRequest();
+    if (current?.dismissId != null) resolveConfirmRequest(current.dismissId);
+  }, layerId === 'root', ownsRequest ? request?.id ?? false : false);
+  if (!request || !active) return null;
   const requestId = request.id;
   const dismissible = request.dismissId !== null && request.dismissId !== undefined;
   const close = () => resolveConfirmRequest(dismissible ? request.dismissId ?? null : null);
@@ -92,15 +105,16 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
         />
         <View
+          ref={focusRef}
+          accessibilityViewIsModal
           style={{
             width: '100%',
-            maxWidth: 540,
+            maxWidth: 440,
             alignSelf: 'center',
             maxHeight: '100%',
             backgroundColor: scheme.surface,
             borderRadius: radius.modal,
-            borderWidth: borderWidth.selected,
-            // تحذير أحمر، وعادي ذهبي — الإطار وحده يفرّق بين الحالتين
+            borderWidth: borderWidth.default,
             borderColor: request.danger ? scheme.borderDanger : scheme.border,
           }}
         >
@@ -110,15 +124,15 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
             contentContainerStyle={{ padding: spacing[4], paddingBottom: 32, gap: spacing[3] }}
           >
           <View style={[rowStyle, { alignItems: 'center', gap: spacing[2] }]}>
-            <Text style={{ fontSize: 22 }}>{request.icon ?? '⚠️'}</Text>
+            <AppIcon name={resolveAppIconName(request.icon ?? (request.danger ? 'triangle-alert' : 'info'))} color={request.danger ? scheme.danger : scheme.primary} />
             <Text
               style={[
                 textStyle,
                 {
                   flex: 1,
                   color: request.danger ? scheme.danger : scheme.text,
-                  fontSize: 16,
-                  fontWeight: '900',
+                  fontSize: 18,
+                  fontWeight: '600',
                 },
               ]}
             >
@@ -126,7 +140,7 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
             </Text>
           </View>
 
-          <Text style={[textStyle, { color: scheme.text, fontSize: 13.5, lineHeight: 21 }]}>
+          <Text accessibilityLiveRegion="polite" style={[textStyle, { color: scheme.text, fontSize: 14, lineHeight: 22 }]}>
             {request.message}
           </Text>
 
@@ -148,7 +162,7 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
                       justifyContent: 'center',
                       paddingHorizontal: spacing[4],
                       borderRadius: radius.button,
-                      borderWidth: borderWidth.selected,
+                      borderWidth: borderWidth.default,
                       borderColor: danger ? scheme.borderDanger : scheme.border,
                       backgroundColor: danger
                         ? scheme.dangerSurface
@@ -169,7 +183,7 @@ export function ThemedConfirmDialogHost(): React.JSX.Element | null {
                             ? scheme.text
                             : scheme.onPrimary,
                         fontSize: 14,
-                        fontWeight: '900',
+                        fontWeight: '600',
                         textAlign: 'center',
                       },
                     ]}

@@ -1,5 +1,7 @@
+import { AppIcon } from './AppIcon';
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './AppText';
 import { useAppLayout, useTheme, Btn } from './ui';
 import { useI18n } from '../lib/i18n';
 import { trace } from '../lib/lock-trace';
@@ -26,19 +28,18 @@ export class RootErrorBoundary extends React.Component<
     return { error };
   }
 
-  componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('RootErrorBoundary:', error, info.componentStack);
+  componentDidCatch() {
     // تشخيص: أي انهيار في الشجرة يُسجّل في سجل بوابة القفل — لتمييزه عن إعادة تشغيل النظام
     trace('ERROR_BOUNDARY');
   }
 
   render() {
     if (!this.state.error) return this.props.children;
-    return <FallbackView error={this.state.error} onRetry={() => this.setState({ error: null })} />;
+    return <FallbackView onRetry={() => this.setState({ error: null })} />;
   }
 }
 
-function FallbackView({ error, onRetry }: { error: Error; onRetry: () => void }) {
+function FallbackView({ onRetry }: { onRetry: () => void }) {
   const theme = useTheme();
   const { t } = useI18n();
   const layout = useAppLayout();
@@ -55,14 +56,14 @@ function FallbackView({ error, onRetry }: { error: Error; onRetry: () => void })
         padding: 24,
       }}
     >
-      <Text style={[{ color: theme.text, fontSize: 20, fontWeight: '800' }, centered]}>
+      <AppIcon name="circle-alert" size={40} color={theme.expense} />
+      <Text style={[{ color: theme.text, fontSize: 22, fontWeight: '600' }, centered]}>
         {t('errors.boundaryTitle')}
       </Text>
       <Text style={[{ color: theme.muted, fontSize: 13.5, lineHeight: 22 }, centered]}>
         {t('errors.boundaryBody')}
       </Text>
-      <Btn label={t('errors.retry')} onPress={onRetry} />
-      <Text style={[{ color: theme.muted, fontSize: 10.5 }, centered]}>{error.message}</Text>
+      <Btn icon="refresh-cw" label={t('errors.retry')} onPress={onRetry} />
     </View>
   );
 }

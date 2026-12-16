@@ -1,16 +1,19 @@
+import { inkScrim, tilePalette } from '../theme/design-tokens';
+import { AppIcon } from './AppIcon';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React from 'react';
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
-  Text,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
+import { Text } from './AppText';
+import { Modal } from './AppModal';
 
 /**
  * نافذة منبثقة آمنة مع لوحة المفاتيح.
@@ -36,6 +39,7 @@ import { useI18n } from '../lib/i18n';
 
 export interface KeyboardAwareModalProps {
   visible: boolean;
+  presentation?: 'dialog' | 'sheet' | 'full' | 'form';
   onClose: () => void;
   title?: string;
   children: React.ReactNode;
@@ -46,7 +50,6 @@ export interface KeyboardAwareModalProps {
 export function ModalCloseButton({ onClose }: { onClose: () => void }): React.JSX.Element {
   const theme = useTheme();
   const { t } = useI18n();
-  const layout = useAppLayout();
   return (
     <Pressable
       onPress={onClose}
@@ -54,33 +57,18 @@ export function ModalCloseButton({ onClose }: { onClose: () => void }): React.JS
       accessibilityRole="button"
       accessibilityLabel={t('common.close')}
       style={{
-        width: 34,
-        height: 34,
-        borderRadius: 999,
-        backgroundColor: theme.cardAlt,
-        borderWidth: 1,
-        borderColor: theme.border,
-        alignItems: 'center',
+        width: 48, height: 48, alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <Text
-        style={{
-          color: theme.text,
-          fontSize: 14,
-          fontWeight: '800',
-          textAlign: 'center',
-          writingDirection: layout.writingDirection,
-        }}
-      >
-        ✕
-      </Text>
+      <AppIcon name="close" color={theme.text} size={20} />
     </Pressable>
   );
 }
 
 export function KeyboardAwareModal({
   visible,
+  presentation = 'form',
   onClose,
   title,
   children,
@@ -89,7 +77,10 @@ export function KeyboardAwareModal({
   const theme = useTheme();
   const layout = useAppLayout();
   const { t } = useI18n();
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const sheet = width < 600 && presentation === 'sheet';
+  const full = width < 600 && presentation === 'full';
 
   if (!visible) return null;
 
@@ -101,7 +92,7 @@ export function KeyboardAwareModal({
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <View style={{ flex: 1, direction: layout.dir, backgroundColor: 'rgba(0, 0, 0, 0.55)' }}>
+      <View style={{ flex: 1, direction: layout.dir, backgroundColor: inkScrim }}>
         {/* خلفية معتمة: نقرة واحدة خارج البطاقة تُغلق — التسمية من i18n لا نصّ صلب */}
         <Pressable
           style={{ flex: 1 }}
@@ -118,38 +109,43 @@ export function KeyboardAwareModal({
             bottom: 0,
             left: 0,
             right: 0,
-            justifyContent: 'center',
-            paddingHorizontal: 16,
-            paddingVertical: 24,
+            justifyContent: sheet ? 'flex-end' : 'center',
+            paddingHorizontal: sheet || full ? 0 : 18,
+            paddingVertical: sheet || full ? 0 : 16,
           }}
         >
           <View
             style={{
               direction: layout.dir,
               width: '100%',
-              maxWidth: 540,
+              maxWidth: presentation === 'dialog' ? 440 : presentation === 'full' ? 600 : 540,
               alignSelf: 'center',
-              maxHeight: height * 0.9,
+              maxHeight: full ? '100%' : height * (sheet ? 0.9 : 0.94),
+              height: full ? '100%' : undefined,
+              paddingTop: full ? insets.top : 0,
+              paddingBottom: sheet || full ? insets.bottom : 0,
               backgroundColor: theme.card,
-              borderRadius: 22,
+              borderRadius: sheet || full ? 0 : 20,
+              borderTopLeftRadius: full ? 0 : sheet ? 24 : 20,
+              borderTopRightRadius: full ? 0 : sheet ? 24 : 20,
               borderWidth: 1,
               borderColor: theme.border,
               overflow: 'hidden',
               shadowColor: theme.shadow,
               shadowOffset: { width: 0, height: 10 },
-              shadowOpacity: 1,
+              shadowOpacity: 0.18,
               shadowRadius: 24,
               elevation: 8,
             }}
           >
+            {sheet && <View style={{ width: 38, height: 4, marginTop: 10, borderRadius: 2, alignSelf: 'center', backgroundColor: tilePalette[theme.name].control }} />}
             {/* الترويسة: العنوان على جهة البداية + زر إغلاق ✕ على الجهة المقابلة */}
             <View
               style={{
                 ...layout.rowStyle,
                 alignItems: 'center',
-                gap: 10,
-                paddingHorizontal: 16,
-                paddingVertical: 14,
+                gap: 6, minHeight: 64,
+                paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8,
                 borderBottomWidth: 1,
                 borderBottomColor: theme.border,
                 backgroundColor: theme.card,
@@ -160,8 +156,8 @@ export function KeyboardAwareModal({
                 style={{
                   flex: 1,
                   color: theme.text,
-                  fontSize: 16.5,
-                  fontWeight: '900',
+                  fontSize: 22,
+                  fontWeight: '600',
                   ...layout.textStyle,
                 }}
               >
@@ -177,7 +173,7 @@ export function KeyboardAwareModal({
               style={{ flexShrink: 1 }}
               // اتجاه المحتوى المُمرَّر صريح أيضاً: `ScrollView` يُصيَّر داخل شجرة
               // Modal منفصلة، فلا يفترض وراثة اتجاه من الجذر خارجها.
-              contentContainerStyle={{ direction: layout.dir, padding: 16, paddingBottom: 32, gap: 12 }}
+              contentContainerStyle={{ direction: layout.dir, paddingHorizontal: 20, paddingVertical: 19, gap: 14 }}
             >
               {children}
             </ScrollView>
@@ -188,9 +184,9 @@ export function KeyboardAwareModal({
                   ...layout.rowStyle,
                   flexWrap: 'wrap',
                   alignItems: 'center',
-                  paddingHorizontal: 16,
-                  paddingVertical: 12,
-                  gap: 8,
+                  paddingHorizontal: 18,
+                  paddingTop: 13, paddingBottom: 17,
+                  gap: 10,
                   borderTopWidth: 1,
                   borderTopColor: theme.border,
                   backgroundColor: theme.card,

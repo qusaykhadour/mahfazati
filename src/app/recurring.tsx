@@ -1,6 +1,13 @@
+import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
+import { requestConfirm } from '../lib/confirm-queue';
+import { subscribeAppLocked } from '../lib/lock-signal';
+import { AppIcon } from '../components/AppIcon';
 import React, { useMemo, useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
+import { Text } from '../components/AppText';
 import {
+  AddButton,
+  Chip,
   Btn,
   Card,
   Field,
@@ -51,16 +58,18 @@ export default function RecurringScreen() {
   const [dayOfMonth, setDayOfMonth] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [editorOpen, setEditorOpen] = useState(false);
+  React.useEffect(() => subscribeAppLocked(() => setEditorOpen(false)), []);
 
   const rules = db.recurring;
   const activeAccounts = db.accounts.filter((a) => !a.archived);
 
   /** اقتراح بضغطة واحدة من السجل: أعلى مصروف/دخل متكرر بالاسم المماثل خلال ٣ أشهر */
+  const [cutoff] = useState(() => Date.now() - 90 * 24 * 60 * 60 * 1000);
   const suggestions = useMemo(() => {
-    const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
     const stats = new Map<string, { kind: 'expense' | 'income'; amount: number; currency: Currency; accountId: string; categoryId?: string; note?: string; count: number; label: string }>();
     for (const tx of db.txs) {
-      if (new Date(tx.date).getTime() < cutoff) continue;
+      if (tx.kind === 'transfer' || new Date(tx.date).getTime() < cutoff) continue;
       const label = (tx.note ?? '').trim() || categoryById(db, tx.categoryId)?.name || '';
       if (!label) continue;
       if (!db.accounts.some((account) => account.id === tx.accountId && !account.archived)) continue;
@@ -69,7 +78,7 @@ export default function RecurringScreen() {
       stats.set(k, { kind: tx.kind as 'expense' | 'income', amount: tx.amount, currency: tx.currency, accountId: tx.accountId, categoryId: tx.categoryId, note: tx.note, count: (prev?.count ?? 0) + 1, label });
     }
     return [...stats.values()].filter((s) => s.count >= 2).sort((a, b) => b.count - a.count).slice(0, 4);
-  }, [db.accounts, db.categories, db.txs]);
+  }, [db.accounts, db.categories, db.txs, cutoff]);
 
   const save = () => {
     setError('');
@@ -97,6 +106,7 @@ export default function RecurringScreen() {
       dayOfMonth: day,
       note: note.trim() || undefined,
     });
+    setEditorOpen(false); setCategoryId(undefined);
     setName(''); setAmount(''); setDayOfMonth(''); setNote('');
   };
 
@@ -104,8 +114,7 @@ export default function RecurringScreen() {
 
   /** زر أيقوني مرئي (خلفية + إطار) — بدل «✕» العاري السابق، وبهدف لمس 40dp */
   const iconButton = {
-    width: 40,
-    height: 40,
+    width: 48, height: 48,
     borderRadius: 999,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -126,9 +135,9 @@ export default function RecurringScreen() {
               gap: 14,
             }}
           >
-            <Header title={t('recurring.title')} subtitle={t('recurring.subtitle')} />
+            <Header title={t('recurring.title')} right={<AddButton label={t('recurring.addTitle')} onPress={() => setEditorOpen(true)} />} />
 
-            {suggestions.length > 0 ? (
+            {!db.settings.hideAmounts && suggestions.length > 0 ? (
               <>
                 <SectionTitle>{t('recurring.suggestions')}</SectionTitle>
                 <View style={[rowStyle, { flexWrap: 'wrap', gap: 14 }]}>
@@ -138,7 +147,7 @@ export default function RecurringScreen() {
                       style={{ flexGrow: 1, flexBasis: twoColumns ? '47%' : '100%', minWidth: 0 }}
                     >
                       <View style={[rowStyle, { alignItems: 'center', gap: 8 }]}>
-                        <Text style={{ fontSize: 15 }}>{s.kind === 'income' ? '➕' : '➖'}</Text>
+                        <AppIcon name={s.kind === 'income' ? 'arrow-down-left' : 'arrow-up-right'} color={theme.primary} size={20} />
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <Text
                             style={[{ color: theme.text, fontWeight: '700', fontSize: 13 }, textStyle]}
@@ -211,7 +220,7 @@ export default function RecurringScreen() {
                     style={{ flexGrow: 1, flexBasis: twoColumns ? '47%' : '100%', minWidth: 0 }}
                   >
                     <View style={[rowStyle, { alignItems: 'center', gap: 8 }]}>
-                      <Text style={{ fontSize: 15 }}>{r.kind === 'income' ? '➕' : '➖'}</Text>
+                      <AppIcon name={r.kind === 'income' ? 'arrow-down-left' : 'arrow-up-right'} color={theme.primary} size={20} />
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text
                           style={[{ color: theme.text, fontWeight: '800', fontSize: 13.5 }, textStyle]}
@@ -253,13 +262,17 @@ export default function RecurringScreen() {
                         </Text>
                       </Pressable>
                       <Pressable
-                        onPress={() => removeRecurring(r.id)}
+                        onPress={async () => {
+                          const accepted = await requestConfirm({title:t('common.delete'),danger:true,icon:'trash2',
+                            message:t('recurring.deletePrompt',{name:r.name}),confirmLabel:t('common.delete'),cancelLabel:t('common.cancel')});
+                          if (accepted) removeRecurring(r.id);
+                        }}
                         hitSlop={10}
                         accessibilityRole="button"
                         accessibilityLabel={t('common.delete')}
                         style={iconButton}
                       >
-                        <Text style={[{ color: theme.muted, fontSize: 15 }, textStyle, { textAlign: 'center' }]}>✕</Text>
+                        <AppIcon name="close" color={theme.primary} size={20} />
                       </Pressable>
                     </View>
                   </Card>
@@ -267,13 +280,13 @@ export default function RecurringScreen() {
               </View>
             )}
 
-            <SectionTitle>{t('recurring.addTitle')}</SectionTitle>
-            <Card form>
+            {editorOpen && <KeyboardAwareModal visible presentation="sheet"
+              title={t('recurring.addTitle')} onClose={() => setEditorOpen(false)}>
               <View style={[rowStyle, { gap: 6, marginBottom: 10 }]}>
                 {(['expense', 'income'] as const).map((k) => (
                   <Pressable
                     key={k}
-                    onPress={() => setKind(k)}
+                    onPress={() => { setKind(k); setCategoryId(undefined); }}
                     accessibilityRole="button"
                     accessibilityState={{ selected: kind === k }}
                     style={{
@@ -360,6 +373,13 @@ export default function RecurringScreen() {
                   </Pressable>
                 ))}
               </View>
+              <Text style={[textStyle,{color:theme.muted,fontSize:13}]}>{t('tx.category')}</Text>
+              <View style={[rowStyle,{flexWrap:'wrap',gap:6}]}>
+                {db.categories.filter(c=>c.kind===kind).map(c=><Chip key={c.id}
+                  label={shownName(c.id,c.name,locale)} active={categoryId===c.id}
+                  onPress={()=>setCategoryId(categoryId===c.id?undefined:c.id)} />)}
+              </View>
+              <Field label={t('tx.note')} value={note} onChangeText={setNote} />
               <Field label={t('recurring.dayOptional')} value={dayOfMonth} onChangeText={setDayOfMonth} keyboardType="number-pad" placeholder="1-31" />
               <Text style={[{ color: theme.muted, fontSize: 11.5, marginBottom: 8 }, textStyle]}>
                 {t('recurring.dayNote')}
@@ -368,7 +388,7 @@ export default function RecurringScreen() {
                 <Text style={[{ color: theme.expense, fontSize: 12.5 }, textStyle]}>{error}</Text>
               ) : null}
               <Btn label={t('recurring.save')} onPress={save} />
-            </Card>
+            </KeyboardAwareModal>}
           </View>
         </Screen>
         <TabBar />

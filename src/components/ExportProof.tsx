@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppIcon } from './AppIcon';
+import { Modal } from './AppModal';
+import { Text } from './AppText';
 import { authenticate, checkBiometric, type BiometricStatus } from '../lib/security';
 import {
   getPinAttemptState,
@@ -97,21 +100,42 @@ export function ExportProofHost(): React.ReactElement | null {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const notify = (next: PendingRequest | null) => setReq(next);
+    const notify = (next: PendingRequest | null) => {
+      setPin('');
+      setMessage('');
+      setBusy(false);
+      setPinSet(false);
+      setBiometric(null);
+      setReq(next);
+    };
     subscribers.add(notify);
     return () => {
       subscribers.delete(notify);
     };
   }, []);
 
+  const runBiometric = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const ok = await authenticate(t('export.guardBioPrompt'));
+      if (ok) {
+        await resetPinFailures();
+        setMessage('');
+        settle(true);
+        return;
+      }
+      setMessage(t('export.guardDenied'));
+    } catch {
+      setMessage(t('export.guardDenied'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // عند فتح النافذة: هل يوجد رمز؟ هل البصمة متاحة؟ وهل الحساب مقفل الآن؟
   useEffect(() => {
-    if (!req) {
-      setPin('');
-      setMessage('');
-      setBusy(false);
-      return;
-    }
+    if (!req) return;
     let alive = true;
     (async () => {
       try {
@@ -169,25 +193,6 @@ export function ExportProofHost(): React.ReactElement | null {
     }
   };
 
-  const runBiometric = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const ok = await authenticate(t('export.guardBioPrompt'));
-      if (ok) {
-        await resetPinFailures();
-        setMessage('');
-        settle(true);
-        return;
-      }
-      setMessage(t('export.guardDenied'));
-    } catch {
-      setMessage(t('export.guardDenied'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   if (!req) return null;
 
   const bioReady = !!biometric?.available && !!biometric?.enrolled;
@@ -214,6 +219,7 @@ export function ExportProofHost(): React.ReactElement | null {
         >
           {/* الترويسة: العنوان على جهة البداية، زر الإغلاق ✕ على الجهة المقابلة */}
           <View style={{ ...layout.rowStyle, alignItems: 'center', gap: 10 }}>
+            <AppIcon name="lock-keyhole" color={theme.primary} />
             <Text
               style={[
                 styles.title,
@@ -225,12 +231,11 @@ export function ExportProofHost(): React.ReactElement | null {
             </Text>
             <Pressable
               onPress={() => settle(false)}
-              hitSlop={12}
               accessibilityRole="button"
               accessibilityLabel={t('common.close')}
               style={{
-                width: 34,
-                height: 34,
+                width: 48,
+                height: 48,
                 borderRadius: 999,
                 backgroundColor: theme.cardAlt,
                 borderWidth: 1,
@@ -239,17 +244,7 @@ export function ExportProofHost(): React.ReactElement | null {
                 justifyContent: 'center',
               }}
             >
-              <Text
-                style={{
-                  color: theme.text,
-                  fontSize: 14,
-                  fontWeight: '800',
-                  textAlign: 'center',
-                  writingDirection: layout.writingDirection,
-                }}
-              >
-                ✕
-              </Text>
+              <AppIcon name="close" color={theme.text} size={20} />
             </Pressable>
           </View>
 
@@ -333,8 +328,8 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 12,
   },
-  title: { fontSize: 17, fontWeight: '800' },
-  body: { fontSize: 13, lineHeight: 20 },
+  title: { fontSize: 18, fontWeight: '600' },
+  body: { fontSize: 14, lineHeight: 22 },
   input: {
     borderWidth: 1,
     borderRadius: 14,

@@ -1,6 +1,7 @@
 import { __reset } from '../../__mocks__/async-storage';
 import {
   budgetRows,
+  expensePieBreakdown,
   categoryBreakdown,
   categorySpendInMonth,
   splitsBalanced,
@@ -228,6 +229,30 @@ describe('split-aware category aggregation', () => {
     const shares = txCategoryShares(divided, db.settings);
     expect(shares.map((share) => share.categoryId)).toEqual(['cat-food', 'cat-transport']);
     expect(shares.reduce((acc, share) => acc + share.sypMinor, 0)).toBe(txSypMinor(divided, db.settings));
+  });
+
+  it('keeps the top seven named expense categories and groups all remaining spend into Other', () => {
+    const db = defaultDB();
+    db.categories = Array.from({ length: 9 }, (_, index) => ({
+      id: `cat-${index + 1}`,
+      name: `Category ${index + 1}`,
+      color: `#00000${index + 1}`,
+      emoji: 'x',
+      kind: 'expense',
+    })) as DB['categories'];
+    db.txs = [
+      ...Array.from({ length: 9 }, (_, index) => tx({
+        id: `tx-${index + 1}`,
+        categoryId: `cat-${index + 1}`,
+        amount: (9 - index) * 100,
+      })),
+      tx({ id: 'existing-other', categoryId: 'cat-other', amount: 200 }),
+    ];
+
+    const slices = expensePieBreakdown(db, '2026-11');
+    expect(slices.find((slice) => slice.categoryId === 'cat-other')?.total).toBe(500);
+    expect(slices.reduce((sum, slice) => sum + slice.total, 0)).toBe(4_700);
+    expect(slices.reduce((sum, slice) => sum + slice.share, 0)).toBeCloseTo(1);
   });
 });
 

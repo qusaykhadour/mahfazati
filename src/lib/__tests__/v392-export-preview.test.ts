@@ -74,8 +74,10 @@ describe('كل مسار تصدير يمرّ من المعاينة', () => {
     const txs = readSource('src/app/transactions.tsx');
     expect(txs).toContain('ReportPreviewModal');
     expect(txs).toContain('exportPreviewGate');
-    // عنصر واحد يُركَّب في المسارين (لا طريق عرض يفلت)
-    expect(txs.split('{exportPreviewGate}').length - 1).toBe(2);
+    // One stable host serves the adaptive tree at every width.
+    expect(txs.split('{exportPreviewGate}').length - 1).toBe(1);
+    expect(txs).toContain('<MasterDetailView');
+    expect(txs).not.toMatch(/if\s*\(isMasterDetail\)\s*\{\s*return/);
     const shareIndex = txs.indexOf('const shareExportPreview');
     expect(txs.slice(shareIndex)).toContain('sharePdf(exportPreview.html');
   });

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './AppText';
 import type { LayoutChangeEvent } from 'react-native';
 import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { useAppLayout, useTheme } from './ui';
@@ -38,6 +39,8 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
   const { rowStyle, textStyle } = useAppLayout();
   const { t } = useI18n();
   const [measured, setMeasured] = useState(0);
+
+  if (hide) return <Text style={{ color: theme.muted, textAlign: 'center', padding: 24 }}>••••</Text>;
 
   const W = Math.round(Math.min(MAX_W, Math.max(MIN_W, measured || 320)));
   const max = Math.max(1, ...data.map((d) => Math.max(d.incomeMinor, d.expenseMinor)));

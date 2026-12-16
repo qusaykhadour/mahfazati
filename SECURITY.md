@@ -1,7 +1,7 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 4.0.0 (`versionCode` 19)
+**Version · الإصدار:** 4.1.0 (`versionCode` 20)
 **Contact · التواصل:** qusay.khadoor@gmail.com
 **Last updated · آخر تحديث:** 2026-12-16
 
@@ -304,9 +304,17 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (4.0.0)
+## 10. Security standard · معيار الأمان (4.1.0)
 
-Everything below is what `4.0.0` (`versionCode` 19) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `4.0.0` adds no cryptographic primitive, key material, permission or network scope; it tightens automatic rate refresh persistence and rejects legacy-scale Syrian rates without rescaling. `3.9.3` closes the **auto-lock grace-window leak** and repairs **recovery-key provisioning** on a fresh install (see 10.13); `3.9.2` added the **strict auto-lock mode** and the **single preview gate** (see 10.12); `3.9.1` added the **user-level biometric session**, the **themed dialogs**, the **report preview before sharing** and the **user-wide debts/wealth** layer; `3.9.0` added the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path). Every `3.8.x` capability remains as documented below, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
+Everything below is what `4.1.0` (`versionCode` 20) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `4.1.0` adds no cryptographic primitive, key material, permission or network scope: it is the **Ink & Jade** identity and interaction release, whose only code-level security touch is keeping the decorative SVG silent in the browser console (see 10.15). `4.0.0` tightened automatic rate refresh persistence and rejected legacy-scale Syrian rates without rescaling; `3.9.3` closes the **auto-lock grace-window leak** and repairs **recovery-key provisioning** on a fresh install (see 10.13); `3.9.2` added the **strict auto-lock mode** and the **single preview gate** (see 10.12); `3.9.1` added the **user-level biometric session**, the **themed dialogs**, the **report preview before sharing** and the **user-wide debts/wealth** layer; `3.9.0` added the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path). Every `3.8.x` capability remains as documented below, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
+
+### 10.15 v4.1.0 additions · إضافات 4.1.0 — Ink & Jade identity, no cryptographic change
+
+`4.1.0` (`versionCode` 20) changes **no cryptographic primitive, no key material, no permission, no stored financial format and no network scope**. `src/lib/crypt.ts`, `src/lib/pin-crypto.ts` and `src/db/sqlite-crypto.ts` carry a **zero diff**.
+
+- **Decorative graphics never reach the DOM as booleans:** `react-native-svg` renders through `createElement(tag, prepare(props))` on web, and `prepare` spreads every remaining prop onto the DOM `<svg>`. A bare `accessible={false}` therefore reached the DOM and React rejected it («Received `false` for a non-boolean attribute»). Both decorative call sites now pass `accessible={Platform.OS === 'web' ? undefined : false}` and hide the graphic with `aria-hidden`, while the native paths keep the exact previous behaviour. Gate: `src/lib/__tests__/v410-web-console-clean.test.ts`.
+- **Hidden balances stay hidden:** the balance block keeps `accessibilityElementsHidden` and `importantForAccessibility="no-hide-descendants"`, so this change cannot weaken the `hideAmounts` guarantee, and the eye button keeps its 48dp floor.
+- **No new surface:** the redesign touches layout, typography, local fonts, icon vectors and modal layering only. It opens no camera, adds no `QR`, writes no new plaintext file and collects nothing.
 
 ### 10.1 Key derivation · اشتقاق المفتاح
 

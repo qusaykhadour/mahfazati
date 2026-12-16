@@ -1,7 +1,7 @@
 // src/theme/design-tokens.ts
 // ============================================================
-// Mahfazati Luxury Design System — v3.7.1
-// الوضعان: "Royal Emerald Banking" (داكن) + "Royal Ivory & Emerald Light" (فاتح).
+// Mahfazati Ink & Jade Design System — v4.0.0
+// الوضعان: "Ink & Jade" الداكن والفاتح.
 // المصدر الوحيد للحقيقة: ألوان، مساحات، radii، طباعة، تخطيط، breakpoints، اتجاه.
 //
 // قواعد التعاون (اقرأها قبل التعديل):
@@ -19,17 +19,14 @@
 //    و`contrastRulesLight` للفاتح، على أن لكل وضع أسطُحه (`contrastSurfaces`
 //    و`contrastSurfacesLight`)، والدالة `contrastViolations()` تمرّ على
 //    المخططين وتُعيد كل تجاوز — هي ما تستخدمه الاختبارات.
-// 4. منذ v3.9.3 الهوية المزدوجة المعتمدة من المالك: **Deep Teal** في الفاتح
-//    و**Royal Sapphire** في الداكن. مفاتيح `gold*` أسماء تاريخية بقيت كما هي
-//    (لا كسر لأي مستهلك) لكنها تحمل الآن عائلة **التمييز/الرابط** الجديدة:
-//    `#0f766e` في الفاتح و`#60a5fa` في الداكن. أي مساحة تمييز صلبة تستخدم
-//    `goldSurface`/`activeSurface`، ونصّها من `onGold`/`onActiveSurfaceLabel`.
+// 4. الهوية الحالية: **Ink & Jade** — القيم الدلالية من الدستور، مع الحفاظ
+//    على أسماء المفاتيح القديمة لتوافق المستهلكين.
 // 5. الحدود الشعرية (border/borderStrong) فاصلات زخرفية لا حدود عناصر تحكّم،
 //    ولذلك تُقاس بقاعدة الرؤية لا 3:1 (WCAG 1.4.11 يستثني العناصر غير النشطة).
 //    حدود عناصر التحكّم الحقيقية هي `focus` و`controlBorder` وتُختبر عند 3:1.
 // ============================================================
 
-import { Platform, PixelRatio } from 'react-native';
+import { PixelRatio } from 'react-native';
 
 export type LayoutClass = 'compact' | 'medium' | 'expanded';
 
@@ -132,9 +129,7 @@ export const palette = {
   },
 } as const;
 
-// ── Semantic colors — Royal Sapphire (dark) ──────────────────
-// الهوية الداكنة المعتمدة (v3.9.3): bg #090d16 · card #111827 · border #1f2937
-// · text #f1f5f9 · muted #94a3b8 · primary #3b82f6 · link #60a5fa.
+// ── Semantic colors — Ink & Jade (dark) ──────────────────────
 // نسب التباين المقاسة (bg #090D16 / card #111827 / cardAlt #172033 / modal #111827):
 //   text      17.9 / 16.1 / 14.1 / 16.1
 //   textSub   13.4 / 12.1 / 10.6 / 12.1
@@ -145,65 +140,66 @@ export const palette = {
 // عناصر `gold*` هنا أسماء تاريخية تحمل عائلة التمييز الزرقاء لا الذهب.
 export const colors = {
   // الخلفيات
-  canvas: '#060912',
-  bg: '#090D16',
-  card: '#111827',
-  cardAlt: '#172033',
-  cardElevated: '#1B2436',
-  cardPressed: '#222E44',
-  modal: '#111827',
-  navigation: 'rgba(17,24,39,0.96)',
+  canvas: '#0C141F',
+  bg: '#0C141F',
+  card: '#142130',
+  cardAlt: '#1D2D40',
+  cardElevated: '#1D2D40',
+  cardPressed: '#26384C',
+  modal: '#142130',
+  navigation: 'rgba(20,33,48,0.97)',
   scrim: 'rgba(0,0,0,0.72)',
   shadow: 'rgba(0,0,0,0.55)',
 
   // النصوص
-  text: '#F1F5F9',
-  textSub: '#CBD5E1',
-  muted: '#94A3B8',
+  text: '#F0F5F9',
+  textSub: '#D2DDE7',
+  muted: '#ADBDCC',
   /**
    * `disabled` عنصر غير نصّي بحسب التوثيق (أيقونة/حد/حالة معطّلة) وقاعدته 3:1.
    * لا تستخدمها لـPlaceholder — استخدم `muted` (6.92:1 على card).
    */
-  disabled: '#64748B',
-  textInverse: '#090D16',
+  disabled: '#8596A8',
+  textInverse: '#082824',
 
   // الحدود
-  borderSubtle: '#151D2B',
-  border: '#1F2937',
-  borderStrong: '#334155',
-  goldSubtle: 'rgba(96,165,250,0.16)',
-  goldBorder: 'rgba(96,165,250,0.45)',
-  focus: '#60A5FA',
+  borderSubtle: '#26384A',
+  border: '#304355',
+  borderStrong: '#52677A',
+  controlBorder: '#8596A8',
+  goldSubtle: 'rgba(128,214,198,0.16)',
+  goldBorder: 'rgba(128,214,198,0.45)',
+  focus: '#80D6C6',
 
   // التمييز (أسماء gold* تاريخية — القيمة زرقاء Sapphire)
-  gold: palette.royalSapphireLink,
-  goldAccent: palette.royalSapphireLink,
-  goldPressed: palette.royalSapphire,
-  goldSoft: 'rgba(96,165,250,0.12)',
-  onPrimary: '#FFFFFF',
+  gold: '#E0B87A',
+  goldAccent: '#E0B87A',
+  goldPressed: '#80D6C6',
+  goldSoft: 'rgba(224,184,122,0.14)',
+  onPrimary: '#082824',
   /** اللون الأساسي للأزرار والتفاعل */
-  primary: palette.royalSapphire,
-  primarySoft: 'rgba(59,130,246,0.16)',
+  primary: '#80D6C6',
+  primarySoft: '#163B3B',
   /** الروابط وأسهم التنقل */
-  link: palette.royalSapphireLink,
+  link: '#80D6C6',
 
   // الدلالات المالية
-  income: '#34D399',
+  income: '#7BDBA7',
   incomeBase: '#10B981',
   incomeSoft: 'rgba(16,185,129,0.14)',
   incomeSurface: '#0F2A22',
-  expense: '#FB7185',
+  expense: '#FFA2A9',
   expenseBase: '#F43F5E',
   expenseSoft: 'rgba(244,63,94,0.14)',
   expenseSurface: '#2F1620',
-  warning: '#FBBF24',
+  warning: '#F1C47B',
   warningSoft: 'rgba(245,158,11,0.14)',
-  info: '#60A5FA',
+  info: '#98C6FF',
   infoSoft: 'rgba(96,165,250,0.14)',
-  success: '#34D399',
-  danger: '#FB7185',
+  success: '#7BDBA7',
+  danger: '#FFA2A9',
   /** رقم التحويل: أزرق فاتح مقروء على الأسطح */
-  transfer: '#93C5FD',
+  transfer: '#98C6FF',
 
   // ترويسة بطاقة الرصيد (النص فوق التدرّج الياقوتي)
   onHeader: '#F8FAFC',
@@ -212,34 +208,34 @@ export const colors = {
   onHeaderMuted: '#94A3B8',
 
   // بطاقة الرصيد الرئيسية (Royal Sapphire)
-  balanceGradient: ['#172554', '#0F172A'] as const,
-  balanceBorder: 'rgba(96, 165, 250, 0.30)',
-  onBalance: '#F8FAFC',
-  onBalanceSub: 'rgba(248,250,252,0.82)',
-  onBalanceAccent: '#60A5FA',
-  balanceChip: 'rgba(96,165,250,0.14)',
-  balanceChipBorder: 'rgba(96,165,250,0.30)',
+  balanceGradient: ['#103843', '#103843'] as const,
+  balanceBorder: 'rgba(128,214,198,0.30)',
+  onBalance: '#F0F5F9',
+  onBalanceSub: 'rgba(240,245,249,0.82)',
+  onBalanceAccent: '#E0B87A',
+  balanceChip: 'rgba(128,214,198,0.14)',
+  balanceChipBorder: 'rgba(128,214,198,0.30)',
 
   // CTA والتبويب النشِط
-  addSurface: palette.royalSapphire,
-  onAddSurface: '#FFFFFF',
-  addBorder: '#DBEAFE',
+  addSurface: '#80D6C6',
+  onAddSurface: '#082824',
+  addBorder: '#80D6C6',
   /** كبسولة التبويب النشِط: كحلي عميق بأيقونة/نصّ Sapphire */
-  activeSurface: palette.royalSapphireDeep,
-  onActiveSurface: palette.royalSapphireLink,
-  onActiveSurfaceLabel: palette.royalSapphireLink,
+  activeSurface: '#163B3B',
+  onActiveSurface: '#80D6C6',
+  onActiveSurfaceLabel: '#F0F5F9',
   /**
    * شريط التراجع: كحلي Sapphire + نصّ أبيض + إطار Sapphire ناعم.
    */
-  undoSurface: '#1E3A8A',
+  undoSurface: '#103843',
   onUndoSurface: '#FFFFFF',
-  undoBorder: palette.royalSapphireLink,
+  undoBorder: '#80D6C6',
 
   // الرسوم البيانية (أشكال فقط، ليست نصوصاً)
   chart: {
-    gold: palette.royalSapphireLink,
-    income: '#34D399',
-    expense: '#FB7185',
+    gold: '#E0B87A',
+    income: '#7BDBA7',
+    expense: '#FFA2A9',
     cyan: '#22D3EE',
     violet: '#C4B5FD',
     orange: '#FDBA74',
@@ -248,9 +244,9 @@ export const colors = {
   },
 
   // تدرّجات جاهزة للمكوّنات
-  gradient: ['#172033', '#111827', '#090D16'] as const,
+  gradient: ['#123643', '#103843', '#0C141F'] as const,
   /** زر متدرّج: كل محطاته تُقرأ بالأبيض (5.15 / 7.4 / 8.6) */
-  goldButton: ['#2563EB', '#1D4ED8', '#1E40AF'] as const,
+  goldButton: ['#09675E', '#064E47', '#043A35'] as const,
 } as const;
 
 /**
@@ -283,7 +279,7 @@ export const contrastSurfaces = ['bg', 'card', 'cardAlt', 'modal'] as const;
 
 export type ContrastSurface = (typeof contrastSurfaces)[number];
 
-// ── Light scheme: Deep Teal ──────────────────────────────────
+// ── Light scheme: Ink & Jade ─────────────────────────────────
 /**
  * نفس بنية `colors` (نفس المفاتيح حرفياً، شاملةً `chart` و`gradient` و`goldButton`)
  * لكن بقيم نصّية قابلة للتغيير بدل الأنواع الحرفية التي يفرضها `as const`.
@@ -356,44 +352,44 @@ export type ColorSchemeLight = ColorScheme & {
 //     → فاصلات زخرفية (راجع القاعدة 5 في رأس الملف) لا تُستخدم حدّاً لعنصر تحكّم.
 export const lightColors: ColorSchemeLight = {
   // الخلفيات
-  canvas: '#EEF2F1',
-  bg: '#F6F8F7',
+  canvas: '#F5F7F9',
+  bg: '#F5F7F9',
   card: '#FFFFFF',
-  cardAlt: '#EFF3F2',
-  cardElevated: '#FBFCFC',
-  cardPressed: '#E3EAE8',
+  cardAlt: '#ECF1F4',
+  cardElevated: '#FFFFFF',
+  cardPressed: '#E0E8EC',
   modal: '#FFFFFF',
   navigation: 'rgba(255,255,255,0.97)',
   scrim: 'rgba(17,24,39,0.48)',
   shadow: 'rgba(17,24,39,0.10)',
 
   // النصوص
-  text: '#111827',
-  textSub: '#374151',
-  muted: '#5F6F6D',
+  text: '#122235',
+  textSub: '#33495C',
+  muted: '#4E6173',
   /** موثّق كعنصر غير نصّي (3:1): يُستخدم لأيقونة/حدّ/حالة معطّلة لا لنصّ يُقرأ */
-  disabled: '#71807D',
+  disabled: '#737F8C',
   textInverse: '#FFFFFF',
 
   // الحدود
-  borderSubtle: 'rgba(17,24,39,0.06)',
-  border: '#DBE4E2',
-  borderStrong: '#C3D1CE',
-  goldSubtle: 'rgba(13,148,136,0.14)',
-  goldBorder: 'rgba(13,148,136,0.42)',
-  focus: '#0D9488',
+  borderSubtle: 'rgba(18,34,53,0.07)',
+  border: '#DCE3E9',
+  borderStrong: '#B7C5D0',
+  goldSubtle: 'rgba(9,103,94,0.12)',
+  goldBorder: 'rgba(9,103,94,0.42)',
+  focus: '#09675E',
   /** حدّ البطاقات في الفاتح: نفس `border` لكن باسم صريح يقرأه `Card` */
-  cardBorder: '#DBE4E2',
+  cardBorder: '#DCE3E9',
   /** حدّ عنصر تحكّم (Input/Checkbox) حين يلزم حدّ يمرّ 3:1 لا مجرّد فاصل */
-  controlBorder: '#71807D',
+  controlBorder: '#737F8C',
 
   // التمييز (أسماء gold* تاريخية — القيمة فيروزية Deep Teal)
-  gold: '#0F766E',
-  goldAccent: '#0D9488',
-  goldPressed: '#115E59',
-  goldSoft: '#E6F4F2',
-  goldSurface: '#CCFBF1',
-  onGold: '#115E59',
+  gold: '#805420',
+  goldAccent: '#09675E',
+  goldPressed: '#064E47',
+  goldSoft: '#E1F2EE',
+  goldSurface: '#E1F2EE',
+  onGold: '#064E47',
   onPrimaryGold: '#FFFFFF',
 
   /**
@@ -402,79 +398,79 @@ export const lightColors: ColorSchemeLight = {
    * (≥18.66px عريض) وعناصر التحكّم (3:1)، ولا يمرّ AA للنص العادي الصغير.
    * ملاحظة: التسميات على هذا الزر تُرسم عريضة وبحجم ≥16px، والمقاس موثّق هنا.
    */
-  primary: '#0D9488',
-  primarySoft: '#D7F2EE',
+  primary: '#09675E',
+  primarySoft: '#E0F1EE',
   onPrimary: '#FFFFFF',
   /** الروابط وأسهم التنقل */
-  link: '#0F766E',
+  link: '#09675E',
 
   // الدلالات المالية
-  income: '#0F766E',
-  incomeBase: '#0D9488',
-  incomeSoft: '#E6F4F2',
-  incomeSurface: '#D7F2EE',
-  expense: '#B42318',
+  income: '#12633D',
+  incomeBase: '#167347',
+  incomeSoft: '#E6F2EA',
+  incomeSurface: '#D7EBDD',
+  expense: '#A3313D',
   expenseBase: '#DC2626',
   expenseSoft: '#FDEAEA',
   expenseSurface: '#FBE4E4',
-  warning: '#8A5A00',
+  warning: '#865100',
   warningSoft: 'rgba(138,90,0,0.12)',
-  info: '#0B5C87',
+  info: '#255992',
   infoSoft: 'rgba(11,92,135,0.10)',
-  success: '#0F766E',
-  danger: '#B42318',
+  success: '#12633D',
+  danger: '#A3313D',
   /** فيروزي عميق لرقم التحويل */
-  transfer: '#115E59',
+  transfer: '#255992',
 
   // ── v3.9.3 بطاقة الرصيد الفاتحة (Deep Teal) ─────────────────
   // تدرّج `['#115e59', '#0d9488']` بإطار فيروزي شفاف 1dp.
-  balanceGradient: ['#115E59', '#0D9488'],
-  balanceBorder: 'rgba(13, 148, 136, 0.28)',
+  balanceGradient: ['#103843', '#103843'],
+  balanceBorder: 'rgba(128,84,32,0.55)',
   onBalance: '#FFFFFF',
   onBalanceSub: 'rgba(255,255,255,0.82)',
-  onBalanceAccent: '#CCFBF1',
+  onBalanceAccent: '#E0B87A',
   balanceChip: 'rgba(255,255,255,0.16)',
   balanceChipBorder: 'rgba(255,255,255,0.30)',
   // تصريح قديم: `onBalanceIncome` لم يبقَ مستهلكه بعد حذف سطر الصافي (4B-3)،
   // وبقي للحفاظ على تعاقد المفاتيح مع `ColorSchemeLight` في النسخ السابقة.
-  onBalanceIncome: '#CCFBF1',
+  onBalanceIncome: '#FFFFFF',
 
   // الترويسة فوق التدرّج الفيروزي (تبقى داكنة في الوضع الفاتح أيضاً)
   onHeader: '#FFFFFF',
-  headerCard: 'rgba(13,148,136,0.14)',
-  headerCardAlt: 'rgba(13,148,136,0.09)',
+  headerCard: 'rgba(255,255,255,0.12)',
+  headerCardAlt: 'rgba(255,255,255,0.07)',
   onHeaderMuted: 'rgba(255,255,255,0.82)',
 
   // 🔷 v3.9.3 — زر الإضافة والتبويب النشِط في الفاتح:
   // زر: فيروزي `#0d9488` بنصّ أبيض (3.74:1 — AA كبير/عنصر تحكّم).
   // كبسولة التبويب: `#ccfbf1` بأيقونة `#0f766e` ونصّ `#115e59` بوزن 800.
-  addSurface: '#0D9488',
+  addSurface: '#09675E',
   onAddSurface: '#FFFFFF',
-  addBorder: '#CCFBF1',
-  activeSurface: '#CCFBF1',
-  onActiveSurface: '#0F766E',
-  onActiveSurfaceLabel: '#115E59',
+  addBorder: '#09675E',
+  activeSurface: '#E0F1EE',
+  onActiveSurface: '#09675E',
+  onActiveSurfaceLabel: '#064E47',
   /* شريط التراجع: فيروزي عميق + نصّ أبيض + إطار فيروزي فاتح */
-  undoSurface: '#115E59',
+  undoSurface: '#103843',
   onUndoSurface: '#FFFFFF',
-  undoBorder: '#CCFBF1',
+  undoBorder: '#80D6C6',
 
   // الرسوم البيانية: ألوان تعمل على أبيض
   chart: {
-    gold: '#0F766E',
-    income: '#0F766E',
-    expense: '#B42318',
-    cyan: '#0E7490',
+    gold: '#805420',
+    income: '#12633D',
+    expense: '#A3313D',
+    cyan: '#09675E',
     violet: '#6D28D9',
     orange: '#B45309',
     rose: '#BE123C',
-    grid: 'rgba(17,24,39,0.10)',
+    grid: 'rgba(18,34,53,0.12)',
   },
 
   // تدرّج الترويسة/السبلاش: فيروزي عميق يُقرأ عليه النصّ الأبيض.
-  gradient: ['#115E59', '#0D9488', '#0F766E'] as const,
+  gradient: ['#103843', '#09675E', '#064E47'] as const,
   // زر متدرّج: كل محطاته تُقرأ بالأبيض (5.47 / 8.3 / 9.9)
-  goldButton: ['#0F766E', '#115E59', '#134E4A'] as const,
+  goldButton: ['#09675E', '#064E47', '#043A35'] as const,
 };
 
 /**
@@ -535,25 +531,25 @@ export const confirmDialog = {
     text: colors.text,
     muted: colors.muted,
     primary: colors.primary,
-    onPrimary: '#FFFFFF',
+    onPrimary: colors.onPrimary,
     danger: colors.expense,
     dangerSurface: colors.expenseSurface,
     cancelSurface: colors.cardAlt,
   },
   light: {
-    surface: '#FFFFFF',
-    surfaceAlt: '#F6F8F7',
+    surface: lightColors.modal,
+    surfaceAlt: lightColors.cardAlt,
     scrim: 'rgba(17,24,39,0.42)',
-    border: '#DBE4E2',
+    border: lightColors.border,
     borderDanger: '#E4A3A0',
-    text: '#111827',
-    muted: '#5F6F6D',
+    text: lightColors.text,
+    muted: lightColors.muted,
     // 🔷 v3.9.3: الزر الأساسي في نافذة التأكيد يأخذ الفيروزي المعتمد نفسه
-    primary: '#0D9488',
+    primary: lightColors.primary,
     onPrimary: '#FFFFFF',
-    danger: '#B42318',
+    danger: lightColors.expense,
     dangerSurface: '#FDEAEA',
-    cancelSurface: '#F6F8F7',
+    cancelSurface: lightColors.cardAlt,
   },
 } as const;
 
@@ -581,11 +577,11 @@ export const radius = {
   xs: 8,
   sm: 10,
   input: 12,
-  button: 14,
-  card: 18,
-  cardLarge: 22,
-  modal: 24,
-  sheetTop: 28,
+  button: 12,
+  card: 16,
+  cardLarge: 20,
+  modal: 20,
+  sheetTop: 24,
   pill: 999,
 } as const;
 
@@ -663,24 +659,22 @@ export const motion = {
 } as const;
 
 // ── Breakpoints & Layout ─────────────────────────────────────
-// compact < 600dp | medium 600..767dp | expanded >= 768dp
-// Redmi Pad 2: 800dp عمودي (expanded) و 1280dp أفقي (expanded أيضاً)
-// ملاحظة: حدود LayoutClass هي أعلاه؛ Master-Detail يبدأ عند expandedMin نفسه.
+// compact < 600dp | medium 600..1199dp | expanded >= 1200dp
+// Redmi Pad 2: 800dp عمودي (شريط 80 + عمود 672) و1280 أفقي (شريط 216 + تقسيم).
+// يبدأ Master-Detail عند العرض الأفقي الذي يملك مساحة القائمة والتفاصيل كاملة.
 export const breakpoints = {
   compactMax: 599,
   mediumMin: 600,
-  expandedMin: 768,
-  /** حد تقسيم Master-Detail — يُستخدم مع expandedMin نفسه */
-  masterDetailMin: 768,
-  /** شاشات عريضة جداً: نزيد المحتوى حداً أقصى فقط، لا نغيّر التصنيف */
+  expandedMin: 1200,
+  masterDetailMin: 840,
   wideMin: 1200,
 } as const;
 
 export const layout = {
   compact: {
     columns: 4,
-    gutter: 16,
-    margin: 16,
+    gutter: 12,
+    margin: 20,
     navigation: 'bottom' as const,
     railWidth: 0,
     /** 0 = بلا حد أقصى (الهاتف لا يحتاج سقف عرض) */
@@ -692,48 +686,50 @@ export const layout = {
     margin: 24,
     navigation: 'rail' as const,
     railWidth: 80,
-    contentMaxWidth: 760,
+    contentMaxWidth: 672,
   },
   expanded: {
     columns: 12,
     gutter: 24,
-    margin: 32,
+    margin: 24,
     navigation: 'rail' as const,
-    railWidth: 228,
-    contentMaxWidth: 1080,
+    railWidth: 216,
+    contentMaxWidth: 1016,
   },
-  rail: { collapsedWidth: 80, expandedWidth: 228 },
-  masterDetail: { minPaneWidth: 320, masterRatio: 0.38 },
+  rail: { collapsedWidth: 80, expandedWidth: 216 },
+  masterDetail: { minPaneWidth: 320, minDetailWidth: 400, masterWidth: 384, detailWidth: 608, gap: 24, masterRatio: 384 / 992 },
   modal: { phoneMargin: 16, tabletMaxWidth: 540, formMaxWidth: 540 },
   card: { phonePadding: 16, tabletPadding: 20 },
 } as const;
 
 // ── Typography ───────────────────────────────────────────────
 export const typography = {
-  // كل عائلة خطوط متاحة على المنصّتين بلا إضافة ملفات خطوط
+  // عائلات محلية مضمّنة، تعمل بلا اتصال.
   fontFamily: {
-    regular: Platform.select({ android: 'sans-serif', ios: 'System', default: 'System' }),
-    medium: Platform.select({ android: 'sans-serif-medium', ios: 'System', default: 'System' }),
-    bold: Platform.select({ android: 'sans-serif', ios: 'System', default: 'System' }),
+    regular: 'IBMPlexSansArabic-Regular',
+    medium: 'IBMPlexSansArabic-Medium',
+    bold: 'IBMPlexSansArabic-SemiBold',
+    display: 'IBMPlexSansArabic-Bold',
     /** الأرقام المالية: monospace ثابت العرض يمنع "رقص" الأرقام */
-    mono: Platform.select({ android: 'monospace', ios: 'Menlo', default: 'monospace' }),
+    mono: 'IBMPlexMono-Medium',
+    latin: 'Inter',
   },
-  weight: { regular: '400', medium: '500', semibold: '600', bold: '700', heavy: '800' },
+  weight: { regular: '400', medium: '500', semibold: '600', bold: '600', heavy: '700' },
   phone: {
     display: { fontSize: 32, lineHeight: 40, letterSpacing: -0.6 },
-    balance: { fontSize: 30, lineHeight: 38, letterSpacing: -0.4 },
+    balance: { fontSize: 36, lineHeight: 49, letterSpacing: -1.35 },
     h1: { fontSize: 26, lineHeight: 34, letterSpacing: -0.3 },
     h2: { fontSize: 21, lineHeight: 29, letterSpacing: -0.2 },
     h3: { fontSize: 18, lineHeight: 26, letterSpacing: 0 },
     bodyLarge: { fontSize: 17, lineHeight: 27, letterSpacing: 0 },
-    body: { fontSize: 15, lineHeight: 24, letterSpacing: 0 },
+    body: { fontSize: 16, lineHeight: 26, letterSpacing: 0 },
     label: { fontSize: 14, lineHeight: 21, letterSpacing: 0 },
     caption: { fontSize: 12, lineHeight: 18, letterSpacing: 0.1 },
     overline: { fontSize: 11, lineHeight: 16, letterSpacing: 0.6 },
   },
   tablet: {
     display: { fontSize: 40, lineHeight: 49, letterSpacing: -0.8 },
-    balance: { fontSize: 38, lineHeight: 46, letterSpacing: -0.6 },
+    balance: { fontSize: 44, lineHeight: 60, letterSpacing: -1.35 },
     h1: { fontSize: 32, lineHeight: 40, letterSpacing: -0.5 },
     h2: { fontSize: 25, lineHeight: 34, letterSpacing: -0.3 },
     h3: { fontSize: 20, lineHeight: 29, letterSpacing: 0 },
@@ -748,7 +744,7 @@ export const typography = {
 // ── Components ───────────────────────────────────────────────
 export const components = {
   button: {
-    height: { sm: 44, md: 52, lg: 56 },
+    height: { sm: 48, md: 52, lg: 56 },
     horizontalPadding: { sm: 14, md: 18, lg: 22 },
     radius: radius.button,
     iconGap: spacing[2],
@@ -767,13 +763,13 @@ export const components = {
     borderWidth: borderWidth.default,
   },
   balanceCard: {
-    minimumHeightPhone: 196,
-    minimumHeightTablet: 228,
+    minimumHeightPhone: 182,
+    minimumHeightTablet: 215,
     radius: radius.cardLarge,
     borderWidth: borderWidth.default,
   },
   transactionRow: { minimumHeight: 72, iconContainer: 44, gap: spacing[3] },
-  tabBar: { height: 72, horizontalMargin: 12, bottomMargin: 8, radius: 22, icon: 24, labelSize: 11 },
+  tabBar: { height: 76, horizontalMargin: 0, bottomMargin: 0, radius: 0, icon: 22, labelSize: 12 },
   modal: {
     radius: radius.modal,
     topRadius: radius.sheetTop,
@@ -814,9 +810,11 @@ export function getTypeScale(width: number): typeof typography.phone | typeof ty
   return width >= breakpoints.mediumMin ? typography.tablet : typography.phone;
 }
 
-/** إن كان العرض يسمح بـMaster-Detail (نفس حد expanded) */
+/** Split only when the net space holds both panes, their gap, and outer margins. */
 export function isMasterDetailWidth(width: number): boolean {
-  return width >= breakpoints.masterDetailMin;
+  const tokens = getLayoutTokens(width);
+  const available = width - tokens.railWidth - 2 * tokens.margin;
+  return width >= breakpoints.masterDetailMin && available >= layout.masterDetail.minPaneWidth + layout.masterDetail.minDetailWidth + layout.masterDetail.gap;
 }
 
 /** هل نستبدل Bottom Tab Bar بـNavigation Rail؟ */
@@ -824,7 +822,7 @@ export function isTabletWidth(width: number): boolean {
   return width >= breakpoints.mediumMin;
 }
 
-/** عرض Navigation Rail: 0 على الهاتف، 80 على التابلت، 228 على العريض */
+/** Navigation rail: 0 on phones, 80 on tablets, 216 on wide windows. */
 export function getRailWidth(width: number): number {
   return getLayoutTokens(width).railWidth;
 }
@@ -834,7 +832,24 @@ export function getRailWidth(width: number): number {
  * 0 تعني "بلا سقف" — تحقّق منها قبل تمريرها إلى maxWidth.
  */
 export function getContentMaxWidth(width: number): number {
-  return getLayoutTokens(width).contentMaxWidth;
+  return isMasterDetailWidth(width) ? layout.expanded.contentMaxWidth : getLayoutTokens(width).contentMaxWidth;
+}
+
+/** Calendar targets stay 48dp wide even in a narrow split-screen window. */
+export function getCalendarGeometry(availableWidth: number) {
+  const minGridWidth = 7 * touch.min;
+  const border = 2 * borderWidth.selected;
+  const roomy = availableWidth >= minGridWidth + border + 4 * spacing[4];
+  const outerPadding = roomy ? spacing[4] : 0;
+  const innerPadding = roomy ? spacing[4] : 0;
+  const panelWidth = Math.min(layout.modal.tabletMaxWidth, Math.max(0, availableWidth - 2 * outerPadding));
+  const contentWidth = Math.max(0, panelWidth - 2 * innerPadding - border);
+  return {
+    outerPadding,
+    innerPadding,
+    gridWidth: Math.max(minGridWidth, contentWidth),
+    needsHorizontalScroll: contentWidth < minGridWidth,
+  };
 }
 
 /** الحد الأقصى لتكبير النص العادي (200% — WCAG 1.4.4) */
@@ -1052,3 +1067,36 @@ export function contrastViolations(scheme: SurfaceSchemeName): ContrastViolation
 
 /** أسود معتم بصيغة hex — مفيد للاختبارات ولحساب الحدود القصوى */
 export const OPAQUE_BLACK = toHex(BLACK);
+
+/** Shared ink surface across both themes. */
+export const inkHero = {
+  "surface": "#103843",
+  "ink": "#FFFFFF",
+  "secondary": "#C4DCDD",
+  "divider": "#ffffff36",
+  "footer": "#DFEFEE",
+  "link": "#97ECDA",
+  "mark": "#91E0CA",
+  "wave": "#90d5c9"
+} as const;
+
+// Reference tiles mix 10% semantic ink into the surface, in sRGB.
+export const tilePalette = {
+  "light": {
+    "info": "#e9eef4",
+    "goal": "#60549b",
+    "goalSurface": "#efeef5",
+    "warning": "#f3eee6",
+    "warn": "#865100",
+    "control": "#737f8c"
+  },
+  "dark": {
+    "info": "#213245",
+    "goal": "#c0b4ff",
+    "goalSurface": "#253045",
+    "warning": "#2a3138",
+    "warn": "#f1c47b",
+    "control": "#8596a8"
+  }
+} as const;
+export const inkScrim = '#06151f82';

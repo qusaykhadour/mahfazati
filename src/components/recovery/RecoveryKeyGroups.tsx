@@ -14,7 +14,8 @@
  */
 
 import React from 'react';
-import { Text, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
+import { Text } from '../AppText';
 
 import { borderWidth, radius, spacing, touch, typography, useTheme } from '../ui';
 

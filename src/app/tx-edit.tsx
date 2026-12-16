@@ -17,7 +17,7 @@ export default function TxEditScreen() {
       <Screen>
         <BackBar title={t('tx.editTitle')} onBack={() => router.back()} />
         <Card>
-          <Empty emoji="🔍" text={t('tx.notFound')} hint={t('tx.notFoundHint')} />
+          <Empty emoji="search" text={t('tx.notFound')} hint={t('tx.notFoundHint')} />
         </Card>
         <Btn label={t('common.back')} variant="soft" onPress={() => router.back()} />
       </Screen>

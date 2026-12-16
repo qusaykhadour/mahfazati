@@ -20,6 +20,8 @@
   function applyTheme() {
     var dark = themePreference === 'dark' || (!themePreference && systemTheme && systemTheme.matches);
     root.dataset.theme = dark ? 'dark' : 'light';
+    var demoLink = document.getElementById('open-demo');
+    if (demoLink) demoLink.href = 'demo.html?lang=' + language() + '&theme=' + root.dataset.theme;
     themeButton.setAttribute('aria-pressed', String(Boolean(dark)));
     themeButton.setAttribute('aria-label', language() === 'ar' ? 'المظهر الداكن' : 'Dark appearance');
     themeLabel.textContent = language() === 'ar' ? 'داكن' : 'Dark';
@@ -49,6 +51,11 @@
   var initialLanguage = requestedLanguage === 'ar' || requestedLanguage === 'en' ? requestedLanguage : readPreference('mahfazati.site.language');
   languageButton.hidden = false; themeButton.hidden = false; menuButton.hidden = false;
   root.classList.add('js'); setLanguage(initialLanguage, false);
+  // Initialize once. Changing the site theme later must not erase a demo session.
+  var preview = document.getElementById('wallet-demo');
+  if (preview && (language() === 'en' || root.dataset.theme === 'dark')) {
+    preview.src = document.getElementById('open-demo').href;
+  }
   languageButton.addEventListener('click', function () { setLanguage(language() === 'ar' ? 'en' : 'ar', true); });
   themeButton.addEventListener('click', function () { themePreference = root.dataset.theme === 'dark' ? 'light' : 'dark'; savePreference('mahfazati.site.theme', themePreference); applyTheme(); });
   menuButton.addEventListener('click', function () { var open = menuButton.getAttribute('aria-expanded') !== 'true'; navigation.toggleAttribute('data-open', open); menuButton.setAttribute('aria-expanded', String(open)); });

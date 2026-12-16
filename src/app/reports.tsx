@@ -1,10 +1,12 @@
+import { wholePercentages } from '../lib/whole-percentages';
+import { AppIcon, resolveAppIconName } from '../components/AppIcon';
 import React, { useMemo, useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { TabBar } from '../components/TabBar';
-import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
+import { ResponsiveNavigation, useResponsiveLayout } from '../components/ResponsiveNavigation';
 import { PieChart } from '../components/PieChart';
 import {
-  Btn,
   Card,
   Chip,
   Divider,
@@ -17,10 +19,8 @@ import {
   SectionTitle,
   touch,
   useAppLayout,
-  useRoyalInk,
-  useTheme,
 } from '../components/ui';
-import { CURRENCIES, moneyText, percent } from '../lib/money';
+import { moneyText, fromSypMinor } from '../lib/money';
 import { LineChart } from '../components/LineChart';
 import { RateChart } from '../components/RateChart';
 import { monthlyCompare } from '../lib/monthly-compare';
@@ -34,6 +34,7 @@ import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import type { Currency } from '../lib/types';
 import {
   categoryBreakdown,
+  expensePieBreakdown,
   monthKey,
   monthLabel,
   monthTotals,
@@ -45,7 +46,7 @@ import type { YearSummary } from '../lib/analytics';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
-import { getContentMaxWidth } from '../theme/design-tokens';
+import { getContentMaxWidth, tilePalette } from '../theme/design-tokens';
 import { isolateBidi } from '../lib/rtl';
 
 /** اسم تصنيف معروض: يُترجم فقط إن كان افتراضياً ولم يعدّله المستخدم */
@@ -70,7 +71,7 @@ export default function ReportsScreen() {
   const { db, theme } = useStore();
   const { width } = useWindowDimensions();
   const contentMaxWidth = getContentMaxWidth(width);
-  const twoColumns = width >= 768;
+  const { isMasterDetail: twoColumns } = useResponsiveLayout();
   const [month, setMonth] = useState(monthKey(new Date()));
   const atCurrentMonth = month >= monthKey(new Date());
   const [rateCurrency, setRateCurrency] = useState<Currency>('USD');
@@ -83,12 +84,12 @@ export default function ReportsScreen() {
    */
 
   const totals = monthTotals(db, month);
-  const slices = useMemo(() => categoryBreakdown(db, 'expense', month), [db, month]);
+  const slices = useMemo(() => expensePieBreakdown(db, month), [db, month]);
   const incomeSlices = useMemo(() => categoryBreakdown(db, 'income', month), [db, month]);
 
   const compare = useMemo(() => monthlyCompare(db, month), [db, month]);
   const pctLabel = (value: number | null) =>
-    value == null ? null : `${value > 0 ? '+' : ''}${value}%`;
+    hide ? '••••' : value == null ? null : `${value > 0 ? '+' : ''}${value}%`;
 
   /**
    * مقارنة السنوات: قراءة 10 سنوات مرة واحدة لكل تغيّر في عدد الحركات.
@@ -123,17 +124,20 @@ export default function ReportsScreen() {
   const expense = totals.expense;
   const net = income - expense;
 
-  const chartSlices = slices.slice(0, 8).map((slice) => ({ value: slice.total, color: slice.color }));
+  const tile = tilePalette[theme.name];
+  const chartColors = [theme.primary,theme.transfer,tile.goal,tile.warn,theme.expense,theme.income,theme.text,theme.muted];
+  const chartSlices = slices.map((slice,index) => ({ value: slice.total,
+    color: index === 7 ? theme.muted : chartColors[index] }));
+  const percentages = wholePercentages(slices.map(slice => slice.total));
   const hasData = slices.length > 0;
 
   /**
    * أسهم التنقّل بين الشهور تتبع اتجاه القراءة:
    * عربي (rtl): السابق يميناً بسهم › والقادم يساراً بسهم ‹ — والعكس بالإنجليزية.
    */
-  const prevArrow = isRTL ? '›' : '‹';
-  const nextArrow = isRTL ? '‹' : '›';
-  /** ألوان النصّ فوق السطح الملكي (مصدر واحد: `useRoyalInk`) */
-  const ink = useRoyalInk();
+  const prevArrow = isRTL ? 'chevron-right' : 'chevron-left';
+  const nextArrow = isRTL ? 'chevron-left' : 'chevron-right';
+
 
   /**
    * 🔷 Phase 4B-7 — أزرار التنقّل بين الأشهر بالهوية الملكية: خلفية زمردية ناعمة
@@ -144,10 +148,7 @@ export default function ReportsScreen() {
   const monthNavStyle = {
     width: touch.min,
     height: touch.min,
-    borderRadius: 999,
-    backgroundColor: theme.addSurface ?? theme.primarySoft,
-    borderWidth: 1.5,
-    borderColor: theme.addBorder ?? theme.primary,
+    borderRadius: 12,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   };
@@ -161,9 +162,7 @@ export default function ReportsScreen() {
       accessibilityLabel={t('reports.changeMonth')}
       style={monthNavStyle}
     >
-      <Text style={{ color: theme.onAddSurface ?? '#FFFFFF', fontSize: 18, fontWeight: '900', writingDirection: 'ltr' }}>
-        {prevArrow}
-      </Text>
+      <AppIcon name={prevArrow} color={theme.text} size={22} />
     </Pressable>
   );
 
@@ -178,9 +177,7 @@ export default function ReportsScreen() {
       accessibilityState={{ disabled: atCurrentMonth }}
       style={[monthNavStyle, { opacity: atCurrentMonth ? 0.35 : 1 }]}
     >
-      <Text style={{ color: theme.onAddSurface ?? '#FFFFFF', fontSize: 18, fontWeight: '900', writingDirection: 'ltr' }}>
-        {nextArrow}
-      </Text>
+      <AppIcon name={nextArrow} color={theme.text} size={22} />
     </Pressable>
   );
 
@@ -239,11 +236,14 @@ export default function ReportsScreen() {
             gap: 14,
           }}
         >
-        {/*
-          🔷 4A-4: اسم الشهر يظهر **مرة واحدة فقط** في شريط التنقّل بين الشهور
-          (كان مكرّراً في ترويسة الشاشة وفي الشريط). الترويسة الآن عنوان فقط.
-        */}
-        <Header title={t('reports.title')} />
+        <View style={[rowStyle,{flexDirection:twoColumns?rowStyle.flexDirection:'column', gap:twoColumns?24:18}]}>
+          <View style={{gap:18,width:twoColumns?384:undefined,flexShrink:1,minWidth:twoColumns?320:0}}>
+        <Header title={t('reports.title')} right={
+          <Pressable onPress={exportMonthlyPdf} accessibilityRole="button" accessibilityLabel={t('pdf.monthly')}
+            style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+            <AppIcon name="file-down" color={theme.text} size={22} />
+          </Pressable>
+        } />
 
         {/* «الشهر السابق» يميناً في العربية (أول ابن في صف rtl يظهر يميناً) وبالعكس بالإنجليزية */}
         <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
@@ -259,14 +259,88 @@ export default function ReportsScreen() {
           {nextMonthButton}
         </View>
 
-        {/* 🔷 4A-4: «كشف حساب شهري PDF» يُعرض بترتيبه المكتوب داخل عزل اتجاهي */}
-        <Btn label={isolateBidi(t('pdf.monthly'))} icon="🧾" variant="soft" onPress={exportMonthlyPdf} />
         {reportError ? (
           <Text style={{ color: theme.expense, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
             {reportError}
           </Text>
         ) : null}
 
+        <RoyalPanel style={{ gap: 12, padding: 16 }}>
+          <View style={[rowStyle, {gap:12}]}>
+            {([income,expense] as const).map((value,index) => (
+              <React.Fragment key={index}>
+                {index===1 && <View style={{width:1,backgroundColor:theme.border}} />}
+                <View style={{flex:1,minWidth:0,gap:3}}>
+                  <Text style={[textStyle,{color:theme.muted,fontSize:13}]}>{t(index ? 'reports.expense':'reports.income')}</Text>
+                  <MoneyText amount={value} currency="SYP" hidden={hide} fitNumber
+                    textStyle={{fontWeight:'600',fontSize:16}} />
+                  {!hide && <MoneyText amount={fromSypMinor(value,'USD',db.settings)} currency="USD" fitNumber
+                    color={theme.muted} textStyle={{fontWeight:'600',fontSize:15}} />}
+                </View>
+              </React.Fragment>
+            ))}
+          </View>
+          <Divider />
+          <View style={[rowStyle,{alignItems:'center',gap:10}]}>
+            <Text style={[textStyle,{color:theme.text,fontSize:13}]}>{t('reports.net')}</Text>
+            <MoneyText amount={net} currency="SYP" hidden={hide} fitNumber align="end" style={{flex:1}}
+              sign={net>0} color={hide?theme.muted:net<0?theme.expense:theme.income}
+              textStyle={{fontSize:16,fontWeight:'600'}} />
+          </View>
+        </RoyalPanel>
+        {!hide && hasData ? (
+          <Card style={{gap:10}}>
+            <SectionTitle right={<Text style={{color:theme.primary,fontSize:13,fontVariant:['tabular-nums']}}>
+              {percentages.reduce((sum,value)=>sum+value,0)}%
+            </Text>}>{t('reports.byCategory')}</SectionTitle>
+            <View style={{alignItems:'center',justifyContent:'center',marginTop:6,marginBottom:16}}>
+              <PieChart slices={chartSlices} hide={hide} size={202} thickness={25.25} />
+              <View style={{position:'absolute',alignItems:'center',width:134,gap:4}}>
+                <Text style={{color:theme.muted,fontSize:13,textAlign:'center'}}>{t('reports.expenseTotal')}</Text>
+                <MoneyText amount={expense} currency="SYP" fitNumber align="center" style={{width:'100%'}}
+                  textStyle={{fontWeight:'600',fontSize:15}} />
+              </View>
+            </View>
+            {slices.map((slice,index)=>(
+              <View key={slice.categoryId} style={[rowStyle,{minHeight:66,alignItems:'center',gap:10,
+                borderTopColor:theme.border,borderTopWidth:index?1:0}]}>
+                <View style={{width:10,height:10,borderRadius:5,backgroundColor:chartSlices[index].color}} />
+                <Text style={[textStyle,{flex:1,fontSize:15,color:theme.text}]}>
+                  {shownName(slice.categoryId,slice.name,locale)} · {isolateBidi(percentages[index]+'%')}
+                </Text>
+                <MoneyText amount={slice.total} currency="SYP" fitNumber align="end" style={{maxWidth:'52%'}}
+                  textStyle={{fontWeight:'600',fontSize:15}} />
+              </View>
+            ))}
+          </Card>
+        ) : hide ? null : (
+          <Card><Empty emoji="chart-pie" text={t('reports.noExpenses')} hint={t('reports.noExpensesHint')} /></Card>
+        )}
+          </View>
+          <View style={{gap:18,flex:twoColumns?1:undefined,minWidth:twoColumns?400:0}}>
+            <Card style={{gap:14}}>
+              <SectionTitle>{isolateBidi(t('reports.trend'))}</SectionTitle>
+              <LineChart data={monthlySeries(db, 6)} hide={db.settings.hideAmounts === true} />
+            </Card>
+        <SectionTitle>{t('reports.ratesTitle')}</SectionTitle>
+        <Card style={{ gap: 10 }}>
+          <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
+            {(['USD', 'EUR', 'TRY', 'CNY'] as Currency[]).map((code) => (
+              <Chip
+                key={code}
+                label={currencyLabel(code)}
+                active={rateCurrency === code}
+                onPress={() => setRateCurrency(code)}
+              />
+            ))}
+          </View>
+          <RateChart
+            history={db.rateHistory}
+            currency={rateCurrency}
+            market={db.settings.preferredMarket}
+            hide={hide}
+          />
+        </Card>
         <Text
           style={{
             color: theme.muted,
@@ -278,61 +352,6 @@ export default function ReportsScreen() {
         >
           {t('reports.allSyp')}
         </Text>
-
-        {/*
-          🔷 Phase 4B-7 — ملخّص الشهر (دخل · مصروف · الصافي) صار **بطاقة واحدة**
-          بقالب `RoyalPanel` الملكي (سطح عاجي في الفاتح/فحمي في الداكن + حد محايد)
-          بدل ثلاث بطاقات رمادية منفصلة. الأرقام محايدة اللون (`ink.figure`)
-          والإشارة وحدها تحمل المعنى: «+» للدخل و«−» للمصروف — والأخضر/الأحمر
-          الدلاليان يبقيان محصورين بإشارات الحركات لا بأرقام الملخّص.
-        */}
-        <RoyalPanel style={{ gap: 10 }}>
-          <View style={{ ...rowStyle, gap: 10 }}>
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={[{ color: ink.title, fontSize: 11.5, fontWeight: '800' }, textStyle]}>
-                {t('reports.income')}
-              </Text>
-              <MoneyText
-                amount={income}
-                currency="SYP"
-                hidden={hide}
-                forceSign="+"
-                color={ink.figure}
-                fitNumber
-                textStyle={{ fontWeight: '800', fontSize: 14 }}
-              />
-            </View>
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={[{ color: ink.title, fontSize: 11.5, fontWeight: '800' }, textStyle]}>
-                {t('reports.expense')}
-              </Text>
-              <MoneyText
-                amount={expense}
-                currency="SYP"
-                hidden={hide}
-                forceSign="-"
-                color={ink.figure}
-                fitNumber
-                textStyle={{ fontWeight: '800', fontSize: 14 }}
-              />
-            </View>
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={[{ color: ink.title, fontSize: 11.5, fontWeight: '800' }, textStyle]}>
-                {t('reports.net')}
-              </Text>
-              <MoneyText
-                amount={net}
-                currency="SYP"
-                hidden={hide}
-                sign={net > 0}
-                color={ink.figure}
-                fitNumber
-                textStyle={{ fontWeight: '800', fontSize: 14 }}
-              />
-            </View>
-          </View>
-        </RoyalPanel>
-
         <SectionTitle
           right={<Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>{t('reports.vsPrevious')}</Text>}
         >
@@ -375,7 +394,7 @@ export default function ReportsScreen() {
                   </Text>
                   <Text
                     style={{
-                      color: label ? row.tone : theme.muted,
+                      color: !hide && label ? row.tone : theme.muted,
                       fontWeight: '900',
                       fontSize: 14,
                       textAlign: alignText,
@@ -412,7 +431,7 @@ export default function ReportsScreen() {
             </View>
           </View>
 
-          {compare.categories.length > 0 ? (
+          {!hide && compare.categories.length > 0 ? (
             <>
               <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
                 {t('reports.categoryDeltas')}
@@ -424,7 +443,7 @@ export default function ReportsScreen() {
                     key={row.categoryId}
                     style={{ ...rowStyle, alignItems: 'center', gap: 8 }}
                   >
-                    <Text style={{ fontSize: 14 }}>{row.emoji}</Text>
+                    <AppIcon name={resolveAppIconName(row.emoji)} color={theme.primary} size={20} />
                     <Text
                       style={{ color: theme.text, fontSize: 12.5, flex: 1, textAlign: alignText, writingDirection: writingDir }}
                       numberOfLines={1}
@@ -452,58 +471,6 @@ export default function ReportsScreen() {
             </>
           ) : null}
         </Card>
-
-        {/* 🔷 4B-7: قرص التوزيع على سطح مرتفع؛ الحد ذهبي في الفاتح ومحايد في الداكن */}
-        <Card
-          style={{
-            alignItems: 'center',
-            gap: 10,
-            paddingVertical: 18,
-            borderWidth: 1,
-            borderColor: theme.cardBorder ?? theme.border,
-          }}
-        >
-          {hasData ? (
-            <>
-              <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-                <PieChart slices={chartSlices} size={twoColumns ? 208 : 176} />
-                <View style={{ position: 'absolute', alignItems: 'center' }}>
-                  <Text style={{ color: theme.muted, fontSize: 11, textAlign: 'center', writingDirection: writingDir }}>
-                    {t('reports.expenseTotal')}
-                  </Text>
-                  <Text style={{ color: theme.text, fontWeight: '900', fontSize: 15, textAlign: 'center', writingDirection: writingDir }}>
-                    {moneyText(expense, 'SYP', { hidden: hide })}
-                  </Text>
-                </View>
-              </View>
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: 'center', writingDirection: writingDir }}>
-                {t('reports.byCategories', { n: slices.length })}
-              </Text>
-            </>
-          ) : (
-            <Empty emoji="📊" text={t('reports.noExpenses')} hint={t('reports.noExpensesHint')} />
-          )}
-        </Card>
-
-            {/* 🔷 4A-4: «دخل ومصروف آخر ٦ أشهر» بترتيبه المكتوب داخل عزل اتجاهي */}
-            <SectionTitle>{isolateBidi(t('reports.trend'))}</SectionTitle>
-        {/*
-          🔷 Phase 4B-7 — خلفية المخطط: سطح مرتفع بلمسة زمردية ناعمة (`primarySoft`
-          في الفاتح / `cardAlt` في الداكن) مع حد فاتح ذهبي ومحايد داكناً وحشو داخلي، بدل بطاقة
-          بيضاء/داكنة مسطّحة تختفي فيها خطوط المخطط.
-        */}
-        <Card
-          style={{
-            backgroundColor: theme.name === 'light' ? theme.primarySoft : theme.cardAlt,
-            borderWidth: 1,
-            borderColor: theme.cardBorder ?? theme.border,
-            paddingVertical: 16,
-            paddingHorizontal: 12,
-          }}
-        >
-          <LineChart data={monthlySeries(db, 6)} hide={db.settings.hideAmounts === true} />
-        </Card>
-
         {/* ===== مقارنة السنوات: آخر 10 سنوات مالية بعملة الأساس (الليرة) ===== */}
         <SectionTitle>{t('analytics.title')}</SectionTitle>
         <Card style={{ gap: 12 }}>
@@ -511,7 +478,7 @@ export default function ReportsScreen() {
             {t('analytics.note')}
           </Text>
 
-          {yearRows.length === 0 ? (
+          {hide ? <Text style={{ color: theme.muted }}>••••</Text> : yearRows.length === 0 ? (
             <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
               {t('reports.noExpensesHint')}
             </Text>
@@ -642,63 +609,7 @@ export default function ReportsScreen() {
             })
           )}
         </Card>
-
-        <SectionTitle>{t('reports.ratesTitle')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
-            {(['USD', 'EUR', 'TRY', 'CNY'] as Currency[]).map((code) => (
-              <Chip
-                key={code}
-                label={`${CURRENCIES[code].flag} ${currencyLabel(code)}`}
-                active={rateCurrency === code}
-                onPress={() => setRateCurrency(code)}
-              />
-            ))}
-          </View>
-          <RateChart
-            history={db.rateHistory}
-            currency={rateCurrency}
-            market={db.settings.preferredMarket}
-            hide={hide}
-          />
-        </Card>
-
-        {hasData ? (
-          <>
-            <SectionTitle>{t('reports.byCategory')}</SectionTitle>
-            <Card style={{ gap: 10 }}>
-              {slices.map((slice) => (
-                <View key={slice.categoryId} style={{ gap: 5 }}>
-                  <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-                    <Text style={{ fontSize: 15 }}>{slice.emoji}</Text>
-                    <Text
-                      style={{
-                        color: theme.text,
-                        fontSize: 13.5,
-                        fontWeight: '700',
-                        flex: 1,
-                        textAlign: alignText,
-                        writingDirection: writingDir,
-                      }}
-                    >
-                      {shownName(slice.categoryId, slice.name, locale)}
-                    </Text>
-                    <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: 'ltr' }}>
-                      {Math.round(slice.share * 100)}%
-                    </Text>
-                    <Text style={{ color: theme.text, fontSize: 13, fontWeight: '800', textAlign: alignText, writingDirection: writingDir }}>
-                      {moneyText(slice.total, 'SYP', { hidden: hide })}
-                    </Text>
-                  </View>
-                  {/* شريط حصة التصنيف — يمتلئ من جهة اللغة */}
-                  <ProgressBar value={percent(slice.total, expense) / 100} color={slice.color} />
-                </View>
-              ))}
-            </Card>
-          </>
-        ) : null}
-
-        {incomeSlices.length > 0 ? (
+        {!hide && incomeSlices.length > 0 ? (
           <>
             <SectionTitle>{t('reports.incomeSources')}</SectionTitle>
             <Card style={{ gap: 8 }}>
@@ -707,7 +618,7 @@ export default function ReportsScreen() {
                   key={slice.categoryId}
                   style={{ ...rowStyle, alignItems: 'center', gap: 8 }}
                 >
-                  <Text style={{ fontSize: 15 }}>{slice.emoji}</Text>
+                  <AppIcon name={resolveAppIconName(slice.emoji)} color={theme.primary} size={20} />
                   <Text
                     style={{ color: theme.text, fontSize: 13.5, flex: 1, textAlign: alignText, writingDirection: writingDir }}
                   >
@@ -721,6 +632,8 @@ export default function ReportsScreen() {
             </Card>
           </>
         ) : null}
+          </View>
+        </View>
         </View>
       </Screen>
       <TabBar />

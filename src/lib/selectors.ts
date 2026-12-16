@@ -388,6 +388,35 @@ export function categoryBreakdown(db: DB, kind: 'expense' | 'income', month: str
     .sort((a, b) => b.total - a.total);
 }
 
+/**
+ * شرائح دائرة المصروف: أعلى سبعة تصنيفات مسمّاة ثم «أخرى» لكل ما تبقى.
+ * يُعزل معرّف cat-other قبل الترتيب ويُضم مرة واحدة؛ مجموع الناتج يساوي المصدر.
+ */
+export function expensePieBreakdown(db: DB, month: string): CategorySlice[] {
+  const all = categoryBreakdown(db, 'expense', month);
+  const otherId = 'cat-other';
+  const existingOther = all.find((slice) => slice.categoryId === otherId);
+  const named = all.filter((slice) => slice.categoryId !== otherId && slice.total > 0);
+  named.sort((a, b) => b.total - a.total || a.categoryId.localeCompare(b.categoryId));
+  const top = named.slice(0, 7);
+  const remainder = named.slice(7);
+  const otherTotal = (existingOther?.total ?? 0) + remainder.reduce((sum, slice) => sum + slice.total, 0);
+  const sourceTotal = all.reduce((sum, slice) => sum + slice.total, 0);
+  const output = [...top];
+  if (otherTotal > 0) {
+    const fallback = existingOther ?? {
+      categoryId: otherId,
+      name: 'أخرى',
+      color: '#64748B',
+      emoji: '📦',
+      total: 0,
+      share: 0,
+    };
+    output.push({ ...fallback, total: otherTotal, share: sourceTotal > 0 ? otherTotal / sourceTotal : 0 });
+  }
+  return output.map((slice) => ({ ...slice, share: sourceTotal > 0 ? slice.total / sourceTotal : 0 }));
+}
+
 export function debtRemaining(paid: number, amount: number): number {
   return Math.max(0, amount - paid);
 }

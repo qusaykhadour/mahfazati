@@ -12,16 +12,19 @@
  * يزاحم «الحركات» — وهي مركز العمل اليومي في التطبيق. المسار `/savings` يبقى
  * عاملاً كمسار احتياطي (Deep Link/اختصار)، فلا ينكسر أي رابط داخلي أو خارجي.
  */
+import type { AppIconName } from '../components/AppIcon';
+
 export interface TabItem {
   route: string;
   key: string;
   emoji: string;
+  icon: AppIconName;
 }
 
 export const TAB_ITEMS: readonly TabItem[] = [
-  { route: '/', key: 'tab.home', emoji: '🏠' },
-  { route: '/transactions', key: 'tab.transactions', emoji: '🧾' },
-  { route: '/accounts', key: 'tab.accounts', emoji: '💳' },
-  { route: '/debts', key: 'tab.debts', emoji: '🤝' },
-  { route: '/reports', key: 'tab.reports', emoji: '📊' },
+  { route: '/', key: 'tab.home', emoji: '🏠', icon: 'house' },
+  { route: '/transactions', key: 'tab.transactions', emoji: '🧾', icon: 'list' },
+  { route: '/accounts', key: 'tab.accounts', emoji: '💳', icon: 'wallet' },
+  { route: '/debts', key: 'tab.debts', emoji: '🤝', icon: 'handshake' },
+  { route: '/reports', key: 'tab.reports', emoji: '📊', icon: 'chart-column' },
 ] as const;

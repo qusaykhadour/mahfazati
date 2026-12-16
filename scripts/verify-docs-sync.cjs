@@ -84,12 +84,12 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
   }
 });
 
-/* 3 — versionCode 19 is configured and documented outside the changelog */
-check('android.versionCode is 19 and a non-CHANGELOG doc states it', (problems) => {
-  if (versionCode !== 19) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 19`);
-  const mention = /versionCode[^0-9]{0,12}19\b/;
+/* 3 — versionCode 20 is configured and documented outside the changelog */
+check('android.versionCode is 20 and a non-CHANGELOG doc states it', (problems) => {
+  if (versionCode !== 20) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 20`);
+  const mention = /versionCode[^0-9]{0,12}20\b/;
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
-    problems.push('neither SECURITY.md nor README.md states `versionCode` 19');
+    problems.push('neither SECURITY.md nor README.md states `versionCode` 20');
   }
 });
 
@@ -438,6 +438,14 @@ check('Every text file is clean UTF-8: no BOM, no mojibake, no replacement chara
     if (REPLACEMENT_CHAR.test(text)) {
       problems.push(`${rel} contains U+FFFD — a byte was lost when the file was decoded, re-save it as UTF-8`);
     }
+  }
+});
+
+check('public interactive demo and repository links', (problems) => {
+  try {
+    require('./verify-demo.cjs');
+  } catch (error) {
+    problems.push(String(error.message).slice(0, 320));
   }
 });
 

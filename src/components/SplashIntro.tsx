@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, Easing, Platform, View } from 'react-native';
+import { Text } from './AppText';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BrandLogo } from './BrandLogo';
-import { useStore } from '../lib/store';
+import { AppIcon } from './AppIcon';
+import { inkHero } from '../theme/design-tokens';
 import { useI18n } from '../lib/i18n';
 import { useAppLayout } from './ui';
 import { trace } from '../lib/lock-trace';
@@ -10,14 +11,13 @@ import { trace } from '../lib/lock-trace';
 const USE_NATIVE = Platform.OS !== 'web';
 
 export function SplashIntro() {
-  const theme = useStore().theme;
   const { t } = useI18n();
   const layout = useAppLayout();
   const [visible, setVisible] = useState(true);
-  const opacity = useRef(new Animated.Value(1)).current;
-  const logoScale = useRef(new Animated.Value(0.82)).current;
-  const logoOpacity = useRef(new Animated.Value(0)).current;
-  const titleShift = useRef(new Animated.Value(14)).current;
+  const [opacity] = useState(() => new Animated.Value(1));
+  const [logoScale] = useState(() => new Animated.Value(0.82));
+  const [logoOpacity] = useState(() => new Animated.Value(0));
+  const [titleShift] = useState(() => new Animated.Value(14));
 
   useEffect(() => {
     Animated.sequence([
@@ -76,7 +76,7 @@ export function SplashIntro() {
       }}
     >
       <LinearGradient
-        colors={theme.gradient}
+        colors={[inkHero.surface, inkHero.surface]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
@@ -84,14 +84,14 @@ export function SplashIntro() {
         <Animated.View
           style={{ transform: [{ scale: logoScale }], opacity: logoOpacity, alignItems: 'center' }}
         >
-          <BrandLogo size={104} />
+          <AppIcon name="shield-check" size={88} color={inkHero.ink} />
         </Animated.View>
 
         <Animated.View
           style={{
             alignItems: 'center',
-            gap: 6,
-            marginTop: 18,
+            gap: 19,
+            marginTop: 19,
             opacity: logoOpacity,
             transform: [{ translateY: titleShift }],
           }}
@@ -99,8 +99,8 @@ export function SplashIntro() {
           <Text
             style={{
               color: '#ffffff',
-              fontSize: 27,
-              fontWeight: '900',
+              fontSize: 30,
+              fontWeight: '700',
               letterSpacing: 0.5,
               ...layout.textStyle,
               textAlign: 'center',
@@ -110,8 +110,8 @@ export function SplashIntro() {
           </Text>
           <Text
             style={{
-              color: 'rgba(255,255,255,0.78)',
-              fontSize: 12.5,
+              color: inkHero.secondary,
+              fontSize: 13,
               ...layout.textStyle,
               textAlign: 'center',
             }}

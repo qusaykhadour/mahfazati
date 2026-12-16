@@ -1,5 +1,8 @@
+import { RateChart } from './RateChart';
+import { AppIcon } from './AppIcon';
 import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from './AppText';
 import { useRouter } from 'expo-router';
 import { Btn, Card, Field, Segmented, useAppLayout, useTheme } from './ui';
 import { isolateBidi } from '../lib/rtl';
@@ -82,7 +85,7 @@ function formatLastUpdate(iso: string): string {
  */
 export function RateCard() {
   const { db, updateSettings } = useStore();
-  const { t } = useI18n();
+  const { t, currencyLabel } = useI18n();
   const label = useFallbackLabel();
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
@@ -100,6 +103,7 @@ export function RateCard() {
   const [msg, setMsg] = useState('');
   /** الحاسبة مطويّة افتراضياً — تُفتح بنقرة واحدة بعد توسيع البطاقة */
   const [calcOpen, setCalcOpen] = useState(false);
+  const [focusCurrency, setFocusCurrency] = useState<Currency>('USD');
   const [from, setFrom] = useState<Currency>('USD');
   const [to, setTo] = useState<Currency>('SYP');
   const [amountInput, setAmountInput] = useState('');
@@ -159,6 +163,7 @@ export function RateCard() {
     return quote && quote.buy > 0 && quote.sell > 0 ? [{ code, quote }] : [];
   });
 
+  const chartCurrency = priced.find((row) => row.code === focusCurrency)?.code ?? priced[0]?.code;
   const last = lastRateUpdate(db.settings);
   // نفس نافذة القِدَم (٢٤ ساعة) عبر `isStale` بدل مقارنة زمنية مكرّرة في الواجهة
   const stale = isStale(last ? { buy: 1, sell: 1, updatedAt: last } : undefined);
@@ -217,7 +222,7 @@ export function RateCard() {
             <Text
               style={{
                 color: theme.text,
-                fontWeight: '900',
+                fontWeight: '600',
                 fontSize: 13.5,
                 flex: 1,
                 textAlign: alignText,
@@ -225,21 +230,9 @@ export function RateCard() {
               }}
               numberOfLines={1}
             >
-              💱 {t('rates.title')}
+              {t('rates.title')}
             </Text>
-            {/* السهم يدور بزاوية بدل تبديل محرف — يبقى منطقيّاً في RTL وLTR */}
-            <Text
-              style={{
-                color: theme.muted,
-                fontSize: 12,
-                fontWeight: '900',
-                textAlign: 'center',
-                writingDirection,
-                transform: [{ rotate: collapsed ? '0deg' : '180deg' }],
-              }}
-            >
-              ▾
-            </Text>
+            <AppIcon name={collapsed ? "chevron-down" : "chevron-up"} color={theme.muted} size={18} />
           </View>
 
           <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
@@ -254,8 +247,8 @@ export function RateCard() {
               <Text
                 style={{
                   color: stale ? theme.expense : theme.income,
-                  fontSize: 9.5,
-                  fontWeight: '900',
+                  fontSize: 12,
+                  fontWeight: '600',
                   textAlign: alignText,
                   writingDirection,
                 }}
@@ -264,10 +257,10 @@ export function RateCard() {
               </Text>
             </View>
             <Text
-              style={[{ color: theme.muted, fontSize: 10.5, flexShrink: 1 }, textStyle]}
+              style={[{ color: theme.muted, fontSize: 12, flexShrink: 1 }, textStyle]}
               numberOfLines={1}
             >
-              {lastText}
+              {hide ? '••••' : lastText}
             </Text>
           </View>
         </Pressable>
@@ -291,116 +284,70 @@ export function RateCard() {
             opacity: busy ? 0.45 : 1,
           }}
         >
-          <Text
-            style={{
-              color: theme.primary,
-              fontSize: 15,
-              fontWeight: '900',
-              textAlign: 'center',
-              writingDirection,
-            }}
-          >
-            {busy ? '⏳' : '↻'}
-          </Text>
+          <AppIcon name={busy ? "clock" : "refresh-cw"} color={theme.primary} size={20} />
         </Pressable>
       </View>
 
       {/* المحتوى الكامل يظهر عند التوسيع فقط — نفس سلوك البطاقة السابق حرفياً */}
-      {collapsed ? null : (
+      {collapsed ? null : hide ? (
+        <Text style={[textStyle, { color: theme.muted }]}>{t('rates.hideHint')}</Text>
+      ) : (
         <>
-          {/* سطر العملات المسعّرة فقط — كل رمز معزول كي يبقى «USD 15,000» كتلة واحدة */}
-          {priced.length > 0 ? (
-            <Text
-              style={{
-                color: theme.text,
-                fontSize: 13,
-                fontWeight: '800',
-                lineHeight: 21,
-                textAlign: alignText,
-                writingDirection,
-              }}
-            >
-              {priced.map(({ code, quote }, index) => (
-                <React.Fragment key={code}>
-                  {index > 0 ? (
-                    <Text style={{ color: theme.muted, fontWeight: '700', textAlign: 'center', writingDirection }}>
-                      {'  ·  '}
+          {priced.length ? (
+            <View style={{gap:8}}>
+              <Text style={[textStyle,{color:theme.muted,fontSize:13}]}>{t('settings.market.parallel')}</Text>
+              {priced.map(({code,quote}) => {
+                const selected = code === chartCurrency;
+                return (
+                  <Pressable key={code} accessibilityRole="button" accessibilityState={{selected}}
+                    onPress={() => setFocusCurrency(code)}
+                    style={[rowStyle,{alignItems:'center',minHeight:64,padding:10,borderRadius:12,gap:10,
+                      backgroundColor:selected ? theme.activeSurface : theme.card,
+                      borderColor:selected ? theme.primary : theme.border,borderWidth:1}]}>
+                    <AppIcon name="coins" color={theme.primary} />
+                    <View style={{flex:1,gap:3}}>
+                      <Text style={[textStyle,{color:theme.text,fontWeight:'600',fontSize:14}]}>{currencyLabel(code)}</Text>
+                      <Text style={[textStyle,{color:theme.muted,fontSize:12}]}>{isolateBidi(code)}{quote.manual ? ' · '+t('rates.manual') : ''}</Text>
+                    </View>
+                    <Text style={{flexShrink:1,maxWidth:'52%',color:theme.text,fontSize:13,fontVariant:['tabular-nums'],writingDirection}}>
+                      {t('settings.rates.buySell',{buy:isolateBidi(quote.buy.toLocaleString('en-US',{maximumFractionDigits:2})),
+                        sell:isolateBidi(quote.sell.toLocaleString('en-US',{maximumFractionDigits:2}))})}
                     </Text>
-                  ) : null}
-                  {isolateBidi(
-                    `${code} ${quote.buy.toLocaleString('en-US', { maximumFractionDigits: 2 })}`,
-                  )}
-                  {quote.manual ? (
-                    <Text
-                      style={{
-                        color: theme.gold,
-                        fontSize: 9,
-                        fontWeight: '800',
-                        textAlign: alignText,
-                        writingDirection,
-                      }}
-                    >
-                      {`  ${t('rates.manual')}`}
-                    </Text>
-                  ) : null}
-                </React.Fragment>
-              ))}
-            </Text>
-          ) : (
-            // لا عملة مسعّرة — سطر خفيف واحد بدل صفوف «غير متوفر»
-            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection }}>
-              {t('rates.unavailable')}
-            </Text>
-          )}
+                  </Pressable>
+                );
+              })}
+              {chartCurrency && <>
+                <Text style={[textStyle,{color:theme.text,fontSize:16,fontWeight:'600'}]}>{isolateBidi(chartCurrency+' / SYP')}</Text>
+                <RateChart currency={chartCurrency} history={db.rateHistory} market="parallel" hide={hide} />
+              </>}
+            </View>
+          ) : <Text style={[textStyle,{color:theme.muted}]}>{t('rates.unavailable')}</Text>}
+          <Btn label={t('settings.rates.editManual')} icon="pencil" variant="soft"
+            onPress={() => router.push({pathname:'/settings',params:{panel:'currencies'}})} />
 
           {offline ? (
-            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection }}>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection }}>
               {t('rates.offline')}
             </Text>
           ) : null}
           {msg ? (
-            <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection }}>
+            <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection }}>
               {msg}
             </Text>
           ) : null}
 
-          {/* زر طيّ الحاسبة — مطويّة افتراضياً، وهدفه اللمسي 48dp (v3.8.1) */}
-          <View style={{ ...rowStyle }}>
-            <Pressable
-              onPress={() => setCalcOpen((open) => !open)}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: calcOpen }}
-              style={({ pressed }) => ({
-                ...rowStyle,
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                // v3.8.1: كان 40dp — رُفع إلى 48dp لمعيار Google Play Accessibility
-                minHeight: 48,
-                paddingHorizontal: 12,
-                paddingVertical: 9,
-                borderRadius: radius.pill,
-                backgroundColor: theme.cardAlt,
-                borderWidth: 1,
-                borderColor: theme.cardBorder ?? theme.border,
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <Text
-                style={{
-                  color: theme.gold,
-                  fontSize: 11.5,
-                  fontWeight: '800',
-                  textAlign: 'center',
-                  writingDirection,
-                }}
-              >
-                {calcOpen ? t('rates.hideCalc') : t('rates.compactCalc')}
-              </Text>
+          <View style={[rowStyle,{alignItems:'center',gap:8}]}>
+            <Pressable onPress={() => setCalcOpen((open) => !open)} accessibilityRole="button"
+              accessibilityState={{expanded:calcOpen}} style={[rowStyle,{minHeight:48,flex:1,gap:10,alignItems:'center'}]}>
+              <Text style={[textStyle,{color:theme.text,fontWeight:'600',fontSize:16}]}>{t('rates.compactCalc')}</Text>
+              <AppIcon name={calcOpen ? 'chevron-up' : 'chevron-down'} size={18} color={theme.muted} />
             </Pressable>
+            {calcOpen && <Pressable accessibilityRole="button" accessibilityLabel={t('rates.swapPair')}
+              onPress={() => {setFrom(to);setTo(from);}}
+              style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}>
+              <AppIcon name="arrow-right-left" color={theme.primary} />
+            </Pressable>}
           </View>
-
-          {/* الحاسبة السريعة — نفس سلوك التحويل والتسجيل، تظهر فقط عند الطيّ المفتوح */}
           {calcOpen ? (
             <View
               style={{
@@ -415,7 +362,7 @@ export function RateCard() {
                   style={{
                     color: theme.muted,
                     fontSize: 11.5,
-                    fontWeight: '800',
+                    fontWeight: '600',
                     textAlign: alignText,
                     writingDirection,
                   }}
@@ -436,7 +383,7 @@ export function RateCard() {
                   style={{
                     color: theme.muted,
                     fontSize: 11.5,
-                    fontWeight: '800',
+                    fontWeight: '600',
                     textAlign: alignText,
                     writingDirection,
                   }}
@@ -476,9 +423,9 @@ export function RateCard() {
                 <View style={{ flex: 1 }} />
                 <Text
                   style={{
-                    color: theme.gold,
+                    color: theme.primary,
                     fontSize: 14,
-                    fontWeight: '900',
+                    fontWeight: '600',
                     textAlign: alignText,
                     writingDirection,
                     fontVariant: ['tabular-nums'],
@@ -489,7 +436,7 @@ export function RateCard() {
                 </Text>
               </View>
               {hide ? (
-                <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection }}>
+                <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection }}>
                   {t('rates.hideHint')}
                 </Text>
               ) : null}

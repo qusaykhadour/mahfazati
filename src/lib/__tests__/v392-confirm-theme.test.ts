@@ -24,17 +24,17 @@ const readSource = (relativePath: string): string => readFileSync(join(ROOT, rel
 
 describe('لوحة نافذة التأكيد المعتمدة', () => {
   it('الوضع الداكن: سطوح Sapphire وحدود واضحة', () => {
-    expect(confirmDialog.dark.surface).toBe('#111827');
-    expect(confirmDialog.dark.surfaceAlt).toBe('#172033');
-    expect(confirmDialog.dark.border).toBe('#1F2937');
-    expect(confirmDialog.dark.text).toBe('#F1F5F9');
+    expect(confirmDialog.dark.surface).toBe('#142130');
+    expect(confirmDialog.dark.surfaceAlt).toBe('#1D2D40');
+    expect(confirmDialog.dark.border).toBe('#304355');
+    expect(confirmDialog.dark.text).toBe('#F0F5F9');
   });
 
   it('الوضع الفاتح: سطح أبيض وحدود فيروزية رمادية ونص داكن', () => {
     expect(confirmDialog.light.surface).toBe('#FFFFFF');
-    expect(confirmDialog.light.surfaceAlt).toBe('#F6F8F7');
-    expect(confirmDialog.light.text).toBe('#111827');
-    expect(confirmDialog.light.border).toBe('#DBE4E2');
+    expect(confirmDialog.light.surfaceAlt).toBe('#ECF1F4');
+    expect(confirmDialog.light.text).toBe('#122235');
+    expect(confirmDialog.light.border).toBe('#DCE3E9');
   });
 
   it('تباين النص الأساسي واللون الثانوي يوافقان القيم المحددة لكل وضع', () => {
@@ -51,10 +51,10 @@ describe('لوحة نافذة التأكيد المعتمدة', () => {
     expect(confirmDialog.dark.danger).toBe(colors.expense);
     expect(confirmDialog.light.danger).toBe(lightColors.expense);
     expect(contrastRatio(confirmDialog.dark.onPrimary, confirmDialog.dark.primary)).toBeGreaterThanOrEqual(3);
-    expect(Number(contrastRatio(confirmDialog.dark.onPrimary, confirmDialog.dark.primary).toFixed(2))).toBe(3.68);
+    expect(Number(contrastRatio(confirmDialog.dark.onPrimary, confirmDialog.dark.primary).toFixed(2))).toBe(9.22);
     // أزرار النافذة نصّها كبير/عريض ⇒ حدّ 3:1 لعنصر التحكّم (الهوية المعتمدة)
     expect(contrastRatio(confirmDialog.light.onPrimary, confirmDialog.light.primary)).toBeGreaterThanOrEqual(3);
-    expect(Number(contrastRatio(confirmDialog.light.onPrimary, confirmDialog.light.primary).toFixed(2))).toBe(3.74);
+    expect(Number(contrastRatio(confirmDialog.light.onPrimary, confirmDialog.light.primary).toFixed(2))).toBe(6.75);
   });
 });
 

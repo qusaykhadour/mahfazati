@@ -13,7 +13,8 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, Pressable, ActivityIndicator } from 'react-native';
+import { View, Pressable, ActivityIndicator } from 'react-native';
+import { Text } from '../../components/AppText';
 
 import { flags } from '../../core/flags';
 import { getAtomicSnapshotWriter } from '../../core/seams/atomicSnapshotWriter';

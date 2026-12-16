@@ -108,21 +108,21 @@ describe('المحطة ١ — الرقم ورمز العملة في كتلتين
     expect(ui.includes('export function CountText')).toBe(true);
   });
 
-  it('التبويب النشِط: كبسولة فيروزية (فاتح) وكحلية (داكن) وتسمية مستقلة عالية الوضوح', () => {
+  it('التبويب النشِط: مؤشر علوي بلون اليشم وتسمية مستقلة عالية الوضوح', () => {
     const tabBar = read('src/components/TabBar.tsx');
     // الهوية المعتمدة v3.9.3: #ccfbf1 في الفاتح و#172554 في الداكن
-    expect(themeOf('light').activeSurface).toBe('#CCFBF1');
-    expect(themeOf('dark').activeSurface).toBe('#172554');
-    expect(themeOf('light').onActiveSurface).toBe('#0F766E');
-    expect(themeOf('light').onActiveSurfaceLabel).toBe('#115E59');
-    expect(themeOf('dark').onActiveSurfaceLabel).toBe('#60A5FA');
+    expect(themeOf('light').activeSurface).toBe('#E0F1EE');
+    expect(themeOf('dark').activeSurface).toBe('#163B3B');
+    expect(themeOf('light').onActiveSurface).toBe('#09675E');
+    expect(themeOf('light').onActiveSurfaceLabel).toBe('#064E47');
+    expect(themeOf('dark').onActiveSurfaceLabel).toBe('#F0F5F9');
     // لا رقم سداسي في الشريط: كل الألوان من الثيم
     expect(tabBar.includes("'#059669'")).toBe(false);
-    expect(tabBar.includes('const onActiveSurface = theme.onActiveSurface ?? theme.onPrimary;')).toBe(true);
-    expect(tabBar.includes('color: active ? onActiveSurface : theme.muted')).toBe(true);
-    // التسمية بوزن 800 كما في الهوية المعتمدة
-    expect(tabBar.includes("fontWeight: active ? '800' : '600'")).toBe(true);
-    expect(tabBar.indexOf('zIndex: 2')).toBeGreaterThan(-1);
+    expect(tabBar).toContain('active ? theme.primary : theme.muted');
+    expect(tabBar).toContain('color={ink}');
+    expect(tabBar).toContain("fontWeight: active ? '600' : '500'");
+    expect(tabBar).toContain('top: 0, width: 30, height: 3');
+    expect(tabBar).not.toContain('borderRadius: 999');
     // وترتيبها فيزيائي من اللغة (الرئيسية يميناً في العربية)
     expect(tabBar.includes('layout.rowStyle')).toBe(true);
   });
@@ -130,14 +130,14 @@ describe('المحطة ١ — الرقم ورمز العملة في كتلتين
   it('شريط التراجع فيروزي داكن (فاتح) وكحلي (داكن) بنصّ أبيض — لا الذهب/الخردلي', () => {
     const undo = read('src/components/UndoSnackbar.tsx');
     expect(palette.royalEmeraldDeep).toBe('#115E59');
-    expect(themeOf('light').undoSurface).toBe('#115E59');
-    expect(themeOf('dark').undoSurface).toBe('#1E3A8A');
-    expect(undo.includes("FORCED_UNDO_SURFACE = '#115E59'")).toBe(true);
+    expect(themeOf('light').undoSurface).toBe('#103843');
+    expect(themeOf('dark').undoSurface).toBe('#103843');
+    expect(undo.includes('theme.undoSurface ?? colors.undoSurface')).toBe(true);
     // لم يبقَ أي اعتماد على السطح الذهبي القديم
     expect(undo.includes('lightColors.goldSurface')).toBe(false);
-    expect(undo.includes("from '../theme/design-tokens'")).toBe(false);
+    expect(undo.includes("from '../theme/design-tokens'")).toBe(true);
     // نصّ الشريط أبيض صريح
-    expect(undo.includes('FORCED_ON_UNDO')).toBe(true);
+    expect(undo.includes('theme.onUndoSurface ?? colors.onUndoSurface')).toBe(true);
     expect(themeOf('light').onUndoSurface).toBe('#FFFFFF');
   });
 });
@@ -218,13 +218,13 @@ describe('المحطة ١ — قفل أسعار الصرف: طلب واحد + ن
 // ٢) الترحيب
 // ────────────────────────────────────────────────────────────
 
-describe('المحطة ٢ — الترحيب: سهم عربي قبل الكلمة + رجوع في الخطوة الثالثة', () => {
+describe('المحطة ٢ — الترحيب واتجاه الإجراءات', () => {
   const onboarding = read('src/app/onboarding.tsx');
 
-  it('السهم «‹» يسبق «التالي» في العربية ويتبعها في الإنجليزية', () => {
-    expect(onboarding.includes("layout.isRTL ? `‹ ${t('onboarding.next')}` : `${t('onboarding.next')} ›`")).toBe(
-      true
-    );
+  it('يعرض التالي باللغتين دون أسهم نصية ويستخدم اتجاه الواجهة', () => {
+    expect(onboarding).toContain("const nextLabel = t('onboarding.next');");
+    expect(onboarding).toContain("label={nextLabel}");
+    expect(onboarding).toContain("layout.rowStyle");
   });
 
   it('زر «رجوع» موجود في الخطوة الثالثة بجانب «ابدأ الآن»', () => {
@@ -251,8 +251,9 @@ describe('المحطة ٣ — الرئيسية بلا تكرار وبفصحى', 
     // الرصيد الرئيسي والمعادل بالدولار عبر MoneyText
     expect(card.includes('<MoneyText')).toBe(true);
     expect(card.includes('prefix="≈ "')).toBe(true);
-    // شرائح العملات تستبعد الشريحة المطابقة للرصيد الرئيسي (لا «0 ل.س» ثلاث مرات)
-    expect(card.includes('currencyChips')).toBe(true);
+    expect(card).toContain('wealth.rows.map');
+    expect(card).toContain('presentation="sheet"');
+    expect(card).not.toContain('currencyChips');
   });
 
   it('نصّ «أحدث حركات اليوم» الفارغ فصيح', () => {
@@ -291,8 +292,8 @@ describe('المحطة ٤ — الحركات: فلاتر أفقية وحالة �
     const ui = read('src/components/ui.tsx');
     expect(ui.includes('const activeBg = theme.activeSurface ?? theme.addSurface ?? accent;')).toBe(true);
     expect(ui.includes('const activeFg = theme.onActiveSurface ?? theme.onPrimary;')).toBe(true);
-    expect(themeOf('light').onActiveSurface).toBe('#0F766E');
-    expect(themeOf('dark').onActiveSurface).toBe('#60A5FA');
+    expect(themeOf('light').onActiveSurface).toBe('#09675E');
+    expect(themeOf('dark').onActiveSurface).toBe('#80D6C6');
   });
 });
 
@@ -318,7 +319,11 @@ describe('المحطة ٥ — الحسابات ونموذجها', () => {
 
   it('نموذج الحساب: أزرار عملات بارتفاع 48dp وأسماء مفصولة بمسافة', () => {
     const form = read('src/app/account-form.tsx');
-    expect(form.includes('<Chip')).toBe(true);
+    expect(form.includes('<CurrencySheet')).toBe(true);
+    const picker = read('src/components/ChoiceSheet.tsx');
+    expect(picker).toContain('CURRENCY_ORDER.map');
+    expect(picker).toContain('minHeight:66');
+    expect(picker).toContain('minHeight:54');
     expect(form.includes('<RoyalPanel')).toBe(true);
     // أسماء العملات تأتي من money.ts بمسافة صريحة داخل الاسم نفسه
     const money = read('src/lib/money.ts');
@@ -429,14 +434,17 @@ describe('المحطة ٧ — التقارير: ملخّص ملكي واحد و�
   it('ملخّص الشهر (دخل · مصروف · الصافي) بقالب RoyalPanel واحد', () => {
     expect(reports.includes('<RoyalPanel')).toBe(true);
     expect(reports.includes("currency=\"SYP\"")).toBe(true);
-    expect(reports.includes('forceSign="+"')).toBe(true);
-    expect(reports.includes('forceSign="-"')).toBe(true);
+    expect(reports).toContain('[income,expense]');
+    expect(reports).toContain('fromSypMinor(value');
+    expect(reports).toContain('sign={net>0}');
+    expect(reports).toContain('wholePercentages(slices.map');
   });
 
   it('اسم الشهر يظهر مرة واحدة في شريط التنقّل فقط', () => {
     expect((reports.match(/monthLabel\(month, locale\)/g) ?? []).length).toBe(2);
     // الأول في اسم ملف PDF والثاني في شريط التنقّل — لا في ترويسة الشاشة
-    expect(reports.includes("<Header title={t('reports.title')} />")).toBe(true);
+    expect(reports).toContain("<Header title={t('reports.title')} right={");
+    expect(reports).toContain('onPress={exportMonthlyPdf}');
   });
 
   it('نصوص التقرير فصيحة وبلا التصاق', () => {
@@ -448,7 +456,10 @@ describe('المحطة ٧ — التقارير: ملخّص ملكي واحد و�
 
   it('أزرار الشهور بالهوية الملكية وهدف لمس 48dp', () => {
     expect(reports.includes('monthNavStyle')).toBe(true);
-    expect(reports.includes('theme.addSurface ?? theme.primarySoft')).toBe(true);
+    expect(reports).toContain('width: touch.min');
+    expect(reports).toContain('height: touch.min');
+    expect(reports).toContain('name={prevArrow}');
+    expect(reports).toContain('name={nextArrow}');
   });
 });
 

@@ -1,6 +1,12 @@
+import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
+import { requestConfirm } from '../lib/confirm-queue';
+import { subscribeAppLocked } from '../lib/lock-signal';
+import { AppIcon, resolveAppIconName } from '../components/AppIcon';
 import React, { useMemo, useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
+import { Text } from '../components/AppText';
 import {
+  AddButton,
   Btn,
   Card,
   Field,
@@ -37,6 +43,7 @@ function shownName(id: string, storedName: string, locale: string): string {
  */
 export default function BudgetsScreen() {
   const { db, addBudget, removeBudget } = useStore();
+  const hide = db.settings.hideAmounts === true;
   const { t, locale } = useI18n();
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
@@ -46,10 +53,12 @@ export default function BudgetsScreen() {
   const twoColumns = layoutClass === 'expanded';
 
   const month = todayMonthKey();
-  const rows = useMemo(() => budgetRows(db, month), [db]);
+  const rows = useMemo(() => budgetRows(db, month), [db, month]);
   const [pickCategoryId, setPickCategoryId] = useState('');
   const [cap, setCap] = useState('');
   const [error, setError] = useState('');
+  const [editorOpen, setEditorOpen] = useState(false);
+  React.useEffect(() => subscribeAppLocked(() => setEditorOpen(false)), []);
 
   const expenseCats = db.categories.filter((c) => c.kind === 'expense');
   const anyOver = rows.some((r) => r.level === 'over');
@@ -69,6 +78,7 @@ export default function BudgetsScreen() {
     addBudget({ categoryId: pickCategoryId, capMinor: amount, month });
     setPickCategoryId('');
     setCap('');
+    setEditorOpen(false);
   };
 
   return (
@@ -83,15 +93,15 @@ export default function BudgetsScreen() {
               gap: 14,
             }}
           >
-            <Header title={t('budgets.title')} subtitle={t('budgets.subtitle', { month })} />
+            <Header title={t('budgets.title')} right={<AddButton label={t('budgets.addTitle')} onPress={() => setEditorOpen(true)} />} />
 
-            {anyOver ? (
+            {!hide && anyOver ? (
               <Card>
                 <Text style={[{ color: theme.expense, fontSize: 13, fontWeight: '800' }, textStyle]}>
                   {t('budgets.overBanner')}
                 </Text>
               </Card>
-            ) : anyWarn ? (
+            ) : !hide && anyWarn ? (
               <Card>
                 <Text style={[{ color: theme.transfer, fontSize: 13, fontWeight: '800' }, textStyle]}>
                   {t('budgets.warnBanner')}
@@ -123,7 +133,7 @@ export default function BudgetsScreen() {
                       style={{ flexGrow: 1, flexBasis: twoColumns ? '47%' : '100%', minWidth: 0 }}
                     >
                       <View style={[rowStyle, { alignItems: 'center', gap: 8 }]}>
-                        <Text style={{ fontSize: 18 }}>{cat?.emoji ?? '🏷️'}</Text>
+                        <AppIcon name={resolveAppIconName(cat?.emoji ?? '🏷️')} color={theme.primary} size={20} />
                         <Text
                           style={[
                             { color: theme.text, fontWeight: '800', flex: 1, minWidth: 0 },
@@ -134,14 +144,18 @@ export default function BudgetsScreen() {
                           {cat ? shownName(cat.id, cat.name, locale) : budget.categoryId}
                         </Text>
                         <Pressable
-                          onPress={() => removeBudget(budget.id)}
+                          onPress={async () => {
+                            const accepted = await requestConfirm({ title:t('common.delete'), danger:true, icon:'trash2',
+                              message:t('budgets.deletePrompt',{name:cat ? shownName(cat.id,cat.name,locale) : t('tx.category')}),
+                              confirmLabel:t('common.delete'),cancelLabel:t('common.cancel') });
+                            if (accepted) removeBudget(budget.id);
+                          }}
                           hitSlop={8}
                           accessibilityRole="button"
                           accessibilityLabel={t('common.delete')}
                           style={{
-                            // هدف لمس 40dp (كان 32dp) — إطار وخلفية في الوضعين
-                            width: 40,
-                            height: 40,
+                            width: 48,
+                            height: 48,
                             borderRadius: 999,
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -150,7 +164,7 @@ export default function BudgetsScreen() {
                             borderColor: theme.cardBorder ?? theme.border,
                           }}
                         >
-                          <Text style={{ color: theme.muted, fontSize: 15 }}>✕</Text>
+                          <AppIcon name="trash2" color={theme.muted} size={20} />
                         </Pressable>
                       </View>
                       {/*
@@ -188,14 +202,14 @@ export default function BudgetsScreen() {
                             fontVariant: ['tabular-nums'],
                           }}
                         >
-                          {`(${pct}%)`}
+                          {hidden ? '••••' : `(${pct}%)`}
                         </Text>
                       </View>
                       {/* المتبقي في الشهر — بلون المصروف عند تجاوز السقف */}
                       <View style={[rowStyle, { alignItems: 'baseline', gap: 5, marginTop: 2 }]}>
                         <Text
                           style={[
-                            { color: over ? theme.expense : theme.text, fontSize: 12, fontWeight: '800' },
+                            { color: !hidden && over ? theme.expense : theme.text, fontSize: 12, fontWeight: '800' },
                             textStyle,
                           ]}
                         >
@@ -219,8 +233,8 @@ export default function BudgetsScreen() {
               </View>
             )}
 
-            <SectionTitle>{t('budgets.addTitle')}</SectionTitle>
-            <Card form>
+            {editorOpen && <KeyboardAwareModal visible presentation="sheet"
+              title={t('budgets.addTitle')} onClose={() => setEditorOpen(false)}>
               <Text style={[{ color: theme.muted, fontSize: 12, marginBottom: 8 }, textStyle]}>
                 {t('budgets.pickCategory')}
               </Text>
@@ -238,8 +252,7 @@ export default function BudgetsScreen() {
                         borderRadius: 14,
                         paddingHorizontal: 10,
                         paddingVertical: 6,
-                        // هدف لمس 40dp لكل قرص تصنيف
-                        minHeight: 40,
+                        minHeight: 48,
                         justifyContent: 'center',
                         borderWidth: 1,
                         borderColor: active ? theme.primary : theme.cardBorder ?? theme.border,
@@ -251,7 +264,7 @@ export default function BudgetsScreen() {
                           textStyle,
                         ]}
                       >
-                        {c.emoji} {shownName(c.id, c.name, locale)}
+                        {shownName(c.id, c.name, locale)}
                       </Text>
                     </Pressable>
                   );
@@ -268,7 +281,7 @@ export default function BudgetsScreen() {
                 <Text style={[{ color: theme.expense, fontSize: 12.5 }, textStyle]}>{error}</Text>
               ) : null}
               <Btn label={t('budgets.save')} onPress={save} />
-            </Card>
+            </KeyboardAwareModal>}
           </View>
         </Screen>
         <TabBar />

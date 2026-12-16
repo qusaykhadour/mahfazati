@@ -1,9 +1,12 @@
+import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
+import { AppIcon } from '../components/AppIcon';
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, useWindowDimensions, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
-import { Btn, Card, Field, useAppLayout, useTheme } from '../components/ui';
+import { Btn, Card, Field, IconTile, useAppLayout, useTheme } from '../components/ui';
 import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
 import { useI18n } from '../lib/i18n';
 import { getContentMaxWidth } from '../theme/design-tokens';
@@ -345,7 +348,7 @@ export default function SpacesScreen() {
       {/* زر تسجيل الخروج: في منطقة الترويسة، بعيد عن أزرار المساحات */}
       <Btn
         label={t('users.logout')}
-        icon="⇄"
+        icon="arrow-right-left"
         variant="soft"
         small
         onPress={() => void signOut()}
@@ -364,28 +367,17 @@ export default function SpacesScreen() {
             const isActive = space.id === activeProfileId;
             const renaming = editingId === space.id;
             return (
-              <Card form key={space.id} style={{ gap: 8 }}>
+              <Card key={space.id} style={{ gap: 10 }}>
                 <Pressable
-                  onPress={() => void enterSpace(space)}
+                  accessibilityRole="button" onPress={() => void enterSpace(space)}
                   style={({ pressed }) => ({
                     ...rowStyle,
                     alignItems: 'center',
-                    gap: 10,
+                    gap: 10, minHeight: 66,
                     opacity: pressed ? 0.7 : 1,
                   })}
                 >
-                  <View
-                    style={{
-                      width: 38,
-                      height: 38,
-                      borderRadius: 13,
-                      backgroundColor: isActive ? theme.primarySoft : theme.cardAlt,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Text style={{ fontSize: 17 }}>🏠</Text>
-                  </View>
+                  <IconTile name="layers" />
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text
                       style={{
@@ -402,15 +394,11 @@ export default function SpacesScreen() {
                       {isActive ? t('spaces.current') : t('spaces.switch')}
                     </Text>
                   </View>
-                  {isActive ? (
-                    <Text style={{ color: theme.primary, fontWeight: '900', fontSize: 15 }}>✓</Text>
-                  ) : (
-                    <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 15 }}>‹</Text>
-                  )}
+                  <AppIcon name={isActive ? "circle-check" : "chevron-down"} color={theme.primary} size={22} />
                 </Pressable>
 
                 {renaming ? (
-                  <View style={{ gap: 8 }}>
+                  <KeyboardAwareModal visible presentation="sheet" title={t('spaces.rename')} onClose={() => {setEditingId(null);setEditName('');}}>
                     <Field
                       label={t('spaces.rename')}
                       value={editName}
@@ -437,7 +425,7 @@ export default function SpacesScreen() {
                         }}
                       />
                     </View>
-                  </View>
+                  </KeyboardAwareModal>
                 ) : (
                   <View style={{ ...rowStyle, gap: 8 }}>
                     <Btn
@@ -486,7 +474,7 @@ export default function SpacesScreen() {
         )}
 
         {adding ? (
-          <Card form style={{ gap: 10, marginTop: 8 }}>
+          <KeyboardAwareModal visible presentation="sheet" title={t('spaces.add')} onClose={() => {setAdding(false);setNewName('');}}>
             <Field
               label={t('spaces.add')}
               value={newName}
@@ -504,7 +492,7 @@ export default function SpacesScreen() {
                 setNewName('');
               }}
             />
-          </Card>
+          </KeyboardAwareModal>
         ) : (
           <Btn label={t('spaces.add')} variant="soft" onPress={startAdd} />
         )}

@@ -11,7 +11,8 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
+import { View, TextInput, Pressable, StyleSheet } from 'react-native';
+import { Text } from '../../components/AppText';
 
 import { flags } from '../../core/flags';
 import { security } from '../../i18n/ns/security';

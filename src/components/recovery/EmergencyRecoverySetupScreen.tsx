@@ -18,7 +18,8 @@
  */
 
 import React from 'react';
-import { ActivityIndicator, Platform, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, TextInput, View } from 'react-native';
+import { Text } from '../AppText';
 
 import { PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../../lib/pin-crypto';
 import { useI18n } from '../../lib/i18n';
@@ -294,11 +295,11 @@ export function EmergencyRecoverySetupScreen({
       confirmLabel: copy.exitLeave,
       cancelLabel: copy.exitStay,
       danger: true,
-      icon: '🗝️',
+      icon: 'key-round',
     }).then((ok) => {
       if (ok) onClose();
     });
-  }, [onClose]);
+  }, [onClose, copy.exitTitle, copy.exitBody, copy.exitLeave, copy.exitStay]);
 
   const handleBack = React.useCallback(() => {
     if (step === 'challenge') {
@@ -376,7 +377,7 @@ export function EmergencyRecoverySetupScreen({
         <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 19, textAlign: alignText, writingDirection }}>
           {copy.replaceNote}
         </Text>
-        <Btn label={copy.generate} onPress={submitPin} icon="🔑" />
+        <Btn label={copy.generate} onPress={submitPin} icon="key-round" />
         <Btn label={copy.cancel} variant="ghost" onPress={onClose} />
       </Card>
     </>
@@ -419,7 +420,7 @@ export function EmergencyRecoverySetupScreen({
         <Btn
           label={clipboard.copied ? copy.copied(clipboard.secondsLeft) : copy.copy}
           variant={clipboard.copied ? 'soft' : 'primary'}
-          icon={clipboard.copied ? '⏳' : '📋'}
+          icon={clipboard.copied ? 'clock' : 'copy'}
           onPress={clipboard.copy}
         />
         {clipboard.copied ? (

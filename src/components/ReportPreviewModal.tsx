@@ -1,3 +1,4 @@
+import { AppIcon, resolveAppIconName } from './AppIcon';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 /**
  * 👁️ `ReportPreviewModal` — معاينة التقرير قبل المشاركة (v3.9.1).
@@ -14,7 +15,9 @@
  * `useI18n()`، وكل الأزرار بأهداف لمس ≥ 48dp. لا تبعية جديدة: `Modal` من RN.
  */
 import React from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Modal } from './AppModal';
+import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
@@ -59,7 +62,7 @@ export function ReportPreviewModal({
   hideAmounts = false,
   summary,
   actionLabel,
-  actionIcon = '📤',
+  actionIcon = 'share2',
   closeLabel,
 }: ReportPreviewModalProps): React.JSX.Element {
   const theme = useTheme();
@@ -133,7 +136,7 @@ export function ReportPreviewModal({
             borderTopLeftRadius: radius.modal,
             borderTopRightRadius: radius.modal,
             borderTopWidth: borderWidth.selected,
-            borderColor: theme.gold,
+            borderColor: theme.border,
             padding: spacing[4],
             paddingBottom: insets.bottom + spacing[4],
             maxHeight: '92%',
@@ -142,11 +145,11 @@ export function ReportPreviewModal({
         >
           {/* الترويسة: أيقونة + عنوان + إغلاق */}
           <View style={[rowStyle, { alignItems: 'center', gap: spacing[2] }]}>
-            <Text style={{ fontSize: 18 }}>🧾</Text>
+            <AppIcon name="file-text" color={theme.primary} size={22} />
             <Text
               style={[
                 textStyle,
-                { flex: 1, color: theme.text, fontSize: 16, fontWeight: '900' },
+                { flex: 1, color: theme.text, fontSize: 22, fontWeight: '600' },
               ]}
               numberOfLines={2}
             >
@@ -166,7 +169,7 @@ export function ReportPreviewModal({
                 opacity: pressed ? 0.7 : 1,
               })}
             >
-              <Text style={{ color: theme.text, fontSize: 16, fontWeight: '900' }}>✕</Text>
+              <AppIcon name="close" color={theme.text} size={22} />
             </Pressable>
           </View>
 
@@ -183,12 +186,12 @@ export function ReportPreviewModal({
                 paddingHorizontal: spacing[3],
                 borderRadius: radius.card,
                 borderWidth: borderWidth.default,
-                borderColor: theme.gold,
-                backgroundColor: theme.goldSoft,
+                borderColor: theme.border,
+                backgroundColor: theme.primarySoft,
               }}
             >
               <Text style={[textStyle, { color: theme.text, fontSize: 11.5, fontWeight: '800' }]}>
-                🙈 {t('reportPreview.hidden')}
+                {t('reportPreview.hidden')}
               </Text>
             </View>
           ) : null}
@@ -278,14 +281,16 @@ export function ReportPreviewModal({
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderRadius: radius.button,
+                ...rowStyle, gap: 6,
                 backgroundColor: theme.primary,
                 borderWidth: borderWidth.selected,
-                borderColor: theme.gold,
+                borderColor: theme.border,
                 opacity: sharing || lines.length === 0 ? 0.55 : pressed ? 0.85 : 1,
               })}
             >
-              <Text style={[textStyle, { color: theme.onPrimary, fontSize: 13.5, fontWeight: '900' }]}>
-                {actionIcon} {sharing ? t('reportPreview.sharing') : actionLabel ?? t('reportPreview.share')}
+              <AppIcon name={resolveAppIconName(actionIcon)} color={theme.onPrimary} size={19} />
+              <Text style={[textStyle, { flexShrink: 1, color: theme.onPrimary, fontSize: 14, fontWeight: '600' }]}>
+                {sharing ? t('reportPreview.sharing') : actionLabel ?? t('reportPreview.share')}
               </Text>
             </Pressable>
           </View>

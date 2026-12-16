@@ -2,12 +2,12 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 
 ## Current state
 
-- Version `3.9.2`, `versionCode 17` (`app.json` is the single source of truth), release tag `v3.9.1` on `main`; the `v3.9.2` fix bundle is staged locally (see `CHANGELOG.md`).
-- `v3.9.2` is the lock-and-layout fixes release: strict auto-lock (`settings.autoLockMode`, default immediate), a centred `PINSetupModal` above the keypad, one `ReportPreviewModal` gate for every export except the encrypted `.mfz` backup, the `confirmDialog` token palette, and a calmer home screen with collapsible sections.
+- Version `4.1.0`, `versionCode 20` (`app.json` is the single source of truth); the owner authorized the v4.1.0 main branch and tag publication. Future releases require explicit approval.
+- `v4.1.0` ships the **Ink & Jade** identity across 22 screens and 52 modal/sheet surfaces: local Plex/Inter/Mono fonts, Lucide vector icons, one window-layer owner (`src/lib/modal-layers.ts`), largest-remainder percentages, and a decorative-SVG fix that keeps the web console clean (`accessible={Platform.OS === 'web' ? undefined : false}`). `v4.0.0` added the five-tab navigation, normalized Arabic search, `Inline Accordion` settings, the durable 30-minute rate-refresh lock and atomic space deletion; `v3.9.2` added the strict auto-lock.
 - Offline-first personal finance app (`com.mahfazati.app`): expo-router, TypeScript, Hermes, `expo-sqlite` + WAL with field-level encryption (no SQLCipher).
 - RTL/LTR comes from the app language only (`src/lib/rtl.ts`); never call `I18nManager.forceRTL`.
 - The printed **Emergency Recovery Key** (v3.9.0) lives in `src/security/recovery/`: Base32 Crockford, 8 groups × 5 characters with a per-group `mod-37` check, the `MFZREC01` seal, atomic `expo-secure-store` storage, a PIN-only gate and an opt-in yearly reminder. No camera and no QR.
-- Read `PROJECT_HANDOVER.md` §15 first: current state, ecosystem, frozen files, hard rules, cloud-QA results, roadmap (`v4.0.0` post-quantum).
+- Read `PROJECT_HANDOVER.md` §15 first: current state, ecosystem, frozen files, hard rules, cloud-QA results, roadmap (`v4.1.0` Ink & Jade; post-quantum work is not started).
 
 ## Frozen files (🔴 never edit)
 

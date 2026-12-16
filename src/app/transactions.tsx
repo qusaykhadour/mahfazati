@@ -1,5 +1,9 @@
+import { TransactionDetails, useTransactionSelection } from '../components/TransactionDetails';
+import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
+import { AppIcon, resolveAppIconName } from '../components/AppIcon';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   Btn,
@@ -7,10 +11,11 @@ import {
   Chip,
   Divider,
   Empty,
+  IconTile,
   Field,
   Header,
   MoneyText,
-  Screen,
+  Segmented,
   radius,
   useAppLayout,
   useTheme,
@@ -23,7 +28,7 @@ import {
   useResponsiveLayout,
 } from '../components/ResponsiveNavigation';
 import { TabBar } from '../components/TabBar';
-import { CURRENCIES, CURRENCY_ORDER, moneyText } from '../lib/money';
+import { CURRENCY_ORDER } from '../lib/money';
 import { accountById, categoryById } from '../lib/selectors';
 import { MAX_MULTI_TX, multiTxHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
@@ -197,9 +202,8 @@ function TxRow({
           ? t('home.kind.income')
           : t('home.kind.expense');
   const emoji = tx.kind === 'transfer' ? '⇄' : category?.emoji ?? '📦';
-  const accent = tx.kind === 'income' ? theme.income : tx.kind === 'expense' ? theme.expense : theme.transfer;
-  const soft =
-    tx.kind === 'income' ? theme.incomeSoft : tx.kind === 'expense' ? theme.expenseSoft : theme.primarySoft;
+  const accent = hidden ? theme.muted : tx.kind === 'income' ? theme.income : tx.kind === 'expense' ? theme.expense : theme.transfer;
+  const { isRail } = useResponsiveLayout();
   /** الإشارة الدلالية للحركة تُمرَّر داخل عزل الاتجاه (forceSign) لا تُكتب خارجه */
   const movementSign: '+' | '-' | undefined =
     tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : undefined;
@@ -217,51 +221,39 @@ function TxRow({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole={selectMode ? 'checkbox' : 'button'}
+      accessibilityState={selectMode ? { checked: selected } : undefined}
       onLongPress={onLongPress}
       style={({ pressed }) => ({
         ...rowStyle,
         alignItems: 'center',
-        gap: 11,
+        gap: 10,
+        minHeight: 66,
         paddingVertical: 9,
         opacity: pressed ? 0.65 : 1,
-        backgroundColor: selectMode && selected ? theme.primarySoft : highlighted ? theme.cardAlt : 'transparent',
+        backgroundColor: selectMode && selected ? theme.primarySoft : highlighted ? theme.primarySoft : 'transparent',
         borderRadius: 10,
       })}
     >
-      {selectMode ? (
-        <Text style={{ fontSize: 15, textAlign: 'center', writingDirection: writingDir }}>
-          {selected ? '✅' : '⬜'}
-        </Text>
-      ) : null}
-      <View
-        style={{
-          width: 38,
-          height: 38,
-          borderRadius: 13,
-          backgroundColor: soft,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Text style={{ fontSize: 17, textAlign: 'center', writingDirection: writingDir }}>{emoji}</Text>
-      </View>
+      <IconTile name={selectMode ? selected ? "square-check" : "square" : resolveAppIconName(emoji)}
+        tone={selectMode || hidden ? 0 : Math.max(0, db.categories.findIndex(c => c.id === tx.categoryId))} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text
-          style={{ color: theme.text, fontWeight: '800', fontSize: 14, textAlign: align, writingDirection: writingDir }}
+          style={{ color: theme.text, fontWeight: '600', fontSize: 15, lineHeight: 22, textAlign: align, writingDirection: writingDir }}
           numberOfLines={1}
         >
           {title}
         </Text>
         <Text
-          style={{ color: theme.muted, fontSize: 11.5, textAlign: align, writingDirection: writingDir }}
+          style={{ color: theme.muted, fontSize: 13, lineHeight: 20, textAlign: align, writingDirection: writingDir }}
           numberOfLines={1}
         >
           {subtitle}
-          {tx.note ? ` · ${tx.note}` : ''}
+          {!hidden && tx.note ? ` · ${tx.note}` : ''}
         </Text>
       </View>
       {/* عمود المبلغ على الحدّ التابع (trailing) — flex-end منطقي يتبع اتجاه الجذر، لا 'right' مكتوب */}
-      <View style={{ alignItems: 'flex-end', gap: 2 }}>
+      <View style={{ alignItems: 'flex-end', maxWidth: '57%', gap: 2 }}>
         {/*
           🔷 Phase 4B-4: الرقم والرمز في `<Text>`ين منفصلين عبر `MoneyText` — يظهر
           «-125,000 ل.س» بالترتيب الصحيح في Chrome، والإشارة ملتصقة بالرقم.
@@ -272,134 +264,13 @@ function TxRow({
           hidden={hidden}
           forceSign={movementSign}
           color={accent}
-          textStyle={{ fontWeight: '900', fontSize: 14 }}
+          fitNumber align="end" textStyle={{ fontWeight: '600', fontSize: isRail ? 17 : 15 }}
         />
         <Text style={{ color: theme.muted, fontSize: 10, textAlign: align, writingDirection: writingDir }}>
-          {tx.date.slice(0, 10)}
+          {new Date(tx.date).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
         </Text>
       </View>
     </Pressable>
-  );
-}
-
-/** صفّ «عنوان/قيمة» في عمود التفاصيل — محاذاة واتجاه كتابة صريحان من اللغة */
-function DetailRow({ label, value }: { label: string; value: string }) {
-  const theme = useTheme();
-  const { rowStyle, textStyle } = useAppLayout();
-  const align = textStyle.textAlign;
-  const writingDirection = textStyle.writingDirection;
-  return (
-    <View style={[rowStyle, { alignItems: 'flex-start', gap: 10 }]}>
-      <Text
-        style={{ color: theme.muted, fontSize: 12, minWidth: 76, textAlign: align, writingDirection }}
-      >
-        {label}
-      </Text>
-      <Text
-        style={{
-          color: theme.text,
-          fontSize: 13.5,
-          fontWeight: '700',
-          flex: 1,
-          textAlign: align,
-          writingDirection,
-        }}
-      >
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-/**
- * تفاصيل حركة واحدة في عمود التفاصيل — تُشتق من السجل المحمّل أصلاً
- * (لا قراءة جديدة من التخزين ولا تصفية إضافية). المبالغ تحترم وضع إخفاء
- * الأرقام عبر `moneyText(..., { hidden })` فلا يتسرّب رقم إلى قارئ الشاشة.
- */
-function TxDetail({ tx, onEdit }: { tx: Tx; onEdit: () => void }) {
-  const theme = useTheme();
-  const { isRTL, rowStyle, textStyle } = useAppLayout();
-  const align = textStyle.textAlign;
-  const { t, locale } = useI18n();
-  const db = useStore().db;
-  const hidden = db.settings.hideAmounts === true;
-  const category = tx.kind === 'transfer' ? undefined : categoryById(db, tx.categoryId);
-  const writingDir = textStyle.writingDirection;
-  const title =
-    tx.kind === 'transfer'
-      ? t('home.kind.transfer')
-      : category
-        ? shownName(category.id, category.name, locale)
-        : tx.kind === 'income'
-          ? t('home.kind.income')
-          : t('home.kind.expense');
-  const emoji = tx.kind === 'transfer' ? '⇄' : category?.emoji ?? '📦';
-  const accent = tx.kind === 'income' ? theme.income : tx.kind === 'expense' ? theme.expense : theme.transfer;
-  const soft =
-    tx.kind === 'income' ? theme.incomeSoft : tx.kind === 'expense' ? theme.expenseSoft : theme.primarySoft;
-  /** الإشارة الدلالية للحركة تُمرَّر داخل عزل الاتجاه (forceSign) لا تُكتب خارجه */
-  const movementSign: '+' | '-' | undefined =
-    tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : undefined;
-  const flowArrow = isRTL ? '←' : '→';
-  const accountValue =
-    tx.kind === 'transfer'
-      ? `${accountLabel(db, tx.accountId, locale)} ${flowArrow} ${accountLabel(db, tx.toAccountId, locale)}`
-      : accountLabel(db, tx.accountId, locale);
-  const kindLabel = t(
-    tx.kind === 'income' ? 'home.kind.income' : tx.kind === 'expense' ? 'home.kind.expense' : 'home.kind.transfer'
-  );
-
-  return (
-    <Card style={{ gap: 12 }}>
-      <View style={{ ...rowStyle, alignItems: 'center', gap: 10 }}>
-        <View
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: 15,
-            backgroundColor: soft,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text style={{ fontSize: 20, textAlign: 'center', writingDirection: writingDir }}>{emoji}</Text>
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text
-            style={{ color: theme.text, fontWeight: '900', fontSize: 16, textAlign: align, writingDirection: writingDir }}
-            numberOfLines={2}
-          >
-            {title}
-          </Text>
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: align, writingDirection: writingDir }}>
-            {kindLabel}
-          </Text>
-        </View>
-      </View>
-
-      <MoneyText
-        amount={tx.amount}
-        currency={tx.currency}
-        hidden={hidden}
-        forceSign={movementSign}
-        color={accent}
-        textStyle={{ fontSize: 26, fontWeight: '900' }}
-      />
-
-      <Divider />
-
-      <DetailRow label={t('csv.fieldAccount')} value={accountValue} />
-      {category ? (
-        <DetailRow
-          label={t('csv.fieldCategory')}
-          value={`${category.emoji} ${shownName(category.id, category.name, locale)}`}
-        />
-      ) : null}
-      <DetailRow label={t('csv.fieldDate')} value={tx.date.slice(0, 10)} />
-      {tx.note ? <DetailRow label={t('csv.fieldNote')} value={tx.note} /> : null}
-
-      <Btn label={t('common.edit')} icon="✏️" onPress={onEdit} />
-    </Card>
   );
 }
 
@@ -410,7 +281,7 @@ export default function TransactionsScreen() {
   const params = useLocalSearchParams<{ focus?: string }>();
   const focusSearch = params.focus === 'search';
   const theme = useTheme();
-  const { isRTL, rowStyle, textStyle } = useAppLayout();
+  const { rowStyle, textStyle } = useAppLayout();
   const align = textStyle.textAlign;
   const { t, locale, currencyLabel } = useI18n();
   const { db } = useStore();
@@ -419,7 +290,7 @@ export default function TransactionsScreen() {
   const [filter, setFilter] = useState<TxFilter>(EMPTY_FILTER);
   const [showFilters, setShowFilters] = useState(false);
   /** الحركة المعروضة في عمود التفاصيل (وضع اللوحي فقط — لا أثر على الهاتف) */
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useTransactionSelection();
 
   // نافذة العرض التدريجي: كل ضغطة على «تحميل المزيد» تضيف دفعة، وأي تغيير مرشِّح يعيدها 50
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -578,27 +449,23 @@ export default function TransactionsScreen() {
     />
   );
 
-  const kindOptions: { value: TxKindFilter | 'all'; label: string; emoji?: string }[] = [
+  const kindOptions: { value: TxKindFilter | 'all'; label: string }[] = [
     { value: 'all', label: t('txList.kindAll') },
-    { value: 'expense', label: t('tx.kindExpense'), emoji: '➖' },
-    { value: 'income', label: t('tx.kindIncome'), emoji: '➕' },
-    { value: 'transfer', label: t('tx.kindTransfer'), emoji: '⇄' },
+    { value: 'expense', label: t('tx.kindExpense') },
+    { value: 'income', label: t('tx.kindIncome') },
+    { value: 'transfer', label: t('tx.kindTransfer') },
   ];
 
   /**
    * اختيار صفّ: في وضع التحديد المتعدد يبدّل التحديد، وعلى اللوحي يعرض
-   * التفاصيل في العمود الثاني، وعلى الهاتف يفتح شاشة التعديل كما كان.
+   * التفاصيل في العمود الثاني، وعلى الهاتف يفتح نافذة التفاصيل.
    */
   const pressTx = (id: string) => {
     if (selectMode) {
       toggleSelect(id);
       return;
     }
-    if (isMasterDetail) {
-      setSelectedId(id);
-      return;
-    }
-    router.push({ pathname: '/tx-edit', params: { id } });
+    setSelectedId(id);
   };
 
   /**
@@ -606,11 +473,24 @@ export default function TransactionsScreen() {
    * وفي الـRail، فترويستها `Header` كبقية التبويبات (لا سهم رجوع يخرج من تبويب
    * جذري). رابط البحث العميق `?focus=search` بقي يعمل كما هو.
    */
-  const header = <Header title={t('txList.title')} subtitle={t('txList.subtitle')} />;
-
-  /** البحث الشامل + النطاق الزمني + شرائح النوع + لوحة المرشِّحات + العدّاد + التحديد */
+  const header = <Header title={t('txList.title')} right={
+    <View style={[rowStyle, { alignItems: 'center' }]}>
+      {results.length > 0 && !selectMode && (
+        <Pressable accessibilityRole="button" onPress={() => setSelectMode(true)} style={{ minWidth: 48, minHeight: 48, justifyContent: 'center' }}>
+          <Text style={{ color: theme.primary, fontSize: 14, fontWeight: '600' }}>{t('pdf.select')}</Text>
+        </Pressable>
+      )}
+      <Pressable accessibilityRole="button" accessibilityLabel={t('common.add')}
+        onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })}
+        style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+        <AppIcon name="plus" color={theme.text} size={22} />
+      </Pressable>
+    </View>
+  } />;
   const controls = (
     <>
+      <View style={[rowStyle, { alignItems: 'center', gap: 8 }]}>
+        <View style={{ flex: 1, minWidth: 0 }}>
       <Field
         value={filter.text ?? ''}
         onChangeText={(text) => patch({ text })}
@@ -620,28 +500,21 @@ export default function TransactionsScreen() {
         returnKeyType="search"
       />
 
-      {/* ── فلتر النطاق الزمني: اليوم · الأسبوع · الشهر · الكل (كل قرص ≥ 48dp) ── */}
-      <Text
-        style={{
-          color: theme.muted,
-          fontSize: 12,
-          textAlign: align,
-          writingDirection: writingDir,
-        }}
-      >
-        {t('txList.range')}
-      </Text>
-      <View style={{ ...rowStyle, gap: 8, flexWrap: 'wrap' }}>
-        {TX_RANGES.map((range) => (
-          <Chip
-            key={range}
-            label={t(RANGE_LABEL[range])}
-            active={(filter.range ?? 'all') === range}
-            onPress={() => patch({ range })}
-          />
-        ))}
+        </View>
+        <Pressable onPress={() => setShowFilters(true)} accessibilityRole="button"
+          accessibilityLabel={hasActiveFilters ? t('txList.activeFilters', { n: isolateBidi(String(active)) }) : t('txList.filters')}
+          accessibilityState={{ expanded: showFilters, selected: hasActiveFilters }}
+          style={{ width: 52, height: 52, borderRadius: 12, borderWidth: 1,
+            borderColor: hasActiveFilters ? theme.primary : theme.border, alignItems: 'center',
+            justifyContent: 'center', backgroundColor: hasActiveFilters ? theme.primarySoft : theme.card }}>
+          <AppIcon name="sliders-horizontal" color={theme.primary} size={22} />
+        </Pressable>
       </View>
-
+      <Segmented<TxRange> options={TX_RANGES.map(range => ({ value: range, label: t(RANGE_LABEL[range]) }))}
+        value={filter.range ?? 'all'} onChange={range => patch({ range })} />
+      <KeyboardAwareModal visible={showFilters} presentation="sheet" title={t('txList.filters')}
+        onClose={() => setShowFilters(false)}
+        footer={<Btn label={t('txList.showResults')} onPress={() => setShowFilters(false)} />}>
       {/* ── شريط تصنيف النوع: الكل · صرف · دخل · تحويل ── */}
       <Text
         style={{
@@ -660,7 +533,7 @@ export default function TransactionsScreen() {
           return (
             <Chip
               key={option.value}
-              label={`${option.emoji ? `${option.emoji} ` : ''}${option.label}`}
+              label={option.label}
               active={selectedKind}
               onPress={() => patch({ kind: option.value === 'all' ? null : option.value })}
             />
@@ -668,33 +541,7 @@ export default function TransactionsScreen() {
         })}
       </View>
 
-      <Pressable onPress={() => setShowFilters((value) => !value)} accessibilityRole="button">
-        <Card style={{ paddingVertical: 12 }}>
-          <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-            <Text style={{ fontSize: 16, textAlign: 'center', writingDirection: writingDir }}>🎛️</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13, textAlign: align, writingDirection: writingDir }}>
-                {t('txList.filters')}
-              </Text>
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: align, writingDirection: writingDir }}>
-                {/*
-                  🔷 4B-8: عند غياب أي فلتر لا نعرض «مسح المرشِّحات» كعنوان فرعي
-                  للبطاقة (كان يبدو كزرّ دائم بلا وظيفة) — نُظهر حالة صريحة هادئة.
-                */}
-                {hasActiveFilters
-                  ? t('txList.activeFilters', { n: isolateBidi(String(active)) })
-                  : t('txList.filtersNone')}
-              </Text>
-            </View>
-            <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 15, textAlign: 'center', writingDirection: writingDir }}>
-              {showFilters ? '⌃' : '⌄'}
-            </Text>
-          </View>
-        </Card>
-      </Pressable>
 
-      {showFilters ? (
-        <Card form style={{ gap: 12 }}>
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: align, writingDirection: writingDir }}>
             {t('tx.account')}
           </Text>
@@ -726,7 +573,7 @@ export default function TransactionsScreen() {
             {db.categories.map((category) => (
               <Chip
                 key={category.id}
-                label={`${category.emoji} ${shownName(category.id, category.name, locale)}`}
+                label={`${shownName(category.id, category.name, locale)}`}
                 color={category.color}
                 active={filter.categoryId === category.id}
                 onPress={() => patch({ categoryId: category.id })}
@@ -746,7 +593,7 @@ export default function TransactionsScreen() {
             {CURRENCY_ORDER.map((code: Currency) => (
               <Chip
                 key={code}
-                label={`${CURRENCIES[code].flag} ${currencyLabel(code)}`}
+                label={currencyLabel(code)}
                 active={filter.currency === code}
                 onPress={() => patch({ currency: code })}
               />
@@ -784,8 +631,7 @@ export default function TransactionsScreen() {
               <ActionPill label={t('txList.clear')} tone="danger" onPress={clearFilters} />
             </View>
           ) : null}
-        </Card>
-      ) : null}
+      </KeyboardAwareModal>
 
       {/*
         🔷 4A-4: شريط «عرض 0 من 0» وزر «تحديد» يختفيان تماماً عندما لا توجد أي
@@ -796,13 +642,6 @@ export default function TransactionsScreen() {
           <Text style={{ color: theme.muted, fontSize: 12, textAlign: align, flex: 1, writingDirection: writingDir }}>
             {t('tx.loadedCount', { n: page.items.length, total: results.length })}
           </Text>
-          {!selectMode ? (
-            /* «تحديد» قرص واضح بدل نص قابل للنقر بلا حدود */
-            <ActionPill
-              label={`☑️ ${t('pdf.select')}`}
-              onPress={() => setSelectMode(true)}
-            />
-          ) : null}
         </View>
       )}
 
@@ -841,21 +680,22 @@ export default function TransactionsScreen() {
     <>
       {groups.length === 0 ? (
         <Card style={{ gap: 10 }}>
-          <Empty emoji="🔍" text={t('txList.empty')} hint={t('txList.emptyHint')} />
+          <Empty emoji="search" text={db.txs.length ? t('txList.empty') : t('txList.newWallet')}
+            hint={db.txs.length ? t('txList.emptyHint') : t('txList.firstTx')} />
           {/*
             🔷 4A-4: الحالة الفارغة لا تترك المستخدم بلا مخرج — زر زمردي واحد
             `＋ تسجيل أول حركة` يفتح نموذج الحركة، بدل شريط «0 من 0» وزر «تحديد».
           */}
           <Btn
-            label={t('txList.firstTx')}
-            icon="＋"
+            label={db.txs.length ? t('txList.clear') : t('txList.firstTx')}
+            icon={db.txs.length ? 'refresh' : 'plus'}
             variant="emerald"
-            onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })}
+            onPress={db.txs.length ? clearFilters : () => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })}
           />
         </Card>
       ) : (
         groups.map((group) => (
-          <Card key={group.day} style={{ paddingVertical: 8, paddingHorizontal: 14 }}>
+          <View key={group.day} style={{ gap: 6 }}>
             <Text
               style={{
                 color: theme.muted,
@@ -868,6 +708,7 @@ export default function TransactionsScreen() {
             >
               {group.label}
             </Text>
+            <Card style={{ paddingVertical: 0, paddingHorizontal: 14 }}>
             {group.txs.map((tx, index) => (
               <View key={tx.id}>
                 {index > 0 ? <Divider /> : null}
@@ -881,7 +722,8 @@ export default function TransactionsScreen() {
                 />
               </View>
             ))}
-          </Card>
+            </Card>
+          </View>
         ))
       )}
 
@@ -897,16 +739,12 @@ export default function TransactionsScreen() {
     </>
   );
 
-  // لوحي: عمودان — القائمة (42%) في جهة البداية والتفاصيل (58%) بعدها
-  if (isMasterDetail) {
+  // Keep filters, list position and preview mounted when the split changes.
     const detail = selectedTx ? (
-      <TxDetail
-        tx={selectedTx}
-        onEdit={() => router.push({ pathname: '/tx-edit', params: { id: selectedTx.id } })}
-      />
+      <TransactionDetails inline id={selectedTx.id} onClose={() => setSelectedId(null)} />
     ) : (
       <MasterDetailPlaceholder
-        emoji="📄"
+        emoji="file-text"
         text={t('masterDetail.txEmpty')}
         hint={t('masterDetail.emptyHint')}
       />
@@ -916,37 +754,11 @@ export default function TransactionsScreen() {
       <ResponsiveNavigation>
         <MasterDetailView
           master={<PaneScroll>{header}{controls}{list}</PaneScroll>}
-          detail={<PaneScroll contentStyle={{ justifyContent: 'flex-start' }}>{detail}</PaneScroll>}
+          detail={<PaneScroll contentStyle={{ justifyContent: 'flex-start' }}>{isMasterDetail ? detail : null}</PaneScroll>}
         />
+        {!isMasterDetail && selectedTx && <TransactionDetails id={selectedTx.id} onClose={() => setSelectedId(null)} />}
         {exportPreviewGate}
-        {/*
-          🔷 4A-4: `TabBar` يُركَّب في مسار اللوحي أيضاً («أظهر TabBar دائماً»).
-          على العرض >= 768dp يُرجع `TabBar` قيمة `null` تلقائياً لأن الـRail
-          يتولّى التنقّل — فلا يظهر شريط مزدوج.
-        */}
         <TabBar />
       </ResponsiveNavigation>
     );
-  }
-
-  // هاتف (وأي عرض < 768dp): نفس الشاشة السابقة حرفياً
-  return (
-    <ResponsiveNavigation>
-      {/*
-        🔷 v4.0.0 / Phase 4A-2 (إصلاح في 4A-3): «الحركات» صارت تبويباً جذرياً،
-        فيجب أن يرافقها شريط التنقّل السفلي مثل بقية التبويبات — بدونه لا يستطيع
-        مستخدم الهاتف مغادرة الشاشة إلا بزر الرجوع النظامي. على اللوحي يُرجع
-        `TabBar` قيمة `null` تلقائياً (الـRail يتولّى التنقّل).
-      */}
-      <View style={{ flex: 1 }}>
-        <Screen>
-          {header}
-          {controls}
-          {list}
-        </Screen>
-        <TabBar />
-      </View>
-      {exportPreviewGate}
-    </ResponsiveNavigation>
-  );
 }

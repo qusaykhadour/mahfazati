@@ -1,8 +1,11 @@
+import { AppIcon } from '../components/AppIcon';
 import React, { useEffect, useState } from 'react';
-import { Platform, Text, TextStyle, View } from 'react-native';
+import { Platform, TextStyle, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { useRouter } from 'expo-router';
 import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
-import { Btn, Card, Chip, Field, Screen, useAppLayout, useTheme } from '../components/ui';
+import { tilePalette } from '../theme/design-tokens';
+import { Btn, Card, Chip, Field, IconTile, Screen, useAppLayout, useTheme } from '../components/ui';
 import { BrandLogo } from '../components/BrandLogo';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
@@ -48,12 +51,7 @@ export default function OnboardingScreen() {
    */
   const dirText: TextStyle = layout.textStyle;
 
-  /**
-   * 🔷 Phase 4B-2: سهم «التالي» **قبل الكلمة في العربية** (`‹ التالي`) وبعدها في
-   * الإنجليزية (`Next ›`) — السهم يشير دائماً إلى جهة التقدّم الحقيقية في تلك
-   * اللغة. كان يُلحق بالكلمة في اللغتين، فيبدو في العربية كأنه رجوع.
-   */
-  const nextLabel = layout.isRTL ? `‹ ${t('onboarding.next')}` : `${t('onboarding.next')} ›`;
+  const nextLabel = t('onboarding.next');
   /** تلميح لطيف عندما يترك المستخدم حقلي الاسم فارغين: ما الاسم الذي سيُستخدم */
   const bothNamesEmpty = userName.trim() === '' && spaceName.trim() === '';
 
@@ -168,13 +166,13 @@ export default function OnboardingScreen() {
         */}
         <View style={{ gap: 10, paddingVertical: 22 }}>
           <View style={[layout.rowStyle, { justifyContent: 'center' }]}>
-            <BrandLogo size={74} />
+            <BrandLogo size={64} />
           </View>
           <Text
             style={[
               dirText,
               // 🔷 4A-4: كل العناوين الرئيسية في الترحيب موسّطة (`textAlign: 'center'`)
-              { color: theme.text, fontSize: 26, fontWeight: '900', textAlign: 'center', width: '100%' },
+              { color: theme.text, fontSize: layout.isRTL ? 26 : 23, fontWeight: '700', textAlign: 'center', width: '100%' },
             ]}
           >
             {step === 0 ? t('onboarding.welcome') : step === 1 ? t('onboarding.askName') : t('onboarding.ready')}
@@ -187,9 +185,17 @@ export default function OnboardingScreen() {
               <Text style={[{ color: theme.text, fontSize: 14.5, lineHeight: 24 }, dirText]}>
                 {t('onboarding.intro')}
               </Text>
-              <Text style={[{ color: theme.muted, fontSize: 12.5, lineHeight: 22 }, dirText]}>
-                {t('onboarding.features')}
-              </Text>
+              {t('onboarding.features').split('\n').map((feature, index) => (
+                <View key={index} style={[layout.rowStyle, { gap: 12, alignItems: 'center', minHeight: 52 }]}>
+                  <IconTile name={(['wallet','shield-check','chart-column'] as const)[index]} />
+                  <View style={{flex:1}}>
+                    <Text style={[dirText,{color:theme.text,fontWeight:'600',fontSize:16}]}>{feature}</Text>
+                    <Text style={[dirText,{color:theme.muted,fontSize:13,lineHeight:21}]}>
+                      {t('onboarding.featureNotes').split('\n')[index]}
+                    </Text>
+                  </View>
+                </View>
+              ))}
               {/* 🔷 4A-4: زر التقدّم زمردي موحّد (#047857) بنصّ أبيض */}
               <Btn
                 label={nextLabel}
@@ -207,7 +213,7 @@ export default function OnboardingScreen() {
             {Platform.OS === 'web' ? null : (
             <Card style={{ gap: 10 }}>
               <Text style={[{ color: theme.text, fontWeight: '800', fontSize: 14 }, dirText]}>
-                📁 {t('folder.onboardTitle')}
+                {t('folder.onboardTitle')}
               </Text>
               <Text style={[{ color: theme.muted, fontSize: 11.5, lineHeight: 20 }, dirText]}>
                 {t('folder.onboardBody')}
@@ -220,7 +226,7 @@ export default function OnboardingScreen() {
                 <>
                   <Btn
                     label={t('folder.onboardEnable')}
-                    icon="📁"
+                    icon="folder-open"
                     variant="soft"
                     disabled={folderBusy}
                     onPress={() => void enableFolder()}
@@ -314,6 +320,7 @@ export default function OnboardingScreen() {
 
         {step === 2 ? (
           <Card style={{ gap: 10 }}>
+            <View style={{ alignSelf: 'center' }}><AppIcon name="circle-check" size={42} color={theme.primary} /></View>
             <Text style={[{ color: theme.text, fontSize: 14.5, lineHeight: 24 }, dirText]}>
               {t('onboarding.firstStep')}
             </Text>
@@ -360,17 +367,17 @@ export default function OnboardingScreen() {
           <View
             style={[
               layout.rowStyle,
-              { justifyContent: 'center', gap: 6, paddingVertical: 6 },
+              { justifyContent: 'center', gap: 7, paddingVertical: 6 },
             ]}
           >
             {[0, 1, 2].map((i) => (
               <View
                 key={i}
                 style={{
-                  width: i === step ? 22 : 8,
-                  height: 8,
+                  width: i === step ? 32 : 14,
+                  height: 5,
                   borderRadius: 999,
-                  backgroundColor: i === step ? theme.primary : theme.cardAlt,
+                  backgroundColor: i === step ? theme.primary : tilePalette[theme.name].control,
                 }}
               />
             ))}

@@ -3,8 +3,6 @@ import {
   Pressable,
   StyleProp,
   StyleSheet,
-  Text,
-  TextInput,
   TextInputProps,
   TextStyle,
   View,
@@ -15,6 +13,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useDir } from './rtl';
 import { AppKeyboardContainer } from './AppKeyboardContainer';
+import { AppIcon, resolveAppIconName, type AppIconName } from './AppIcon';
+import { Text, TextInput } from './AppText';
 import { useI18n } from '../lib/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
@@ -25,6 +25,7 @@ import { screenBottomPadding } from '../lib/keyboard-insets';
 import { notifyFieldFocus } from '../lib/keyboard-focus';
 import {
   AA,
+  tilePalette,
   OPAQUE_BLACK,
   TEXT_MAX_SCALE,
   MONEY_MAX_SCALE,
@@ -205,7 +206,8 @@ export function Screen({
   const insets = useSafeAreaInsets();
   // سقف المحتوى على التابلت: 0 على الهاتف تعني «بلا سقف» فلا يتغيّر شيء هناك
   const { width } = useWindowDimensions();
-  const cap = form && width >= 768 ? 540 : getContentMaxWidth(width);
+  const contentCap = getContentMaxWidth(width);
+  const cap = form && width >= breakpoints.mediumMin ? layout.modal.formMaxWidth : contentCap > 0 ? contentCap + 2 * spacing[6] : 0;
   const capped = cap > 0;
   // إطاران: داخل ScrollView يقتصر على العرض، وخارجه يأخذ flex:1 أيضاً
   // حتى لا ينهار أي محتوى يعتمد على flex:1 (شاشات splash/settings بلا تمرير).
@@ -217,7 +219,7 @@ export function Screen({
     : null;
   const frame = scroll ? contentFrame : fixedFrame;
   const inner = padded ? (
-    <View style={[{ padding: 18, gap: 14 }, frame, style]}>{children}</View>
+      <View style={[{ paddingHorizontal: width >= breakpoints.mediumMin ? spacing[6] : spacing[5], paddingTop: form ? 12 : 0, gap: form ? 14 : 18 }, frame, style]}>{children}</View>
   ) : frame ? (
     <View style={frame}>{children}</View>
   ) : (
@@ -283,42 +285,26 @@ export function Screen({
  * `theme.cardElevation` يسمح للثيم بتجاوز الرقم بلا تعديل المكوّن.
  */
 export function cardShadow(theme: Theme): ViewStyle {
-  return theme.name === 'light'
-    ? {
-        shadowColor: theme.shadow,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 1,
-        shadowRadius: 8,
-        elevation: theme.cardElevation ?? 2,
-      }
-    : {
-        shadowColor: theme.shadow,
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 1,
-        shadowRadius: 14,
-        elevation: theme.cardElevation ?? 0,
-      };
+  return { shadowColor: theme.shadow, shadowOpacity: 0, shadowRadius: 0, elevation: 0 };
 }
 
 export function SettingsButton({ onPress }: { onPress: () => void }) {
   const theme = useTheme();
+  const { t } = useI18n();
   return (
     <Pressable
       onPress={onPress}
       hitSlop={10}
       accessibilityRole="button"
+      accessibilityLabel={t('settings.title')}
       style={{
         width: touch.min,
         height: touch.min,
-        borderRadius: radius.pill,
-        backgroundColor: theme.card,
-        borderWidth: borderWidth.default,
-        borderColor: theme.border,
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <Text style={{ fontSize: 17 }}>⚙️</Text>
+      <AppIcon name="settings" size={20} color={theme.text} />
     </Pressable>
   );
 }
@@ -354,6 +340,7 @@ export function Header({
   const layout = useAppLayout();
   const { textAlign: align, writingDirection } = layout;
   const router = useRouter();
+  const { width } = useWindowDimensions();
   return (
     <View
       style={[
@@ -361,7 +348,7 @@ export function Header({
         layout.rowStyle,
         {
           justifyContent: 'space-between',
-          marginBottom: 2,
+          minHeight: 65, gap: 2,
         },
       ]}
     >
@@ -369,8 +356,8 @@ export function Header({
         <Text
           style={{
             color: theme.text,
-            fontSize: 26,
-            fontWeight: '900',
+            fontSize: width >= breakpoints.mediumMin ? 30 : layout.isRTL ? 26 : 23,
+            fontWeight: '700',
             textAlign: align,
             writingDirection,
           }}
@@ -391,7 +378,7 @@ export function Header({
         ) : null}
       </View>
       {right}
-      {showSettings ? (
+      {showSettings && width < breakpoints.mediumMin ? (
         <SettingsButton onPress={onSettings ?? (() => router.push('/settings'))} />
       ) : null}
     </View>
@@ -400,6 +387,7 @@ export function Header({
 
 export function BackBar({ title, onBack }: { title: string; onBack: () => void }) {
   const theme = useTheme();
+  const { t } = useI18n();
   const layout = useAppLayout();
   const { textAlign: align, writingDirection, isRTL } = layout;
   // زرّ الرجوع أول العناصر في الشجرة: مع row-reverse يصبح أقصى اليمين في العربية
@@ -418,6 +406,8 @@ export function BackBar({ title, onBack }: { title: string; onBack: () => void }
     >
       <Pressable
         onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel={t('common.back')}
         hitSlop={12}
         style={{
           width: touch.min,
@@ -430,18 +420,7 @@ export function BackBar({ title, onBack }: { title: string; onBack: () => void }
           justifyContent: 'center',
         }}
       >
-        {/* سهم رجوع زخرفي: يُقلَب بصرياً حسب اللغة، ولا يُقرأ كنصّ فقرة */}
-        <Text
-          style={{
-            color: theme.text,
-            fontSize: 18,
-            fontWeight: '800',
-            textAlign: 'center',
-            transform: [{ scaleX: isRTL ? 1 : -1 }],
-          }}
-        >
-          ›
-        </Text>
+        <AppIcon name={isRTL ? 'chevron-right' : 'chevron-left'} color={theme.text} />
       </Pressable>
       <Text
         style={{
@@ -464,6 +443,24 @@ export function BackBar({ title, onBack }: { title: string; onBack: () => void }
  * في الوضع الفاتح: خلفية #FFFFFF من الثيم + إطار 1px (`cardBorder` = #C8D5CE)
  * + ظلّ خفيف elevation 2 (انظر `cardShadow`). في الداكن: كما كان بلا تغيير.
  */
+export function IconTile({ name, tone = 0 }: { name: AppIconName; tone?: number }) {
+  const theme = useTheme();
+  const palette = tilePalette[theme.name === 'light' ? 'light' : 'dark'];
+  const [ink, surface] = [
+    [theme.primary, theme.primarySoft],
+    [theme.transfer, palette.info],
+    [palette.goal, palette.goalSurface],
+    [palette.warn, palette.warning],
+    [theme.muted, theme.cardAlt],
+  ][tone % 5];
+  return (
+    <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: surface,
+      alignItems: 'center', justifyContent: 'center' }}>
+      <AppIcon name={name} size={21} color={ink} />
+    </View>
+  );
+}
+
 export function Card({
   children,
   style,
@@ -582,16 +579,15 @@ export function SectionTitle({ children, right }: { children: React.ReactNode; r
         layout.rowStyle,
         {
           justifyContent: 'space-between',
-          marginTop: 8,
-          marginBottom: -2,
+          minHeight: 40, gap: 8,
         },
       ]}
     >
       <Text
         style={{
           color: theme.text,
-          fontWeight: '900',
-          fontSize: 16.5,
+          fontWeight: '600',
+          fontSize: 18,
           textAlign: alignText,
           writingDirection,
           flex: 1,
@@ -687,15 +683,16 @@ export function Btn({
       ]}
     >
       {icon ? (
-        <Text style={{ color: fg, fontSize: small ? 14 : 15, textAlign: 'center' }}>{icon}</Text>
+        <AppIcon name={resolveAppIconName(icon)} color={fg} size={20} />
       ) : null}
       <Text
         style={{
           color: fg,
-          fontWeight: '800',
-          fontSize: small ? 13 : 15,
+          fontWeight: '600',
+          fontSize: small ? 14 : 16,
           textAlign: 'center',
           writingDirection,
+          flexShrink: 1,
         }}
       >
         {label}
@@ -743,10 +740,6 @@ export function AddButton({
           height: size,
           minWidth: touch.min,
           minHeight: touch.min,
-          borderRadius: radius.pill,
-          backgroundColor: theme.addSurface ?? theme.primary,
-          borderWidth: borderWidth.default,
-          borderColor: theme.addBorder ?? theme.badgeBorder ?? theme.border,
           alignItems: 'center',
           justifyContent: 'center',
           opacity: pressed ? 0.78 : 1,
@@ -755,9 +748,9 @@ export function AddButton({
         style,
       ]}
     >
-      <Text
+      {glyph === '+' ? <AppIcon name="plus" color={theme.text} size={22} /> : <Text
         style={{
-          color: theme.onAddSurface ?? theme.onPrimary,
+          color: theme.text,
           fontSize: Math.round(size * 0.42),
           lineHeight: Math.round(size * 0.52),
           fontWeight: '900',
@@ -766,7 +759,7 @@ export function AddButton({
         }}
       >
         {glyph}
-      </Text>
+      </Text>}
     </Pressable>
   );
 }
@@ -788,6 +781,7 @@ export function Field({
   const theme = useTheme();
   const { textAlign: alignText, writingDirection } = useAppLayout();
   const light = theme.name === 'light';
+  const [focused, setFocused] = React.useState(false);
   /**
    * 📍 v3.9.2: كل حقل يُعلن التركيز لغلاف لوحة المفاتيح (`AppKeyboardContainer`)
    * كي يُمرَّر إلى الرؤية حتى لو كانت اللوحة مفتوحة أصلاً — فلا يبقى زر الحفظ أو
@@ -795,6 +789,7 @@ export function Field({
    */
   const handleFocus = React.useCallback(
     (event: Parameters<NonNullable<TextInputProps['onFocus']>>[0]) => {
+      setFocused(true);
       notifyFieldFocus();
       onFocus?.(event);
     },
@@ -811,21 +806,24 @@ export function Field({
         placeholderTextColor={theme.muted}
         {...props}
         onFocus={handleFocus}
+        onBlur={(event) => { setFocused(false); props.onBlur?.(event); }}
+        accessibilityLabel={props.accessibilityLabel ?? label}
         style={[
           {
             backgroundColor: light ? theme.card : theme.cardAlt,
-            borderColor: theme.cardBorder ?? theme.border,
+            borderColor: surfaceSchemes[light ? 'light' : 'dark'].controlBorder,
             color: theme.text,
             borderWidth: borderWidth.default,
             borderRadius: radius.input,
             paddingHorizontal: 14,
             paddingVertical: spacing[3],
             minHeight: components.input.minimumHeight,
-            fontSize: 15.5,
+            fontSize: 16,
             textAlign: alignText,
             writingDirection,
           },
           inputStyle,
+          focused ? { borderColor: surfaceSchemes[light ? 'light' : 'dark'].focus, borderWidth: borderWidth.focus } : null,
         ]}
       />
     </View>
@@ -836,6 +834,7 @@ export interface Option<T extends string> {
   value: T;
   label: string;
   emoji?: string;
+  icon?: AppIconName;
 }
 
 export function Segmented<T extends string>({
@@ -859,7 +858,7 @@ export function Segmented<T extends string>({
         layout.rowStyle,
         {
           backgroundColor: theme.cardAlt,
-          borderRadius: 15,
+          borderRadius: 13,
           padding: 4,
           gap: 4,
         },
@@ -871,14 +870,20 @@ export function Segmented<T extends string>({
           <Pressable
             key={option.value}
             onPress={() => onChange(option.value)}
+            accessibilityRole="radio"
+            accessibilityLabel={option.label}
+            accessibilityState={{ selected: active }}
             style={[
+              layout.rowStyle,
               {
                 flex: 1,
+                gap: spacing[1],
+                flexWrap: 'wrap',
                 paddingVertical: 9,
                 // v3.8.1: هدف لمس 48dp (معيار Google Play Accessibility) — كان
                 // الضغط العمودي وحده يعطي ~37dp على الخط القياسي
                 minHeight: 48,
-                borderRadius: 11,
+                borderRadius: 10,
                 // 🔷 4A-4: التبويب النشِط زمردي ملكي موحّد (`#047857`) بنصّ أبيض —
                 // لا رمادي باهت ولا ذهب ولا خلفية بطاقة.
                 backgroundColor: active
@@ -890,16 +895,16 @@ export function Segmented<T extends string>({
               active && cardShadow(theme),
             ]}
           >
+            {option.icon || option.emoji ? <AppIcon name={option.icon ?? resolveAppIconName(option.emoji!)} color={active ? (theme.onActiveSurface ?? theme.onPrimary) : theme.muted} /> : null}
             <Text
               style={{
                 color: active ? (theme.onActiveSurface ?? theme.onPrimary) : theme.muted,
-                fontWeight: active ? '800' : '600',
-                fontSize: 13.5,
+                fontWeight: active ? '600' : '500',
+                fontSize: 14,
                 textAlign: 'center',
                 writingDirection,
               }}
             >
-              {option.emoji ? `${option.emoji} ` : ''}
               {option.label}
             </Text>
           </Pressable>
@@ -949,7 +954,7 @@ export function Chip({
         // v3.8.1: هدف لمس 48dp (معيار Google Play Accessibility) — كان 40dp
         minHeight: 48,
         justifyContent: 'center',
-        borderRadius: radius.pill,
+        borderRadius: 10,
         borderWidth: borderWidth.default,
         borderColor: active ? (theme.addBorder ?? accent) : theme.border,
         backgroundColor: active ? activeBg : theme.card,
@@ -960,7 +965,7 @@ export function Chip({
         style={{
           color: active ? activeFg : theme.muted,
           fontWeight: '700',
-          fontSize: 12.5,
+          fontSize: 14,
           textAlign: 'center',
           writingDirection,
         }}
@@ -987,7 +992,7 @@ export function Empty({ emoji, text, hint }: { emoji: string; text: string; hint
           marginBottom: 2,
         }}
       >
-        <Text style={{ fontSize: 26 }}>{emoji}</Text>
+        <AppIcon name={resolveAppIconName(emoji)} color={theme.muted} />
       </View>
       <Text
         style={{ color: theme.text, fontWeight: '800', textAlign: 'center', fontSize: 15, writingDirection }}
@@ -1014,6 +1019,8 @@ export function Empty({ emoji, text, hint }: { emoji: string; text: string; hint
 export function ProgressBar({ value, color }: { value: number; color?: string }) {
   const theme = useTheme();
   const { rowStyle } = useAppLayout();
+  const hidden = useStore().db.settings.hideAmounts === true;
+  if (hidden) return <View style={{ height: components.progress.trackHeight, backgroundColor: theme.cardAlt, borderRadius: radius.pill }} />;
   const clamped = Math.max(0, Math.min(1, value));
   return (
     <View
@@ -1073,6 +1080,7 @@ export function MoneyText({
   align = 'start',
   numberOfLines = 1,
   fitNumber = false,
+  unitSize,
   style,
   textStyle,
 }: {
@@ -1089,6 +1097,7 @@ export function MoneyText({
   numberOfLines?: number;
   /** تصغير الرقم تلقائياً ليتّسع بدل قطعه (الأرقام الكبيرة في البطاقات) */
   fitNumber?: boolean;
+  unitSize?: number;
   /** أنماط حاوية الصفّ (الحجم/الهامش) */
   style?: StyleProp<ViewStyle>;
   /** أنماط نصّي الرقم والرمز (الحجم/الوزن/اللون) */
@@ -1096,14 +1105,15 @@ export function MoneyText({
 }) {
   const theme = useTheme();
   const { isRTL } = useAppLayout();
-  const parts = moneyTextParts(amount, currency, { hidden, sign, forceSign, prefix });
+  const privacy = useStore().db.settings.hideAmounts === true;
+  const parts = moneyTextParts(amount, currency, { hidden: hidden || privacy, sign, forceSign, prefix });
   const justify = align === 'center' ? 'center' : align === 'end' ? 'flex-end' : 'flex-start';
   const ink = color ?? theme.text;
 
   if (parts.hidden) {
     return (
       <View style={[{ direction: 'ltr', flexDirection: isRTL ? 'row-reverse' : 'row', justifyContent: justify }, style]}>
-        <Text style={[{ color: ink, fontWeight: '800' }, textStyle]}>••••</Text>
+        <Text style={[{ fontWeight: '800' }, textStyle, { color: theme.muted }]}>••••</Text>
       </View>
     );
   }
@@ -1114,6 +1124,7 @@ export function MoneyText({
       numberOfLines={numberOfLines}
       adjustsFontSizeToFit={fitNumber}
       style={[
+        { flexShrink: 1, minWidth: 0 },
         {
           color: ink,
           // الرقم وحده لاتيني الاتجاه: يمنع bidi من مسّه داخل سياق عربي
@@ -1127,7 +1138,7 @@ export function MoneyText({
     </Text>
   );
   const symbolNode = (
-    <Text key="s" numberOfLines={numberOfLines} style={[{ color: ink }, textStyle]}>
+    <Text key="s" numberOfLines={numberOfLines} style={[{ color: ink }, textStyle, unitSize ? { fontSize: unitSize, lineHeight: Math.ceil(unitSize * 1.4) } : null]}>
       {parts.symbol}
     </Text>
   );
@@ -1253,11 +1264,11 @@ const styles = StyleSheet.create({
   btn: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
+    gap: 8,
     // كل زر هدف لمس >= 48dp (touch.min)؛ الافتراضي 52dp (comfortable)
     minHeight: touch.comfortable,
-    paddingVertical: 13,
-    paddingHorizontal: components.button.horizontalPadding.md,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
     borderRadius: radius.button,
     borderWidth: borderWidth.default,
   },

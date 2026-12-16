@@ -1,11 +1,12 @@
+import { CurrencySheet } from '../components/ChoiceSheet';
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../components/AppText';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   BackBar,
   Btn,
   Card,
-  Chip,
   Field,
   MoneyText,
   RoyalPanel,
@@ -15,7 +16,7 @@ import {
   useRoyalInk,
   useTheme,
 } from '../components/ui';
-import { amountToInput, CURRENCIES, CURRENCY_ORDER, parseAmount } from '../lib/money';
+import { amountToInput, CURRENCIES, parseAmount } from '../lib/money';
 import { accountBalance } from '../lib/selectors';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
@@ -92,35 +93,17 @@ export default function AccountFormScreen() {
           value={kind}
           onChange={setKind}
           options={[
-            { value: 'cash', label: t('accounts.kind.cash'), emoji: '💵' },
-            { value: 'bank', label: t('accounts.kind.bank'), emoji: '🏦' },
+            { value: 'cash', label: t('accounts.kind.cash'), icon: 'banknote' },
+            { value: 'bank', label: t('accounts.kind.bank'), icon: 'landmark' },
             { value: 'wallet', label: t('accounts.kind.wallet'), emoji: '📱' },
           ]}
         />
 
-        <Text style={{ color: theme.muted, fontSize: 12.5, ...textStyle }}>{t('accounts.form.currency')}</Text>
         {usedByTxs ? (
-          <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
+          <Text style={{ color: theme.muted, fontSize: 13, ...textStyle }}>
             {t('accounts.form.currencyLocked', { cur: currencyLabel(currency) })}
           </Text>
-        ) : (
-          /*
-           * 🔷 Phase 4B-5: أزرار العملات صارت أقراصاً بارتفاع موحّد 48dp في صفّين
-           * مرنين (`flexWrap`) بدل `Segmented` أفقي يضغط خمسة أسماء طويلة في سطر
-           * واحد فتُقصّ. الاسم يُكتب بمسافته الصريحة («دولار أمريكي» · «يوان صيني»)
-           * والرمز قبله، والقرص النشِط زمردي بنصّ أبيض.
-           */
-          <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
-            {CURRENCY_ORDER.map((code) => (
-              <Chip
-                key={code}
-                label={`${CURRENCIES[code].symbol} ${currencyLabel(code)}`}
-                active={currency === code}
-                onPress={() => setCurrency(code)}
-              />
-            ))}
-          </View>
-        )}
+        ) : <CurrencySheet value={currency} onChange={setCurrency} />}
 
         <Field
           label={t('accounts.form.opening', { sym: CURRENCIES[currency].symbol })}

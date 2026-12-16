@@ -1,3 +1,4 @@
+import { AppIcon } from './AppIcon';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 /**
  * 💰 بطاقة «إجمالي الثروة» (Net Worth) — v4.0.0 / Phase 4A-3.
@@ -12,7 +13,8 @@
  * (••••) بلا أي تسريب إلى شجرة الوصول، والاتجاه من `useAppLayout` وحده.
  */
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './AppText';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { Card, Divider, MoneyText, useAppLayout, useTheme } from './ui';
@@ -53,7 +55,7 @@ export function NetWorthCard() {
   return (
     <Card style={{ gap: 8 }}>
       <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-        <Text style={{ fontSize: 17, textAlign: 'center', writingDirection: 'ltr' }}>🏦</Text>
+        <AppIcon name="landmark" color={theme.primary} size={20} />
         <Text
           style={{ flex: 1, color: theme.text, fontWeight: '900', fontSize: 14, textAlign: alignText, writingDirection: writingDir }}
         >

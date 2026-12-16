@@ -1,5 +1,7 @@
+import { AppIcon } from './AppIcon';
 import React, { useId, useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './AppText';
 import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop } from 'react-native-svg';
 import { Chip, useAppLayout, useTheme } from './ui';
@@ -125,6 +127,8 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
   const change = seriesChangePct(series);
   const geo = useMemo(() => buildGeometry(series, W), [series, W]);
 
+  if (hide) return <Text style={{ color: theme.muted, textAlign: 'center', padding: 24 }}>••••</Text>;
+
   // الليرة بلا سعر صرف (١/١ دائماً) — الواجهة الأم تمنعها، ونعالجها هنا بهدوء
   if (currency === 'SYP' || !geo) {
     return (
@@ -141,7 +145,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
           borderRadius: 14,
         }}
       >
-        <Text style={{ fontSize: 22 }}>📈</Text>
+        <AppIcon name="activity" color={theme.primary} size={20} />
         <Text style={[{ color: theme.muted, fontSize: 12.5, textAlign: 'center' }, textStyle]}>
           {t('rateHistory.empty')}
         </Text>

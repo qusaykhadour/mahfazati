@@ -1,5 +1,7 @@
+import { AppIcon } from '../components/AppIcon';
 import React, { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../components/AppText';
 import { useRouter } from 'expo-router';
 import { BackBar, Btn, Card, Chip, Empty, Screen, SectionTitle, useAppLayout, useTheme } from '../components/ui';
 import { useStore } from '../lib/store';
@@ -110,6 +112,9 @@ export default function ImportCsvScreen() {
   return (
     <Screen>
       <BackBar title={t('csv.title')} onBack={() => router.back()} />
+      <Text style={{color:theme.muted,fontSize:13,writingDirection:'ltr',textAlign:'center',fontVariant:['tabular-nums']}}>
+        {imported !== null ? 4 : !parsed ? 1 : !map || !candidates.length ? 2 : 3} / 4
+      </Text>
 
       <Text style={{ color: theme.muted, fontSize: 12, ...textStyle, lineHeight: 19 }}>
         {t('csv.hint')}
@@ -117,15 +122,15 @@ export default function ImportCsvScreen() {
 
       <Card style={{ gap: 10 }}>
         <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
-          <Text style={{ fontSize: 17 }}>📄</Text>
+          <AppIcon name="file-spreadsheet" color={theme.primary} size={22} />
           <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, ...textStyle }} numberOfLines={1}>
-            {fileName || t('csv.noFile')}
+            {db.settings.hideAmounts && fileName ? '••••' : fileName || t('csv.noFile')}
           </Text>
         </View>
         <Btn
           label={busy ? t('receipt.loading') : t('csv.pick')}
           variant="soft"
-          icon="📂"
+          icon="folder-open"
           onPress={pickFile}
           disabled={busy}
         />
@@ -191,7 +196,7 @@ export default function ImportCsvScreen() {
 
           {candidates.length === 0 ? (
             <Card>
-              <Empty emoji="📄" text={t('csv.noFile')} />
+              <Empty emoji="file-text" text={t('csv.noFile')} />
             </Card>
           ) : (
             <Card style={{ gap: 8 }}>
@@ -210,18 +215,18 @@ export default function ImportCsvScreen() {
                       </Text>
                       <Text style={{ flex: 1, color: theme.text, fontSize: 12.5, ...textStyle }} numberOfLines={1}>
                         {item.date ?? '—'}
-                        {item.note ? ` · ${item.note}` : ''}
+                        {!db.settings.hideAmounts && item.note ? ` · ${item.note}` : ''}
                       </Text>
                       {item.ok && item.amountMinor != null && item.currency ? (
                         <Text
                           style={{
-                            color: item.kind === 'income' ? theme.income : theme.expense,
+                            color: db.settings.hideAmounts ? theme.muted : item.kind === 'income' ? theme.income : theme.expense,
                             fontSize: 11.5,
                             fontWeight: '800',
                             ...textStyle,
                           }}
                         >
-                          {item.kind === 'income' ? '+' : '-'}
+                          {!db.settings.hideAmounts && (item.kind === 'income' ? '+' : '-')}
                           {moneyText(item.amountMinor, item.currency, { hidden: db.settings.hideAmounts === true })}
                         </Text>
                       ) : null}
@@ -229,7 +234,7 @@ export default function ImportCsvScreen() {
                         <Text style={{ color: tone, fontSize: 10, fontWeight: '800', ...textStyle }}>{badge}</Text>
                       ) : null}
                     </View>
-                    {!item.ok && item.reason ? (
+                    {!db.settings.hideAmounts && !item.ok && item.reason ? (
                       <Text style={{ color: theme.muted, fontSize: 10.5, ...textStyle }}>{item.reason}</Text>
                     ) : null}
                   </View>

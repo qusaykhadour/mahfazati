@@ -109,8 +109,11 @@ describe('شريط التنقّل — التبويبات الخمس الرسمي
     expect(touch.comfortable).toBeGreaterThanOrEqual(48);
     const tabBar = read('src/components/TabBar.tsx');
     const rail = read('src/components/ResponsiveNavigation.tsx');
-    expect(tabBar.includes('minHeight: touch.min')).toBe(true);
-    expect(rail.includes('minHeight: touch.comfortable')).toBe(true);
+    const tabHeight = Number(tabBar.match(/minHeight: (\d+)/)?.[1]);
+    expect(tabHeight).toBeGreaterThanOrEqual(touch.min);
+    expect(tabBar).toContain('minWidth: touch.min');
+    expect(rail).toContain('minHeight: 56');
+    expect(56).toBeGreaterThanOrEqual(touch.min);
     // المصدر الوحيد للتبويبات هو `TAB_ITEMS` في المكوّنين
     expect(tabBar.includes('TAB_ITEMS.map')).toBe(true);
     expect(rail.includes('TAB_ITEMS.map')).toBe(true);
@@ -402,9 +405,11 @@ describe('المدخرات والأهداف — مدمجة في الحسابات
     const accountsScreen = read('src/app/accounts.tsx');
     expect(accountsScreen.includes("from '../components/SavingsSection'")).toBe(true);
     expect(accountsScreen.includes('<SavingsSection')).toBe(true);
-    // عنصر واحد يُركَّب في مساري العرض (الهاتف واللوحي) — لا نسختان من المنطق
+    // A single savings subtree survives phone/tablet layout changes.
     expect(accountsScreen.split('<SavingsSection').length - 1).toBe(1);
-    expect(accountsScreen.split('{savingsBlock}').length - 1).toBe(2);
+    expect(accountsScreen.split('{savingsBlock}').length - 1).toBe(1);
+    expect(accountsScreen).toContain('<MasterDetailView');
+    expect(accountsScreen).not.toMatch(/if\s*\(isMasterDetail\)\s*\{\s*return/);
   });
 
   it('المسار /savings باقٍ ويعرض نفس المكوّن بلا زر إضافة مكرّر', () => {

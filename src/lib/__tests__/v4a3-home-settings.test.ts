@@ -107,8 +107,8 @@ describe('الإعدادات المجموعة — Phase 4A-3', () => {
   });
 
   it('ترويسات المجموعات هدف لمسها ≥ 48dp فعلياً', () => {
-    // `SettingsGroupHeader` يستخدم `touch.min + 8` (56dp) صراحةً
-    expect(settings.includes('minHeight: touch.min + 8')).toBe(true);
+    // ارتفاع الصف طبقاً لحاوية القائمة في المعاينة.
+    expect(settings.includes('minHeight: 66')).toBe(true);
     const tokens = read('src/theme/design-tokens.ts');
     expect(tokens).toContain('min: 48');
   });
