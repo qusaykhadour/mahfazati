@@ -1,3 +1,4 @@
+import { acceptsResponseURL } from '../../lib/response-origin';
 /**
  * مزوّد أسعار الصرف عبر HTTP (المحصّن) — WS-E
  *
@@ -34,6 +35,7 @@ export type ProviderRole = 'primary' | 'fallback';
 
 /** تهيئة fetch الحدنى (بحدود ما نحتاجه فعليًا) */
 export type FetchInit = {
+  redirect?: 'error';
   signal?: AbortSignal;
   headers?: Record<string, string>;
 };
@@ -50,6 +52,7 @@ export type ReadableBody =
 
 /** استجابة fetch الحدنى (بنيوية — تقبل Response الحقيقي و mocked) */
 export type FetchLikeResponse = {
+  url: string;
   ok: boolean;
   status: number;
   headers: { get(name: string): string | null };
@@ -226,7 +229,9 @@ export class HttpRateProvider {
     try {
       let response: FetchLikeResponse;
       try {
+        if (!acceptsResponseURL(this.url, this.url)) return {ok:false, code:'network', message:'untrusted-url'};
         response = await this.fetchImpl(this.url, {
+          redirect: 'error',
           signal: controller.signal,
           headers: { Accept: 'application/json' },
         });
@@ -242,6 +247,7 @@ export class HttpRateProvider {
       }
 
       // 5xx/4xx قبل أي قراءة جسم
+      if (!acceptsResponseURL(this.url, response.url)) return {ok:false, code:'network', message:'untrusted-response'};
       if (response.status >= 500) {
         return {
           ok: false,

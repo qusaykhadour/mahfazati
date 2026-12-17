@@ -216,7 +216,9 @@ describe('٧) صفّ قفل التطبيق يعرض الحالة الفعلية'
 
   it('حفظ رمز PIN يُفعّل القفل (رمز PIN هو قفل)', () => {
     const block = settings.slice(settings.indexOf('const finishPinModal'), settings.indexOf('const finishPinModal') + 1_600);
-    expect(block).toContain('updateSettings({ lockEnabled: true })');
+    expect(block).toContain('activateVerifiedLock()');
+    expect(settings).toContain('await updateSettingsNow({lockEnabled:true})');
+    expect(readSource('src/lib/store.tsx')).toContain('next.lockEnabled === true && !(await hasPinSet())');
     expect(block).not.toContain('lockPinPending');
   });
 

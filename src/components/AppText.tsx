@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text as NativeText, TextInput as NativeTextInput } from 'react-native';
+import { Platform, StyleSheet, Text as NativeText, TextInput as NativeTextInput } from 'react-native';
 import type { TextStyle } from 'react-native';
 import { useI18n } from '../lib/i18n';
 import { typography } from '../theme/design-tokens';
@@ -21,12 +21,21 @@ function fontStyle(locale: string, style: TextStyle = {}): TextStyle {
     // Each Arabic weight has its own registered face; do not synthesize bold.
     fontWeight: 'normal',
     letterSpacing: 0,
+    ...(Platform.OS === 'web' ? { wordSpacing: '0.1em' } : {}),
   };
 }
 
-export function Text({ style, ...props }: React.ComponentProps<typeof NativeText>) {
+// Native Plex has a narrow Arabic space at caption sizes. Adjust the visible
+// phrases only. Inputs, translated keys and saved user data remain untouched.
+const narrowPhrases = /السوق المعتد|تحديث الأسعار بالأسفل|وقتاً للعودة|مساحات المستخدم|مخزن النظام|للمعاملات المتكررة|المستخدمون والمساحات|— تُحسب كل العملات معاً/g;
+function caption(value: React.ReactNode, locale: string) {
+  if (locale !== 'ar' || typeof value !== 'string') return value;
+  return value.replace(narrowPhrases, phrase => phrase.replace(/ /g, ' \u2009'));
+}
+
+export function Text({ style, children, ...props }: React.ComponentProps<typeof NativeText>) {
   const { locale } = useI18n();
-  return <NativeText {...props} style={[style, fontStyle(locale, StyleSheet.flatten(style) ?? {})]} />;
+  return <NativeText {...props} style={[style, fontStyle(locale, StyleSheet.flatten(style) ?? {})]}>{Array.isArray(children) ? children.map(child => caption(child, locale)) : caption(children, locale)}</NativeText>;
 }
 
 export function TextInput({ style, ...props }: React.ComponentProps<typeof NativeTextInput>) {

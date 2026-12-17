@@ -450,7 +450,13 @@ export function convertMinor(
   market?: RateMarket
 ): number {
   if (from === to) return amountMinor;
-  return fromSypMinor(toSypMinor(amountMinor, from, settings, market), to, settings, market);
+  if (from === 'SYP') return fromSypMinor(amountMinor, to, settings, market);
+  if (to === 'SYP') return toSypMinor(amountMinor, from, settings, market);
+  // Cross-rates must not round to a whole pound before conversion to target minor units.
+  const source = rateQuote(settings, from, market).buy;
+  const target = rateQuote(settings, to, market).buy;
+  if (!(source > 0) || !(target > 0)) return 0;
+  return Math.round((amountMinor / minorFactor(from)) * source / target * minorFactor(to));
 }
 
 /**

@@ -1,3 +1,4 @@
+import { bump } from '../core/epoch';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, TxSplit, DB } from './types';
 import { CURRENCY_ORDER, assertMoneyMinor } from './money';
@@ -18,6 +19,7 @@ import {
 import { cleanupCacheDir, clearAllReceiptDirs } from './cleanup';
 import { clearPin } from './pin-crypto';
 import {
+  getActiveProfileId,
   ACTIVE_PROFILE_KEY,
   listProfiles,
   profileDataKey,
@@ -41,6 +43,7 @@ let activeKey = LEGACY_KEY;
 let activeProfileId: string | null = null;
 
 export function setProfileScope(profileId: string | null): void {
+  if (activeProfileId !== profileId) bump('space-switch');
   activeProfileId = profileId;
   activeKey = profileId ? profileDataKey(profileId, 'db.v2') : LEGACY_KEY;
   setCryptProfileScope(profileId);
@@ -587,6 +590,7 @@ function sanitizeRecurring(raw: unknown): RecurringRule | null {
 }
 
 export interface LoadResult {
+  error?: 'space-forbidden' | 'snapshot-unavailable';
   db: DB;
   /** false = البيانات المحفوظة تالفة/غير قابلة للقراءة — نمنع الحفظ فوقها تلقائياً */
   ok: boolean;
@@ -755,6 +759,27 @@ async function loadDBInner(): Promise<LoadResult> {
   return null;
 }
 
+const backupWarnings = new Set<string | null>();
+const backupListeners = new Set<() => void>();
+export function subscribeBackupWarning(listener: () => void) {
+  backupListeners.add(listener);
+  return () => { backupListeners.delete(listener); };
+}
+export function hasBackupWarning() { return backupWarnings.has(getProfileScope()); }
+function noteBackupResult(scope: string | null, failed: boolean) {
+  if (failed) backupWarnings.add(scope);
+  else backupWarnings.delete(scope);
+  for (const listener of backupListeners) listener();
+}
+
+async function ownsSpace(spaceId: string): Promise<boolean> {
+  if (!spaceId) return false;
+  const [active, profiles] = await Promise.all([getActiveProfileId(), listProfiles()]);
+  if (!active || (activeProfileId && active !== activeProfileId)) return false;
+  const owner = profiles.find(row => row.id === active)?.userId;
+  return !!owner && profiles.some(row => row.id === spaceId && row.userId === owner);
+}
+
 export async function saveDB(db: DB): Promise<void> {
   // Fail-Closed على المال: مبلغ كسري أو خارج السقف يوقف الكتابة قبل التشفير
   assertDbMoneyMinor(db);
@@ -765,18 +790,14 @@ export async function saveDB(db: DB): Promise<void> {
   const json = JSON.stringify(db);
   const payload = await encryptText(json);
   await AsyncStorage.setItem(dataKey, payload);
-  // بطاقة الاسترجاع بالمفتاح المحلي المشتق — تنقذ البيانات إذا ضاع مفتاح Keystore
+  let partial = false;
   try {
     await AsyncStorage.setItem(recoveryKey, await encryptRecovery(json));
-  } catch {
-    // الأصل المشفر هو الحكم — فشل بطاقة الاسترجاع لا يعطل الحفظ
-  }
-  // نسخة يومية: أول حفظ في اليوم يكتب نسخة تُسترجع إذا تعطّل المخزون الأساسي
+  } catch { partial = true; }
   try {
     await saveDailyBackup(db, profileId);
-  } catch {
-    // النسخ الداخلية لا تعطل الحفظ أبداً
-  }
+  } catch { partial = true; }
+  noteBackupResult(profileId, partial);
 }
 
 /* ============ مساحة أخرى بلا تغيير النطاق العام (v3.9.1) ============ */
@@ -795,12 +816,14 @@ export async function saveDB(db: DB): Promise<void> {
 export async function readSpaceDBSnapshot(spaceId: string): Promise<LoadResult> {
   if (typeof spaceId !== 'string' || !spaceId) return { db: freshDB(), ok: false };
   try {
+    if (!await ownsSpace(spaceId)) return {db:freshDB(),ok:false,error:'space-forbidden'};
     const raw = await AsyncStorage.getItem(profileDataKey(spaceId, 'db.v2'));
     if (!raw) return { db: freshDB(), ok: true };
     const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
+    if (!await ownsSpace(spaceId)) return {db:freshDB(),ok:false,error:'space-forbidden'};
     return { db: sanitize(JSON.parse(text)), ok: true };
   } catch {
-    return { db: freshDB(), ok: false };
+    return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
   }
 }
 
@@ -811,15 +834,18 @@ export async function readSpaceDBSnapshot(spaceId: string): Promise<LoadResult> 
  */
 export async function writeSpaceDB(spaceId: string, next: DB): Promise<void> {
   if (typeof spaceId !== 'string' || !spaceId) throw new Error('space-id-missing');
+  if (!await ownsSpace(spaceId)) throw Error('space-forbidden');
+  const initiatingSpace = getProfileScope();
   // نفس حارس المال قبل أي كتابة على أي مساحة
   assertDbMoneyMinor(next);
   const json = JSON.stringify(next);
   const payload = await encryptText(json);
+  if (!await ownsSpace(spaceId)) throw Error('space-forbidden');
   await AsyncStorage.setItem(profileDataKey(spaceId, 'db.v2'), payload);
   try {
     await AsyncStorage.setItem(profileDataKey(spaceId, 'recovery.v1'), await encryptRecovery(json));
   } catch {
-    // الأصل المشفّر هو الحكم — فشل بطاقة الاسترجاع لا يعطل الحفظ
+    noteBackupResult(initiatingSpace, true);
   }
 }
 
@@ -856,7 +882,6 @@ const PURGE_PRESERVED_KEYS: ReadonlySet<string> = new Set<string>([]);
  */
 const PURGE_KNOWN_KEYS: readonly string[] = [
   LEGACY_KEY,
-  RECOVERY_STORAGE_KEY,
   PROFILES_KEY,
   ACTIVE_PROFILE_KEY,
   'mahfazati.db.backups.v1',
@@ -998,6 +1023,8 @@ async function removeAppKeys(keys: readonly string[], failures: string[]): Promi
 /** المسار الاحتياطي: أسماء صريحة لكل مفتاح معروف (تعداد المتجر متعذّر) */
 async function knownAppKeys(): Promise<string[]> {
   const keys = new Set<string>(PURGE_KNOWN_KEYS);
+  // نقرأ مفتاح الاسترجاع القديم عند المسح فقط، بعد اكتمال تهيئة التشفير.
+  keys.add(RECOVERY_STORAGE_KEY);
   keys.add(activeKey);
   if (activeProfileId) keys.add(profileDataKey(activeProfileId, 'db.v2'));
   try {

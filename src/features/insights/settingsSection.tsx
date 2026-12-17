@@ -1,3 +1,4 @@
+import { useSection } from '../useSection';
 /**
  * قسم إعدادات الرؤى والتحليلات — WS-F (مرتبط بالعلم `insightsL1`)
  *
@@ -23,8 +24,7 @@ import {
   getInsightsCacheReader,
   readTransactions,
 } from '../../insights/engine/financialStatsEngine';
-import { LOCAL_ANALYSIS_BADGE } from '../../insights/narrator/arabicInsightNarrator';
-import { insights } from '../../i18n/ns/insights';
+import { insights as labels } from '../../i18n/ns/insights';
 
 interface InsightsSettingsSectionProps {
   spaceId: string;
@@ -42,6 +42,8 @@ function formatStamp(ms: number): string {
 export const InsightsSettingsSection: React.FC<InsightsSettingsSectionProps> = ({
   spaceId,
 }) => {
+  const { messages: insights, theme, tokens } = useSection('insights',labels);
+
   const [running, setRunning] = useState(false);
   const [lastRun, setLastRun] = useState<{ atMs: number; count: number; partial: number } | null>(
     null
@@ -69,8 +71,8 @@ export const InsightsSettingsSection: React.FC<InsightsSettingsSectionProps> = (
       const result = computeInsights({ spaceId, transactions, nowMs });
       const { insights: built, insufficient } = buildInsights(result, nowMs);
       setLastRun({ atMs: nowMs, count: built.length, partial: insufficient.length });
-    } catch (error) {
-      setLastError(error instanceof Error ? error.message : String(error));
+    } catch {
+      setLastError('analysis');
     } finally {
       setRunning(false);
     }
@@ -80,23 +82,22 @@ export const InsightsSettingsSection: React.FC<InsightsSettingsSectionProps> = (
   if (!flags.insightsL1) {
     return (
       <View style={{ padding: 16 }}>
-        <Text style={{ color: '#666' }}>{insights.disabledNote}</Text>
-        <Text style={{ color: '#999', fontSize: 12 }}>spaceId: {spaceId}</Text>
+        <Text style={{ color: theme.muted }}>{insights.disabledNote}</Text>
       </View>
     );
   }
 
   return (
     <View style={{ padding: 16, gap: 8 }}>
-      <Text style={{ fontSize: 16, fontWeight: '700' }}>{insights.title}</Text>
+      <Text style={{ color: theme.text, fontSize: 16, fontWeight: '700' }}>{insights.title}</Text>
 
       {/* وسم الصدق: تحليل إحصائي محلي — ليس ذكاءً اصطناعياً سحابياً ولا تنبؤاً */}
-      <Text style={{ color: '#0D9488', fontSize: 12, fontWeight: '600' }}>
+      <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '600' }}>
         {insights.localBadge}
       </Text>
 
       {/* آخر تشغيل */}
-      <Text style={{ color: '#666', fontSize: 12 }}>
+      <Text style={{ color: theme.muted, fontSize: 12 }}>
         {lastRun === null
           ? `${insights.lastRun}: ${insights.lastRunNever}`
           : insights.lastRunWithCount
@@ -104,7 +105,7 @@ export const InsightsSettingsSection: React.FC<InsightsSettingsSectionProps> = (
               .replace('{{count}}', String(lastRun.count))}
       </Text>
       {lastRun !== null && lastRun.partial > 0 ? (
-        <Text style={{ color: '#8A5A00', fontSize: 12 }}>{insights.insufficientNote}</Text>
+        <Text style={{ color: tokens.warning, fontSize: 12 }}>{insights.insufficientNote}</Text>
       ) : null}
 
       {/* زر إعادة التحليل المحلي — عبر CacheReader حصراً */}
@@ -113,27 +114,27 @@ export const InsightsSettingsSection: React.FC<InsightsSettingsSectionProps> = (
         disabled={running || getInsightsCacheReader() === null}
         accessibilityRole="button"
         style={{
-          backgroundColor: '#0D9488',
+          backgroundColor: theme.primary,
           borderRadius: 10,
-          paddingVertical: 12,
+          minHeight: 48, justifyContent: 'center', paddingVertical: 12,
           paddingHorizontal: 16,
           alignItems: 'center',
           opacity: running || getInsightsCacheReader() === null ? 0.6 : 1,
         }}
       >
         {running ? (
-          <ActivityIndicator color="#FFFFFF" />
+          <ActivityIndicator color={theme.onPrimary} />
         ) : (
-          <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{insights.reanalyzeButton}</Text>
+          <Text style={{ color: theme.onPrimary, fontWeight: '700' }}>{insights.reanalyzeButton}</Text>
         )}
       </Pressable>
 
       {getInsightsCacheReader() === null ? (
-        <Text style={{ color: '#999', fontSize: 12 }}>{insights.noReader}</Text>
+        <Text style={{ color: theme.muted, fontSize: 12 }}>{insights.noReader}</Text>
       ) : null}
       {lastError ? (
-        <Text style={{ color: '#B42318', fontSize: 12 }}>
-          {insights.reanalyzeFailed} — {lastError}
+        <Text style={{ color: theme.expense, fontSize: 12 }}>
+          {insights.reanalyzeFailed}
         </Text>
       ) : null}
     </View>

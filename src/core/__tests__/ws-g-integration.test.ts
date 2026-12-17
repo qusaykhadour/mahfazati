@@ -356,6 +356,8 @@ describe('٣) سجل الإعدادات وi18n — المكونات الحقيق
     for (const namespace of ['security', 'backup', 'search', 'fx', 'insights']) {
       const bundle = getTranslationBundle('ar', namespace);
       expect(bundle).toBeDefined();
+      const english = getTranslationBundle('en', namespace);
+      expect(Object.keys(english!.messages).sort()).toEqual(Object.keys(bundle!.messages).sort());
       expect(Object.keys(bundle!.messages).length).toBeGreaterThan(0);
     }
     expect(getTranslationBundle('ar', 'security')?.messages['title']).toBe('الأمان والقفل');

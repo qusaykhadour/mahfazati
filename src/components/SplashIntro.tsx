@@ -98,7 +98,7 @@ export function SplashIntro() {
         >
           <Text
             style={{
-              color: '#ffffff',
+              color: inkHero.ink,
               fontSize: 30,
               fontWeight: '700',
               letterSpacing: 0.5,

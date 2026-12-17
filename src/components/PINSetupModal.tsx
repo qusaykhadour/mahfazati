@@ -22,7 +22,7 @@ import { AppIcon } from './AppIcon';
  * ولا تُكتب أرقام الرمز في أي سجل: تُمسح من الحالة فور النجاح أو الإغلاق.
  */
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Keyboard, Pressable, View } from 'react-native';
 import { Modal } from './AppModal';
 import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,13 +32,13 @@ import { useI18n } from '../lib/i18n';
 import { useCloseOnAppStateLoss } from '../lib/app-state-close';
 import {
   PIN_MAX_LENGTH,
-  PIN_MIN_LENGTH,
   changePin,
   clearPin,
   setPin,
   validatePinFormat,
   verifyPin,
 } from '../lib/pin-crypto';
+import { NEW_PIN_MIN_LENGTH, normalizeDigits } from '../security/pin/normalizePin';
 import { borderWidth, radius, spacing, touch } from '../theme/design-tokens';
 
 /** نوع العملية التي تُنفَّذ في النافذة */
@@ -58,13 +58,6 @@ const TITLE_KEYS: Readonly<Record<PinSetupMode, string>> = {
   set: 'security.pin.modalTitleSet',
   change: 'security.pin.modalTitleChange',
   remove: 'security.pin.modalTitleRemove',
-};
-
-/** رسائل النجاح حسب العملية */
-const SUCCESS_KEYS: Readonly<Record<PinSetupMode, string>> = {
-  set: 'security.pin.saved',
-  change: 'security.pin.changed',
-  remove: 'security.pin.removed',
 };
 
 /** رسالة الحقل الوصفي لكل عملية */
@@ -118,8 +111,8 @@ export function PINSetupModal({
     if (busyRef.current) return;
     setMessage('');
     const wantsNewPin = mode !== 'remove';
-    if (wantsNewPin && !validatePinFormat(next)) {
-      setMessage(t('security.pin.invalid'));
+    if (wantsNewPin && (next.length < NEW_PIN_MIN_LENGTH || !validatePinFormat(next))) {
+      setMessage(t('security.pin.newInvalid'));
       return;
     }
     if (wantsNewPin && next !== confirm) {
@@ -128,7 +121,9 @@ export function PINSetupModal({
     }
     busyRef.current = true;
     setBusy(true);
+    Keyboard.dismiss();
     try {
+      await new Promise<void>(resolve => setTimeout(resolve, 16));
       if (mode === 'set') {
         await setPin(next);
       } else if (mode === 'change') {
@@ -149,7 +144,7 @@ export function PINSetupModal({
       onDone(mode);
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
-      setMessage(code === 'pin-exists' ? t('security.pin.wrong') : t('security.pin.invalid'));
+      setMessage(code === 'pin-exists' ? t('security.pin.wrong') : t('security.pin.failed'));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -239,7 +234,7 @@ export function PINSetupModal({
                 accessibilityLabel={t('security.pin.current')}
                 value={current}
                 onChangeText={(text) => {
-                  setCurrent(text.replace(/[^0-9]/g, ''));
+                  setCurrent(normalizeDigits(text).replace(/[^0-9]/g, ''));
                   setMessage('');
                 }}
                 keyboardType="number-pad"
@@ -258,14 +253,14 @@ export function PINSetupModal({
                   accessibilityLabel={t('security.pin.new')}
                   value={next}
                   onChangeText={(text) => {
-                    setNext(text.replace(/[^0-9]/g, ''));
+                    setNext(normalizeDigits(text).replace(/[^0-9]/g, ''));
                     setMessage('');
                   }}
                   keyboardType="number-pad"
                   secureTextEntry
                   maxLength={PIN_MAX_LENGTH}
                   autoFocus={!showsCurrent}
-                  placeholder={t('lock.pinHint')}
+                  placeholder={t('security.pin.newHint')}
                 />
                 <Field
                   label={t('security.pin.confirm')}
@@ -277,7 +272,7 @@ export function PINSetupModal({
                   accessibilityHint={t('security.pin.confirmHint')}
                   value={confirm}
                   onChangeText={(text) => {
-                    setConfirm(text.replace(/[^0-9]/g, ''));
+                    setConfirm(normalizeDigits(text).replace(/[^0-9]/g, ''));
                     setMessage('');
                   }}
                   keyboardType="number-pad"
@@ -286,7 +281,7 @@ export function PINSetupModal({
                   returnKeyType="done"
                   // الحفظ الفوري عند Done/Enter في حقل التأكيد
                   onSubmitEditing={() => void submit()}
-                  placeholder={t('lock.pinHint')}
+                  placeholder={t('security.pin.newHint')}
                 />
               </>
             ) : null}
@@ -318,7 +313,7 @@ export function PINSetupModal({
             </View>
 
             <Text style={[textStyle, { color: theme.muted, fontSize: 10.5, textAlign: 'center' }]}>
-              {t('security.pin.lengthNote', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH })}
+              {showsNew ? t('security.pin.lengthNote') : t('lock.pinHint')}
             </Text>
           </View>
         </AppKeyboardContainer>

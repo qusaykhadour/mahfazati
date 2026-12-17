@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 4.1.0 (`versionCode` 20)
+**الإصدار · Version:** 4.1.1 (`versionCode` 21)
 **تاريخ السريان · Effective date:** 2026-12-17
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -51,7 +51,7 @@
 
 | البند | التفصيل الفعلي |
 |---|---|
-| شكل الرمز | ٤ إلى ٦ أرقام فقط (أرقام لاتينية)، يضبطه المستخدم بنفسه |
+| شكل الرمز | ستة أرقام عند الإنشاء أو التغيير أو الاسترداد. يظل التحقق من الرموز السابقة ذات الأربع إلى الست خانات متاحًا |
 | كيف يُخزَّن | **لا يُخزَّن الرمز نفسه إطلاقاً.** يُخزَّن تجزئته فقط: `PBKDF2-HMAC-SHA256` بعدد **100,000 دورة**، مع **ملح عشوائي بطول ١٦ بايت**. السجلّ القديم بـ4000 دورة يُقبل ثم يُرقّى تلقائياً إلى 100,000 |
 | أين يُخزَّن | داخل `SecureStore` المدعوم بـ **Android Keystore**، تحت المفتاح `mahfazati.pin.v1`، بوسم `WHEN_UNLOCKED_THIS_DEVICE_ONLY` (لا يُنسخ لجهاز آخر) |
 | ماذا تحمل السجلة | الملح + التجزئة + عدد الدورات + تاريخ الإنشاء — **بلا رمز، بلا أي سرّ صريح** |
@@ -269,6 +269,10 @@ profileId / profileName / exportedAt
 - **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**.
 - الإصدار المعلن في `app.json` و`package.json`: **3.9.0**، و`versionCode` **15**.
 
+### ٢٨. ما تغيّر في 4.1.1
+
+تُحفظ سياسة القفل محليًا بصورة مشفرة لكل مستخدم وتشمل مساحاته. يرتبط سجل مهلة الفتح القصيرة بمعرّف المستخدم المحلي ويُمسح عند انتقال التطبيق إلى الخلفية. تبقى فهارس البحث في الذاكرة وتُمسح عند القفل أو تبديل المساحة. لا يتطلب التطبيق حساس بصمة. لم تتغير صلاحيات التطبيق أو الجهات التي تتلقى طلبات الأسعار.
+
 ### ٢٧. ما تغيّر في 4.1.0 — هوية «الحبر واليشم»، ولا بيانات جديدة ولا صلاحية جديدة
 
 هذا إصدار **هوية بصرية وتفاعل** داخل التطبيق: لا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد يُجمع، ولا خادم ولا مزامنة ولا حساب. إجابات نموذج «أمان البيانات» تبقى حرفياً: **لا جمع ولا مشاركة ولا حساب**.
@@ -355,7 +359,7 @@ This section covers the **app door only**, and is deliberately precise because G
 
 | Item | Actual implementation |
 |---|---|
-| PIN format | 4 to 6 digits, chosen by you |
+| PIN format | Six digits for new setup, change and recovery. You can still unlock using your existing 4–6 digit PIN. |
 | How it is stored | **The PIN itself is never stored.** Only its hash: `PBKDF2-HMAC-SHA256`, **100,000 rounds**, with a **random 16-byte salt**. A legacy 4,000-round record is accepted, then transparently upgraded to 100,000 |
 | Where it is stored | In **Keystore-backed `SecureStore`** under `mahfazati.pin.v1`, with `WHEN_UNLOCKED_THIS_DEVICE_ONLY` (not copied to another device) |
 | What the record holds | Salt, hash, round count, creation time — **no PIN, no plaintext secret** |
@@ -570,6 +574,10 @@ This is a **local recovery feature** release: no new permission, no new network 
 - **PIN-only gate**: provisioning, rotation and revocation are refused without an explicit correct PIN, and biometrics are absent from every path of the key. The yearly test reminder is **opt-in and off by default**, and it lives **inside the app only** — never an external system notification.
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**.
 - Declared version in `app.json` and `package.json`: **3.9.0**, `versionCode` **15**.
+
+### 27. What changed in 4.1.1
+
+Your encrypted lock preference covers your spaces. The short unlock grace record contains a local user identifier and is cleared on background. In-memory search entries are cleared on lock or space switch. Fingerprint hardware remains optional. Permissions and recipients of exchange-rate requests are unchanged.
 
 ### 26. What changed in 4.1.0 — the Ink & Jade identity, no new data and no new permission
 

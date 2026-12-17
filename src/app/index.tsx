@@ -46,7 +46,7 @@ import { useStore } from '../lib/store';
 import { bootTarget } from '../lib/boot';
 import { useI18n } from '../lib/i18n';
 import { isolateBidi } from '../lib/rtl';
-import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
+import { localizeLegacyName, isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { listProfiles, getActiveProfileId, getActiveUser } from '../lib/profiles';
 
 /**
@@ -419,11 +419,11 @@ export default function HomeScreen() {
           <Pressable accessibilityRole="button" accessibilityHint={t('home.manageUsers')}
             onPress={() => router.push('/profiles')} style={{ flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center' }}>
             <Text numberOfLines={1} style={[textStyle, { fontSize: 19, fontWeight: '700', color: theme.text }]}>
-              {identity.user ? t('home.greeting', { name: identity.user }) : t('home.welcome')}
+              {identity.user ? t('home.greeting', { name: localizeLegacyName(identity.user, locale) }) : t('home.welcome')}
             </Text>
             <View style={[rowStyle, { alignItems: 'center', gap: 4 }]}>
               <Text numberOfLines={1} style={[textStyle, { fontSize: 13, color: theme.muted, flexShrink: 1 }]}>
-                {identity.space ?? t('profiles.title')}
+                {identity.space ? localizeLegacyName(identity.space, locale) : t('profiles.title')}
               </Text>
               <AppIcon name="chevron-down" size={14} color={theme.muted} />
             </View>
@@ -765,7 +765,7 @@ export default function HomeScreen() {
                 fontVariant: ['tabular-nums'],
               }}
             >
-              {t('home.footerPercent')}
+              {'\u2066' + t('home.footerPercent') + '\u2069'}
             </Text>
           </View>
         </View>

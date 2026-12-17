@@ -47,3 +47,12 @@ export function appLockedListenerCount(): number {
 export function resetAppLockedListeners(): void {
   listeners.clear();
 }
+
+const pinListeners = new Set<Listener>();
+export function subscribePinChanged(listener: Listener) {
+  pinListeners.add(listener);
+  return () => { pinListeners.delete(listener); };
+}
+export function notifyPinChanged() {
+  for (const listener of pinListeners) listener();
+}

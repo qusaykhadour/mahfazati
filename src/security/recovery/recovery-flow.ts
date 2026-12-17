@@ -22,10 +22,11 @@
  *
  * Nothing here touches the KeyRing, the pre-built paper key or the frozen crypto
  * files (`src/lib/crypt.ts`, `src/lib/pin-crypto.ts`, `src/db/sqlite-crypto.ts`);
- * only the PIN length bounds are read from the last one of them.
+ * the existing PIN verifier issues a result, never a caller-provided verdict.
  */
 
-import { PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../../lib/pin-crypto';
+import { current } from '../../core/epoch';
+import { PIN_MAX_LENGTH, PIN_MIN_LENGTH, verifyPin } from '../../lib/pin-crypto';
 
 import { RECOVERY_GROUPS, normalizeRecoveryInput, normalizeToGroups } from './base32-crockford';
 import { randomBytes } from './random';
@@ -37,7 +38,7 @@ export const RECOVERY_REMINDER_DAYS = 365;
 export const RECOVERY_REMINDER_MS = RECOVERY_REMINDER_DAYS * 24 * 60 * 60 * 1000;
 
 /** Which slot operation the PIN gate is protecting. */
-export type RecoveryGatedAction = 'provision' | 'rotate' | 'revoke';
+export type RecoveryGatedAction = 'provision' | 'rotate' | 'revoke' | 'reminder';
 
 export type RecoveryFlowErrorCode =
   /** The typed PIN is not 4–6 ASCII digits, so it is not even checkable. */
@@ -65,51 +66,43 @@ export function isRecoveryFlowError(error: unknown): error is RecoveryFlowError 
 }
 
 /** PIN-only verifier: exactly `true` opens the gate (decision 4). */
-export type RecoveryPinVerifier = (pin: string) => boolean | Promise<boolean>;
+declare const issued: unique symbol;
+export type RecoveryGrant = { readonly [issued]: true };
+type Proof = {spaceId: string; action: RecoveryGatedAction; epoch: number};
+const pending = new WeakMap<RecoveryGrant, Proof>();
 
-export interface PinGatedRecoveryAction<T> {
-  /** Which slot operation is being protected (used by the error only). */
-  action: RecoveryGatedAction;
-  /** The PIN the user just typed; never stored by this module. */
-  pin: string;
-  /** Re-check of the current PIN — the app's `verifyPin`, injected by the host. */
-  verifyPin: RecoveryPinVerifier;
-  /** The real work; runs only after the gate confirms. */
-  run: () => Promise<T>;
+export function consumeRecoveryGrant(grant: RecoveryGrant, spaceId: string, action: RecoveryGatedAction) {
+  const proof = pending.get(grant);
+  pending.delete(grant);
+  return !!proof && proof.spaceId === spaceId && proof.action === action && proof.epoch === current();
 }
 
-/**
- * Run one slot operation behind the PIN-only gate.
- *
- * Order is the contract: `run` is called at most once and only after the
- * verifier returned exactly `true`. Everything else throws a `RecoveryFlowError`
- * with the typed PIN still unexplained, so the UI can say "wrong PIN" without
- * leaking whether the PIN exists, how long it is, or how close it was.
- */
+export interface PinGatedRecoveryAction<T> {
+  spaceId: string;
+  action: RecoveryGatedAction;
+  pin: string;
+  run: (grant: RecoveryGrant) => Promise<T>;
+}
+
 export async function runPinGatedRecoveryAction<T>({
-  action,
-  pin,
-  verifyPin,
-  run,
+  spaceId, action, pin, run,
 }: PinGatedRecoveryAction<T>): Promise<T> {
-  if (typeof pin !== 'string' || !/^[0-9]+$/.test(pin) || pin.length < PIN_MIN_LENGTH || pin.length > PIN_MAX_LENGTH) {
+  if (!spaceId || typeof pin !== 'string' || !/^[0-9]+$/.test(pin) ||
+      pin.length < PIN_MIN_LENGTH || pin.length > PIN_MAX_LENGTH) {
     throw new RecoveryFlowError('pin-invalid', action);
   }
-  if (typeof verifyPin !== 'function') {
-    throw new RecoveryFlowError('pin-unavailable', action);
-  }
-
+  const epoch = current();
   let verified: unknown;
   try {
     verified = await verifyPin(pin);
   } catch {
-    // A crashing verifier must never read as "no PIN set" and must never fall through.
     throw new RecoveryFlowError('pin-unavailable', action);
   }
-  if (verified !== true) {
-    throw new RecoveryFlowError('pin-rejected', action);
-  }
-  return run();
+  if (verified !== true || epoch !== current()) throw new RecoveryFlowError('pin-rejected', action);
+  const grant = Object.freeze({}) as RecoveryGrant;
+  pending.set(grant, {spaceId, action, epoch});
+  try { return await run(grant); }
+  finally { pending.delete(grant); }
 }
 
 /** The descriptive fields the reminder needs (structurally `RecoverySlotMetadata`). */

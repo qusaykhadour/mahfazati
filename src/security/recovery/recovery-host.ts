@@ -1,3 +1,4 @@
+import { NEW_PIN_MIN_LENGTH } from '../pin/normalizePin';
 /**
  * Recovery host glue — the only place the app hands a KeyRing to the paper-key UI
  * (WS-H2, v3.9.0)
@@ -153,7 +154,7 @@ export async function applyRecoveredSpaceKeyAndPin(
   if (!(keyRing instanceof Uint8Array) || keyRing.length !== RECOVERY_KEY_RING_BYTES) {
     throw new RecoveryHostError('key-ring-invalid', `expected ${RECOVERY_KEY_RING_BYTES} bytes`);
   }
-  if (!validatePinFormat(newPin)) {
+  if (newPin.length < NEW_PIN_MIN_LENGTH || !validatePinFormat(newPin)) {
     throw new RecoveryHostError('pin-invalid');
   }
 

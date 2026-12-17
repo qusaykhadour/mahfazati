@@ -574,6 +574,7 @@ export const spacing = {
 } as const;
 
 export const radius = {
+  iconTile: 12,
   xs: 8,
   sm: 10,
   input: 12,

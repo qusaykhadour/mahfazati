@@ -248,14 +248,23 @@ export function TxForm({
 
   const dropReceipt = async () => {
     setReceiptMsg('');
-    if (existingReceipt) await removeReceiptFile(existingReceipt);
     setReceiptUri(null);
     setLoadedReceipt(null);
     setReceiptRemoved(true);
-    if (initial) updateTx(initial.id, { receipt: undefined });
   };
 
+  const saving = React.useRef(false);
   const onSave = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      await saveDraft();
+    } finally {
+      saving.current = false;
+      setReceiptBusy(false);
+    }
+  };
+  const saveDraft = async () => {
     setError('');
     if (!account) {
       setError(t('tx.errNoAccount'));
@@ -272,6 +281,16 @@ export function TxForm({
     }
 
     // معرّف معروف مسبقاً حتى يُربط الإيصال المشفّر بالحركة قبل حفظها
+    if (kind === 'transfer') {
+      if (!targetAccount || targetAccount.id === account.id) {
+        setError(t('tx.errSameAccount'));
+        return;
+      }
+      if (receivedMinor <= 0) {
+        setError(t('tx.errInvalidReceived'));
+        return;
+      }
+    }
     const txId = initial?.id ?? newId('tx');
 
     // الإيصال: يُضغط ويُشفَّر ويُكتب على القرص قبل حفظ الحركة — فشله يمنع الحفظ
@@ -298,14 +317,7 @@ export function TxForm({
     };
 
     if (kind === 'transfer') {
-      if (!targetAccount || targetAccount.id === account.id) {
-        setError(t('tx.errSameAccount'));
-        return;
-      }
-      if (receivedMinor <= 0) {
-        setError(t('tx.errInvalidReceived'));
-        return;
-      }
+      if (!targetAccount) return;
       const payload = {
         ...base,
         toAccountId: targetAccount.id,
@@ -332,6 +344,7 @@ export function TxForm({
       else addTx(payload, txId);
     }
 
+    if (receiptRemoved && existingReceipt && !receiptRef) void removeReceiptFile(existingReceipt);
     router.back();
   };
 

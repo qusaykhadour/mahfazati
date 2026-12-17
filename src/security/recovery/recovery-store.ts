@@ -1,3 +1,4 @@
+import { consumeRecoveryGrant, type RecoveryGrant, type RecoveryGatedAction } from './recovery-flow';
 /**
  * Recovery Slot storage — one slot per space, SecureStore, atomic replace — WS-G2 (v3.9.0)
  *
@@ -37,9 +38,8 @@
  *      is `rollback-failed` instead of a comforting lie — the old slot may then
  *      be gone, and the caller must say so.
  *
- * The PIN gate is the caller's job (decision 4 — PIN only, never biometrics):
- * `provisionRecoveryKey` takes a `pinVerifier` and refuses to run unless it
- * resolves exactly `true`. Nothing in this module reads biometrics, opens a
+ * Protected writes require a single-use grant from the real PIN verifier. No
+ * operation requests a biometrics check, opens a
  * camera or requests a QR scan (decisions 3 and 4).
  */
 
@@ -358,24 +358,9 @@ function assertKeyRing(keyRing: Uint8Array): void {
 }
 
 /** The PIN-only gate of decisions 4/5: exactly `true`, or nothing happens. */
-export type PinVerifier = () => boolean | Promise<boolean>;
-
-async function requirePinVerified(pinVerifier: PinVerifier): Promise<void> {
-  if (typeof pinVerifier !== 'function') {
-    throw new RecoveryStoreError('invalid-pin-verifier', 'pinVerifier must be a function');
-  }
-  let verified: unknown;
-  try {
-    verified = await pinVerifier();
-  } catch (error) {
-    throw new RecoveryStoreError('pin-required', describeFailure(error, 'verifier'));
-  }
-  if (verified !== true) {
-    throw new RecoveryStoreError('pin-required', 'the PIN gate did not confirm');
-  }
+function requireGrant(grant: RecoveryGrant, spaceId: string, action: RecoveryGatedAction) {
+  if (!consumeRecoveryGrant(grant, spaceId, action)) throw new RecoveryStoreError('pin-required');
 }
-
-/* ==================== generation / rotation core ==================== */
 
 type ReplaceMode = 'provision' | 'rotate';
 
@@ -450,9 +435,7 @@ async function writeNewRecoveryKey(
  * Create the recovery key of `spaceId` and store its slot.
  *
  * `keyRing` is the 64-byte Space KeyRing that already encrypts the space; it is
- * wrapped verbatim and never modified. `pinVerifier` is the PIN-only gate of the
- * settings screen: it must resolve exactly `true`, otherwise nothing is generated
- * and nothing is written.
+ * wrapped verbatim. The grant must match this space, action and session.
  *
  * Resolution replaces an existing slot atomically (spec §4.3), exactly like
  * `rotateRecoveryKey`; the previous paper stops working the moment the new slot
@@ -461,11 +444,11 @@ async function writeNewRecoveryKey(
 export async function provisionRecoveryKey(
   spaceId: string,
   keyRing: Uint8Array,
-  pinVerifier: PinVerifier
+  grant: RecoveryGrant
 ): Promise<ProvisionedRecoveryKey> {
   assertSpaceId(spaceId);
   assertKeyRing(keyRing);
-  await requirePinVerified(pinVerifier);
+  requireGrant(grant, spaceId, 'provision');
   return writeNewRecoveryKey(spaceId, keyRing, 'provision');
 }
 
@@ -479,10 +462,12 @@ export async function provisionRecoveryKey(
  */
 export async function rotateRecoveryKey(
   spaceId: string,
-  keyRing: Uint8Array
+  keyRing: Uint8Array,
+  grant: RecoveryGrant
 ): Promise<ProvisionedRecoveryKey> {
   assertSpaceId(spaceId);
   assertKeyRing(keyRing);
+  requireGrant(grant, spaceId, 'rotate');
   return writeNewRecoveryKey(spaceId, keyRing, 'rotate');
 }
 
@@ -535,7 +520,8 @@ async function stampLastVerified(spaceId: string): Promise<void> {
  * returns either record the call fails with `revoke-failed` instead of reporting
  * a revocation that did not happen. Revoking twice is a no-op, not an error.
  */
-export async function revokeRecoveryKey(spaceId: string): Promise<void> {
+export async function revokeRecoveryKey(spaceId: string, grant: RecoveryGrant): Promise<void> {
+  requireGrant(grant, spaceId, 'revoke');
   assertSpaceId(spaceId);
   const names = recoveryStorageKeyNames(spaceId);
   const store = await loadSecureStore();
@@ -592,8 +578,10 @@ export async function hasRecoveryKey(spaceId: string): Promise<boolean> {
  */
 export async function setAnnualReminderEnabled(
   spaceId: string,
-  enabled: boolean
+  enabled: boolean,
+  grant: RecoveryGrant
 ): Promise<RecoverySlotMetadata> {
+  requireGrant(grant, spaceId, 'reminder');
   assertSpaceId(spaceId);
   if (typeof enabled !== 'boolean') {
     throw new RecoveryStoreError('metadata-malformed', 'bad-reminder-flag');

@@ -1,7 +1,7 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 4.1.0 (`versionCode` 20)
+**Version · الإصدار:** 4.1.1 (`versionCode` 21)
 **Contact · التواصل:** qusay.khadoor@gmail.com
 **Last updated · آخر تحديث:** 2026-12-16
 
@@ -24,7 +24,7 @@ Mahfazati is a **local-first** app. There is no backend, no user account, and no
 | **No shoulder-surfing** | `FLAG_SECURE` is injected at build time into `MainActivity` — screenshots, screen recordings and the recents thumbnail are blocked. |
 | **Least privilege** | Runtime permissions are limited to biometrics and notifications. Camera, microphone, external storage and overlay-window permissions are **removed at build time** via `blockedPermissions` (`tools:node="remove"`). `MANAGE_EXTERNAL_STORAGE` is not requested at all. |
 | **Narrow storage access** | The only writable folder outside the sandbox is the user-chosen `Mahfazati` folder, granted once through **Android's StorageAccessFramework (SAF)** and accessed through `content://` URIs. No broad storage permission exists. |
-| **App-door lock** | Optional dual lock: a 4–6 digit PIN stored **only as a PBKDF2-HMAC-SHA256 hash** (100,000 rounds, random 16-byte salt) in Keystore-backed `SecureStore`, plus optional biometric unlock, with a **SecureStore attempt counter and an escalating lockout** (5 failures → 30 s → 2 min → 10 min). |
+| **App-door lock** | Optional dual lock with a six-digit PIN for new setup (existing 4–6 digit PINs remain valid) stored **only as a PBKDF2-HMAC-SHA256 hash** (100,000 rounds, random 16-byte salt) in Keystore-backed `SecureStore`, plus optional biometric unlock, with a **SecureStore attempt counter and an escalating lockout** (5 failures → 30 s → 2 min → 10 min). |
 | **Portable encrypted backups** | `.mfz` files: AES-256-CTR + HMAC-SHA256 under a key derived from a **backup passphrase separate from the app PIN** (PBKDF2, 150,000 iterations in new files), with a self-describing `formatVersion: 2` header. |
 | **Exactly two optional HTTPS scopes** | Offline by design, and nothing else ever opens a socket. **Scope 1:** `GET https://sp-today.com/` — the public exchange-rate page, sent with a fixed `User-Agent` and `Accept` header only, **no credentials, no cookies, no identifiers, no user data**; the response is capped at 2 MB and must declare an HTML content type. **Scope 2:** `GET https://api.github.com/repos/qusaykhadour/mahfazati/releases` — the optional update check, same header discipline (no token, no account), and it **can be disabled in Settings**, after which no request is made at all. Everything else the app does is local-only. Precise wording in section 12. |
 | **Launcher shortcuts (since 3.6.0)** | Four Android App Shortcuts exist (expense · income · transfer · search). Each one is **only a deep link** into an in-app route: **no amount, no note and no save command in the link**, **no permission requested**, no background work, no new network scope. `LockGate` still gates every destination, and the pending route is kept **in RAM only** (never `AsyncStorage`, never `SecureStore`) and consumed **once**. Precise wording in section 14. |
@@ -70,7 +70,7 @@ The fallback path exists because some vendor ROMs (notably MIUI/HyperOS) lose Ke
 
 | Fact | Detail |
 |---|---|
-| PIN format | 4–6 digits, digits only, chosen and changeable by the user |
+| PIN format | Six digits for new, changed and recovered PINs. Existing 4–6 digit PINs remain valid for verification. |
 | Storage | `SecureStore` (`mahfazati.pin.v1`), Keystore-backed, `WHEN_UNLOCKED_THIS_DEVICE_ONLY` — never in AsyncStorage, never in the database file |
 | What is stored | Salt (random 16 bytes) + PBKDF2-HMAC-SHA256 hash, **100,000 rounds**, 32-byte output + round count + creation time. A record written by an older build with 4,000 rounds is accepted and **upgraded to 100,000 on the next successful unlock** |
 | Verification | Constant-time comparison of the derived hash; the PIN itself is never held in memory beyond the check |
@@ -189,7 +189,8 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 3.9.x | ✅ Active — security fixes land here (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
+| 4.1.x | Current maintenance line. 4.1.1 is the approved patch release. |
+| 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
 | 3.8.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
 | 3.7.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (PIN-first lock, instant entry, direction contract) |
 | 3.6.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (Royal Emerald identity, tablet layout, launcher shortcuts) |
@@ -304,9 +305,17 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (4.1.0)
+## 10. Security standard · معيار الأمان (4.1.1)
 
-Everything below is what `4.1.0` (`versionCode` 20) actually does. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `4.1.0` adds no cryptographic primitive, key material, permission or network scope: it is the **Ink & Jade** identity and interaction release, whose only code-level security touch is keeping the decorative SVG silent in the browser console (see 10.15). `4.0.0` tightened automatic rate refresh persistence and rejected legacy-scale Syrian rates without rescaling; `3.9.3` closes the **auto-lock grace-window leak** and repairs **recovery-key provisioning** on a fresh install (see 10.13); `3.9.2` added the **strict auto-lock mode** and the **single preview gate** (see 10.12); `3.9.1` added the **user-level biometric session**, the **themed dialogs**, the **report preview before sharing** and the **user-wide debts/wealth** layer; `3.9.0` added the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path). Every `3.8.x` capability remains as documented below, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
+### 10.16 v4.1.1 · User lock and cache scope
+
+Release `4.1.1` (`versionCode` 21) seals the lock preference per user. A protected sibling takes precedence during migration. The existing PIN verifier is unchanged. The in-memory unlock is cleared on background and the biometric restart grace requires a matching local user identifier. Hardware remains optional. Search strings and derived transaction rows remain in memory. A loopback-only development route requests the existing fixed public rates page for the web preview. No wallet content is sent.
+
+Recovery administration consumes a single-use PIN grant bound to the action, space and current session epoch. Snapshot access checks space ownership. Update links use an HTTPS host allowlist and rejected links fall back to the official releases page. Rate responses must match the requested origin. These checks do not provide certificate pinning.
+
+### Previous security history
+
+The following descriptions are version-specific. The figures are asserted by `npm run check:docs` (`scripts/verify-docs-sync.cjs`), so the code and these documents cannot drift apart silently. `4.1.0` adds no cryptographic primitive, key material, permission or network scope: it is the **Ink & Jade** identity and interaction release, whose only code-level security touch is keeping the decorative SVG silent in the browser console (see 10.15). `4.0.0` tightened automatic rate refresh persistence and rejected legacy-scale Syrian rates without rescaling; `3.9.3` closes the **auto-lock grace-window leak** and repairs **recovery-key provisioning** on a fresh install (see 10.13); `3.9.2` added the **strict auto-lock mode** and the **single preview gate** (see 10.12); `3.9.1` added the **user-level biometric session**, the **themed dialogs**, the **report preview before sharing** and the **user-wide debts/wealth** layer; `3.9.0` added the **printed Emergency Recovery Key** (`MFZREC01` with an independent slot, a PIN-only gate and a forgotten-PIN path). Every `3.8.x` capability remains as documented below, and so do the 3.7.2 guarantees (PIN-first lock, instant entry, direction contract).
 
 ### 10.15 v4.1.0 additions · إضافات 4.1.0 — Ink & Jade identity, no cryptographic change
 

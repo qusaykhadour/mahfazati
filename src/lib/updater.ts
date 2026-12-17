@@ -97,14 +97,16 @@ export function compareVersions(a: string, b: string): number {
 }
 
 /** رابط ويب آمن: https فقط، وليس ملف APK (سياسة المتجر: لا تنزيل خارجي) */
-function isSafeWebUrl(url: unknown): url is string {
-  if (typeof url !== 'string' || !url.trim()) return false;
-  const value = url.trim();
-  if (!/^https:\/\//i.test(value)) return false;
-  return !/\.apk($|[?#])/i.test(value);
+export function isSafeWebUrl(url: unknown): url is string {
+  if (typeof url !== 'string' || !/^https:\/\//i.test(url.trim())) return false;
+  try {
+    const target = new URL(url.trim());
+    return target.protocol === 'https:' && !target.username && !target.password && !target.port &&
+      ['github.com', 'github.io'].includes(target.hostname) &&
+      !/\.apk(?:$|[/?#])/i.test(decodeURIComponent(target.href));
+  } catch { return false; }
 }
 
-/** ينظّف نص الملاحظات: بلا محارف تحكّم، بلا فراغات مضاعفة، وبطول محدود */
 function cleanNotes(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   // eslint-disable-next-line no-control-regex
@@ -194,25 +196,12 @@ export function playStoreUrl(): string {
 /**
  * يفتح صفحة التحديث في المتجر/المتصفح — **بلا تنزيل ولا تثبيت**.
  *
- * الترتيب: رابط الإصدار (عند فحص GitHub) أو المتجر (عند المصدر play)، ثم بديله،
- * ثم صفحة الويب للمتجر. الروابط المرفوضة (http، أو تنتهي بـ.apk) لا تُفتح أبداً.
+ * الوجهة رابط موثوق من النطاقين المعتمدين، وعند رفضه تُفتح صفحة الإصدارات الرسمية.
  * لا يرمي أبداً: فشل الفتح يبقى صامتاً للمستدعي كي لا تتعطل الشاشة.
  */
 export async function openUpdatePage(info: UpdateInfo): Promise<void> {
-  const candidates: string[] = [];
-  const preferStore = info?.source === 'play';
-  const primary = info && isSafeWebUrl(info.url) ? info.url.trim() : '';
-  const store = playStoreUrl();
-
-  if (preferStore) {
-    candidates.push(store);
-    if (primary) candidates.push(primary);
-  } else {
-    if (primary) candidates.push(primary);
-    candidates.push(store);
-  }
-  candidates.push(PLAY_STORE_HTTPS);
-
+  const primary = isSafeWebUrl(info?.url) ? info.url.trim() : RELEASES_PAGE;
+  const candidates = [primary, RELEASES_PAGE];
   const tried = new Set<string>();
   for (const url of candidates) {
     if (!url || tried.has(url)) continue;

@@ -574,7 +574,7 @@ export class RateOrchestrator {
         const distinctIds = new Set(group.members.map((m) => m.sourceId));
         if (
           group.members.length >= this.config.minConsensusSources &&
-          distinctIds.size >= this.config.minConsensusSources
+          distinctIds.size >= Math.max(2, this.config.minConsensusSources)
         ) {
           const status = this.guard.observe({
             currency,
@@ -747,6 +747,25 @@ export class RateOrchestrator {
 
 /* ==================== Singleton للواجهة (لكل مساحة) ==================== */
 
+import { getAllRateProviders } from '../../core/registry/rateProviders';
+import { getLegacyRateProvider } from '../../core/seams/legacyRateProvider';
+
+function activeSources(): FxSource[] {
+  const registered = getAllRateProviders();
+  return (registered.length ? registered : [getLegacyRateProvider()]).map(provider => ({
+    id: provider.id, priority: provider.priority,
+    async fetchQuotes(): Promise<FxSourceResult> {
+      try {
+        const entries = await provider.getQuotes(['USD','EUR','TRY','CNY']);
+        const quotes = entries.filter(row => !row.manual).map(row => ({
+          currency:row.currency, market:row.market, buy:String(row.buy), sell:String(row.sell),
+        }));
+        if (quotes.length) return {ok:true, data:{quotes}, fetchedAt:Date.now()};
+      } catch { /* Keep last approved data. */ }
+      return {ok:false, code:'unavailable', message:'source-unavailable'};
+    },
+  }));
+}
 const orchestratorsBySpace = new Map<string, RateOrchestrator>();
 
 /**
@@ -756,7 +775,11 @@ const orchestratorsBySpace = new Map<string, RateOrchestrator>();
 export function getFxOrchestrator(spaceId: string): RateOrchestrator {
   let orchestrator = orchestratorsBySpace.get(spaceId);
   if (!orchestrator) {
-    orchestrator = new RateOrchestrator({ sources: [] });
+    const sources = activeSources();
+    // Only the configured legacy market is a single feed. Reform detection
+    // always requires two independent sources, even in this configuration.
+    const single = sources.length === 1 && sources[0].id === 'legacy';
+    orchestrator = new RateOrchestrator({sources, config:single ? {minConsensusSources:1} : undefined});
     orchestratorsBySpace.set(spaceId, orchestrator);
   }
   return orchestrator;

@@ -407,6 +407,7 @@ export const BOOT_LOOP_THRESHOLD = 2;
 export const LOCK_STATE_KEY = 'mahfazati.lock.state.v1';
 
 export interface PersistedLockState {
+  ownerId?: string;
   /** وقت آخر نجاح مصادقة (0 = لا يوجد) */
   unlockedAt: number;
   /** أوقات الإقلاعات الأخيرة (مللي ثانية) */
@@ -426,6 +427,7 @@ export interface PersistedLockState {
 export type UnlockMethod = 'pin' | 'biometric' | 'unknown';
 
 export interface BootCheckResult {
+  ownerId?: string;
   /** حلقة إقلاع: أوقف التشغيل التلقائي واعرض الزر اليدوي فقط */
   bootLoop: boolean;
   /** نجاح بصمة حديث: افتح بلا بصمة */
@@ -487,6 +489,7 @@ function sanitizeLockState(raw: unknown): PersistedLockState {
     unlockedAt: Number.isFinite(unlockedAt) && unlockedAt > 0 ? unlockedAt : 0,
     boots: Array.isArray(value.boots) ? value.boots.map(Number).filter((n) => Number.isFinite(n)) : [],
     unlockMethod: normalizeUnlockMethod(value.unlockMethod),
+    ...(typeof value.ownerId === 'string' && value.ownerId ? {ownerId:value.ownerId} : {}),
   };
 }
 
@@ -517,12 +520,13 @@ export async function registerBoot(now: number = Date.now()): Promise<BootCheckR
   const boots = [...pruneBootTimes(state.boots, now), now].slice(-20);
   const bootLoop = isBootLoop(boots, now);
   const unlockedRecently = isUnlockStillFresh(state.unlockedAt, now);
-  await writeLockState({ unlockedAt: state.unlockedAt, boots, unlockMethod: state.unlockMethod });
+  await writeLockState({ ...state, boots });
   return {
     bootLoop,
     unlockedRecently,
     unlockedAt: state.unlockedAt,
     unlockMethod: normalizeUnlockMethod(state.unlockMethod),
+    ...(state.ownerId ? {ownerId:state.ownerId} : {}),
     boots,
   };
 }
@@ -565,12 +569,14 @@ export function shouldDropPersistedUnlock(
 /** يُستدعى فور نجاح المصادقة: يفتح نافذة الفتح المستمر ويُصفّر عدّاد الإقلاعات */
 export async function persistUnlock(
   now: number = Date.now(),
-  method: UnlockMethod = 'biometric'
+  method: UnlockMethod = 'biometric',
+  ownerId?: string | null
 ): Promise<void> {
   await writeLockState({
     unlockedAt: now,
     boots: [],
     unlockMethod: normalizeUnlockMethod(method),
+    ...(ownerId ? {ownerId} : {}),
   });
 }
 

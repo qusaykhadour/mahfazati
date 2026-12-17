@@ -37,15 +37,16 @@ function dayKeyOf(date = new Date()): string {
   ).padStart(2, '0')}`;
 }
 
-export async function loadBackups(profileId = activeProfileId): Promise<StoredBackup[]> {
+export async function loadBackups(profileId = activeProfileId, strict = false): Promise<StoredBackup[]> {
   try {
     const raw = await AsyncStorage.getItem(scopedKey(BACKUPS_KEY, profileId));
     if (!raw) return [];
     const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw; // النسخ القديمة نص صريح — تُقرأ وتُشفَّر عند الحفظ التالي
     const parsed = JSON.parse(text) as StoredBackup[];
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) throw Error('invalid-backup-list');
     return parsed.filter((b) => b && typeof b.day === 'string' && b.data && Array.isArray(b.data.txs));
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }
@@ -58,16 +59,12 @@ async function writeBackups(list: StoredBackup[], profileId = activeProfileId): 
 
 /** يحفظ نسخة اليوم (يستبدل نسخة اليوم إن وجدت) ويحتفظ بآخر ٧ أيام */
 export async function saveDailyBackup(db: DB, profileId = activeProfileId): Promise<void> {
-  try {
-    const list = await loadBackups(profileId);
-    const today = dayKeyOf();
-    const entry: StoredBackup = { day: today, createdAt: new Date().toISOString(), data: db };
-    const others = list.filter((b) => b.day !== today);
-    const next = [entry, ...others].sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, MAX_BACKUPS);
-    await writeBackups(next, profileId);
-  } catch {
-    // النسخ الداخلية لا تعطل التطبيق أبداً
-  }
+  const list = await loadBackups(profileId, true);
+  const today = dayKeyOf();
+  const entry: StoredBackup = { day: today, createdAt: new Date().toISOString(), data: db };
+  const others = list.filter((b) => b.day !== today);
+  const next = [entry, ...others].sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, MAX_BACKUPS);
+  await writeBackups(next, profileId);
 }
 
 export async function clearBackups(): Promise<void> {

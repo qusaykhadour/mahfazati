@@ -1,3 +1,4 @@
+import { localizeLegacyName } from '../lib/default-names';
 import { IconTile } from './ui';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
@@ -52,13 +53,14 @@ type GateState =
  * الفشل مفتوح (fail open) بمعناه الآمن: إن تعذّرت قراءة الفهرس أو كان فارغاً يظهر
  * زر إعادة المحاولة فقط — لا شاشة بيضاء دائمة ولا تجاوز للتحقق.
  */
-export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
+export function UserGate({ onPicked }: { onPicked: (userId: string) => void | Promise<void> }) {
   const theme = useTheme();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   // اتجاه كل صف/نص من لغة التطبيق وحدها (`useAppLayout`)، لا من لغة الجهاز.
   const layout = useAppLayout();
   const [state, setState] = useState<GateState>({ status: 'loading' });
   /** معرّف المستخدم المختار — يمنع نقرتين متتاليتين إطلاق عمليتين */
+  const [pickError, setPickError] = useState(false);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
 
@@ -105,7 +107,12 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
     (userId: string) => {
       if (pickedId) return;
       setPickedId(userId);
-      onPicked(userId);
+      setPickError(false);
+      void Promise.resolve(onPicked(userId)).catch(() => {
+        autoCancelledRef.current = true;
+        setPickedId(null);
+        setPickError(true);
+      });
     },
     [onPicked, pickedId]
   );
@@ -188,6 +195,7 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
           </Text>
         </View>
 
+        {pickError && <Text accessibilityRole="alert" style={[layout.textStyle,{color:theme.expense}]}>{t('profiles.switchFailed')}</Text>}
         {state.status === 'loading' ? (
           <View style={{ paddingVertical: 40, alignItems: 'center' }}>
             <ActivityIndicator color={theme.primary} />
@@ -231,7 +239,7 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
               }}
               disabled={pickedId !== null}
               accessibilityRole="button"
-              accessibilityLabel={user.name}
+              accessibilityLabel={localizeLegacyName(user.name, locale)}
               style={({ pressed }) => ({
                 ...layout.rowStyle,
                 alignItems: 'center',
@@ -253,7 +261,7 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void }) {
                     { color: theme.text, fontSize: 15, fontWeight: '600' },
                   ]}
                 >
-                  {user.name}
+                  {localizeLegacyName(user.name, locale)}
                 </Text>
                 <View
                   style={{

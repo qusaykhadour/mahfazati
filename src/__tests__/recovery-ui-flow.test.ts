@@ -1,3 +1,4 @@
+import * as pinHost from '../lib/pin-crypto';
 /**
  * WS-H2 — recovery UI flow integration tests (v3.9.0)
  *
@@ -53,7 +54,7 @@ import {
   runPinGatedRecoveryAction,
   setAnnualReminderEnabled,
   verifyRecoveryChallenge,
-  type PinVerifier,
+  type RecoveryGrant,
   type ProvisionedRecoveryKey,
 } from '../security/recovery';
 import { TEMPORARY_CLIPBOARD_TTL_MS, clipboardSecondsLeft } from '../lib/safe-clipboard';
@@ -105,7 +106,7 @@ const FAST_KDF: Pbkdf2EngineFn = async (passwordHex, saltHex, rounds, dkLenBytes
 const SPACE = 'space-h2';
 const OTHER_SPACE = 'space-h2-b';
 const CURRENT_PIN = '258046';
-const NEW_PIN = '1357';
+const NEW_PIN = '135790';
 
 function makeKeyRing(fill: number): Uint8Array {
   const ring = new Uint8Array(RECOVERY_KEY_RING_BYTES);
@@ -113,7 +114,18 @@ function makeKeyRing(fill: number): Uint8Array {
   return ring;
 }
 
-const PIN_OK: PinVerifier = async () => true;
+const issue = (spaceId:string, ring:Uint8Array) => runPinGatedRecoveryAction({
+  spaceId, action:'provision', pin:CURRENT_PIN, run: grant => provisionRecoveryKey(spaceId,ring,grant),
+});
+const rotate = (spaceId:string, ring:Uint8Array, pin = CURRENT_PIN) => runPinGatedRecoveryAction({
+  spaceId, action:'rotate', pin, run: grant => rotateRecoveryKey(spaceId,ring,grant),
+});
+const revoke = (spaceId:string) => runPinGatedRecoveryAction({
+  spaceId, action:'revoke', pin:CURRENT_PIN, run: grant => revokeRecoveryKey(spaceId,grant),
+});
+const remind = (spaceId:string, enabled:boolean) => runPinGatedRecoveryAction({
+  spaceId, action:'reminder', pin:CURRENT_PIN, run: grant => setAnnualReminderEnabled(spaceId,enabled,grant),
+});
 
 /** Point the space-key reader at a deterministic ring (no SecureStore format). */
 function injectSpaceKeys(ring: Uint8Array): void {
@@ -186,6 +198,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  jest.restoreAllMocks();
   __resetPbkdf2EngineForTests();
   resetSpaceKeysResolver();
 });
@@ -198,7 +211,7 @@ describe('PIN-only gate (decision 4)', () => {
     const result = await runPinGatedRecoveryAction({
       action: 'provision',
       pin: CURRENT_PIN,
-      verifyPin: (pin) => verifyPin(pin),
+      spaceId: SPACE,
       run: async () => {
         seen.push('ran');
         return 'done';
@@ -214,7 +227,7 @@ describe('PIN-only gate (decision 4)', () => {
     const attempt = runPinGatedRecoveryAction({
       action: 'rotate',
       pin: '0000',
-      verifyPin: (pin) => verifyPin(pin),
+      spaceId: SPACE,
       run: async () => {
         ran += 1;
       },
@@ -226,25 +239,27 @@ describe('PIN-only gate (decision 4)', () => {
   });
 
   test('a malformed PIN is refused before the verifier is even called', async () => {
-    const verifier = jest.fn(async () => true);
+    const verifier = jest.spyOn(pinHost, 'verifyPin');
     for (const pin of ['12', '1234567', '12a4', '', '  12']) {
       const attempt = runPinGatedRecoveryAction({
         action: 'provision',
         pin,
-        verifyPin: verifier,
+        spaceId: SPACE,
         run: async () => 'never',
       });
       await expect(attempt).rejects.toMatchObject({ code: 'pin-invalid' });
     }
     expect(verifier).not.toHaveBeenCalled();
+    verifier.mockRestore();
   });
 
   test('anything other than exactly true is a refusal (truthy values included)', async () => {
     for (const answer of ['yes', 1, {}, null, undefined, false]) {
+      jest.spyOn(pinHost, 'verifyPin').mockResolvedValueOnce(answer as boolean);
       const attempt = runPinGatedRecoveryAction({
         action: 'revoke',
         pin: CURRENT_PIN,
-        verifyPin: (() => answer) as unknown as PinVerifier,
+        spaceId: SPACE,
         run: async () => 'never',
       });
       await expect(attempt).rejects.toMatchObject({ code: 'pin-rejected' });
@@ -252,13 +267,12 @@ describe('PIN-only gate (decision 4)', () => {
   });
 
   test('a crashing verifier becomes pin-unavailable, never a pass', async () => {
+    jest.spyOn(pinHost, 'verifyPin').mockRejectedValueOnce(new Error('secure-store-down'));
     let ran = 0;
     const attempt = runPinGatedRecoveryAction({
       action: 'provision',
       pin: CURRENT_PIN,
-      verifyPin: async () => {
-        throw new Error('secure-store-down');
-      },
+      spaceId: SPACE,
       run: async () => {
         ran += 1;
       },
@@ -276,11 +290,11 @@ describe('PIN-only gate (decision 4)', () => {
         const attempt = runPinGatedRecoveryAction({
           action,
           pin: '9999',
-          verifyPin: (pin) => verifyPin(pin),
-          run: async () => {
-            if (action === 'provision') return provisionRecoveryKey(SPACE, keyRing, PIN_OK);
-            if (action === 'rotate') return rotateRecoveryKey(SPACE, keyRing);
-            return revokeRecoveryKey(SPACE);
+          spaceId: SPACE,
+          run: async grant => {
+            if (action === 'provision') return provisionRecoveryKey(SPACE, keyRing, grant);
+            if (action === 'rotate') return rotateRecoveryKey(SPACE, keyRing, grant);
+            return revokeRecoveryKey(SPACE, grant);
           },
         });
         await expect(attempt).rejects.toMatchObject({ code: 'pin-rejected' });
@@ -297,8 +311,8 @@ describe('PIN-only gate (decision 4)', () => {
     const provisioned = await runPinGatedRecoveryAction({
       action: 'provision',
       pin: CURRENT_PIN,
-      verifyPin: (pin) => verifyPin(pin),
-      run: () => provisionRecoveryKey(SPACE, keyRing, PIN_OK),
+      spaceId: SPACE,
+      run: grant => provisionRecoveryKey(SPACE, keyRing, grant),
     });
 
     expect(provisioned.key).toHaveLength(RECOVERY_PRINTED_CHARS);
@@ -336,7 +350,7 @@ describe('write-down challenge and 60-second clipboard', () => {
   });
 
   test('incomplete groups are reported separately from wrong groups', async () => {
-    const provisioned = await provisionRecoveryKey(SPACE, makeKeyRing(5), PIN_OK);
+    const provisioned = await issue(SPACE, makeKeyRing(5));
     const expected = provisioned.formatted.split(' ');
 
     // all three groups empty -> incomplete, not wrong
@@ -367,7 +381,7 @@ describe('write-down challenge and 60-second clipboard', () => {
   });
 
   test('typed input is normalized before it is compared (lowercase, Arabic digits)', async () => {
-    const provisioned = await provisionRecoveryKey(OTHER_SPACE, makeKeyRing(9), PIN_OK);
+    const provisioned = await issue(OTHER_SPACE, makeKeyRing(9));
     const groups = provisioned.formatted.split(' ');
     const arabic = (value: string) =>
       value.replace(/[0-9]/g, (digit) => '٠١٢٣٤٥٦٧٨٩'[Number(digit)]);
@@ -405,7 +419,7 @@ describe('forgot-PIN flow: recover, set a new PIN, rotate the slot', () => {
   test('the paper key opens the exact KeyRing, the new PIN sticks and the old paper dies', async () => {
     const keyRing = makeKeyRing(12);
     injectSpaceKeys(keyRing);
-    const first = await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    const first = await issue(SPACE, keyRing);
 
     // step 1 — the screen recovers the ring from what the user typed
     const recovered = await recoverKeyRingWithRecoveryKey(SPACE, first.formatted);
@@ -418,7 +432,7 @@ describe('forgot-PIN flow: recover, set a new PIN, rotate the slot', () => {
     expect(validatePinFormat(NEW_PIN)).toBe(true);
 
     // step 3 — the screen rotates the paper key for the same ring
-    const rotated = await rotateRecoveryKey(SPACE, recovered);
+    const rotated = await rotate(SPACE, recovered, NEW_PIN);
     expect(rotated.key).not.toBe(first.key);
     expect(Array.from(await recoverKeyRingWithRecoveryKey(SPACE, rotated.formatted))).toEqual(
       Array.from(keyRing)
@@ -437,7 +451,7 @@ describe('forgot-PIN flow: recover, set a new PIN, rotate the slot', () => {
   test('a candidate PIN that is not 4-6 digits is refused before any write', async () => {
     const keyRing = makeKeyRing(13);
     injectSpaceKeys(keyRing);
-    await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    await issue(SPACE, keyRing);
 
     const { writes, restore } = recordWrites();
     try {
@@ -457,7 +471,7 @@ describe('forgot-PIN flow: recover, set a new PIN, rotate the slot', () => {
   test('a paper key from another space cannot overwrite this device keys', async () => {
     const mine = makeKeyRing(20);
     injectSpaceKeys(mine);
-    await provisionRecoveryKey(SPACE, mine, PIN_OK);
+    await issue(SPACE, mine);
 
     const { writes, restore } = recordWrites();
     try {
@@ -477,7 +491,7 @@ describe('forgot-PIN flow: recover, set a new PIN, rotate the slot', () => {
   test('a clean PIN is accepted repeatedly once recovery succeeded', async () => {
     const keyRing = makeKeyRing(14);
     injectSpaceKeys(keyRing);
-    await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    await issue(SPACE, keyRing);
     await setRecoveredPin(keyRing, NEW_PIN);
 
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -490,7 +504,7 @@ describe('forgot-PIN flow: recover, set a new PIN, rotate the slot', () => {
 
 describe('opt-in annual reminder (decision 2)', () => {
   test('it is off by default and never due right after provisioning', async () => {
-    const provisioned = await provisionRecoveryKey(SPACE, makeKeyRing(30), PIN_OK);
+    const provisioned = await issue(SPACE, makeKeyRing(30));
     const metadata = await loadRecoverySlotMetadata(SPACE);
 
     expect(metadata).not.toBeNull();
@@ -510,27 +524,27 @@ describe('opt-in annual reminder (decision 2)', () => {
 
   test('enabling and disabling persist and survive a rotation', async () => {
     const keyRing = makeKeyRing(31);
-    await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    await issue(SPACE, keyRing);
 
-    const on = await setAnnualReminderEnabled(SPACE, true);
+    const on = await remind(SPACE, true);
     expect(on.annualReminderEnabled).toBe(true);
     expect((await loadRecoverySlotMetadata(SPACE))?.annualReminderEnabled).toBe(true);
 
-    const off = await setAnnualReminderEnabled(SPACE, false);
+    const off = await remind(SPACE, false);
     expect(off.annualReminderEnabled).toBe(false);
     expect((await loadRecoverySlotMetadata(SPACE))?.annualReminderEnabled).toBe(false);
 
     // opt in again, then rotate: the user's preference must not be reset
-    await setAnnualReminderEnabled(SPACE, true);
-    await rotateRecoveryKey(SPACE, keyRing);
+    await remind(SPACE, true);
+    await rotate(SPACE, keyRing);
     expect((await loadRecoverySlotMetadata(SPACE))?.annualReminderEnabled).toBe(true);
   });
 
   test('the sealed slot records the same opt-in flag it was created with', async () => {
     const keyRing = makeKeyRing(32);
-    await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
-    await setAnnualReminderEnabled(SPACE, true);
-    const rotated = await rotateRecoveryKey(SPACE, keyRing);
+    await issue(SPACE, keyRing);
+    await remind(SPACE, true);
+    const rotated = await rotate(SPACE, keyRing);
 
     const raw = await storeMock.getItemAsync(recoveryStorageKeyNames(SPACE).slot);
     const slot = parseRecoverySlot(raw as string);
@@ -590,7 +604,7 @@ describe('opt-in annual reminder (decision 2)', () => {
 
   test('the toggle refuses to invent a record when no slot exists', async () => {
     expect(await loadRecoverySlotMetadata(SPACE)).toBeNull();
-    await expect(setAnnualReminderEnabled(SPACE, true)).rejects.toBeDefined();
+    await expect(remind(SPACE, true)).rejects.toBeDefined();
     expect(await hasRecoveryKey(SPACE)).toBe(false);
     expect(await loadRecoverySlotMetadata(SPACE)).toBeNull();
   });
@@ -608,7 +622,7 @@ describe('host door: applyRecoveredSpaceKeyAndPin', () => {
   test('applies the new PIN when the recovered ring matches', async () => {
     const ring = makeKeyRing(41);
     injectSpaceKeys(ring);
-    const provisioned = await provisionRecoveryKey(SPACE, ring, PIN_OK);
+    const provisioned = await issue(SPACE, ring);
 
     const recovered = await recoverKeyRingWithRecoveryKey(SPACE, provisioned.formatted);
     expect(Array.from(recovered)).toEqual(Array.from(ring));
@@ -636,6 +650,10 @@ describe('host door: applyRecoveredSpaceKeyAndPin', () => {
 
   test('refuses a short ring or an invalid PIN', async () => {
     injectSpaceKeys(makeKeyRing(43));
+    for (const short of ['1357', '13579']) {
+      await expect(applyRecoveredSpaceKeyAndPin(SPACE, makeKeyRing(43), short))
+        .rejects.toMatchObject({code: 'pin-invalid'});
+    }
     await expect(
       applyRecoveredSpaceKeyAndPin(SPACE, new Uint8Array(63), NEW_PIN)
     ).rejects.toMatchObject({ code: 'key-ring-invalid' });
@@ -668,9 +686,9 @@ describe('store hygiene after the WS-H2 wiring', () => {
     const { writes, restore } = recordWrites();
     let provisioned: ProvisionedRecoveryKey;
     try {
-      provisioned = await provisionRecoveryKey(SPACE, ring, PIN_OK);
-      await setAnnualReminderEnabled(SPACE, true);
-      await rotateRecoveryKey(SPACE, ring);
+      provisioned = await issue(SPACE, ring);
+      await remind(SPACE, true);
+      await rotate(SPACE, ring);
     } finally {
       restore();
     }
@@ -697,16 +715,16 @@ describe('store hygiene after the WS-H2 wiring', () => {
   });
 
   test('revoking removes both records and is idempotent', async () => {
-    await provisionRecoveryKey(SPACE, makeKeyRing(51), PIN_OK);
+    await issue(SPACE, makeKeyRing(51));
     const names = recoveryStorageKeyNames(SPACE);
 
-    await revokeRecoveryKey(SPACE);
+    await revoke(SPACE);
     expect(await storeMock.getItemAsync(names.slot)).toBeNull();
     expect(await storeMock.getItemAsync(names.meta)).toBeNull();
     expect(await hasRecoveryKey(SPACE)).toBe(false);
 
     // revoking twice is a no-op, not an error
-    await expect(revokeRecoveryKey(SPACE)).resolves.toBeUndefined();
+    await expect(revoke(SPACE)).resolves.toBeUndefined();
   });
 });
 
@@ -718,8 +736,25 @@ describe('frozen pin-crypto behaviour used by the flow', () => {
 
     const ring = makeKeyRing(60);
     injectSpaceKeys(ring);
-    await provisionRecoveryKey(SPACE, ring, PIN_OK);
+    await issue(SPACE, ring);
     await setRecoveredPin(ring, NEW_PIN);
     expect(await verifyPin(NEW_PIN)).toBe(true);
   });
+});
+
+test('authorization cannot be replayed or moved to another space, action or callback',async()=>{
+  const request = {spaceId:SPACE, pin:CURRENT_PIN, action:'revoke' as const};
+  const expired = await runPinGatedRecoveryAction({...request,run:async grant=>grant});
+  await expect(revokeRecoveryKey(SPACE,expired)).rejects.toMatchObject({code:'pin-required'});
+  await runPinGatedRecoveryAction({...request, run:async grant=>{
+    await expect(revokeRecoveryKey(OTHER_SPACE,grant)).rejects.toMatchObject({code:'pin-required'});
+    await expect(revokeRecoveryKey(SPACE,grant)).rejects.toMatchObject({code:'pin-required'});
+  }});
+  await runPinGatedRecoveryAction({...request, run:async grant=>{
+    await expect(setAnnualReminderEnabled(SPACE,true,grant)).rejects.toMatchObject({code:'pin-required'});
+  }});
+  await runPinGatedRecoveryAction({...request,run:async grant=>{
+    await revokeRecoveryKey(SPACE,grant);
+    await expect(revokeRecoveryKey(SPACE,grant)).rejects.toMatchObject({code:'pin-required'});
+  }});
 });

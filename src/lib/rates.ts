@@ -1,3 +1,4 @@
+import { acceptsResponseURL } from './response-origin';
 import type { Currency, RateMarket, RatePoint, RateQuote, Settings } from './types';
 import { CURRENCY_ORDER, minorFactor, rateQuote } from './money';
 
@@ -172,6 +173,7 @@ function decodePayload(html: string): string {
 /** يستخرج أسعار دمشق لكل عملة معروفة من النص الخام */
 export function parseRatesFromHtml(html: string): Partial<Record<Currency, RateQuote>> {
   const clean = decodePayload(html);
+  const old: Partial<Record<Currency, RateQuote>> = {};
   const quotes: Partial<Record<Currency, RateQuote>> = {};
   const wanted: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
 
@@ -198,10 +200,14 @@ export function parseRatesFromHtml(html: string): Partial<Record<Currency, RateQ
     };
     const buy = numberOf('buy');
     const sell = numberOf('sell');
-    if (!Number.isFinite(buy) || !Number.isFinite(sell) || buy <= 0 || sell <= 0 || buy >= 1000 || sell >= 1000) continue;
+    if (!Number.isFinite(buy) || !Number.isFinite(sell) || buy <= 0 || sell <= 0 || sell < buy || sell >= 100000) continue;
 
     const updatedMatch = /"updated_at"\s*:\s*"([^"]+)"/.exec(city);
-    quotes[code] = {
+    // The source still publishes old pounds in some feeds. Never infer the
+    // denomination from TRY alone (its old quote also has only three digits).
+    const large = code === 'TRY' || code === 'CNY' ? buy >= 100 : buy >= 1000;
+    const target = large ? old : quotes;
+    target[code] = {
       buy,
       sell,
       updatedAt: updatedMatch ? updatedMatch[1] : new Date().toISOString(),
@@ -209,6 +215,15 @@ export function parseRatesFromHtml(html: string): Partial<Record<Currency, RateQ
     };
   }
 
+  const usd = old.USD, eur = old.EUR;
+  if (usd && eur && usd.buy >= 5000 && eur.buy >= 5000 &&
+      eur.buy / usd.buy > 0.6 && eur.buy / usd.buy < 1.8) {
+    for (const code of wanted) {
+      const row = old[code];
+      if (!row || quotes[code] || row.buy < 100 || row.sell / row.buy > 1.35) continue;
+      quotes[code] = {...row, buy:row.buy / 100, sell:row.sell / 100};
+    }
+  }
   return quotes;
 }
 
@@ -234,13 +249,18 @@ export async function fetchRates(): Promise<FetchedRates> {
     // الشبكة تمر عبر منفذ واحد قابل للحقن: الاختبار لا يحتاج اتصالاً ولا يعتمد على
     // أي أثر جانبي وقت تحميل الوحدة
     const doFetch = resolveFetch();
-    const res = await doFetch(PAGE_URL, {
+    const devPreview = typeof __DEV__ !== 'undefined' && __DEV__ && typeof document !== 'undefined'
+      && typeof location !== 'undefined' && ['localhost','127.0.0.1'].includes(location.hostname);
+    const request = devPreview ? new URL('/__mahfazati_rates', location.origin).href : PAGE_URL;
+    const res = await doFetch(request, {
+      redirect: 'error',
       signal: controller.signal,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36',
         Accept: 'text/html,application/xhtml+xml',
       },
     });
+    if (!acceptsResponseURL(request, res.url, devPreview)) throw new Error('rates-untrusted-origin');
     if (!res.ok) throw new Error(`تعذّر الوصول إلى المصدر (HTTP ${res.status})`);
 
     // نوع المحتوى: الصفحة يجب أن تعلن HTML؛ غياب الإعلان أو خطؤه يعني صفحة اعتراض
@@ -331,8 +351,13 @@ export function guardFetchedQuotes(
     if (!quote) continue;
     const before = previous?.[code];
     if (before) {
-      const jumpedBuy = isAnomalousJump(before.buy, quote.buy, maxRatio);
-      const jumpedSell = isAnomalousJump(before.sell, quote.sell, maxRatio);
+      // Older feeds could store TRY in old pounds while USD/EUR were unavailable.
+      const legacy = code === 'TRY' && !before.manual && !quote.manual &&
+        before.source === 'س بي توداي · السوق الموازي' && before.source === quote.source &&
+        before.buy >= 100 && quote.sell < 10;
+      const unit = legacy ? 100 : 1;
+      const jumpedBuy = isAnomalousJump(before.buy / unit, quote.buy, maxRatio);
+      const jumpedSell = isAnomalousJump(before.sell / unit, quote.sell, maxRatio);
       if (jumpedBuy || jumpedSell) {
         rejected.push(code);
         continue;
@@ -393,10 +418,10 @@ function resolveDailyWriter(): RatePointWriter | null {
  */
 async function persistAcceptedQuotes(
   quotes: Partial<Record<Currency, RateQuote>>,
-  source: string
+  source: string,
+  spaceId: string | null
 ): Promise<Pick<FetchedRates, 'persisted' | 'persistWarning'>> {
-  const spaceId = rateHistorySpaceId;
-  if (!spaceId) return {};
+  if (!spaceId || spaceId !== rateHistorySpaceId) return {};
   const write = resolveDailyWriter();
   if (!write) return {};
 
@@ -447,13 +472,14 @@ export async function fetchRatesSafe(
   previous?: Partial<Record<Currency, RateQuote>>
 ): Promise<FetchedRates> {
   try {
+    const requestedSpace = rateHistorySpaceId;
     const fetched = await fetchRates();
     const guarded = guardFetchedQuotes(fetched.quotes, previous);
     const found = (Object.keys(guarded.accepted) as Currency[]).filter((code) => {
       const quote = guarded.accepted[code];
       return !!quote && quote.buy > 0;
     });
-    const persisted = await persistAcceptedQuotes(guarded.accepted, fetched.source);
+    const persisted = await persistAcceptedQuotes(guarded.accepted, fetched.source, requestedSpace);
     return {
       quotes: guarded.accepted,
       found,

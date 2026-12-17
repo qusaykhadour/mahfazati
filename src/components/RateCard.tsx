@@ -10,12 +10,12 @@ import { CURRENCIES, CURRENCY_ORDER, moneyText, parseAmount } from '../lib/money
 import {
   convertDirect,
   directRate,
-  fetchRates,
+  fetchRatesSafe,
   isStale,
   lastRateUpdate,
 } from '../lib/rates';
 import { useStore } from '../lib/store';
-import { maybeAutoRefreshRates } from '../lib/rates-auto';
+import { maybeAutoRefreshRates, previousRatesOf } from '../lib/rates-auto';
 import { useI18n } from '../lib/i18n';
 import { radius, touch } from '../theme/design-tokens';
 import type { Currency, RateQuote } from '../lib/types';
@@ -128,7 +128,8 @@ export function RateCard() {
     setBusy(true);
     setMsg('');
     try {
-      const result = await fetchRates();
+      const result = await fetchRatesSafe(previousRatesOf(db.settings));
+      if (!result.found.length) { setOffline(true); return; }
       applyFetchedRates(result.quotes, result.found);
       setOffline(false);
       setMsg(t('rates.autoUpdated'));

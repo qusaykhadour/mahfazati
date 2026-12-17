@@ -1,7 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
-import { decryptText, encryptText, isEncryptedPayload } from './crypt';
-import { parseImportedDB } from './storage';
+
+/** تعتمد وحدتا التشفير والتخزين على تعريفات المساحات. نحمّلهما عند تنفيذ العملية فقط. */
+async function readProfileText(raw: string): Promise<string> {
+  const { decryptText, isEncryptedPayload } = await import('./crypt');
+  return isEncryptedPayload(raw) ? decryptText(raw) : raw;
+}
 
 /**
  * طبقتان على نفس الجهاز:
@@ -262,7 +266,7 @@ async function legacyUserName(): Promise<string | null> {
   try {
     const raw = await AsyncStorage.getItem(LEGACY_KEY);
     if (!raw || raw.length > MAX_BUNDLE_CHARS) return null;
-    const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
+    const text = await readProfileText(raw);
     const parsed = JSON.parse(text) as { settings?: { userName?: unknown } } | null;
     const name = parsed?.settings?.userName;
     return typeof name === 'string' && name.trim() ? boundedName(name, 'User') : null;
@@ -580,6 +584,7 @@ export async function deleteUser(id: string): Promise<void> {
 
     for (const space of spaces) await deleteSpace(space.id);
 
+    await AsyncStorage.removeItem('mahfazati.user-lock.v1.' + id);
     const remainingUsers = users.filter((user) => user.id !== id);
     await writeUsers(remainingUsers);
 
@@ -644,7 +649,7 @@ export async function exportUserBundle(userId?: string): Promise<UserBundle | nu
       try {
         const raw = await AsyncStorage.getItem(profileDataKey(space.id, 'db.v2'));
         if (!raw) continue;
-        const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
+        const text = await readProfileText(raw);
         exported.push({ id: space.id, name: space.name, db: JSON.parse(text) });
       } catch {
         // مساحة تالفة أو غير قابلة للفك — نتجاوزها بدل إفشال التصدير كله
@@ -718,6 +723,8 @@ export async function importUserBundle(
     throw new Error('صيغة حزمة المستخدم غير مدعومة');
   }
 
+  const { parseImportedDB } = await import('./storage');
+  const { encryptText } = await import('./crypt');
   const users = await readUsers();
   const wantedId = boundedId(bundle.user?.id);
   const userId = wantedId ?? (await newUserId());

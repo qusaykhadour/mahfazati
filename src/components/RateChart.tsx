@@ -192,7 +192,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
           </Text>
         </View>
         <View style={{ alignItems: isRTL ? 'flex-end' : 'flex-start', gap: 3 }}>
-          <Text style={[{ color: theme.muted, fontSize: 10 }, textStyle]}>
+          <Text style={[{ color: theme.muted, fontSize: 11 }, textStyle]}>
             {t('rateHistory.change')}
           </Text>
           {change === null ? (

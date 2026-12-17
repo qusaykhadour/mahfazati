@@ -162,6 +162,7 @@ export async function syncPlannedNotifications(planned: PlannedNotification[]): 
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: when,
+          ...(Platform.OS === 'android' ? { channelId: 'default' } : {}),
         },
       });
       scheduled += 1;

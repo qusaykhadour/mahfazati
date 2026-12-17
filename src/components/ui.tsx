@@ -454,7 +454,7 @@ export function IconTile({ name, tone = 0 }: { name: AppIconName; tone?: number 
     [theme.muted, theme.cardAlt],
   ][tone % 5];
   return (
-    <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: surface,
+    <View style={{ width: 40, height: 40, borderRadius: radius.iconTile, backgroundColor: surface,
       alignItems: 'center', justifyContent: 'center' }}>
       <AppIcon name={name} size={21} color={ink} />
     </View>

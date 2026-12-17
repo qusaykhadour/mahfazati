@@ -245,7 +245,7 @@ export default function SpacesScreen() {
     if (spaces.length <= 1) return; // لا حذف للمساحة الأخيرة
     void requestConfirm({
       title: t('spaces.title'),
-      message: t('spaces.deleteConfirm', { name: space.name }),
+      message: t('spaces.deleteConfirm', { name: localizeLegacyName(space.name, locale) }),
       confirmLabel: t('spaces.delete'),
       cancelLabel: t('common.cancel'),
       danger: true,
@@ -317,16 +317,7 @@ export default function SpacesScreen() {
             justifyContent: 'center',
           }}
         >
-          <Text
-            style={{
-              color: theme.text,
-              fontSize: 18,
-              fontWeight: '800',
-              transform: [{ scaleX: isRTL ? 1 : -1 }],
-            }}
-          >
-            ›
-          </Text>
+          <AppIcon name={isRTL ? 'chevron-right' : 'chevron-left'} size={20} color={theme.text} />
         </Pressable>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ color: theme.text, fontSize: 22, fontWeight: '900', textAlign: alignText, writingDirection: writingDir }}>
@@ -506,7 +497,7 @@ export default function SpacesScreen() {
           writingDirection: writingDir,
         }}
       >
-        {t('onboarding.footer')}
+        {t('onboarding.footer').replace('100%', '\u2066100%\u2069')}
       </Text>
     </Shell>
   );

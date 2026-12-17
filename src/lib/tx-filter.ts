@@ -37,6 +37,7 @@ export interface FilterContext {
    * — فلا يستطيع أحد «بحث» يخمّن به مبلغاً مخفياً على الشاشة.
    */
   hideAmounts?: boolean;
+  searchText?: (tx:Tx, includeAmount:boolean, build:()=>string)=>string;
 }
 
 /**
@@ -195,6 +196,8 @@ export function matchesText(tx: Tx, needle: string, ctx: FilterContext): boolean
   const tokens = normalizedNeedle.split(' ').filter(Boolean);
   if (tokens.length === 0) return true;
   // كومة واحدة: الملاحظة + اسم التصنيف + اسم الحساب (والمستقبل في التحويلات)
+  const wantsAmount = ctx?.hideAmounts !== true && /[0-9]/.test(normalizedNeedle);
+  const build = () => {
   const parts: string[] = [];
   if (tx?.note) parts.push(tx.note);
   parts.push(categoryNameOf(ctx, tx?.categoryId));
@@ -204,9 +207,10 @@ export function matchesText(tx: Tx, needle: string, ctx: FilterContext): boolean
   if (typeof tx?.date === 'string' && tx.date.length >= 10) parts.push(tx.date.slice(0, 10));
   // 👁️ المبلغ داخل كومة البحث فقط عندما لا تكون المبالغ مخفية وعندما يكتب
   // المستخدم رقماً فعلاً — فلا «بحث» يكشف مبلغاً مخفياً ولا ضجيج بلا سبب.
-  const wantsAmount = ctx?.hideAmounts !== true && /[0-9]/.test(normalizedNeedle);
   if (wantsAmount) parts.push(amountDigits(tx));
-  const haystack = normalizeSearch(parts.filter(Boolean).join(' '));
+  return normalizeSearch(parts.filter(Boolean).join(' '));
+  };
+  const haystack = ctx.searchText ? ctx.searchText(tx,wantsAmount,build) : build();
   return tokens.every((token) => tokenFound(token, haystack));
 }
 

@@ -41,24 +41,25 @@ export function safeReceiptFileName(txId: string): string | null {
 }
 
 /** مجلد الإيصالات للشخصية الحالية — يُنشأ تلقائياً عند أول استعمال */
-function receiptsDir(): InstanceType<typeof import('expo-file-system').Directory> {
+function receiptsDir(scopeId = getProfileScope()): InstanceType<typeof import('expo-file-system').Directory> {
   const { Directory, Paths } = fsModule();
-  const scope = (getProfileScope() ?? 'default').replace(/[^A-Za-z0-9._-]/g, '_');
+  const scope = (scopeId ?? 'default').replace(/[^A-Za-z0-9._-]/g, '_');
   const dir = new Directory(Paths.document, 'receipts', scope);
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   return dir;
 }
 
-function receiptFile(txId: string): InstanceType<typeof import('expo-file-system').File> | null {
+function receiptFile(txId: string, scopeId = getProfileScope()): InstanceType<typeof import('expo-file-system').File> | null {
   const name = safeReceiptFileName(txId);
   if (!name) return null;
   const { File } = fsModule();
-  return new File(receiptsDir(), name);
+  return new File(receiptsDir(scopeId), name);
 }
 
 /** يضغط الصورة ويحفظها مشفّرة — يعيد مرجع الإيصال أو null عند الفشل */
 export async function saveReceipt(txId: string, sourceUri: string): Promise<ReceiptRef | null> {
   try {
+    const scopeAtStart = getProfileScope();
     const fileName = safeReceiptFileName(txId);
     if (!fileName || !sourceUri) return null;
 
@@ -74,9 +75,11 @@ export async function saveReceipt(txId: string, sourceUri: string): Promise<Rece
     const bytes = Math.floor((base64.length * 3) / 4);
     if (bytes <= 0 || bytes > MAX_RECEIPT_BYTES) return null;
 
-    const file = receiptFile(txId);
+    if (scopeAtStart !== getProfileScope()) return null;
+    const file = receiptFile(txId,scopeAtStart);
     if (!file) return null;
     const payload = await encryptText(base64);
+    if (scopeAtStart !== getProfileScope() || !isEncryptedPayload(payload)) return null;
     await file.write(payload);
 
     return {
@@ -108,10 +111,10 @@ export async function loadReceiptDataUri(ref: ReceiptRef | undefined | null): Pr
 }
 
 /** يحذف ملف الإيصال من القرص — يُستدعى عند حذف الحركة */
-export async function removeReceiptFile(ref: ReceiptRef | undefined | null): Promise<void> {
+export async function removeReceiptFile(ref: ReceiptRef | undefined | null, scopeId = getProfileScope()): Promise<void> {
   try {
     if (!ref) return;
-    const file = receiptFile(ref.fileName.replace(/\.enc$/, ''));
+    const file = receiptFile(ref.fileName.replace(/\.enc$/, ''), scopeId);
     if (file && file.exists) file.delete();
   } catch {
     // الحذف المتعثر لا يعطل حذف الحركة — الملف يبقى مشفراً وتُمسح المجموعة عند purgeAll

@@ -1,3 +1,4 @@
+import { runPinGatedRecoveryAction, rotateRecoveryKey, isRecoveryFlowError } from '../../security/recovery';
 /**
  * EmergencyRecoverySetupScreen — standalone "create my paper key" screen (WS-H1/WS-H2)
  *
@@ -29,7 +30,6 @@ import { useScreenCaptureGuard } from '../../lib/safe-screen-capture';
 import { requestConfirm } from '../../lib/confirm-queue';
 import {
   RECOVERY_CHALLENGE_GROUP_COUNT,
-  RECOVERY_GROUPS,
   formatGroupNumbers,
   isRecoveryKeyError,
   isRecoveryStoreError,
@@ -122,7 +122,7 @@ export interface EmergencyRecoverySetupScreenProps {
   /** The 64-byte Space KeyRing — wrapped verbatim, never modified here. */
   keyRing: Uint8Array;
   /** PIN-only gate (decision 4). Must resolve `true` for the current PIN. */
-  verifyCurrentPin: (pin: string) => boolean | Promise<boolean>;
+  mode: 'provision' | 'rotate';
   /** Close the screen (no key is created when the PIN gate rejects). */
   onClose: () => void;
   /** Fires exactly once, after the mandatory write-down challenge passes. */
@@ -167,7 +167,7 @@ function describeProvisionError(error: unknown, copy: SetupCopy): string {
 export function EmergencyRecoverySetupScreen({
   spaceId,
   keyRing,
-  verifyCurrentPin,
+  mode,
   onClose,
   onSuccess,
 }: EmergencyRecoverySetupScreenProps) {
@@ -188,7 +188,7 @@ export function EmergencyRecoverySetupScreen({
   const [badChallengeGroups, setBadChallengeGroups] = React.useState<number[]>([]);
   const [challengeError, setChallengeError] = React.useState<string | null>(null);
 
-  const pinGateRef = React.useRef(false);
+
   const successSentRef = React.useRef(false);
   const mountedRef = React.useRef(true);
   const challengeInputs = React.useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
@@ -226,36 +226,29 @@ export function EmergencyRecoverySetupScreen({
     setPinError(null);
     setFatalError(null);
     setStep('generating');
-    let verified = false;
     try {
-      verified = (await verifyCurrentPin(pin)) === true;
-    } catch {
-      if (!mountedRef.current) return;
-      setPinError(copy.pinCheckFailed);
-      setStep('pin');
-      return;
-    }
-    pinGateRef.current = verified;
-    if (!verified) {
-      if (!mountedRef.current) return;
-      setPinError(copy.pinWrong);
-      setStep('pin');
-      return;
-    }
-    try {
-      const created = await provisionRecoveryKey(spaceId, keyRing, () => pinGateRef.current);
+      const created = await runPinGatedRecoveryAction({
+        spaceId, pin, action: mode,
+        run: grant => mode === 'rotate'
+          ? rotateRecoveryKey(spaceId, keyRing, grant)
+          : provisionRecoveryKey(spaceId, keyRing, grant),
+      });
       if (!mountedRef.current) return;
       setProvisioned(created);
       setPin('');
       setStep('reveal');
     } catch (error) {
       if (!mountedRef.current) return;
-      pinGateRef.current = false;
+      if (isRecoveryFlowError(error)) {
+        setPinError(error.code === 'pin-unavailable' ? copy.pinCheckFailed : copy.pinWrong);
+        setStep('pin');
+        return;
+      }
       setFatalError(describeProvisionError(error, copy));
       setPinError(null);
       setStep('pin');
     }
-  }, [keyRing, pin, spaceId, step, verifyCurrentPin]);
+  }, [keyRing, pin, spaceId, step, mode]);
 
   const startChallenge = React.useCallback(async () => {
     setChallengeError(null);

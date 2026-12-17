@@ -1,3 +1,4 @@
+import { useSection } from '../useSection';
 /**
  * قسم إعدادات أسعار الصرف — WS-E (مرتبط بالعلم fxMultiSourceV1)
  *
@@ -25,14 +26,14 @@ import {
   type ProviderStatusView,
 } from '../../fx/orchestrator/rateOrchestrator';
 import type { ReformDetection } from '../../fx/guard/currencyReformGuard';
-import { fx } from '../../i18n/ns/fx';
+import { fx as labels } from '../../i18n/ns/fx';
 
 interface FxSettingsSectionProps {
   spaceId: string;
 }
 
 /** العملات المعروضة مبدئيًا — التوسعة عبر سجل fx_rate_sources لاحقًا */
-const DISPLAY_CURRENCIES: readonly string[] = ['USD'];
+const DISPLAY_CURRENCIES: readonly string[] = ['USD', 'EUR', 'TRY', 'CNY'];
 const DISPLAY_MARKETS: readonly FxMarket[] = ['parallel', 'official'];
 
 type FxSectionState = {
@@ -45,6 +46,10 @@ type FxSectionState = {
 };
 
 /** تنسيق عمر السعر من fetchedAt — بلا أي حساب نقدي (طابع زمني فقط) */
+export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
+  spaceId,
+}) => {
+  const { messages: fx, theme, tokens } = useSection('fx',labels);
 function formatAge(fetchedAt: number, nowMs: number): string {
   const diffMs = Math.max(0, nowMs - fetchedAt);
   const minutes = Math.floor(diffMs / 60000);
@@ -88,10 +93,9 @@ function keyOutcomeNote(outcome: KeyOutcome): string | null {
   }
 }
 
-export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
-  spaceId,
-}) => {
+
   const orchestrator = useMemo(() => getFxOrchestrator(spaceId), [spaceId]);
+  const [nowMs, setNowMs] = useState(Date.now);
   const [state, setState] = useState<FxSectionState>({
     results: [],
     detections: [],
@@ -109,6 +113,7 @@ export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
         [...DISPLAY_CURRENCIES],
         [...DISPLAY_MARKETS]
       );
+      setNowMs(Date.now());
       setState((prev) => ({
         ...prev,
         results: outcome.results,
@@ -117,13 +122,18 @@ export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
         busy: false,
         error: null,
       }));
-    } catch (err) {
-      setState((prev) => ({ ...prev, busy: false, error: String(err) }));
+    } catch {
+      setState((prev) => ({ ...prev, busy: false, error: 'unavailable' }));
     }
   }, [orchestrator]);
 
   useEffect(() => {
-    void refresh();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      void refresh();
+    });
+    return () => { active = false; };
   }, [refresh]);
 
   /** تأكيد صريح من المستخدم — يبدأ حقبة تسعير جديدة ثم يعيد الجلب */
@@ -141,7 +151,7 @@ export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
         await refresh();
       }
     },
-    [orchestrator, refresh]
+    [orchestrator, refresh, fx.reformConfirmedNote]
   );
 
   /** رفض صريح — cooldown لنفس المرشّح وعودة التسعير الطبيعي */
@@ -153,24 +163,23 @@ export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
         await refresh();
       }
     },
-    [orchestrator, refresh]
+    [orchestrator, refresh, fx.reformRejectedNote]
   );
 
   // العلم مطفأ (الافتراضي): نفس النص الهيكلي القديم حرفياً
   if (!flags.fxMultiSourceV1) {
     return (
       <View style={{ padding: 16 }}>
-        <Text style={{ color: '#666' }}>{fx.disabledNote}</Text>
-        <Text style={{ color: '#999', fontSize: 12 }}>spaceId: {spaceId}</Text>
+        <Text style={{ color: theme.muted }}>{fx.disabledNote}</Text>
       </View>
     );
   }
 
-  const nowMs = Date.now();
+
 
   return (
     <View style={{ padding: 16, gap: 8 }}>
-      <Text style={{ fontSize: 16, fontWeight: '700' }}>{fx.title}</Text>
+      <Text style={{ color: theme.text, fontSize: 16, fontWeight: '700' }}>{fx.title}</Text>
 
       {/* زر الجلب */}
       <Pressable
@@ -178,26 +187,26 @@ export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
         disabled={state.busy}
         accessibilityRole="button"
         style={{
-          backgroundColor: '#0D9488',
+          backgroundColor: theme.primary,
           borderRadius: 10,
-          paddingVertical: 12,
+          minHeight: 48, justifyContent: 'center', paddingVertical: 12,
           paddingHorizontal: 16,
           alignItems: 'center',
           opacity: state.busy ? 0.6 : 1,
         }}
       >
         {state.busy ? (
-          <ActivityIndicator color="#FFFFFF" />
+          <ActivityIndicator color={theme.onPrimary} />
         ) : (
-          <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{fx.refreshButton}</Text>
+          <Text style={{ color: theme.onPrimary, fontWeight: '700' }}>{fx.refreshButton}</Text>
         )}
       </Pressable>
-      {state.busy ? <Text style={{ color: '#666', fontSize: 12 }}>{fx.fetching}</Text> : null}
+      {state.busy ? <Text style={{ color: theme.muted, fontSize: 12 }}>{fx.fetching}</Text> : null}
       {state.error ? (
-        <Text style={{ color: '#B42318', fontSize: 12 }}>{state.error}</Text>
+        <Text style={{ color: theme.expense, fontSize: 12 }}>{fx.sourcesUnavailableNote}</Text>
       ) : null}
       {state.confirmedEpochNote ? (
-        <Text style={{ color: '#0D9488', fontSize: 12 }}>{state.confirmedEpochNote}</Text>
+        <Text style={{ color: theme.primary, fontSize: 12 }}>{state.confirmedEpochNote}</Text>
       ) : null}
 
       {/* بانر حارس إعادة التقييم — تأكيد/رفض صريح، بلا تطبيق تلقائي */}
@@ -205,34 +214,34 @@ export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
         <View
           key={`${detection.currency}|${detection.market}`}
           style={{
-            backgroundColor: '#FFF4E5',
+            backgroundColor: tokens.warningSoft,
             borderRadius: 10,
             padding: 12,
             gap: 6,
           }}
         >
-          <Text style={{ color: '#8A5A00', fontWeight: '700' }}>
+          <Text style={{ color: tokens.warning, fontWeight: '700' }}>
             {fx.reformDetectedTitle}
           </Text>
-          <Text style={{ color: '#8A5A00', fontSize: 12 }}>
+          <Text style={{ color: tokens.warning, fontSize: 12 }}>
             {fx.reformDetectedBody
               .replace('{{multiple}}', String(detection.multiple))
               .replace('{{sources}}', String(detection.agreeingSources.length))}
           </Text>
-          <Text style={{ color: '#666', fontSize: 12 }}>
+          <Text style={{ color: theme.muted, fontSize: 12 }}>
             {fx.reformEpochLabel.replace('{{epoch}}', String(detection.epochId))}
           </Text>
           <Pressable
             onPress={() => void onConfirmReform(detection)}
             accessibilityRole="button"
             style={{
-              backgroundColor: '#8A5A00',
+              backgroundColor: tokens.warning,
               borderRadius: 8,
               paddingVertical: 10,
               alignItems: 'center',
             }}
           >
-            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
+            <Text style={{ color: theme.onPrimary, fontWeight: '700' }}>
               {fx.confirmReformButton}
             </Text>
           </Pressable>
@@ -241,13 +250,13 @@ export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
             accessibilityRole="button"
             style={{
               borderWidth: 1,
-              borderColor: '#8A5A00',
+              borderColor: tokens.warning,
               borderRadius: 8,
               paddingVertical: 10,
               alignItems: 'center',
             }}
           >
-            <Text style={{ color: '#8A5A00', fontWeight: '700' }}>
+            <Text style={{ color: tokens.warning, fontWeight: '700' }}>
               {fx.rejectReformButton}
             </Text>
           </Pressable>
@@ -260,43 +269,43 @@ export const FxSettingsSection: React.FC<FxSettingsSectionProps> = ({
         const note = keyOutcomeNote(outcome);
         return (
           <View key={`${outcome.currency}|${outcome.market}`} style={{ gap: 2 }}>
-            <Text style={{ fontWeight: '700' }}>
+            <Text style={{ color: theme.text, fontWeight: '700' }}>
               {outcome.currency} — {marketLabel(outcome.market)}
             </Text>
             {rate !== undefined ? (
               <>
-                <Text>
+                <Text style={{color:theme.text}}>
                   {fx.buy}: {rateScaledToDecimal(BigInt(rate.buyScaled))} · {fx.sell}:{' '}
                   {rateScaledToDecimal(BigInt(rate.sellScaled))}
                 </Text>
-                <Text style={{ color: '#666', fontSize: 12 }}>
+                <Text style={{ color: theme.muted, fontSize: 12 }}>
                   {fx.sourceLabel.replace('{{source}}', rate.sourceId)} ·{' '}
                   {fx.ageLabel.replace('{{age}}', formatAge(rate.fetchedAt, nowMs))} ·{' '}
                   {fx.reformEpochLabel.replace('{{epoch}}', String(rate.epochId))}
                 </Text>
                 {outcome.status === 'last-good' ? (
-                  <Text style={{ color: '#8A5A00', fontSize: 12 }}>
+                  <Text style={{ color: tokens.warning, fontSize: 12 }}>
                     {fx.lastApprovedBadge} — {note}
                   </Text>
                 ) : null}
                 {note !== null && outcome.status !== 'last-good' ? (
-                  <Text style={{ color: '#8A5A00', fontSize: 12 }}>{note}</Text>
+                  <Text style={{ color: tokens.warning, fontSize: 12 }}>{note}</Text>
                 ) : null}
               </>
             ) : (
-              <Text style={{ color: '#666', fontSize: 12 }}>{note ?? fx.noApprovedYet}</Text>
+              <Text style={{ color: theme.muted, fontSize: 12 }}>{note ?? fx.noApprovedYet}</Text>
             )}
           </View>
         );
       })}
 
       {/* حالة قاطع الدائرة لكل مزوّد */}
-      <Text style={{ color: '#666', fontSize: 12 }}>{fx.circuitTitle}</Text>
+      <Text style={{ color: theme.muted, fontSize: 12 }}>{fx.circuitTitle}</Text>
       {state.providers.length === 0 ? (
-        <Text style={{ color: '#999', fontSize: 12 }}>{fx.noSourcesRegistered}</Text>
+        <Text style={{ color: theme.muted, fontSize: 12 }}>{state.results.find(r=>r.rate)?.rate?.sourceId ?? fx.noSourcesRegistered}</Text>
       ) : (
         state.providers.map((view) => (
-          <Text key={view.id} style={{ color: '#666', fontSize: 12 }}>
+          <Text key={view.id} style={{ color: theme.muted, fontSize: 12 }}>
             {view.id}: {circuitLabel(view)}
           </Text>
         ))

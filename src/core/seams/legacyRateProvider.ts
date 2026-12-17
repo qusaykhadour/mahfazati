@@ -23,9 +23,17 @@ export function getLegacyRateProvider(): LegacyRateProvider {
   return {
     id: 'legacy',
     priority: 0,
-    async getQuotes(_currencies: string[]): Promise<RateQuote[]> {
-      // TODO: WS-C - ربط مزوّد الأسعار الفعلي من lib/rates.ts
-      return [];
+    async getQuotes(currencies: string[]): Promise<RateQuote[]> {
+      const { fetchRates } = require('../../lib/rates') as typeof import('../../lib/rates');
+      const result = await fetchRates();
+      const quotes: RateQuote[] = [];
+      for (const currency of result.found) {
+        const quote = result.quotes[currency];
+        if (!quote || !currencies.includes(currency)) continue;
+        quotes.push({ currency, market:'parallel', buy:quote.buy, sell:quote.sell,
+          source:'sp-today', manual:false, at:Date.now() as RateQuote['at'] });
+      }
+      return quotes;
     },
   };
 }

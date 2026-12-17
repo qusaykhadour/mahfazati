@@ -1,3 +1,4 @@
+import { PINSetupModal } from './PINSetupModal';
 import { LockAction } from './LockAction';
 import { AppIcon } from './AppIcon';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -12,7 +13,7 @@ import { ProtectedContent } from './ProtectedContent';
 import ForgotPinRecoveryScreen from './recovery/ForgotPinRecoveryScreen';
 import { applyRecoveredSpaceKeyAndPin, hasRecoveryKey } from '../security/recovery';
 import { getProfileScope } from '../lib/storage';
-import { notifyAppLocked } from '../lib/lock-signal';
+import { notifyAppLocked, subscribePinChanged } from '../lib/lock-signal';
 import {
   authenticate,
   checkBiometric,
@@ -21,8 +22,8 @@ import {
 } from '../lib/security';
 import {
   clearUserGate,
-  getActiveUser,
   isUserGateRequired,
+  getActiveUser,
   logoutToUserGate,
   signInUser,
   subscribeUserGate,
@@ -37,6 +38,7 @@ import {
   isImmediateAutoLock,
   isSessionUnlocked,
   isUserSessionUnlocked,
+  getSessionUserId,
   markSessionLocked,
   markSessionUnlocked,
   markUserSessionUnlocked,
@@ -148,10 +150,7 @@ async function readDeviceLock(): Promise<BiometricStatus | null> {
  *  - **البصمة** إن لم يكن هناك رمز: كما كانت البوابة تعمل قبل إضافة الرمز.
  * في الحالتين مسار النجاح واحد: جلسة مفتوحة + فتح مستمر في التخزين + `setLocked(false)`.
  *
- * 🚑 حارس منع الحبس (fail-open) — الملاذ الأخير: قفل مفعّل، ولا رمز PIN مضبوط، ولا
- * بصمة متاحة على الجهاز إطلاقاً ⇒ لا وسيلة فتح، فلا يجوز حبس المستخدم. هنا فقط يُفتح
- * التطبيق مع بقاء `lockEnabled` كما هو وتسجيل `FAIL_OPEN_NO_METHOD` في السجلات. وجود
- * البصمة/غيابها يمرّ عبر `computeLockAvailability` وحده — لا يُشترط للرمز ولا للقفل.
+ * عند غياب الوسيلتين تبقى الستارة حتى إعداد رمز ثم التحقق منه.
  * 👥 ومع أكثر من مستخدم على الجهاز: زر ثانوي أسفل لوحة الرمز يعيد بوابة اختيار
  * المستخدمين فوراً (`logoutToUserGate`) بلا حذف بيانات أي مستخدم.
  *
@@ -187,7 +186,7 @@ async function readDeviceLock(): Promise<BiometricStatus | null> {
  * المساحة المختارة كالمعتاد. جهاز بلا قفل نظامي = لا طبقة إضافية إطلاقاً.
  */
 export function LockGate({ children }: { children: React.ReactNode }) {
-  const { db, ready, profileCount, reloadActiveProfile } = useStore();
+  const { db, ready, bootReady, ownerId, profileCount, reloadActiveProfile } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
   // اتجاه الأقصوصة/النصوص/الأزرار من لغة التطبيق وحدها — لا من لغة الجهاز.
@@ -202,7 +201,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const immediateLock = isImmediateAutoLock(db.settings);
 
   // القفل يبدأ من الجلسة لا من دورة حياة المكوّن (إعادة التركيب لا تُقفل بعد الفتح)
-  const [locked, setLocked] = useState<boolean>(() => enabled && !isSessionUnlocked());
+  const [lockRequested, setLocked] = useState<boolean>(() => enabled && !isSessionUnlocked());
+  const [lastProtection, setLastProtection] = useState<string | null>(null);
   const [label, setLabel] = useState(t('lock.fingerprint'));
   const [checking, setChecking] = useState(false);
   const [failedOnce, setFailedOnce] = useState(false);
@@ -225,7 +225,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const bioReady = bioAvailable && bioEnrolled;
 
   /** هل يوجد رمز مضبوط؟ null = لم تُقرأ الحالة بعد (لا تُطلق بصمة تلقائية) */
-  const [pinSet, setPinSet] = useState<boolean | null>(null);
+  const [pinRevision, refreshPin] = React.useReducer((n: number) => n + 1, 0);
+  useEffect(() => subscribePinChanged(refreshPin), []);
+  const pinKey = JSON.stringify([ownerId, getProfileScope(), enabled, pinRevision, bootReady]);
+  const [checked, setChecked] = useState<{key:string; value:boolean} | null>(null);
+  const pinSet = checked?.key === pinKey ? checked.value : null;
   /** حالة القفل المؤقت للرمز */
   const [attempts, setAttempts] = useState<PinAttemptState | null>(null);
   /** الأرقام المُدخلة (حتى ٦) */
@@ -274,6 +278,21 @@ export function LockGate({ children }: { children: React.ReactNode }) {
    * قراءة قفل الجهاز جارية: يبقى الغطاء المعتم (الشعار) مكان الأسماء حتى نعرف.
    * لازم عند تسجيل الخروج (لا سياق إقلاع) كي لا تُركّب البوابة ولو للحظة قبل القرار.
    */
+  // React retries this render before committing children. Never paint the prior
+  // user's unlocked route while a post-render effect catches up.
+  const protection = JSON.stringify([ownerId, getProfileScope(), enabled]);
+  if (ready && bootReady && bootChecked && protection !== lastProtection) {
+    setLastProtection(protection);
+    const verified = !!ownerId && ownerId === getSessionUserId() && isUserSessionUnlocked(ownerId);
+    setLocked(enabled && !verified);
+    setPin('');
+    setPinMsg(null);
+    setRecoveryOpen(false);
+  }
+  const noMethod = bootChecked && gateChecked && !gateNeeded && !deviceGatePending &&
+    pinSet === false && bioProbed && !lockAvailability.biometricOffered;
+  const locked = lockRequested;
+
   const [deviceGateChecking, setDeviceGateChecking] = useState(false);
   /** عملية اختيار مستخدم جارية — نقرة واحدة فقط */
   const [gateBusy, setGateBusy] = useState(false);
@@ -314,6 +333,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const bioReadyRef = useRef(false);
   const manualOnlyRef = useRef(false);
   const appActiveRef = useRef(true);
+  const authGeneration = useRef(0);
 
   // Count committed frames only. Discarded renders must not schedule timers.
   React.useLayoutEffect(() => {
@@ -359,19 +379,10 @@ export function LockGate({ children }: { children: React.ReactNode }) {
    * 👤 v3.9.1 — معرّف المستخدم النشِط في مرجع، يُحدَّث مع كل تغيير مخزون
    * (فتح مساحة، عودة من الإعدادات، تبديل مستخدم). قراءة فقط وبلا أي كتابة.
    */
-  useEffect(() => {
-    let alive = true;
-    void getActiveUser()
-      .then((user) => {
-        if (alive && mountedRef.current) activeUserIdRef.current = user?.id ?? null;
-      })
-      .catch(() => {
-        // فشل القراءة = لا تغيير: تبقى الجلسة على مستخدمها السابق
-      });
-    return () => {
-      alive = false;
-    };
-  }, [db, ready]);
+  React.useLayoutEffect(() => {
+    if (!bootReady || activeUserIdRef.current !== ownerId) authGeneration.current++;
+    if (bootReady) activeUserIdRef.current = ownerId ?? null;
+  }, [bootReady,ownerId]);
 
   /** هل رُصد نطاق مساحة أول مرة؟ (أول رصد لا يُعدّ تبديلاً) */
   const scopeSeenRef = useRef(false);
@@ -386,8 +397,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
    *  - المساحة التي قفلها مطفأ لا تُغيّر حالة الجلسة (تعطيل قفل مساحة ليس قفلاً يدوياً).
    * أول رصد للنطاق يُسجَّل فقط ولا يُنفّذ شيئاً — كي لا يُقرأ الإقلاع كتبديل مساحة.
    */
-  useEffect(() => {
-    if (!ready || !bootChecked) return;
+  React.useLayoutEffect(() => {
+    if (!ready || !bootReady || !bootChecked) return;
     const scope = getProfileScope();
     if (!scopeSeenRef.current) {
       scopeSeenRef.current = true;
@@ -396,25 +407,14 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     }
     if (scope === scopeRef.current) return;
     scopeRef.current = scope;
-    if (!enabled) {
-      setLocked(false);
-      return;
-    }
-    if (isUserSessionUnlocked(activeUserIdRef.current)) {
-      // نفس المستخدم: تحققه سارٍ عبر مساحاته كلها
-      setLocked(false);
-      return;
-    }
+    if (!enabled || (ownerId && ownerId === getSessionUserId() && isUserSessionUnlocked(ownerId))) return;
     trace('SPACE_LOCK');
     clearUserSession();
     autoTriggeredRef.current = false;
     armAutoAttempt();
     markSessionLocked();
     void clearPersistedUnlock();
-    setLocked(true);
-    // `locked` لا يُدرج عن قصد: القرار من الجلسة وحدها، والإدراج كان سيُعيد تنفيذ الأثر
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, ready, bootChecked, enabled]);
+  }, [db, ready, bootReady, bootChecked, enabled, ownerId]);
 
   // مزامنة المرجع: مستمع AppState يحتاج «هل البوابة مطلوبة» بلا إعادة اشتراك
   useEffect(() => {
@@ -499,8 +499,10 @@ export function LockGate({ children }: { children: React.ReactNode }) {
          * إعادة إنشاء `MainActivity` التي تُسببها نافذة البصمة النظامية على MIUI؛
          * أما الفتح برمز PIN فلا يُستأنف أبداً: الإقلاع البارد يعيد شاشة القفل دائماً.
          */
-        if (shouldRestoreUnlockOnColdStart(boot)) {
-          markSessionUnlocked();
+        const active = await getActiveUser().catch(() => null);
+        if (!alive || !mountedRef.current) return;
+        if (appActiveRef.current && boot.ownerId && boot.ownerId === active?.id && shouldRestoreUnlockOnColdStart(boot)) {
+          markSessionUnlocked(boot.ownerId);
           trace('UNLOCK_RESTORED');
           setLocked(false);
           setManualOnly(false);
@@ -592,7 +594,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {
         // الاحتفاظ بالاسم الافتراضي — الفشل لا يعطّل البوابة. انتهى السبر (بلا نتيجة):
-        // «لا وسيلة بصمة معروفة» يجعل حارس منع الحبس يتصرف بدل حبس المستخدم.
+        // تبقى الشاشة محمية حتى التحقق أو إعداد رمز ثم التحقق منه.
         if (mountedRef.current) setBioProbed(true);
       });
   }, []);
@@ -602,11 +604,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     let alive = true;
     void (async () => {
       const [hasPin, attemptState] = await Promise.all([
-        hasPinSet().catch(() => false),
+        hasPinSet().catch(() => null),
         getPinAttemptState().catch(() => PIN_ATTEMPTS_FALLBACK),
       ]);
       if (!alive || !mountedRef.current) return;
-      setPinSet(hasPin);
+      if (hasPin !== null) setChecked({key:pinKey, value:hasPin});
       setAttempts(attemptState);
       setNowTick(Date.now());
       if (attemptState.lockedUntil > Date.now()) {
@@ -619,7 +621,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [pinKey]);
 
   /**
    * 🗝️ قراءة وجود مفتاح الطوارئ لهذه المساحة (WS-H2) — قراءة فقط لهيكل السجل،
@@ -648,12 +650,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   }, [pinSet, ready]);
 
   // تفعيل القفل (أو إقلاع بارد) = قفل حقيقي جديد — إلا إن كانت الجلسة مفتوحة بالفعل
-  useEffect(() => {
-    if (!bootChecked) return;
-    if (enabled && !wasEnabledRef.current && !isSessionUnlocked()) {
+  React.useLayoutEffect(() => {
+    if (!bootChecked || !bootReady) return;
+    if (enabled && !wasEnabledRef.current && (!isSessionUnlocked() || !ownerId || ownerId !== getSessionUserId())) {
       backgroundedAtRef.current = null;
       armAutoAttempt(); // تفعيل القفل (أو إقلاع بارد) = محاولة تلقائية واحدة مسموحة
-      setLocked(true);
     }
     if (!enabled) {
       // v3.9.1: تعطيل القفل **يدوياً** يُنهي جلسة التحقق في الذاكرة
@@ -661,10 +662,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       markSessionLocked();
       trace('LOCK_DISABLED');
       void clearPersistedUnlock();
-      setLocked(false);
     }
     wasEnabledRef.current = enabled;
-  }, [enabled, bootChecked]);
+  }, [enabled, bootChecked, bootReady, ownerId]);
 
   /**
    * مسار النجاح الموحّد (رمز أو بصمة): جلسة مفتوحة + فتح مستمر + إغلاق الطبقة.
@@ -683,7 +683,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     markSessionUnlocked(activeUserIdRef.current);
     markUserSessionUnlocked(activeUserIdRef.current);
     trace(method === 'pin' ? 'AUTH_OK_PIN' : 'AUTH_OK');
-    void persistUnlock(Date.now(), method);
+    void persistUnlock(Date.now(), method, activeUserIdRef.current);
     setManualOnly(false);
     setFailedOnce(false);
     setPinMsg(null);
@@ -715,7 +715,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     trace('AUTH_START');
     if (mountedRef.current) setChecking(true);
     try {
+      const generation = authGeneration.current;
       const ok = await authenticate(tRef.current('lock.unlockWith', { label: labelRef.current }));
+      if (generation !== authGeneration.current || !appActiveRef.current) return;
       if (!mountedRef.current) return;
       if (ok) {
         handleUnlocked('biometric');
@@ -778,6 +780,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     if (mountedRef.current) setPinBusy(true);
     trace('PIN_SUBMIT');
     try {
+      const generation = authGeneration.current;
       const ok = await verifyPin(pin);
       // خصوصية: يُمسح الرمز من حالة React **فوراً** في نفس دورة التحقق، وقبل أي
       // `await` تالٍ (تصفير العدّاد ثم الفتح): لا يبقى أي رقم مُدخل في `useState`
@@ -789,7 +792,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         if (!mountedRef.current) return;
         setAttempts(PIN_ATTEMPTS_FALLBACK);
         setPinMsg(null);
-        handleUnlocked('pin');
+        if (generation === authGeneration.current && appActiveRef.current) handleUnlocked('pin');
         return;
       }
       // رمز خاطئ: نسجّل الفشل ثم نعرض المحاولات المتبقية أو القفل المؤقت
@@ -845,7 +848,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const applyRecoveredPin = useCallback(
     async (keyRing: Uint8Array, newPin: string) => {
       if (!recoverySpaceId) throw new Error('recovery-space-missing');
+      const generation = authGeneration.current;
       await applyRecoveredSpaceKeyAndPin(recoverySpaceId, keyRing, newPin);
+      if (generation !== authGeneration.current || !appActiveRef.current) return;
       if (!mountedRef.current) return;
       pinBusyRef.current = false;
       isAuthenticatingRef.current = false;
@@ -854,7 +859,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       setPin('');
       setPinMsg(null);
       setAttempts(PIN_ATTEMPTS_FALLBACK);
-      setPinSet(true);
+      refreshPin();
       trace('RECOVERY_PIN_APPLIED');
       handleUnlocked('pin');
     },
@@ -886,18 +891,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         // الهوية معلومة هنا بالضبط: نُثبّتها فوراً كي تُنسب جلسة الفتح القادمة للمستخدم
         // الجديد لا للسابق (الأثر التالي لقراءة المخزون يصله متأخراً)
         activeUserIdRef.current = userId;
-        await clearUserGate();
-        if (!profileId) {
-          // مستخدم بلا مساحات: لا شيء يُقفل — الشاشات توجّهه للترحيب بنفسها
-          if (mountedRef.current) {
-            setGateNeeded(false);
-            setLocked(false);
-          }
-          return;
-        }
-        // مزامنة نطاق المتجر مع المساحة الجديدة (قراءة فقط — لا حفظ فوق بيانات أحد)
-        await reloadActiveProfile().catch(() => undefined);
+        if (!profileId) throw Error('profile-unavailable');
+        await reloadActiveProfile();
         if (!mountedRef.current) return;
+        if (getProfileScope() !== profileId) throw Error('profile-mismatch');
+        await clearUserGate();
         const profileLocked = await getProfileLockEnabled(profileId);
         if (!mountedRef.current) return;
         setGateNeeded(false);
@@ -918,18 +916,23 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         setLocked(true);
         setBootChecked(true);
         const [hasPin, attemptState] = await Promise.all([
-          hasPinSet().catch(() => false),
+          hasPinSet().catch(() => null),
           getPinAttemptState().catch(() => PIN_ATTEMPTS_FALLBACK),
         ]);
         if (!mountedRef.current) return;
-        setPinSet(hasPin);
+        refreshPin();
         setAttempts(attemptState);
         setNowTick(Date.now());
         // بصمة واحدة بعد الاختيار إن لم يكن هناك رمز — لا نوافذ متداخلة أبداً
-        if (!hasPin && bioReady && !manualOnly && !stormTripped) void attemptUnlock();
+        if (hasPin === false && bioReady && !manualOnly && !stormTripped) void attemptUnlock();
       } catch {
-        // فشل الاختيار لا يحبس التطبيق: نُبقي المحتوى الحالي مع القفل
-        if (mountedRef.current) setGateNeeded(false);
+        if (mountedRef.current) {
+          trace('USER_GATE_RETRY');
+          clearUserSession();
+          setLocked(true);
+          setGateNeeded(true);
+        }
+        throw Error('profile-unavailable');
       } finally {
         gateBusyRef.current = false;
         if (mountedRef.current) setGateBusy(false);
@@ -968,6 +971,16 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   // القفل التلقائي بعد الغياب — القرار كله من وحدة الحارس النقية (مُختبَرة)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
+      appActiveRef.current = state === 'active';
+      if (state === 'background') {
+        clearUserSession();
+        void clearPersistedUnlock();
+        authGeneration.current++;
+        if (enabled && immediateLock && !gateNeededRef.current) {
+          setLocked(true);
+          setPinMsg(null);
+        }
+      }
       // خصوصية: أي خروج من الواجهة (ولو كان نافذة البصمة النظامية أو تبديل تطبيق)
       // يمسح الأرقام المُدخلة فوراً — يحدث هذا قبل قرار القفل، وفي كل الحالات،
       // فلا يبقى رمز جزئي في الذاكرة أثناء غياب المستخدم.
@@ -1097,7 +1110,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     if (gateNeeded) return;
     if (!locked) return;
     // الرمز أولاً: متى كان هناك رمز (أو لم تُقرأ حالته بعد) لا نافذة بصمة تلقائية
-    if (pinSet !== false) return;
+    if (pinSet !== false || !lockAvailability.biometricOffered) return;
     if (manualOnly || stormTripped) {
       // حالة طوارئ: الزر اليدوي فقط، بلا أي نافذة بصمة تلقائية
       return;
@@ -1116,48 +1129,14 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     manualOnly,
     stormTripped,
     pinSet,
+    lockAvailability.biometricOffered,
     attemptUnlock,
     attemptDeviceUnlock,
   ]);
 
-  /**
-   * 🚑 حارس منع الحبس (fail-open) — الملاذ الأخير فقط، ولا يستبدل منع الحبس في الإعدادات:
-   * إن كان القفل مفعّلاً والتطبيق مقفلاً، ولا رمز PIN مضبوط، ولا بصمة متاحة على الجهاز
-   * إطلاقاً (`biometricOffered === false`)، فلا توجد أي وسيلة فتح — ولا يجوز حبس المستخدم
-   * أمام شاشة قفل مستحيلة. هنا فقط: يُفتح التطبيق كما لو لم يكن مقفلاً.
-   *  - `lockEnabled` يبقى كما هو: هذه البوابة تقرأ الإعدادات ولا تكتبها أبداً.
-   *  - `trace('FAIL_OPEN_NO_METHOD')` رسالة تشخيصية تكشف الحالة في السجلات.
-   *  - لا يُستخدم هذا المسار إلا بعد اكتمال قراءة الإقلاع والبوابة وحالة الرمز
-   *    (`bootChecked && gateChecked && pinSet === false`) **وبعد انتهاء سبر البصمة**
-   *    (`bioProbed`) — قراءة لم تكتمل ليست دليلاً على غياب الوسيلة، فلا فتح بسببها.
-   *  - بوابة المستخدمين وقفل الجهاز خارج هذا الحارس تماماً: لكل منهما مساره.
-   */
-  useEffect(() => {
-    if (!bootChecked || !gateChecked) return;
-    if (!enabled || !locked) return;
-    if (gateNeeded || deviceGatePending) return;
-    if (pinSet !== false) return; // رمز مضبوط، أو لم تُقرأ حالته بعد
-    if (!bioProbed) return; // سبر البصمة لم ينته بعد — لا قرار
-    if (lockAvailability.biometricOffered) return; // بصمة متاحة = وسيلة فتح قائمة
-    trace('FAIL_OPEN_NO_METHOD');
-    markSessionUnlocked();
-    setLocked(false);
-  }, [
-    bootChecked,
-    gateChecked,
-    enabled,
-    locked,
-    gateNeeded,
-    deviceGatePending,
-    pinSet,
-    bioProbed,
-    lockAvailability.biometricOffered,
-  ]);
+  // A legacy lock with no method remains covered through setup and PIN verification.
+  const [repairOpen, setRepairOpen] = useState(false);
 
-  // البوابة لا تُفكّك شجرة التطبيق أبداً: تُركّب المحتوى مرة واحدة وتبقى شاشة القفل
-  // طبقةً مطلقة فوقه. السبب: تفكيك المحتوى وإعادة تركيبه عند كل قفل/فتح كان يُعيد
-  // تشغيل شاشة البداية والحركات وآثار الإقلاع فتتحول أي حلقة حالة إلى عاصفة تصيير.
-  /** 🔒 غطاء قفل الجهاز معلَّق: تُعرض شاشة القفل وحدها، و`UserGate` لا تُركّب إطلاقاً */
   const deviceGate = gateChecked && gateNeeded && deviceGatePending;
   // قراءة قفل الجهاز جارية (بعد تسجيل خروج): الغطاء المعتم فقط، بلا أسماء
   const gateCounterCover = deviceGateChecking && !deviceGatePending;
@@ -1167,7 +1146,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const lockCardVisible = deviceGate || (enabled && locked && !showGate && !gateCounterCover);
   const showLock = !recoveryOpen && lockCardVisible;
   /** قبل معرفة شرط البوابة (أو أثناء قراءة قفل الجهاز): غطاء معتم قصير فلا يظهر محتوى أحد */
-  const showBootCover = !gateChecked || gateCounterCover;
+  const showBootCover = !ready || !bootReady || !bootChecked || !gateChecked || gateCounterCover;
   /** هل يغطي أي غطاء ملء الشاشة محتوى التطبيق الآن؟ (يُخفي شريط التراجع بلا تفكيكه) */
   const appCovered = showGate || showBootCover || lockCardVisible || recoveryOpen;
 
@@ -1295,7 +1274,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
           <UserGate
             onPicked={(userId) => {
               if (gateBusy) return;
-              void pickUser(userId);
+              return pickUser(userId);
             }}
           />
         </View>
@@ -1370,6 +1349,23 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                 disabled={checking}
               />
             </>
+          ) : noMethod ? (
+            <>
+              <Text style={[layout.textStyle,{color:theme.text,textAlign:'center'}]}>{t('lock.repair')}</Text>
+              <Btn label={t('lock.repairAction')} onPress={() => {
+                trace('PIN_REPAIR_CONFIRMED');
+                setRepairOpen(true);
+              }} />
+              <PINSetupModal visible={repairOpen} mode="set"
+                onClose={() => setRepairOpen(false)}
+                onDone={() => {
+                  trace('PIN_REPAIR_SAVED');
+                  setRepairOpen(false);
+                  refreshPin();
+                }} />
+            </>
+          ) : pinSet === null && !lockAvailability.biometricOffered ? (
+            <Btn label={t('lock.readRetry')} onPress={() => refreshPin()} />
           ) : pinSet === true ? (
             <View style={{ alignItems: 'center', gap: 12, alignSelf: 'stretch' }}>
               {/* نقاط الرمز: ستّ نقاط، الممتلئ منها = عدد الأرقام المُدخلة.

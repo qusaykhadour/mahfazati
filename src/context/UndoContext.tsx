@@ -32,12 +32,14 @@ export interface UndoEntry {
   restore: () => void;
   /** نداء اختياري بعد نجاح الاسترجاع (تنبيه، إغلاق نافذة، …) */
   onRestored?: () => void;
+  onFinalize?: () => void;
 }
 
 export interface UndoPushInput {
   label: string;
   restore: () => void;
   onRestored?: () => void;
+  onFinalize?: () => void;
 }
 
 export interface UndoApi {
@@ -76,7 +78,9 @@ function clearExpiry(): void {
 function finalize(): void {
   clearExpiry();
   if (currentEntry === null) return;
+  const entry = currentEntry;
   currentEntry = null;
+  try { entry.onFinalize?.(); } catch { /* Best effort cleanup only. */ }
   notify();
 }
 
@@ -119,7 +123,7 @@ function subscribe(listener: () => void): () => void {
 export function pushUndo(input: UndoPushInput): void {
   try {
     // الحذف السابق يصبح نهائياً: لا زر ولا استرجاع له بعد الآن
-    currentEntry = null;
+    finalize();
     sequence += 1;
     const entry: UndoEntry = {
       id: `undo-${sequence}`,
@@ -127,6 +131,7 @@ export function pushUndo(input: UndoPushInput): void {
       restore: input.restore,
     };
     if (input.onRestored) entry.onRestored = input.onRestored;
+    if (input.onFinalize) entry.onFinalize = input.onFinalize;
     currentEntry = entry;
     scheduleExpiry();
     notify();
@@ -160,10 +165,7 @@ export function undo(): void {
 
 /** يتجاهل الحذف الحالي (إغلاق الشريط يدوياً) بلا استرجاع */
 export function dismiss(): void {
-  if (currentEntry === null && expiryTimer === null) return;
-  currentEntry = null;
-  clearExpiry();
-  notify();
+  finalize();
 }
 
 /** للاختبارات فقط: تصفير اللقطة والمؤقّت (المشتركون يبقون) */

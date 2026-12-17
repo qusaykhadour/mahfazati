@@ -1,3 +1,5 @@
+import { runPinGatedRecoveryAction } from '../../security/recovery';
+import { NEW_PIN_MIN_LENGTH, normalizeDigits } from '../../security/pin/normalizePin';
 /**
  * ForgotPinRecoveryScreen — standalone "I forgot my PIN, recover with the paper key"
  * screen (WS-H1, v3.9.0 — wired in WS-H2)
@@ -32,7 +34,6 @@ import { Text } from '../AppText';
 
 import {
   PIN_MAX_LENGTH,
-  PIN_MIN_LENGTH,
   validatePinFormat,
 } from '../../lib/pin-crypto';
 import { useI18n } from '../../lib/i18n';
@@ -90,10 +91,10 @@ function buildCopy(t: (key: string, vars?: Record<string, string | number>) => s
     working: t('recovery.forgot.working'),
     workingNote: t('recovery.forgot.workingNote'),
     newPinTitle: t('recovery.forgot.newPinTitle'),
-    newPinNote: t('recovery.forgot.newPinNote', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH }),
+    newPinNote: t('recovery.forgot.newPinNote', { min: NEW_PIN_MIN_LENGTH, max: PIN_MAX_LENGTH }),
     newPinLabel: t('recovery.forgot.newPinLabel'),
     confirmLabel: t('recovery.forgot.confirmLabel'),
-    pinInvalid: t('recovery.pinInvalid', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH }),
+    pinInvalid: t('recovery.pinInvalid', { min: NEW_PIN_MIN_LENGTH, max: PIN_MAX_LENGTH }),
     pinMismatch: t('recovery.pinMismatch'),
     noKeyRing: t('recovery.forgot.noKeyRing'),
     applyPin: t('recovery.forgot.applyPin'),
@@ -225,7 +226,7 @@ export function ForgotPinRecoveryScreen({
   const [confirmPin, setConfirmPin] = React.useState('');
   const [pinError, setPinError] = React.useState<string | null>(null);
   const [rotated, setRotated] = React.useState<ProvisionedRecoveryKey | null>(null);
-  const [, setRotationFailed] = React.useState(false);
+  const [rotationFailed, setRotationFailed] = React.useState(false);
 
   const keyRingRef = React.useRef<Uint8Array | null>(null);
   const fieldsRef = React.useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
@@ -321,10 +322,12 @@ export function ForgotPinRecoveryScreen({
   }, [fields, spaceId, step]);
 
   const rotateKey = React.useCallback(
-    async (keyRing: Uint8Array) => {
+    async (keyRing: Uint8Array, pin: string) => {
       setStep('rotating');
       try {
-        const rotatedKey = await rotateRecoveryKey(spaceId, keyRing);
+        const rotatedKey = await runPinGatedRecoveryAction({
+          spaceId, pin, action: 'rotate', run: grant => rotateRecoveryKey(spaceId, keyRing, grant),
+        });
         if (!mountedRef.current) return;
         keyRingRef.current = null;
         setRotated(rotatedKey);
@@ -338,6 +341,8 @@ export function ForgotPinRecoveryScreen({
         // The host already has the KeyRing and the new PIN, so access is safe;
         // the old paper still works and a later retry can rotate again.
         setRotationFailed(true);
+      setNewPin('');
+      setConfirmPin('');
         setRotated(null);
         setStep('done');
       }
@@ -351,7 +356,7 @@ export function ForgotPinRecoveryScreen({
       setPinError(copy.noKeyRing);
       return;
     }
-    if (!validatePinFormat(newPin)) {
+    if (newPin.length < NEW_PIN_MIN_LENGTH || !validatePinFormat(newPin)) {
       setPinError(copy.pinInvalid);
       return;
     }
@@ -362,7 +367,7 @@ export function ForgotPinRecoveryScreen({
     setPinError(null);
     setStep('rotating');
     try {
-      await onApplyNewPin(keyRing, newPin);
+      if (!rotationFailed) await onApplyNewPin(keyRing, newPin);
     } catch {
       if (!mountedRef.current) return;
       setPinError(copy.pinSaveFailed);
@@ -373,13 +378,13 @@ export function ForgotPinRecoveryScreen({
     // The PIN is applied; drop it from this screen's state before rotating.
     setNewPin('');
     setConfirmPin('');
-    await rotateKey(keyRing);
-  }, [confirmPin, newPin, onApplyNewPin, rotateKey]);
+    await rotateKey(keyRing, newPin);
+  }, [confirmPin, newPin, onApplyNewPin, rotateKey, rotationFailed]);
 
   const retryRotation = React.useCallback(() => {
     const keyRing = keyRingRef.current;
-    if (keyRing) void rotateKey(keyRing);
-  }, [rotateKey]);
+    if (keyRing) setStep('newPin');
+  }, []);
 
   const finish = React.useCallback(() => {
     onComplete(rotated);
@@ -537,9 +542,9 @@ export function ForgotPinRecoveryScreen({
 
   const renderNewPin = () => (
     <>
-      <SectionTitle>{copy.newPinTitle}</SectionTitle>
+      <SectionTitle>{rotationFailed ? copy.retryRotation : copy.newPinTitle}</SectionTitle>
       <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 21, textAlign: alignText, writingDirection }}>
-        {copy.newPinNote}
+        {rotationFailed ? t('recovery.forgot.retryPin') : copy.newPinNote}
       </Text>
       <Card form style={{ gap: spacing[3] }}>
         <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
@@ -549,7 +554,7 @@ export function ForgotPinRecoveryScreen({
           onFocus={notifyFieldFocus}
           value={newPin}
           onChangeText={(text) => {
-            setNewPin(text.replace(/[^0-9]/g, ''));
+            setNewPin(normalizeDigits(text).replace(/[^0-9]/g, ''));
             setPinError(null);
           }}
           placeholder="••••••"
@@ -567,7 +572,7 @@ export function ForgotPinRecoveryScreen({
           onFocus={notifyFieldFocus}
           value={confirmPin}
           onChangeText={(text) => {
-            setConfirmPin(text.replace(/[^0-9]/g, ''));
+            setConfirmPin(normalizeDigits(text).replace(/[^0-9]/g, ''));
             setPinError(null);
           }}
           placeholder="••••••"

@@ -1,6 +1,6 @@
 # 🗂️ خريطة الملفات وبيئة البناء — مشروع «محفظتي»
 
-> آخر تحديث: 2026-12-14 · الإصدار الحالي `v3.9.2` (`versionCode` 17) — و`WS-G` و`WS-H` **مكتملتان** (مفتاح الاسترداد الطوارئ: ترميز وتدقيق وتغليف وتخزين ذرّي وتدفّق كامل وواجهة واختبارات).
+> آخر تحديث: 2026-12-17 · الإصدار الحالي `v4.1.1` (`versionCode` 21) — و`WS-G` و`WS-H` **مكتملتان** (مفتاح الاسترداد الطوارئ: ترميز وتدقيق وتغليف وتخزين ذرّي وتدفّق كامل وواجهة واختبارات).
 > شجرة البنية أدناه لقطة من `v3.0.0` وتصف ما استقرّ منها (شاشات ومكتبات ومكونات)؛ وحدات الأمان الحديثة
 > مُوثَّقة في قسم «وحدات الأمان» قبل أوامر البناء، والمرجع الرسمي للحالة الحالية هو `PROJECT_HANDOVER.md` §15.
 
@@ -159,3 +159,15 @@ node scripts/gen-icons.mjs       ← إعادة توليد الأيقونات
 | `src\lib\keyboard-insets.ts` (توسعة) | `screenBottomPadding` = ارتفاع شريط التبويبات + المنطقة الآمنة + 40dp |
 | `src\lib\report-preview.ts` (توسعة) | `textToPreviewLines` — معاينة نص CSV في `ReportPreviewModal` |
 | `src\theme\design-tokens.ts` (توسعة) | لوحة `confirmDialog` المعتمدة لنوافذ التأكيد (داكن/فاتح) |
+
+## مسارات التصحيح 4.1.1
+
+| الملف | المسؤولية |
+|---|---|
+| `src/core/init.ts` · `src/app/settings.tsx` · `src/features/*/settingsSection.tsx` | تسجيل الأقسام والترجمات وربط العرض بأعلام الميزات |
+| `src/lib/wallet-runtime.ts` · `src/app/_layout.tsx` | ربط بيانات المساحة بالتحليلات والبحث والنسخ |
+| `src/lib/user-lock.ts` · `src/components/LockGate.tsx` | سياسة المستخدم وعزل الجلسة عند الخلفية |
+| `src/lib/wallet-changes.ts` · `src/lib/store.tsx` · `src/context/UndoContext.tsx` | التكرار والتراجع وتنظيف الإيصالات |
+| `src/lib/rates.ts` · `src/fx/orchestrator/rateOrchestrator.ts` · `metro.config.js` | وحدات الصرف والمزوّد ومسار المعاينة المحلي |
+| `src/features/useSection.ts` | المظهر ومفاتيح اللغة لأقسام الإعدادات الخمسة |
+| `src/lib/__tests__/v411-regressions.test.ts` · `src/lib/__tests__/v411-user-lock.test.ts` | ثمانية اختبارات للصرف والبحث والاستعادة والقفل وعزل المستخدمين |

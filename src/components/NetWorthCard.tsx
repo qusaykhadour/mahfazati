@@ -21,7 +21,6 @@ import { Card, Divider, MoneyText, useAppLayout, useTheme } from './ui';
 import { fromSypMinor } from '../lib/money';
 import { loadUserWealth, type UserWealthSummary } from '../lib/user-wealth';
 
-const MASK = '••••';
 
 export function NetWorthCard() {
   const { db, profileCount } = useStore();

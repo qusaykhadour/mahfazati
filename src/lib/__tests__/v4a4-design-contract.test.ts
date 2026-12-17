@@ -325,7 +325,7 @@ describe('الترحيب والمساحات — Phase 4A-4', () => {
     expect(onboarding.includes("t('users.defaultSpaceName')")).toBe(true);
     expect(onboarding.includes("'User'")).toBe(false);
     expect(read('src/app/profiles.tsx').includes("t('users.defaultSpaceName')")).toBe(true);
-    expect(ar['users.defaultUserName']).toBe('حسابي الشخصي');
+    expect(ar['users.defaultUserName']).toBe('المستخدم الرئيسي');
     expect(ar['users.defaultSpaceName']).toBe('مصروف شخصي');
   });
 

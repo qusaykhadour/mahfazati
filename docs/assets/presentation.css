@@ -884,3 +884,34 @@ html[lang=ar] h1 {
   .wallet-demo { width: 100%; height: 820px; border-radius: 12px; }
 }
 @media print { .wallet-demo { display: none; } }
+
+/* Ink & Jade · release notes and control comparison */
+.brand-mark { background:#103843; color:#80D6C6; border:0 }
+.release-link { background:var(--soft); border-radius:24px; padding:7px 15px; letter-spacing:.05em }
+.release-name { display:flex; align-items:center; gap:12px; color:var(--ink); font-weight:650 }
+.release-name bdi { font-size:13px; font-variant-numeric:tabular-nums }
+.hero-art .art-spec { direction:inherit; flex-wrap:wrap; align-items:center; font-size:14px; letter-spacing:normal; padding-top:12px }
+.art-spec a,.preset-links a { color:var(--ink); display:inline-flex; align-items:center; min-height:48px; font-weight:600 }
+.trust-strip strong>span { font-size:20px; color:var(--text); margin:0 }
+.trust-strip div>span { font-size:14px; overflow-wrap:anywhere }
+.preset-links { display:flex; align-items:center; flex-wrap:wrap; column-gap:22px; margin-top:12px; font-size:15px }
+.control-report { margin-block:clamp(36px,6vw,80px) 48px }
+.control-report h3 { font-size:clamp(23px,3vw,34px); margin-bottom:12px }
+.control-report p { max-width:76ch; color:var(--muted) }
+.control-report table { width:100%; margin-top:24px; border-collapse:separate; border-spacing:0; border-radius:16px; overflow:hidden; background:var(--surface); border:1px solid var(--line); text-align:start; font-size:16px }
+.control-report th,.control-report td { text-align:start; padding:16px 20px; vertical-align:top; line-height:1.75 }
+.control-report thead { color:#fff; background:#103843 }
+.control-report tbody th { color:var(--ink); width:21% }
+.control-report td:first-of-type { width:27% }
+.control-report tr+tr>* { border-top:1px solid var(--line) }
+.control-report tbody tr:hover { background:var(--soft) }
+@media(max-width:740px) {
+  .control-report table,.control-report tbody,.control-report tr { display:block }
+  .control-report thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .control-report tbody tr { padding:18px }
+  .control-report tbody tr+tr { border-top:1px solid var(--line) }
+  .control-report tbody tr>* { display:block; padding:0; border:0; width:auto }
+  .control-report tbody th { font-size:18px }
+  .control-report tbody tr td:first-of-type { width:auto; color:var(--muted); font-size:14px; margin-block:2px 6px }
+  .hero-art .art-spec { font-size:13px }
+}

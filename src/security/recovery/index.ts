@@ -96,7 +96,6 @@ export {
   rotateRecoveryKey,
   setAnnualReminderEnabled,
   hasRecoveryKey,
-  type PinVerifier,
   type ProvisionedRecoveryKey,
   type RecoverySlotMetadata,
   type RecoveryStorageKeyNames,
@@ -139,7 +138,7 @@ export {
   type RecoveryChallengeResult,
   type RecoveryFlowErrorCode,
   type RecoveryGatedAction,
-  type RecoveryPinVerifier,
+  type RecoveryGrant,
   type RecoveryReminderMetadata,
   type RecoveryReminderState,
 } from './recovery-flow';

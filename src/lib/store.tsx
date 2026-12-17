@@ -1,3 +1,4 @@
+import { hasPinSet } from './pin-crypto';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { defaultDB, saveDB, loadDB, setProfileScope, parseImportedDB, purgeAll } from './storage';
@@ -23,7 +24,10 @@ import { appendRateHistory } from './rate-history';
 import { clearCryptState } from './crypt';
 import { clearAllReceipts, removeReceiptFile } from './receipts';
 import { cancelPlannedNotifications } from './notifications';
-import { pushUndo } from '../context/UndoContext';
+import { hydrateLock, saveUserLock } from './user-lock';
+import { getProfileScope } from './storage';
+import { restoreRows, runRule, withoutAccount } from './wallet-changes';
+import { pushUndo, dismiss as dismissUndo } from '../context/UndoContext';
 
 export function newId(prefix = 'id'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -42,6 +46,7 @@ interface StoreValue {
   bootReady: boolean;
   /** عدد ملفات المستخدمين على الجهاز — 1 أو أقل يعني بلا تعدد مستخدمين */
   profileCount: number;
+  ownerId?: string | null;
   theme: Theme;
   /**
    * 🎨 v3.9.2 — `system` صار خياراً أول: يُحلّ إلى وضع الجهاز لحظة تلوّنه،
@@ -105,6 +110,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<DB>(defaultDB);
   const [ready, setReady] = useState(false);
   const [bootReady, setBootReady] = useState(false);
+  const [ownerId, setOwnerId] = useState<string|null>(null);
   const [profileCount, setProfileCount] = useState(0);
   /**
    * 🎨 v3.9.2 — وضع النظام الحالي (فاتح/داكن). يقرأه `useColorScheme` من المنصّة
@@ -123,7 +129,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const res = await bootstrap();
         if (!alive) return;
         writableRef.current = res.ok;
-        setDb(res.db);
+        const loaded = await hydrateLock(res.db, getProfileScope());
+        if (!alive) return;
+        setOwnerId(loaded.owner);
+        setDb(loaded.db);
         setProfileCount(res.profileCount);
       } finally {
         // الجاهزية تُضبط دائماً مهما حدث — لا شاشة بداية معلقة أبداً
@@ -135,7 +144,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     })().catch(() => {
       if (!alive) return;
-      writableRef.current = true;
+      writableRef.current = false;
       setDb(defaultDB());
       setBootReady(true);
     });
@@ -151,13 +160,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [db, ready]);
 
   const value = useMemo<StoreValue>(() => {
+    const ownerScope = getProfileScope();
+    const inScope = () => !switchingProfileRef.current && ownerScope === getProfileScope();
     const patch = (fn: (current: DB) => DB) => {
       // أي تعديل من المستخدم إجراء صريح — يُخوّل الكتابة حتى بعد إقلاع فاشل
+      if (!inScope()) return;
       writableRef.current = true;
-      setDb((current) => fn(current));
+      setDb((current) => inScope() ? fn(current) : current);
     };
 
     const reloadActiveProfile = async () => {
+      dismissUndo();
       switchingProfileRef.current = true;
       writableRef.current = false;
       setBootReady(false);
@@ -183,7 +196,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         setProfileScope(profileId);
         const result = await loadDB();
-        setDb(result.db);
+        const hydrated = await hydrateLock(result.db,profileId);
+        setOwnerId(hydrated.owner);
+        setDb(hydrated.db);
         setProfileCount(profiles.length);
         writableRef.current = result.ok;
       } finally {
@@ -194,19 +209,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const switchProfile = async (id: string) => {
-      const profiles = await listProfiles();
-      if (!profiles.some((profile) => profile.id === id)) {
-        throw new Error('الشخصية المطلوبة غير موجودة');
-      }
-      await saveDB(db);
+      if (!inScope()) return;
       switchingProfileRef.current = true;
-      writableRef.current = false;
+      setBootReady(false);
+      const writable = writableRef.current;
       try {
-        setProfileScope(id);
+        const profiles = await listProfiles();
+        if (!profiles.some(profile => profile.id === id)) throw new Error('profile-not-found');
+        if (writable) await saveDB(db);
         await setActiveProfileId(id);
         await reloadActiveProfile();
+      } catch (error) {
+        setProfileScope(ownerScope);
+        writableRef.current = writable;
+        if (ownerScope) await setActiveProfileId(ownerScope).catch(() => undefined);
+        throw error;
       } finally {
         switchingProfileRef.current = false;
+        setBootReady(true);
       }
     };
 
@@ -225,6 +245,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
      * مساحة — وهي اللحظة التي كانت الشاشة الرئيسية تلتقطها فتقفز إلى `/onboarding`.
      */
     const deleteSpaceAtomic = async (spaceId: string): Promise<{ remaining: number }> => {
+      dismissUndo();
       switchingProfileRef.current = true;
       writableRef.current = false;
       setBootReady(false);
@@ -246,7 +267,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
         // ٥) نشر واحد ذرّي
         writableRef.current = loaded.ok;
-        setDb(nextDb);
+        const hydrated = await hydrateLock(nextDb,plan.nextActiveId);
+        setOwnerId(hydrated.owner);
+        setDb(hydrated.db);
         setProfileCount(plan.remainingCount);
         return { remaining: plan.remainingCount };
       } finally {
@@ -260,6 +283,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       ready,
       bootReady,
       profileCount,
+      ownerId,
       theme: themeOf(db.settings.theme, systemScheme),
       setTheme: (theme) =>
         patch((current) => ({
@@ -314,15 +338,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       removeTx: (id) => {
         const victim = db.txs.find((tx) => tx.id === id);
-        if (victim?.receipt) void removeReceiptFile(victim.receipt);
-        // تراجع ٥ ثوانٍ: لقطة كاملة قبل الحذف تستعيد الحركة وأرصدتها (والحذف يصبح نهائياً بعدها)
-        const snapshot = db;
+        if (!victim || !inScope()) return;
         pushUndo({
-          label: victim?.note ?? victim?.kind ?? id,
-          restore: () => {
-            writableRef.current = true;
-            setDb(snapshot);
-          },
+          label: victim.note ?? victim.kind,
+          onFinalize: () => { if (victim.receipt) void removeReceiptFile(victim.receipt, ownerScope); },
+          restore: () => patch(current => ({...current,
+            txs:restoreRows(current.txs,db.txs,row => row.id === id)})),
         });
         patch((current) => ({ ...current, txs: current.txs.filter((tx) => tx.id !== id) }));
       },
@@ -338,25 +359,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           accounts: current.accounts.map((a) => (a.id === id ? { ...a, ...next } : a)),
         })),
       removeAccount: (id) => {
-        for (const tx of db.txs) {
-          if ((tx.accountId === id || tx.toAccountId === id) && tx.receipt) void removeReceiptFile(tx.receipt);
-        }
-        const accountName = db.accounts.find((a) => a.id === id)?.name ?? id;
-        const snapshot = db;
+        const account = db.accounts.find(a => a.id === id);
+        if (!account || !inScope()) return;
+        const related = (tx: Tx) => tx.accountId === id || tx.toAccountId === id;
         pushUndo({
-          label: accountName,
-          restore: () => {
-            writableRef.current = true;
-            setDb(snapshot);
+          label: account.name,
+          onFinalize: () => {
+            for (const tx of db.txs) if (related(tx) && tx.receipt) void removeReceiptFile(tx.receipt, ownerScope);
           },
+          restore: () => patch(current => ({
+            ...current,
+            accounts: restoreRows(current.accounts,db.accounts,a => a.id === id),
+            recurring: restoreRows(current.recurring,db.recurring,rule => rule.accountId === id),
+            txs: restoreRows(current.txs,db.txs,related),
+          })),
         });
-        patch((current) => ({
-          ...current,
-          accounts: current.accounts.filter((a) => a.id !== id),
-          txs: current.txs.filter((tx) => tx.accountId !== id && tx.toAccountId !== id),
-        }));
+        patch(current => withoutAccount(current,id));
       },
-
       addDebt: (input) =>
         patch((current) => ({
           ...current,
@@ -369,13 +388,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         })),
       removeDebt: (id) => {
         const person = db.debts.find((d) => d.id === id)?.person ?? id;
-        const snapshot = db;
+        if (!inScope()) return;
         pushUndo({
           label: person,
-          restore: () => {
-            writableRef.current = true;
-            setDb(snapshot);
-          },
+          restore: () => patch(current => ({...current,
+            debts: restoreRows(current.debts,db.debts,d => d.id === id)})),
         });
         patch((current) => ({ ...current, debts: current.debts.filter((d) => d.id !== id) }));
       },
@@ -423,29 +440,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         })),
       removeRecurring: (id) =>
         patch((current) => ({ ...current, recurring: current.recurring.filter((r) => r.id !== id) })),
-      runRecurring: (id) =>
-        patch((current) => {
-          const rule = current.recurring.find((r) => r.id === id);
-          if (!rule) return current;
-          const today = todayISO();
-          // الحركة تُضاف بأقل وحدة بعملة الحساب، وأيضاً نسخة today بتاريخ اليوم
-          const tx: Tx = {
-            id: newId('tx'),
-            kind: rule.kind,
-            amount: rule.amount,
-            currency: rule.currency,
-            accountId: rule.accountId,
-            categoryId: rule.categoryId,
-            note: rule.note ?? rule.name,
-            date: today,
-          };
-          return {
-            ...current,
-            txs: [tx, ...current.txs],
-            recurring: current.recurring.map((r) => (r.id === id ? { ...r, lastRun: today } : r)),
-          };
-        }),
-
+      runRecurring: (id) => {
+        const today = todayISO();
+        const txId = newId('tx');
+        patch(current => runRule(current,id,today,txId));
+      },
       addCategory: (input) =>
         patch((current) => ({
           ...current,
@@ -460,7 +459,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ),
         })),
 
-      updateSettings: (next) =>
+      updateSettings: (next) => {
+        if (!inScope()) return;
+        // Enabling requires the awaited PIN check and durable path in updateSettingsNow.
+        if (next.lockEnabled === true) throw Error('use-verified-lock-activation');
+        if (ownerId && ('lockEnabled' in next || 'autoLockMode' in next)) {
+          void saveUserLock(ownerId,{...db.settings,...next}).catch(() => {
+            patch(current => ({...current,settings:{...current.settings,lockEnabled:true,autoLockMode:'immediate'}}));
+          });
+        }
         patch((current) => {
           const settings = { ...current.settings, ...next };
           // أي كتابة على جدول الأسعار تُسجَّل في السجل التاريخي (نقطة لكل عملة/سوق في اليوم)
@@ -468,7 +475,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             ? appendRateHistory(current.rateHistory, next.rates)
             : current.rateHistory;
           return { ...current, settings, rateHistory };
-        }),
+        });
+      },
 
       /**
        * حفظ منتظر: الكتابة على القرص أولاً، ثم حالة الذاكرة.
@@ -476,11 +484,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
        * وعدٍ لم يُنفَّذ — والمستدعي (نافذة اللغة) يعرض الخطأ ويُبقي النافذة.
        */
       updateSettingsNow: async (next) => {
+        if (!inScope()) return;
+        if (next.lockEnabled === true && !(await hasPinSet())) throw Error('pin-required');
+        if (!inScope()) return;
         writableRef.current = true;
         const settings = { ...db.settings, ...next };
         const rateHistory = next.rates
           ? appendRateHistory(db.rateHistory, next.rates)
           : db.rateHistory;
+        if (ownerId && ('lockEnabled' in next || 'autoLockMode' in next)) {
+          await saveUserLock(ownerId,settings);
+          if (!inScope()) return;
+        }
         await saveDB({ ...db, settings, rateHistory });
         patch((current) => {
           const mergedSettings = { ...current.settings, ...next };
@@ -492,6 +507,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
 
       replaceDB: (next) => {
+        if (!inScope()) return;
+        dismissUndo();
         writableRef.current = true;
         setDb({ ...next, version: 2 });
       },
@@ -509,7 +526,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // ترتيب مقصود: منع أي كتابة أثناء المسح، ثم مسح المخزون والملفات والتنبيهات،
         // ثم تصفير نطاق الشخصية والمفاتيح في الذاكرة وعدّاد الشخصيات.
         // العقد: لا رفض غير مُعالَج — النتيجة تعود للواجهة دائماً.
-        switchingProfileRef.current = true;
+        dismissUndo();
+      switchingProfileRef.current = true;
         writableRef.current = false;
         let failure: string | null = null;
         try {
@@ -518,6 +536,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await cancelPlannedNotifications();
           // لا نترك أي بقايا في الذاكرة: نطاق الشخصية + مفاتيح التشفير المشتقة
           setProfileScope(null);
+        setOwnerId(null);
           clearCryptState();
           setProfileCount(0);
         } catch (error) {
@@ -535,7 +554,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       exportText: () => JSON.stringify(db, null, 2),
     };
-  }, [db, ready, bootReady, systemScheme]);
+  }, [db, ready, bootReady, systemScheme, ownerId]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

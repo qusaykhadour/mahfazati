@@ -1,3 +1,5 @@
+import { localizeLegacyName } from '../lib/default-names';
+import { notifyPinChanged } from '../lib/lock-signal';
 import { AppIcon, resolveAppIconName } from '../components/AppIcon';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from 'react-native';
@@ -27,7 +29,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getContentMaxWidth } from '../theme/design-tokens';
 import { screenBottomPadding } from '../lib/keyboard-insets';
 import { isolateBidi } from '../lib/rtl';
-import Constants from 'expo-constants';
+import appConfig from '../../app.json';
+import { normalizeDigits } from '../security/pin/normalizePin';
 import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, type StoredBackup } from '../lib/backups';
 import { checkBiometric, type BiometricStatus } from '../lib/security';
 import {
@@ -54,7 +57,6 @@ import {
   passphraseStrength,
   validateBackupPassphrase,
   validatePinFormat,
-  verifyPin,
   type BackupPassphraseReason,
 } from '../lib/pin-crypto';
 import {
@@ -226,7 +228,7 @@ function SettingsGroupCard({
   const { isRTL } = useAppLayout();
   const disclosure = isMasterDetail ? (isRTL ? 'chevron-left' : 'chevron-right') : expanded ? 'chevron-up' : 'chevron-down';
   return (
-    <Card style={{ paddingVertical: 0, paddingHorizontal: 14, gap: 0 }}>
+    <Card style={{ padding: 0, borderRadius: 16, borderWidth: 1, overflow: 'hidden', gap: 0 }}>
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
@@ -236,7 +238,12 @@ function SettingsGroupCard({
           ...rowStyle,
           alignItems: 'center',
           gap: 10,
-          minHeight: 66, paddingVertical: 9, backgroundColor: expanded ? theme.primarySoft : theme.card,
+          minHeight: 66, paddingVertical: 9, paddingHorizontal: 14,
+          borderTopLeftRadius: 15, borderTopRightRadius: 15,
+          ...(expanded && !isMasterDetail
+            ? {borderBottomLeftRadius: 0, borderBottomRightRadius: 0}
+            : {borderBottomLeftRadius: 15, borderBottomRightRadius: 15}),
+          backgroundColor: expanded ? theme.primarySoft : theme.card,
           opacity: pressed ? 0.72 : 1,
         })}
       >
@@ -262,8 +269,7 @@ function SettingsGroupCard({
         <AppIcon name={disclosure} color={theme.muted} size={19} />
       </Pressable>
       {expanded ? !isMasterDetail && (
-        <View style={{ gap: 12, paddingTop: 4, paddingBottom: 10 }}>
-          <Divider />
+        <View style={{ gap: 12, padding: 14 }}>
           {children}
         </View>
       ) : null}
@@ -272,6 +278,7 @@ function SettingsGroupCard({
 }
 
 function SettingsPanels({children}: {children: React.ReactNode}) {
+  const {theme} = useStore();
   const { isMasterDetail } = useResponsiveLayout();
   const { rowStyle } = useAppLayout();
   const { t } = useI18n();
@@ -286,9 +293,11 @@ function SettingsPanels({children}: {children: React.ReactNode}) {
         {groups.map(child => isMasterDetail ? React.cloneElement(child,{children:null}) : child)}
       </View>
       {isMasterDetail && <View style={{flex:1,minWidth:400}}>
-        <Card style={{gap:14}}>
-          <SectionTitle>{current?.props.title ?? t('settings.title')}</SectionTitle>
-          {current ? current.props.children : <Empty emoji="settings" text={t('settings.chooseGroup')} />}
+        <Card style={{gap:0,padding:0,borderRadius:16,borderWidth:1,overflow:'hidden'}}>
+          <View style={{padding:16,backgroundColor:current ? theme.primarySoft : theme.card}}>
+            <SectionTitle>{current?.props.title ?? t('settings.title')}</SectionTitle>
+          </View><View style={{padding:14,gap:14}}>
+          {current ? current.props.children : <Empty emoji="settings" text={t('settings.chooseGroup')} />}</View>
         </Card>
       </View>}
     </View>
@@ -310,7 +319,7 @@ export default function SettingsScreen() {
     ready,
     theme,
     setTheme,
-    updateSettings,
+    updateSettings, updateSettingsNow,
     addCategory,
     removeCategory,
     resetAll,
@@ -396,17 +405,9 @@ export default function SettingsScreen() {
   }, []);
 
   /** الإصدار الحالي من إعدادات التطبيق — يُعرض كبيانات لا كزر */
-  const currentVersion = Constants.expoConfig?.version ?? '';
-  /**
-   * رقم البناء (`versionCode`) — بيانات تقنية في «خيارات تقنية متقدمة».
-   * على الويب لا يوفّر `expoConfig` حقل `android.versionCode`، فنُخفي الرقم
-   * بدل عرض شرطة «—» تبدو كقيمة ناقصة (على أندرويد يظهر 18 دائماً).
-   */
-  const buildCode = Constants.expoConfig?.android?.versionCode
-    ? String(Constants.expoConfig.android.versionCode)
-    : '';
+  const currentVersion = appConfig.expo.version;
+  const buildCode = String(appConfig.expo.android.versionCode);
 
-  /** فحص السلامة: قراءة فقط — لا يصلح ولا يحذف أي شيء */
   const integrity = useMemo(() => {
     try {
       return runIntegrityCheck(db);
@@ -595,7 +596,7 @@ export default function SettingsScreen() {
   });
   const [securityMsg, setSecurityMsg] = useState('');
   /**
-   * تفعيل القفل بانتظار ضبط الرمز: صار `lockEnabled` مفعّلاً والرمز غير مضبوط بعد،
+   * تفعيل القفل بانتظار ضبط الرمز: يبقى القفل معطلاً حتى حفظ الرمز،
    * ونموذج ضبط الرمز مفتوح لهذا السبب وحده. إلغاؤه يعيد القفل إلى «معطّل» — فلا يبقى
    * قفل بلا أي وسيلة فتح.
    */
@@ -614,7 +615,7 @@ export default function SettingsScreen() {
   /** عملية طوارئ جارية (إنشاء/إلغاء/اختبار) — تُعطّل الأزرار */
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   /** نوع الشاشة/اللوحة المفتوحة الآن */
-  const [recoveryPanel, setRecoveryPanel] = useState<'none' | 'provision' | 'rotate' | 'revoke' | 'test'>('none');
+  const [recoveryPanel, setRecoveryPanel] = useState<'none' | 'provision' | 'rotate' | 'revoke' | 'reminder' | 'test'>('none');
   /** المفتاح الحالي للـ`KeyRing` — يُقرأ عند الحاجة فقط ولا يُحفظ في حالة دائمة */
   const [recoveryKeyRing, setRecoveryKeyRing] = useState<Uint8Array | null>(null);
   /** بوابة `PIN` فقط: الرمز الحالي المكتوب ورسالته */
@@ -726,25 +727,29 @@ export default function SettingsScreen() {
    * `runPinGatedRecoveryAction` هي الدالة الوحيدة التي تنفّذ الحذف، ولا استدعاء
    * لـ`revokeRecoveryKey` خارجها في هذا الملف.
    */
+  const [pendingReminder, setPendingReminder] = useState(false);
   const submitRecoveryGate = async () => {
     if (recoveryBusy) return;
     setRecoveryPinMsg('');
     setRecoveryBusy(true);
     try {
       await runPinGatedRecoveryAction({
-        action: 'revoke',
+        spaceId: recoverySpaceId,
+        action: recoveryPanel === 'reminder' ? 'reminder' : 'revoke',
         pin: recoveryPin,
-        verifyPin: (value) => verifyPin(value),
-        run: async () => {
-          await revokeRecoveryKey(recoverySpaceId);
+        run: async grant => {
+          if (recoveryPanel === 'reminder') {
+            setRecoveryMeta(await setAnnualReminderEnabled(recoverySpaceId, pendingReminder, grant));
+          } else await revokeRecoveryKey(recoverySpaceId, grant);
         },
       });
       setRecoveryPin('');
       setRecoveryPanel('none');
-      setRecoveryMsg(t('recovery.revoke.done'));
+      setRecoveryMsg(recoveryPanel === 'reminder' ? '' : t('recovery.revoke.done'));
       await refreshRecoveryState();
     } catch (error) {
       if (isRecoveryFlowError(error)) setRecoveryPinMsg(t(`recovery.gate.${recoveryPinErrorKey(error.code)}`));
+      else if (recoveryPanel === 'reminder') setRecoveryMsg(t('recovery.reminder.toggleFailed'));
       else if (isRecoveryStoreError(error)) setRecoveryMsg(t('recovery.revoke.failed'));
       else setRecoveryMsg(t('recovery.revoke.failed'));
     } finally {
@@ -753,18 +758,12 @@ export default function SettingsScreen() {
   };
 
   /** تفعيل/تعطيل التذكير السنوي — يغيّر البيانات الوصفية فقط، بلا لمس أي مفتاح */
-  const toggleRecoveryReminder = async (enabled: boolean) => {
+  const toggleRecoveryReminder = (enabled: boolean) => {
     if (recoveryBusy || !recoverySpaceId) return;
-    setRecoveryBusy(true);
-    setRecoveryMsg('');
-    try {
-      const next = await setAnnualReminderEnabled(recoverySpaceId, enabled);
-      setRecoveryMeta(next);
-    } catch {
-      setRecoveryMsg(t('recovery.reminder.toggleFailed'));
-    } finally {
-      setRecoveryBusy(false);
-    }
+    setPendingReminder(enabled);
+    setRecoveryPin('');
+    setRecoveryPinMsg('');
+    setRecoveryPanel('reminder');
   };
 
   /**
@@ -822,15 +821,15 @@ export default function SettingsScreen() {
   // عدد مساحات المستخدم النشط — يظهر في القسم للتوضيح فقط
   const [spacesCount, setSpacesCount] = useState<number | null>(null);
   /** معرّف المساحة النشطة — يُمرَّر لأقسام المزايا المسجَّلة في السجل */
-  const [featureSpaceId, setFeatureSpaceId] = useState('');
+  const featureSpaceId = getProfileScope() ?? '';
 
   const refreshUserScope = async () => {
     try {
       const user = await getActiveUser();
-      setFeatureSpaceId(user ? user.id : '');
+
       setSpacesCount(user ? (await spacesOfUser(user.id)).length : null);
     } catch {
-      setFeatureSpaceId('');
+
       setSpacesCount(null);
     }
   };
@@ -843,10 +842,7 @@ export default function SettingsScreen() {
    * يُخفي قسمه، وأي علم غير معروف (أو غائب) يُعامل كـ«مفعّل». السجل الفارغ
    * (قبل التهيئة) لا يظهر له شيء إطلاقاً.
    */
-  const featureSections = useMemo(
-    () => getEnabledSettingsSections({ ...flags } as Record<string, boolean>),
-    []
-  );
+  const featureSections = featureSpaceId ? getEnabledSettingsSections({ ...flags }) : [];
 
   // مجلد محفظتي (SAF) — التصريح والملفات
   const [folderPerm, setFolderPerm] = useState<FolderPermission | null>(null);
@@ -1198,13 +1194,18 @@ export default function SettingsScreen() {
   /**
    * تبديل قفل التطبيق — لا يُمنع على أي جهاز إطلاقاً.
    * البصمة لا تُشترط هنا: رمز PIN يعمل على كل جهاز. إن لم يكن الرمز مضبوطاً يُفتح
-   * نموذج ضبطه **فوراً** بدل منع المستخدم من تفعيل الحماية. ولأن القفل يُفعّل من أول
-   * لحظة، فإن إلغاء النموذج أو إغلاقه بلا رمز يعيده إلى «معطّل» — لا يبقى قفل بلا
-   * وسيلة فتح (وحارس شاشة القفل يفتح التطبيق كملاذ أخير إن حدث ذلك بأي حال).
+   * نموذج ضبطه فوراً، ولا يُفعَّل القفل قبل ثبوت حفظ الرمز.
    */
+  const activateVerifiedLock = async () => {
+    try {
+      await updateSettingsNow({lockEnabled:true});
+      setSecurityMsg(lockOnMessage());
+    } catch { setSecurityMsg(t('security.pin.failed')); }
+  };
   const setLockEnabled = async (wantsLock: boolean) => {
-    updateSettings({ lockEnabled: wantsLock });
+
     if (!wantsLock) {
+      updateSettings({ lockEnabled: false });
       // تعطيل القفل يُغلق نموذج الرمز الذي فُتح من أجله فقط (لا يمسّ نموذجاً قائماً)
       if (lockPinPending) {
         setLockPinPending(false);
@@ -1214,11 +1215,11 @@ export default function SettingsScreen() {
       return;
     }
     // قراءة حديثة لحالة الرمز بدل الاعتماد على حالة لم تُقرأ من التخزين بعد
-    const hasPin = pinSet === true ? true : await hasPinSet().catch(() => false);
+    const hasPin = await hasPinSet().catch(() => false);
     if (hasPin) {
+      void activateVerifiedLock();
       setPinSet(true);
       setLockPinPending(false);
-      setSecurityMsg(lockOnMessage());
       return;
     }
     // لا رمز بعد: نفتح نافذة ضبطه فوراً (مكشوفة فوق لوحة الأرقام)
@@ -1252,7 +1253,7 @@ export default function SettingsScreen() {
    * نجاح العملية في النافذة: تحديث حالة الرمز ورسائلها، وإغلاق أي التزام معلّق
    * على وجود رمز (تفعيل القفل / آخر وسيلة فتح).
    */
-  const finishPinModal = async (mode: 'set' | 'change' | 'remove') => {
+  const finishPinModal = (mode: 'set' | 'change' | 'remove') => {
     setPinModal('none');
     setPinMsg(
       mode === 'set'
@@ -1261,8 +1262,8 @@ export default function SettingsScreen() {
           ? t('security.pin.changed')
           : t('security.pin.removed')
     );
-    const nextPinSet = await hasPinSet().catch(() => false);
-    setPinSet(nextPinSet);
+    notifyPinChanged();
+    setPinSet(mode !== 'remove');
     if (mode === 'set') {
       /**
        * 🔒 v3.9.3 — رمز PIN **هو** قفل: من يحفظ رمزاً يفترض أن تطبيقه صار مقفولاً.
@@ -1274,18 +1275,20 @@ export default function SettingsScreen() {
        * يمكن أن يحدث في تطبيق مالي (لقطات en-phone-dark 94/137، وar-tablet-dark 32–40).
        */
       setLockPinPending(false);
-      updateSettings({ lockEnabled: true });
-      setSecurityMsg(lockOnMessage());
+      void activateVerifiedLock();
     }
-    if (mode === 'remove' && db.settings.lockEnabled === true && !lockAvailability.biometricOffered) {
-      // حذف آخر وسيلة فتح: القفل مفعّل والبصمة غير متاحة ⇒ يُعطَّل القفل تلقائياً
+    if (mode === 'remove' && db.settings.lockEnabled === true) {
+      // إزالة الرمز تُعطّل القفل حتى لا تبقى البصمة وسيلة إلزامية.
       setLockPinPending(false);
       updateSettings({ lockEnabled: false });
       setSecurityMsg(t('security.off'));
     }
   };
 
+  const rateRequest = React.useRef(false);
   const refreshRates = async () => {
+    if (rateRequest.current) return;
+    rateRequest.current = true;
     setBusy(true);
     setRateMsg('');
     try {
@@ -1317,7 +1320,7 @@ export default function SettingsScreen() {
         .filter(Boolean)
         .join(' · ');
       const lines = [
-        t('settings.rates.fetched', { n: result.found.length, src: result.source, summary }),
+        t('settings.rates.fetched', { n: result.found.length, src: locale === 'en' ? 'SP Today' : result.source, summary }),
       ];
       // أسعار قُفزت فوق الحدّ لم تُعتمد — نُبلّغ بعددها بدل تمريرها بصمت
       if (result.rejected && result.rejected.length) {
@@ -1328,6 +1331,7 @@ export default function SettingsScreen() {
       const message = error instanceof Error ? error.message : t('settings.rates.errUnknown');
       setRateMsg(t('settings.rates.fetchFailed', { msg: message }));
     } finally {
+      rateRequest.current = false;
       setBusy(false);
     }
   };
@@ -1425,12 +1429,11 @@ export default function SettingsScreen() {
    *   - لا توجد أسعار ⇒ «لم تُحدَّد أسعار الصرف بعد» (حالة صريحة لا رمز مبهم).
    * ولا تُكرَّر زر «تحديث»: الزر داخل القسم، وحالته (جاري الجلب/قديم) تُكتب هنا.
    */
-  const ratesSummary = usdParallel.buy
-    ? `${t('settings.rates.market')}: ${t('settings.rates.buySell', {
-        buy: usdParallel.buy,
-        sell: usdParallel.sell,
-      })}`
-    : t('settings.rates.noneYet');
+  const ratesSummary = (['USD','EUR','TRY'] as const).flatMap(code => {
+    const quote = db.settings.rates[code]?.parallel;
+    if (!quote?.buy || !quote.sell) return [];
+    return ['\u2066' + code + '\u2069  ' + t('settings.rates.buySell', {buy:quote.buy, sell:quote.sell})];
+  }).join('\n') || t('settings.rates.noneYet');
 
   /** شرائح التصنيفات القابلة للحذف — نفس الشكل للمصروف والدخل */
   const renderCategoryChips = (categories: typeof db.categories) => (
@@ -1675,8 +1678,8 @@ export default function SettingsScreen() {
                 ) : null}
 
                 {EDITABLE.map((code) => {
-                  const parallel = rateQuote(db.settings, code, 'parallel');
-                  const official = rateQuote(db.settings, code, 'official');
+                  const parallel = db.settings.rates[code]?.parallel;
+                  const official = db.settings.rates[code]?.official;
                   const isEditing = editing === code;
                   return (
                     <View
@@ -1711,17 +1714,17 @@ export default function SettingsScreen() {
                         )}
                       </View>
 
-                      <View style={{ ...rowStyle, justifyContent: 'space-between' }}>
-                        <Text style={{ color: theme.muted, fontSize: 11.5 }}>
-                          {t('settings.rates.market')}: {parallel.buy ? t('settings.rates.buySell', { buy: parallel.buy, sell: parallel.sell }) : t('settings.rates.na')}
+                      <View style={{ ...rowStyle, flexWrap:'wrap', gap:4, justifyContent: 'space-between' }}>
+                        <Text style={{ color: theme.muted, fontSize: 12, flexShrink:1 }}>
+                          {t('settings.rates.market')}: {parallel?.buy ? t('settings.rates.buySell', { buy: parallel.buy, sell: parallel.sell }) : t('settings.rates.na')}
                         </Text>
-                        <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(parallel.updatedAt, t)}</Text>
+                        <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(parallel?.updatedAt, t)}</Text>
                       </View>
-                      <View style={{ ...rowStyle, justifyContent: 'space-between' }}>
-                        <Text style={{ color: theme.muted, fontSize: 11.5 }}>
-                          {t('settings.rates.official')}: {official.buy ? t('settings.rates.buySell', { buy: official.buy, sell: official.sell }) : t('settings.rates.naEntered')}
+                      <View style={{ ...rowStyle, flexWrap:'wrap', gap:4, justifyContent: 'space-between' }}>
+                        <Text style={{ color: theme.muted, fontSize: 12, flexShrink:1 }}>
+                          {t('settings.rates.official')}: {official?.buy ? t('settings.rates.buySell', { buy: official.buy, sell: official.sell }) : t('settings.rates.naEntered')}
                         </Text>
-                        <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(official.updatedAt, t)}</Text>
+                        <Text style={{ color: theme.muted, fontSize: 10.5 }}>{formatDate(official?.updatedAt, t)}</Text>
                       </View>
 
                       {isEditing ? (
@@ -1980,13 +1983,13 @@ export default function SettingsScreen() {
                   </>
                 ) : null}
               </View>
-            ) : recoveryPanel === 'revoke' ? (
+            ) : recoveryPanel === 'revoke' || recoveryPanel === 'reminder' ? (
               <View style={{ gap: 8 }}>
                 <Field
                   label={t('recovery.gate.pinLabel', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH })}
                   value={recoveryPin}
                   onChangeText={(text) => {
-                    setRecoveryPin(text.replace(/[^0-9]/g, ''));
+                    setRecoveryPin(normalizeDigits(text).replace(/[^0-9]/g, ''));
                     setRecoveryPinMsg('');
                   }}
                   keyboardType="number-pad"
@@ -2001,8 +2004,8 @@ export default function SettingsScreen() {
                 ) : null}
                 <View style={{ ...rowStyle, gap: 8 }}>
                   <Btn
-                    label={t('recovery.gate.confirm')}
-                    variant="danger"
+                    label={recoveryPanel === 'reminder' ? t('common.save') : t('recovery.gate.confirm')}
+                    variant={recoveryPanel === 'reminder' ? 'primary' : 'danger'}
                     style={{ flex: 1 }}
                     disabled={recoveryBusy}
                     onPress={() => void submitRecoveryGate()}
@@ -2371,7 +2374,7 @@ export default function SettingsScreen() {
                           })}
                   </Text>
                 ) : null}
-                <Text style={{ color: theme.muted, fontSize: 10, textAlign: alignText, writingDirection: writingDir }}>
+                <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
                   {t('backup2.passIterations', { n: MFZ_KDF_ITERATIONS.toLocaleString('en-US') })}
                 </Text>
                 {/* الخيار القديم: رمز التطبيق — صريح، لا يُفعَّل صامتاً، ومصحوب بتحذير */}
@@ -2661,6 +2664,7 @@ export default function SettingsScreen() {
                           borderColor: theme.primary,
                         }}
                       >
+                        <AppIcon name="user-round" size={20} color={isActive ? theme.primary : theme.muted} />
                         <Text
                           style={{
                             flex: 1,
@@ -2670,7 +2674,7 @@ export default function SettingsScreen() {
                             textAlign: alignText, writingDirection: writingDir,
                           }}
                         >
-                          👤 {user.name}
+                          {localizeLegacyName(user.name, locale)}
                         </Text>
                         {isActive ? (
                           <Tag label={t('users.current')} color={theme.primary} bg={theme.cardAlt} />
@@ -2828,7 +2832,7 @@ export default function SettingsScreen() {
                   const title = t(titleKey);
                   const desc = t(descKey);
                   return (
-                    <View key={section.id} style={{ gap: 4 }}>
+                    <View key={featureSpaceId + section.id} style={{ gap: 4 }}>
                       <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
                         {title === titleKey ? section.label : title}
                       </Text>
@@ -2838,7 +2842,9 @@ export default function SettingsScreen() {
                         </Text>
                       ) : null}
                       <FeatureSectionBoundary fallback={t('settings.featureSections.loadFailed')} color={theme.muted}>
-                        <FeatureComponent spaceId={featureSpaceId} />
+                        {db.settings.hideAmounts && (section.id === 'fx' || section.id === 'insights') ? (
+                          <Text style={[textStyle,{color:theme.muted}]}>{t('rates.hideHint')}</Text>
+                        ) : <FeatureComponent spaceId={featureSpaceId} requestBackup={() => startBackup('save')} />}
                       </FeatureSectionBoundary>
                     </View>
                   );
@@ -2955,14 +2961,14 @@ export default function SettingsScreen() {
       {/*
         🗝️ شاشة إنشاء/تدوير مفتاح الطوارئ — ملء الشاشة، تُركّب فقط بعد قراءة
         الـ`KeyRing` الحي وبضغطة صريحة. الشاشة نفسها تفرض بوابة `PIN` فقط داخلها
-        (`verifyCurrentPin`) ولا تكتب شيئاً قبل نجاحها.
+        (`runPinGatedRecoveryAction`) ولا تكتب شيئاً قبل نجاحها.
       */}
       {recoveryKeyRing !== null && (recoveryPanel === 'provision' || recoveryPanel === 'rotate') ? (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: theme.bg, zIndex: 90, elevation: 90 }}>
           <EmergencyRecoverySetupScreen
             spaceId={recoverySpaceId}
             keyRing={recoveryKeyRing}
-            verifyCurrentPin={(value) => verifyPin(value)}
+            mode={recoveryPanel}
             onClose={() => {
               setRecoveryKeyRing(null);
               setRecoveryPanel('none');

@@ -40,6 +40,21 @@ import { search as searchNs } from '../i18n/ns/search';
 import { fx as fxNs } from '../i18n/ns/fx';
 import { insights as insightsNs } from '../i18n/ns/insights';
 
+import en from '../lib/i18n/en.json';
+import { configureSafAtomicWriter } from '../backup/saf/safAtomicWriter';
+import { snapshotPayload } from '../lib/wallet-runtime';
+let runtimeReady = false;
+export function prepareFeatureRuntime(): void {
+  if (runtimeReady) return;
+  installSecurityLifecycle();
+  installEpochInvalidation();
+  registerFeatureSettingsSections();
+  registerFeatureTranslationBundles();
+  configureSafAtomicWriter({ payloadProvider:snapshotPayload });
+  try { registerRateProvider(getLegacyRateProvider()); } catch { /* preserved injected provider */ }
+  runtimeReady = true;
+}
+
 let isBootstrapped = false;
 /** إلغاء اشتراك إبطال الحقبة (يُدار مع دورة حياة bootstrap نفسها) */
 let epochUnsubscribe: (() => void) | null = null;
@@ -50,35 +65,10 @@ let epochUnsubscribe: (() => void) | null = null;
  */
 export async function bootstrapCore(db: SqliteHandle): Promise<void> {
   if (isBootstrapped) return;
-
-  // 1. تثبيت دورة حياة الأمان (AppState -> UnlockEpoch + sessionKeyVault)
-  installSecurityLifecycle();
-  // 1ب. إبطال فوري متزامن عند أي رفع للحقبة (مكمّل وليست مسجّلاً AppState ثانياً)
-  installEpochInvalidation();
-
-  // 2. ربط الواجهة القديمة بالعقود الجديدة
+  prepareFeatureRuntime();
   bindLegacy(db);
-
-  // 3. تسجيل مزوّد الأسعار القديم (أولوية 0)
-  try {
-    registerRateProvider(getLegacyRateProvider());
-  } catch {
-    // تجاهل التكرار (إعادة تهيئة في الاختبارات بلا تصفير السجل)
-  }
-
-  // 4. تسجيل هجرات السرب 0040..0045 وتشغيلها عبر الآلية الموجودة
-  //    (`registerMigration` + `runSwarmMigrations` في registry/migrations.ts).
-  //    لم تكن تُطبَّق تلقائياً قبل WS-G: السجل كان فارغاً ولا مشغّل يستدعيه.
   registerSwarmMigrations();
   await runSwarmMigrations(db, createSwarmMigrationContext(db));
-
-  // 5. تسجيل أقسام الإعدادات الحقيقية لـ WS-A..WS-F (تحل محل هياكل WS-0
-  //    بنفس المعرفات والترتيب والأعلام — shape متوافق مع WS-G2)
-  registerFeatureSettingsSections();
-
-  // 6. تسجيل حزم ترجمة الميزات في سجل i18n (العربية — لغة الواجهة الحالية)
-  registerFeatureTranslationBundles();
-
   isBootstrapped = true;
 }
 
@@ -203,6 +193,12 @@ function registerFeatureTranslationBundles(): void {
     { locale: 'ar', namespace: 'insights', messages: insightsNs },
   ] as const;
 
+  for (const {namespace} of bundles) {
+    const prefix = 'ns.' + namespace + '.';
+    const messages = Object.fromEntries(Object.entries(en)
+      .filter(([key]) => key.startsWith(prefix)).map(([key,value]) => [key.slice(prefix.length),value]));
+    try { registerTranslationBundle({locale:'en',namespace,messages}); } catch { /* registered */ }
+  }
   for (const bundle of bundles) {
     try {
       registerTranslationBundle(bundle);
@@ -214,6 +210,7 @@ function registerFeatureTranslationBundles(): void {
 
 /** للاختبارات فقط */
 export function __resetBootstrapForTests(): void {
+  runtimeReady = false;
   isBootstrapped = false;
   if (epochUnsubscribe) {
     epochUnsubscribe();

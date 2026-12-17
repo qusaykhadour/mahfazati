@@ -559,8 +559,8 @@ describe('المحطة ٨ — حذف مساحة: تبديل ذرّي ولا عو
     expect(profiles.includes('await deleteSpaceAtomic(space.id);')).toBe(true);
   });
 
-  it('العنوان الافتراضي عربي: «حسابي الشخصي» و«مصروف شخصي»', () => {
-    expect(ar['users.defaultUserName']).toBe('حسابي الشخصي');
+  it('العنوان الافتراضي عربي: «المستخدم الرئيسي» و«مصروف شخصي»', () => {
+    expect(ar['users.defaultUserName']).toBe('المستخدم الرئيسي');
     expect(ar['users.defaultSpaceName']).toBe('مصروف شخصي');
     expect(ar['spaces.ofUser']).toBe('مساحات {name}');
   });
@@ -586,7 +586,7 @@ describe('المحطة ٨ — الإعدادات: بلا تكرار وبفصحى
     expect(ar['security.pin.title']).toBe('رمز القفل');
     expect(ar['security.lockEnable']).toBe('مفعّل بالرمز أو البصمة');
     expect(ar['security.pin.note']).toBe(
-      'رمز من ٤–٦ أرقام لفتح التطبيق ولتشفير النسخ الاحتياطية. يُخزَّن مشفّراً على جهازك.'
+      'اختر رمزًا من ستة أرقام لفتح التطبيق على جميع مساحات المستخدم الحالي.'
     );
   });
 

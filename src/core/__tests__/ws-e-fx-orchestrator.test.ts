@@ -95,6 +95,7 @@ function jsonResponse(init: {
   const body =
     init.bodyReader ?? (init.body !== undefined ? textBody(init.body) : null);
   return {
+    url: 'https://fx.test/rates',
     ok: status >= 200 && status < 300,
     status,
     headers: { get: (name) => headers.get(name.toLowerCase()) ?? null },
@@ -1087,4 +1088,18 @@ describe('migration_0044_fx_multi_source', () => {
     expect(downSql).toContain('DROP TABLE IF EXISTS fx_rate_snapshots;');
     expect(downSql).toContain('DROP TABLE IF EXISTS fx_rate_sources;');
   });
+});
+
+test('foreign final response is refused before reading its body', async () => {
+  const stats: BodyStats = {yielded:0,cancelled:false};
+  const provider = createHttpRateProvider({
+    id:'redirect',url:'https://fx.test/rates',role:'primary',
+    fetchImpl:async(_url, init)=>{
+      expect(init?.redirect).toBe('error');
+      return {...jsonResponse({contentType:'application/json',body:'{}'}), url:'https://foreign.test/data',
+        body:{async *[Symbol.asyncIterator](){stats.yielded++;yield new Uint8Array([123,125]);}}};
+    },
+  });
+  await expect(provider.getRawPayload()).resolves.toMatchObject({ok:false,code:'network',message:'untrusted-response'});
+  expect(stats.yielded).toBe(0);
 });

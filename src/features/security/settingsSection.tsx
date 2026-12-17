@@ -1,3 +1,4 @@
+import { useSection } from '../useSection';
 /**
  * قسم إعدادات الأمان — WS-A
  *
@@ -15,7 +16,7 @@ import { View, TextInput, Pressable, StyleSheet } from 'react-native';
 import { Text } from '../../components/AppText';
 
 import { flags } from '../../core/flags';
-import { security } from '../../i18n/ns/security';
+import { security as labels } from '../../i18n/ns/security';
 import {
   getDefaultEnvelopeStateStore,
   changePinMigration,
@@ -33,6 +34,11 @@ interface SecuritySettingsSectionProps {
   };
 }
 
+export const SecuritySettingsSection: React.FC<SecuritySettingsSectionProps> = ({
+  spaceId,
+  storeOverride,
+}) => {
+  const { messages: security, theme } = useSection('security',labels);
 const STATE_LABELS: Record<EnvelopeMigrationState, string> = {
   S0_LEGACY: security.envelopeStateS0,
   S1_STAGED: security.envelopeStateS1,
@@ -40,10 +46,8 @@ const STATE_LABELS: Record<EnvelopeMigrationState, string> = {
   S3_COMMITTED: security.envelopeStateS3,
 };
 
-export const SecuritySettingsSection: React.FC<SecuritySettingsSectionProps> = ({
-  spaceId,
-  storeOverride,
-}) => {
+
+  const styles = makeStyles(theme);
   const [state, setState] = useState<EnvelopeMigrationState | null>(null);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [showChangeForm, setShowChangeForm] = useState(false);
@@ -77,14 +81,18 @@ export const SecuritySettingsSection: React.FC<SecuritySettingsSectionProps> = (
   }, [spaceId, storeOverride]);
 
   useEffect(() => {
-    void refresh();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      void refresh();
+    });
+    return () => { active = false; };
   }, [refresh]);
 
   if (!flags.keyEnvelopeV1) {
     return (
       <View style={styles.container}>
         <Text style={styles.muted}>{security.envelopeDisabled}</Text>
-        <Text style={styles.mutedSmall}>spaceId: {spaceId}</Text>
       </View>
     );
   }
@@ -170,7 +178,7 @@ export const SecuritySettingsSection: React.FC<SecuritySettingsSectionProps> = (
             value={currentPin}
             onChangeText={setCurrentPin}
             placeholder={security.pinCurrentLabel}
-            placeholderTextColor="#999"
+            placeholderTextColor={theme.muted}
             secureTextEntry
             keyboardType="number-pad"
             maxLength={16}
@@ -180,7 +188,7 @@ export const SecuritySettingsSection: React.FC<SecuritySettingsSectionProps> = (
             value={newPin}
             onChangeText={setNewPin}
             placeholder={`${security.pinNewLabel} (${NEW_PIN_MIN_LENGTH}+)`}
-            placeholderTextColor="#999"
+            placeholderTextColor={theme.muted}
             secureTextEntry
             keyboardType="number-pad"
             maxLength={16}
@@ -210,38 +218,38 @@ export const SecuritySettingsSection: React.FC<SecuritySettingsSectionProps> = (
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (theme: ReturnType<typeof useSection>['theme']) => StyleSheet.create({
   container: { padding: 16, gap: 8 },
-  title: { fontSize: 16, fontWeight: '600', color: '#111827' },
+  title: { fontSize: 16, fontWeight: '600', color: theme.text },
   card: {
     borderWidth: 1,
-    borderColor: '#DBE4E2',
+    borderColor: theme.border,
     borderRadius: 12,
     padding: 12,
     gap: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
   },
-  cardTitle: { fontSize: 14, fontWeight: '600', color: '#111827' },
-  muted: { color: '#666' },
-  mutedSmall: { color: '#999', fontSize: 12 },
+  cardTitle: { fontSize: 14, fontWeight: '600', color: theme.text },
+  muted: { color: theme.muted },
+  mutedSmall: { color: theme.muted, fontSize: 12 },
   input: {
     borderWidth: 1,
-    borderColor: '#DBE4E2',
+    borderColor: theme.border,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: '#111827',
+    color: theme.text,
   },
   button: {
-    backgroundColor: '#0D9488',
+    backgroundColor: theme.primary,
     borderRadius: 8,
-    paddingVertical: 12,
+    minHeight: 48, justifyContent: 'center', paddingVertical: 12,
     paddingHorizontal: 16,
     alignItems: 'center',
   },
   buttonPressed: { opacity: 0.8 },
-  buttonText: { color: '#FFFFFF', fontWeight: '600' },
-  linkDanger: { color: '#B42318', textAlign: 'center', paddingVertical: 8 },
+  buttonText: { color: theme.onPrimary, fontWeight: '600' },
+  linkDanger: { minHeight:48, color: theme.expense, textAlign: 'center', paddingVertical: 8 },
 });
 
 export default SecuritySettingsSection;

@@ -1,6 +1,8 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { decryptText, isEncryptedPayload } from './crypt';
+import { userLockForSpace } from './user-lock';
+import type { Settings } from './types';
 import { profileDataKey } from './profiles';
 import { t as translate } from './i18n/translate';
 
@@ -43,7 +45,7 @@ export async function getProfileLockEnabled(profileId: string): Promise<boolean>
     if (!raw) return true; // لا مخزون = لا نستطيع إثبات أن القفل مطفأ ⇒ نتحوّط
     const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
     const parsed = JSON.parse(text) as { settings?: { lockEnabled?: unknown } } | null;
-    return parsed?.settings?.lockEnabled === true;
+    return (await userLockForSpace(profileId,(parsed?.settings ?? {}) as Settings)).policy.lockEnabled;
   } catch {
     return true;
   }

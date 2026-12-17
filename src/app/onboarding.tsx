@@ -389,7 +389,7 @@ export default function OnboardingScreen() {
               { color: theme.muted, fontSize: 10.5, textAlign: 'center', alignSelf: 'center' },
             ]}
           >
-            {t('onboarding.footer')}
+            {t('onboarding.footer').replace('100%', '\u2066100%\u2069')}
           </Text>
         </View>
       </View>

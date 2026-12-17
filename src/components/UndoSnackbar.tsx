@@ -16,7 +16,7 @@ import { useStore } from '../lib/store';
 import { isSessionUnlocked } from '../lib/lock-guard';
 import { useAppLayout } from './ui';
 import { UNDO_WINDOW_MS, useUndo } from '../context/UndoContext';
-import { colors } from '../theme/design-tokens';
+import { colors, shadows } from '../theme/design-tokens';
 
 /**
  * شريط التراجع العائم (Undo Snackbar).
@@ -174,7 +174,7 @@ export function UndoSnackbar(): React.JSX.Element | null {
           borderColor: undoBorder,
           backgroundColor: undoSurface,
           overflow: 'hidden',
-          shadowColor: '#000000',
+          shadowColor: shadows.none.shadowColor,
           shadowOffset: { width: 0, height: 8 },
           shadowOpacity: 0.3,
           shadowRadius: 16,

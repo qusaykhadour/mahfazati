@@ -1,3 +1,5 @@
+jest.mock('../lib/pin-crypto', () => ({ PIN_MIN_LENGTH:4, PIN_MAX_LENGTH:6, verifyPin:async (pin:string)=>pin==='258046' }));
+const CURRENT_PIN = '258046';
 /**
  * WS-G2 recovery-store tests — v3.9.0
  *
@@ -44,7 +46,8 @@ import {
   rotateRecoveryKey,
   toBase64,
   toHex,
-  type PinVerifier,
+  runPinGatedRecoveryAction, setAnnualReminderEnabled,
+  type RecoveryGrant,
 } from '../security/recovery';
 import {
   __resetZeroizeHookForTests,
@@ -157,7 +160,18 @@ function makeKeyRing(fill: number): Uint8Array {
   return ring;
 }
 
-const PIN_OK: PinVerifier = async () => true;
+const issue = (spaceId:string, ring:Uint8Array) => runPinGatedRecoveryAction({
+  spaceId, action:'provision', pin:CURRENT_PIN, run: grant => provisionRecoveryKey(spaceId,ring,grant),
+});
+const rotate = (spaceId:string, ring:Uint8Array, pin = CURRENT_PIN) => runPinGatedRecoveryAction({
+  spaceId, action:'rotate', pin, run: grant => rotateRecoveryKey(spaceId,ring,grant),
+});
+const revoke = (spaceId:string) => runPinGatedRecoveryAction({
+  spaceId, action:'revoke', pin:CURRENT_PIN, run: grant => revokeRecoveryKey(spaceId,grant),
+});
+const remind = (spaceId:string, enabled:boolean) => runPinGatedRecoveryAction({
+  spaceId, action:'reminder', pin:CURRENT_PIN, run: grant => setAnnualReminderEnabled(spaceId,enabled,grant),
+});
 
 /** ASCII digits -> Arabic-Indic digits (U+0660..U+0669). */
 function toArabicIndic(text: string): string {
@@ -215,7 +229,7 @@ describe('provisionRecoveryKey — storage hygiene', () => {
     const keyRing = makeKeyRing(5);
     const writes = recordWrites();
 
-    const provisioned = await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    const provisioned = await issue(SPACE, keyRing);
 
     const names = recoveryStorageKeyNames(SPACE);
     expect(names).toEqual({
@@ -258,7 +272,7 @@ describe('provisionRecoveryKey — storage hygiene', () => {
   });
 
   test('metadata is descriptive, versioned and the reminder stays opt-out', async () => {
-    const first = await provisionRecoveryKey(SPACE, makeKeyRing(6), PIN_OK);
+    const first = await issue(SPACE, makeKeyRing(6));
     const metadata = await loadRecoverySlotMetadata(SPACE);
 
     expect(metadata).toEqual({
@@ -281,8 +295,8 @@ describe('provisionRecoveryKey — storage hygiene', () => {
   test('the slot is per space: two spaces never share a record', async () => {
     const ringA = makeKeyRing(21);
     const ringB = makeKeyRing(22);
-    const a = await provisionRecoveryKey(SPACE, ringA, PIN_OK);
-    const b = await provisionRecoveryKey(OTHER_SPACE, ringB, PIN_OK);
+    const a = await issue(SPACE, ringA);
+    const b = await issue(OTHER_SPACE, ringB);
 
     expect(a.key).not.toBe(b.key);
     expect(await storeMock.getItemAsync(recoveryStorageKeyNames(SPACE).slot)).not.toBe(
@@ -303,7 +317,7 @@ describe('provisionRecoveryKey — storage hygiene', () => {
       throw new Error('probe-stop');
     });
 
-    const error = await rejection(provisionRecoveryKey(SPACE, makeKeyRing(8), PIN_OK));
+    const error = await rejection(issue(SPACE, makeKeyRing(8)));
     expect(isRecoverySlotError(error)).toBe(true);
     expect(codeOf(error)).toBe('kdf-failed');
     expect(requested.length).toBeGreaterThanOrEqual(1);
@@ -319,26 +333,15 @@ describe('provisionRecoveryKey — PIN-only gate and input guards', () => {
     const writes = recordWrites();
     const names = recoveryStorageKeyNames(SPACE);
 
-    const refused = await rejection(provisionRecoveryKey(SPACE, makeKeyRing(1), async () => false));
-    expect(codeOf(refused)).toBe('pin-required');
-
-    const cancelled = await rejection(
-      provisionRecoveryKey(SPACE, makeKeyRing(1), async () => {
-        throw new Error('the PIN dialog was dismissed');
-      })
-    );
-    expect(codeOf(cancelled)).toBe('pin-required');
-
-    const missing = await rejection(
-      provisionRecoveryKey(SPACE, makeKeyRing(1), undefined as unknown as PinVerifier)
-    );
-    expect(codeOf(missing)).toBe('invalid-pin-verifier');
-
-    const truthy = await rejection(
-      provisionRecoveryKey(SPACE, makeKeyRing(1), (() => 'yes') as unknown as PinVerifier)
-    );
-    expect(codeOf(truthy)).toBe('pin-required');
-
+    for (const forged of [undefined, true, {}, () => true, async () => false]) {
+      const bad = forged as RecoveryGrant;
+      for (const attempt of [
+        () => provisionRecoveryKey(SPACE, makeKeyRing(1), bad),
+        () => rotateRecoveryKey(SPACE, makeKeyRing(1), bad),
+        () => revokeRecoveryKey(SPACE, bad),
+        () => setAnnualReminderEnabled(SPACE, true, bad),
+      ]) await expect(attempt()).rejects.toMatchObject({code: 'pin-required'});
+    }
     expect(writes).toHaveLength(0);
     expect(await storeMock.getItemAsync(names.slot)).toBeNull();
     expect(await storeMock.getItemAsync(names.meta)).toBeNull();
@@ -346,7 +349,7 @@ describe('provisionRecoveryKey — PIN-only gate and input guards', () => {
 
   test('a space id that SecureStore cannot address is refused', async () => {
     for (const bad of ['', ' space', 'space/one', 'space one', '.', 'a'.repeat(129)]) {
-      const error = await rejection(provisionRecoveryKey(bad, makeKeyRing(1), PIN_OK));
+      const error = await rejection(provisionRecoveryKey(bad, makeKeyRing(1), {} as RecoveryGrant));
       expect(codeOf(error)).toBe('invalid-space-id');
     }
     expect(() => recoveryStorageKeyNames('bad/id')).toThrow(/invalid-space-id/);
@@ -354,7 +357,7 @@ describe('provisionRecoveryKey — PIN-only gate and input guards', () => {
 
   test('a KeyRing that is not 64 bytes is refused before any write', async () => {
     for (const keyRing of [new Uint8Array(63), new Uint8Array(65), new Uint8Array(0)]) {
-      const error = await rejection(provisionRecoveryKey(SPACE, keyRing, PIN_OK));
+      const error = await rejection(issue(SPACE, keyRing));
       expect(codeOf(error)).toBe('key-ring-invalid');
     }
     expect(await storeMock.getItemAsync(recoveryStorageKeyNames(SPACE).slot)).toBeNull();
@@ -366,7 +369,7 @@ describe('provisionRecoveryKey — PIN-only gate and input guards', () => {
 describe('recoverKeyRingWithRecoveryKey', () => {
   test('returns the exact KeyRing from Arabic-Indic input with irregular separators', async () => {
     const keyRing = makeKeyRing(7);
-    const provisioned = await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    const provisioned = await issue(SPACE, keyRing);
 
     const arabic = `\u200f ${toArabicIndic(withIrregularSeparators(provisioned.formatted))} \u200e`;
     expect(Array.from(await recoverKeyRingWithRecoveryKey(SPACE, arabic))).toEqual(
@@ -388,7 +391,7 @@ describe('recoverKeyRingWithRecoveryKey', () => {
   });
 
   test('a mistyped group is refused with that exact group number (1..8)', async () => {
-    const provisioned = await provisionRecoveryKey(SPACE, makeKeyRing(4), PIN_OK);
+    const provisioned = await issue(SPACE, makeKeyRing(4));
     const chars = provisioned.key.split('');
 
     for (let group = 1; group <= 8; group++) {
@@ -419,7 +422,7 @@ describe('recoverKeyRingWithRecoveryKey', () => {
 
   test('a well-formed key that belongs to another slot is refused', async () => {
     const keyRing = makeKeyRing(9);
-    await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    await issue(SPACE, keyRing);
     const foreign = await generateRecoveryKey();
 
     const error = await rejection(recoverKeyRingWithRecoveryKey(SPACE, foreign.formatted));
@@ -433,7 +436,7 @@ describe('recoverKeyRingWithRecoveryKey', () => {
   });
 
   test('a successful recovery stamps lastVerifiedAt without touching the slot', async () => {
-    const provisioned = await provisionRecoveryKey(SPACE, makeKeyRing(10), PIN_OK);
+    const provisioned = await issue(SPACE, makeKeyRing(10));
     const names = recoveryStorageKeyNames(SPACE);
     const slotBefore = await storeMock.getItemAsync(names.slot);
 
@@ -454,7 +457,7 @@ describe('recoverKeyRingWithRecoveryKey', () => {
   });
 
   test('a malformed stored slot is reported as a slot error, not as a bad key', async () => {
-    await provisionRecoveryKey(SPACE, makeKeyRing(12), PIN_OK);
+    await issue(SPACE, makeKeyRing(12));
     const names = recoveryStorageKeyNames(SPACE);
     const original = storeMock.getItemAsync;
     storeMock.getItemAsync = async (key) =>
@@ -474,11 +477,11 @@ describe('recoverKeyRingWithRecoveryKey', () => {
 describe('rotateRecoveryKey — atomic replace', () => {
   test('replaces the slot, keeps the same KeyRing, and retires the old paper', async () => {
     const keyRing = makeKeyRing(11);
-    const first = await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    const first = await issue(SPACE, keyRing);
     const names = recoveryStorageKeyNames(SPACE);
     const beforeRaw = await storeMock.getItemAsync(names.slot);
 
-    const rotated = await rotateRecoveryKey(SPACE, keyRing);
+    const rotated = await rotate(SPACE, keyRing);
     const afterRaw = await storeMock.getItemAsync(names.slot);
 
     expect(afterRaw).not.toBe(beforeRaw);
@@ -497,13 +500,13 @@ describe('rotateRecoveryKey — atomic replace', () => {
 
   test('a failed new-slot write leaves the previous slot byte-identical', async () => {
     const keyRing = makeKeyRing(13);
-    const first = await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    const first = await issue(SPACE, keyRing);
     const names = recoveryStorageKeyNames(SPACE);
     const beforeSlot = await storeMock.getItemAsync(names.slot);
     const beforeMeta = await storeMock.getItemAsync(names.meta);
 
     const injected = patchWrite((key) => key === names.slot, 'fail');
-    const error = await rejection(rotateRecoveryKey(SPACE, keyRing));
+    const error = await rejection(rotate(SPACE, keyRing));
 
     expect(codeOf(error)).toBe('write-failed');
     expect(injected.hits).toEqual([names.slot]);
@@ -516,13 +519,13 @@ describe('rotateRecoveryKey — atomic replace', () => {
 
   test('a metadata failure after the slot write rolls the slot back', async () => {
     const keyRing = makeKeyRing(14);
-    const first = await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    const first = await issue(SPACE, keyRing);
     const names = recoveryStorageKeyNames(SPACE);
     const beforeSlot = await storeMock.getItemAsync(names.slot);
     const beforeMeta = await storeMock.getItemAsync(names.meta);
 
     const injected = patchWrite((key) => key === names.meta, 'fail');
-    const error = await rejection(rotateRecoveryKey(SPACE, keyRing));
+    const error = await rejection(rotate(SPACE, keyRing));
 
     expect(codeOf(error)).toBe('write-failed');
     expect(injected.hits).toEqual([names.meta]);
@@ -536,12 +539,12 @@ describe('rotateRecoveryKey — atomic replace', () => {
 
   test('a store that mangles the record is refused and rolled back', async () => {
     const keyRing = makeKeyRing(15);
-    const first = await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    const first = await issue(SPACE, keyRing);
     const names = recoveryStorageKeyNames(SPACE);
     const beforeSlot = await storeMock.getItemAsync(names.slot);
 
     patchWrite((key) => key === names.slot, 'corrupt');
-    const error = await rejection(rotateRecoveryKey(SPACE, keyRing));
+    const error = await rejection(rotate(SPACE, keyRing));
 
     expect(codeOf(error)).toBe('write-failed');
     expect(await storeMock.getItemAsync(names.slot)).toBe(beforeSlot);
@@ -552,13 +555,13 @@ describe('rotateRecoveryKey — atomic replace', () => {
 
   test('reports rollback-failed when even the restore cannot be written', async () => {
     const keyRing = makeKeyRing(16);
-    const first = await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    const first = await issue(SPACE, keyRing);
     const names = recoveryStorageKeyNames(SPACE);
     const beforeSlot = await storeMock.getItemAsync(names.slot);
 
     // every write to the slot key fails: the new slot and the restore alike
     patchWrite((key) => key === names.slot, 'fail', { once: false });
-    const error = await rejection(rotateRecoveryKey(SPACE, keyRing));
+    const error = await rejection(rotate(SPACE, keyRing));
 
     expect(codeOf(error)).toBe('rollback-failed');
     // the honest error: nothing was replaced, so the old slot is still there
@@ -566,7 +569,7 @@ describe('rotateRecoveryKey — atomic replace', () => {
   });
 
   test('rotating a space that has no slot is refused', async () => {
-    const error = await rejection(rotateRecoveryKey(SPACE, makeKeyRing(17)));
+    const error = await rejection(rotate(SPACE, makeKeyRing(17)));
     expect(codeOf(error)).toBe('slot-missing');
     expect(await storeMock.getItemAsync(recoveryStorageKeyNames(SPACE).slot)).toBeNull();
   });
@@ -576,10 +579,10 @@ describe('rotateRecoveryKey — atomic replace', () => {
 
 describe('revokeRecoveryKey', () => {
   test('deletes the slot and the metadata, and the paper stops working', async () => {
-    const provisioned = await provisionRecoveryKey(SPACE, makeKeyRing(18), PIN_OK);
+    const provisioned = await issue(SPACE, makeKeyRing(18));
     const names = recoveryStorageKeyNames(SPACE);
 
-    await revokeRecoveryKey(SPACE);
+    await revoke(SPACE);
 
     expect(await storeMock.getItemAsync(names.slot)).toBeNull();
     expect(await storeMock.getItemAsync(names.meta)).toBeNull();
@@ -589,22 +592,22 @@ describe('revokeRecoveryKey', () => {
     expect(codeOf(error)).toBe('slot-missing');
 
     // idempotent: revoking twice is a no-op
-    await expect(revokeRecoveryKey(SPACE)).resolves.toBeUndefined();
+    await expect(revoke(SPACE)).resolves.toBeUndefined();
   });
 
   test('fails loudly when the store does not actually delete', async () => {
-    await provisionRecoveryKey(SPACE, makeKeyRing(19), PIN_OK);
+    await issue(SPACE, makeKeyRing(19));
     patchDeleteNoop();
 
-    const error = await rejection(revokeRecoveryKey(SPACE));
+    const error = await rejection(revoke(SPACE));
     expect(codeOf(error)).toBe('revoke-failed');
   });
 
   test('revoking one space never touches another', async () => {
-    await provisionRecoveryKey(SPACE, makeKeyRing(20), PIN_OK);
-    const other = await provisionRecoveryKey(OTHER_SPACE, makeKeyRing(23), PIN_OK);
+    await issue(SPACE, makeKeyRing(20));
+    const other = await issue(OTHER_SPACE, makeKeyRing(23));
 
-    await revokeRecoveryKey(SPACE);
+    await revoke(SPACE);
 
     expect(await storeMock.getItemAsync(recoveryStorageKeyNames(SPACE).slot)).toBeNull();
     expect(await loadRecoverySlotMetadata(OTHER_SPACE)).not.toBeNull();
@@ -625,7 +628,7 @@ describe('intermediate buffers', () => {
     });
 
     const keyRing = makeKeyRing(24);
-    const provisioned = await provisionRecoveryKey(SPACE, keyRing, PIN_OK);
+    const provisioned = await issue(SPACE, keyRing);
     __resetZeroizeHookForTests();
 
     // 20-byte entropy, 32-byte salt-derived material, 64-byte KEK / ring halves
@@ -639,7 +642,7 @@ describe('intermediate buffers', () => {
       expect(zeroed).toBe(true);
       rotateSeen.push(buffer.length);
     });
-    await rotateRecoveryKey(SPACE, keyRing);
+    await rotate(SPACE, keyRing);
     __resetZeroizeHookForTests();
 
     expect(rotateSeen).toContain(20);

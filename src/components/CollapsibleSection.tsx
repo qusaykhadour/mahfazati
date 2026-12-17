@@ -21,7 +21,6 @@ import React from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Text } from './AppText';
 import { Card, IconTile, useAppLayout, useTheme } from './ui';
-import { radius } from '../theme/design-tokens';
 
 export interface CollapsibleSectionProps {
   /** معرّف ثابت للقسم — مفتاح الحفظ في الإعدادات */
@@ -67,7 +66,7 @@ export function CollapsibleSection({
   }, [onToggle]);
 
   return (
-    <Card style={[{ gap: 0, paddingVertical: 0, paddingHorizontal: 14 }, style]}>
+    <Card style={[{ gap: 0, padding: 0, borderRadius: 16, borderWidth: 1, overflow: 'hidden' }, style]}>
       <Pressable
         onPress={handleToggle}
         accessibilityRole="button"
@@ -81,22 +80,24 @@ export function CollapsibleSection({
           gap: 8,
           minHeight: 66,
           paddingVertical: 9,
-          paddingHorizontal: 2,
-          borderRadius: radius.input,
+          paddingHorizontal: 14,
+          backgroundColor: collapsed ? theme.card : theme.primarySoft,
+          borderTopLeftRadius: 15, borderTopRightRadius: 15,
+          borderBottomLeftRadius: collapsed ? 15 : 0, borderBottomRightRadius: collapsed ? 15 : 0,
           opacity: pressed ? 0.72 : 1,
         })}
       >
         {icon ? (
           <IconTile name={resolveAppIconName(icon)} />
         ) : null}
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={[textStyle, { color: theme.text, fontWeight: '600', fontSize: 15 }]}>
             {title}
           </Text>
           {summary ? (
             <Text
-              numberOfLines={1}
-              style={[textStyle, { color: theme.muted, fontSize: 13 }]}
+              style={[textStyle, { color: theme.muted, fontSize: 13, lineHeight: 20 },
+                summary.startsWith('SQLite') && {direction:'ltr', writingDirection:'ltr'}]}
             >
               {summary}
             </Text>
@@ -107,7 +108,7 @@ export function CollapsibleSection({
 
       <View
         nativeID={contentId}
-        style={{ gap: 14, paddingBottom: 14, display: collapsed ? 'none' : 'flex' }}
+        style={{ gap: 14, padding: 14, display: collapsed ? 'none' : 'flex' }}
       >
         {children}
       </View>

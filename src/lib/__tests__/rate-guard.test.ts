@@ -77,6 +77,7 @@ function fakeResponse(init: FakeResponseInit = {}): Response {
   if (type !== null) headers.set('content-type', type);
   if (init.contentLength != null) headers.set('content-length', init.contentLength);
   return {
+    url: 'https://sp-today.com/',
     ok: (init.status ?? 200) >= 200 && (init.status ?? 200) < 300,
     status: init.status ?? 200,
     headers: { get: (name: string) => headers.get(name.toLowerCase()) ?? null },

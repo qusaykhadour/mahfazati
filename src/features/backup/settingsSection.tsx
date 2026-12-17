@@ -1,3 +1,4 @@
+import { useSection } from '../useSection';
 /**
  * قسم إعدادات النسخ الاحتياطي — WS-B (هيكلي) ⇒ WS-C (مرتبط بالعلم)
  *
@@ -20,10 +21,11 @@ import { flags } from '../../core/flags';
 import { getAtomicSnapshotWriter } from '../../core/seams/atomicSnapshotWriter';
 import { getSafAtomicWriter } from '../../backup/saf/safAtomicWriter';
 import type { NudgeState } from '../../core/contracts';
-import { backup } from '../../i18n/ns/backup';
+import { backup as labels } from '../../i18n/ns/backup';
 
 interface BackupSettingsSectionProps {
   spaceId: string;
+  requestBackup?: () => void;
 }
 
 /** تنسيق طابع زمني للعرض — التاريخ محلي والوقت HH:mm */
@@ -36,8 +38,10 @@ function formatStamp(ms: number): string {
 }
 
 export const BackupSettingsSection: React.FC<BackupSettingsSectionProps> = ({
-  spaceId,
+  spaceId, requestBackup,
 }) => {
+  const { messages: backup, theme, tokens } = useSection('backup',labels);
+
   const [exporting, setExporting] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
   const [lastExportOk, setLastExportOk] = useState(false);
@@ -65,8 +69,13 @@ export const BackupSettingsSection: React.FC<BackupSettingsSectionProps> = ({
   }, [spaceId]);
 
   useEffect(() => {
-    void refreshVerified();
-    void refreshNudge();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      void refreshVerified();
+      void refreshNudge();
+    });
+    return () => { active = false; };
   }, [refreshVerified, refreshNudge]);
 
   /** التصدير الآن — عبر درزة الكاتب الذرّي حصراً (لا مسار آخر) */
@@ -80,29 +89,35 @@ export const BackupSettingsSection: React.FC<BackupSettingsSectionProps> = ({
         [spaceId]
       );
       setLastExportOk(result.ok);
-      if (!result.ok && result.error) setLastError(result.error);
+      if (!result.ok && result.error === 'backup-key-unavailable' && requestBackup) {
+        setLastExportOk(false);
+        requestBackup();
+        return;
+      }
+      if (!result.ok) setLastError('backup');
       await refreshVerified();
+    } catch {
+      setLastError('backup');
     } finally {
       setExporting(false);
     }
-  }, [exporting, spaceId, refreshVerified]);
+  }, [exporting, spaceId, refreshVerified, requestBackup]);
 
   // العلم مطفأ (الافتراضي): نفس النص الهيكلي القديم حرفياً
   if (!flags.backupNudgeV1) {
     return (
       <View style={{ padding: 16 }}>
-        <Text style={{ color: '#666' }}>{backup.disabledNote}</Text>
-        <Text style={{ color: '#999', fontSize: 12 }}>spaceId: {spaceId}</Text>
+        <Text style={{ color: theme.muted }}>{backup.disabledNote}</Text>
       </View>
     );
   }
 
   return (
     <View style={{ padding: 16, gap: 8 }}>
-      <Text style={{ fontSize: 16, fontWeight: '700' }}>{backup.title}</Text>
+      <Text style={{ color: theme.text, fontSize: 16, fontWeight: '700' }}>{backup.title}</Text>
 
       {/* حالة آخر نسخة متحقَّق منها */}
-      <Text style={{ color: allVerified ? '#0D9488' : '#8A5A00' }}>
+      <Text style={{ color: allVerified ? theme.primary : tokens.warning }}>
         {allVerified === null
           ? backup.noBackup
           : allVerified
@@ -116,44 +131,44 @@ export const BackupSettingsSection: React.FC<BackupSettingsSectionProps> = ({
         disabled={exporting}
         accessibilityRole="button"
         style={{
-          backgroundColor: '#0D9488',
+          backgroundColor: theme.primary,
           borderRadius: 10,
-          paddingVertical: 12,
+          minHeight: 48, justifyContent: 'center', paddingVertical: 12,
           paddingHorizontal: 16,
           alignItems: 'center',
           opacity: exporting ? 0.6 : 1,
         }}
       >
         {exporting ? (
-          <ActivityIndicator color="#FFFFFF" />
+          <ActivityIndicator color={theme.onPrimary} />
         ) : (
-          <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{backup.exportButton}</Text>
+          <Text style={{ color: theme.onPrimary, fontWeight: '700' }}>{backup.exportButton}</Text>
         )}
       </Pressable>
 
       {lastExportOk ? (
-        <Text style={{ color: '#0D9488' }}>{backup.exportSuccess}</Text>
+        <Text style={{ color: theme.primary }}>{backup.exportSuccess}</Text>
       ) : null}
       {lastError ? (
-        <Text style={{ color: '#B42318', fontSize: 12 }}>
-          {backup.exportFailed} — {lastError}
+        <Text style={{ color: theme.expense, fontSize: 12 }}>
+          {backup.exportFailed}
         </Text>
       ) : null}
 
       {/* حالة التذكير */}
-      <Text style={{ color: '#666', fontSize: 12 }}>{backup.nudgeTitle}</Text>
+      <Text style={{ color: theme.muted, fontSize: 12 }}>{backup.nudgeTitle}</Text>
       {nudgeState?.snoozedUntil ? (
-        <Text style={{ color: '#666', fontSize: 12 }}>
+        <Text style={{ color: theme.muted, fontSize: 12 }}>
           {backup.nudgeSnoozedUntil.replace('{{date}}', formatStamp(Number(nudgeState.snoozedUntil)))}
         </Text>
       ) : nudgeState?.lastShownAt ? (
-        <Text style={{ color: '#666', fontSize: 12 }}>
+        <Text style={{ color: theme.muted, fontSize: 12 }}>
           {backup.nudgeShownAt.replace('{{date}}', formatStamp(Number(nudgeState.lastShownAt)))}
           {' · '}
           {backup.nudgeDismissCount.replace('{{count}}', String(nudgeState.dismissCount))}
         </Text>
       ) : (
-        <Text style={{ color: '#666', fontSize: 12 }}>{backup.nudgeNone}</Text>
+        <Text style={{ color: theme.muted, fontSize: 12 }}>{backup.nudgeNone}</Text>
       )}
     </View>
   );

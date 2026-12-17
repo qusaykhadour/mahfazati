@@ -1,5 +1,3 @@
-import type { DB } from '../types';
-
 jest.mock('@react-native-async-storage/async-storage', () => {
   const mem = new Map<string, string>();
   return {
@@ -38,6 +36,19 @@ describe('purgeAll', () => {
     await purgeAll();
     const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('mahfazati.'));
     expect(keys).toEqual([]);
+  });
+
+  it('removes the legacy recovery key even when enumeration is unavailable', async () => {
+    setProfileScope(null);
+    const key = 'mahfazati.db.recovery.v1';
+    await AsyncStorage.setItem(key, 'legacy');
+    const enumeration = jest.spyOn(AsyncStorage, 'getAllKeys').mockRejectedValue(new Error('offline'));
+    try {
+      await expect(purgeAll()).rejects.toMatchObject({ reason: 'unverifiable' });
+      expect(await AsyncStorage.getItem(key)).toBeNull();
+    } finally {
+      enumeration.mockRestore();
+    }
   });
 
   it('leaves foreign keys untouched', async () => {

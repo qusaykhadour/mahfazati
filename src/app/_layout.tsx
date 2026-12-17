@@ -1,3 +1,4 @@
+import { Text } from '../components/AppText';
 import React from 'react';
 import { ActivityIndicator, Linking, Platform, View } from 'react-native';
 import { useFonts } from 'expo-font';
@@ -6,7 +7,7 @@ import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '../lib/store';
-import { I18nProvider } from '../lib/i18n';
+import { I18nProvider, useI18n } from '../lib/i18n';
 import { SplashIntro } from '../components/SplashIntro';
 import { RootErrorBoundary } from '../components/RootErrorBoundary';
 import { LockGate } from '../components/LockGate';
@@ -24,8 +25,10 @@ import { captureShortcutUrl, markBootNavigationSettled } from '../lib/pending-ro
 import { notificationSignature, refreshNotifications } from '../lib/notifications';
 import { useRtlLayout } from '../lib/rtl';
 import { isLanguageChosen } from '../lib/language-prefs';
+import { getProfileScope, subscribeBackupWarning, hasBackupWarning } from '../lib/storage';
+import { bindWallet } from '../lib/wallet-runtime';
 import { openMahfazatiDb } from '../db/connection';
-import { bootstrapCore } from '../core/init';
+import { bootstrapCore, prepareFeatureRuntime } from '../core/init';
 import { useEffect, useMemo } from 'react';
 
 /**
@@ -44,9 +47,19 @@ function FontReady({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+// Register the UI independently from native SQLite availability.
+prepareFeatureRuntime();
+
 function RootStack() {
+  const { t } = useI18n();
+  const backupWarning = React.useSyncExternalStore(subscribeBackupWarning, hasBackupWarning, () => false);
   const theme = useStore().theme;
-  const { db, ready, profileCount } = useStore();
+  const { db, ready, profileCount, bootReady, ownerId } = useStore();
+  React.useLayoutEffect(() => {
+    if (!ready || !bootReady) return;
+    const scope = getProfileScope();
+    if (scope) return bindWallet(db,scope,ownerId ?? null);
+  },[db,ready,bootReady,ownerId]);
   const router = useRouter();
   // اتجاه حركة الانتقال يتبع لغة التطبيق المختارة، لا لغة نظام الهاتف.
   // ⚠️ عقد v3.7.2: حاوية الجذر تفرض `direction: 'ltr'` **حرفياً** ولا تأخذه من
@@ -176,7 +189,9 @@ function RootStack() {
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />
       <ObscuredContent covered={privacyCoverVisible || !!confirmation || topModalLayer !== 'root'}>
       <LockGate>
+        {backupWarning && <Text accessibilityRole="alert" style={{padding:16, color:theme.expense, backgroundColor:theme.card, textAlign:'center'}}>{t('backup.internalWarning')}</Text>}
         <Stack
+            key={getProfileScope() ?? 'local'}
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: theme.bg },

@@ -1,3 +1,5 @@
+import { searchIndex } from '../lib/wallet-runtime';
+import { flags as coreFlags } from '../core/flags';
 import { TransactionDetails, useTransactionSelection } from '../components/TransactionDetails';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { AppIcon, resolveAppIconName } from '../components/AppIcon';
@@ -266,7 +268,7 @@ function TxRow({
           color={accent}
           fitNumber align="end" textStyle={{ fontWeight: '600', fontSize: isRail ? 17 : 15 }}
         />
-        <Text style={{ color: theme.muted, fontSize: 10, textAlign: align, writingDirection: writingDir }}>
+        <Text style={{ color: theme.muted, fontSize: 11, textAlign: align, writingDirection: writingDir }}>
           {new Date(tx.date).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
         </Text>
       </View>
@@ -320,8 +322,8 @@ export default function TransactionsScreen() {
   /** 👁️ وضع إخفاء المبالغ يمنع البحث بالأرقام — يمرّ إلى مِرشِّح النص */
   const hideAmounts = db.settings.hideAmounts === true;
   const ctx = useMemo(
-    () => ({ accounts: db.accounts, categories: db.categories, hideAmounts }),
-    [db.accounts, db.categories, hideAmounts]
+    () => ({ accounts: db.accounts, categories: db.categories, hideAmounts, searchText:coreFlags.sessionCacheV1 ? searchIndex(db) : undefined }),
+    [db, hideAmounts]
   );
   const results = useMemo(() => filterTxs(db.txs, filter, ctx), [db.txs, filter, ctx]);
   /** نافذة العرض: نتائج التصفية مقصوصة على limit — مصدر واحد للحقيقة للتجميع والعدّ */

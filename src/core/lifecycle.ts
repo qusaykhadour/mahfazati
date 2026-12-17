@@ -1,3 +1,5 @@
+import { subscribeAppLocked } from '../lib/lock-signal';
+import { getActiveSpaceId, invalidateSpaceCache } from '../cache/sessionRecordCache';
 /**
  * دورة حياة الأمان (Security Lifecycle) — WS-0
  *
@@ -11,6 +13,7 @@ import { sessionKeyVault } from './seams/sessionKeyVault';
 
 let subscription: { remove: () => void } | null = null;
 let isInstalled = false;
+let offLock: (() => void) | null = null;
 
 /**
  * يثبّت مستمع حالة التطبيق.
@@ -32,16 +35,26 @@ export function installSecurityLifecycle(): void {
       // 'background' بدل المسح الفعلي — الصيغة الصحيحة clearAll(reason)
       sessionKeyVault.clearAll('background');
       // رفع الإيبوك فوراً
+      const active = getActiveSpaceId();
+      if (active) invalidateSpaceCache(active);
       bump('background');
     }
   };
 
+  offLock = subscribeAppLocked(() => {
+    sessionKeyVault.clearAll('lock');
+    const active = getActiveSpaceId();
+    if (active) invalidateSpaceCache(active);
+    bump('lock');
+  });
   subscription = AppState.addEventListener('change', handleChange);
   isInstalled = true;
 }
 
 /** يزيل المستمع (للتنظيف أو الاختبارات) */
 export function uninstallSecurityLifecycle(): void {
+  offLock?.();
+  offLock = null;
   if (subscription) {
     subscription.remove();
     subscription = null;

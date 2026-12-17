@@ -162,7 +162,7 @@ describe('ربط الشاشات بالمنطق النقي', () => {
     expect(lockGate).toContain('immediateRelock: immediateLock');
     expect(lockGate).toContain('shouldRestoreUnlockOnColdStart');
     expect(lockGate).toContain("handleUnlocked('pin')");
-    expect(lockGate).toContain("persistUnlock(Date.now(), method)");
+    expect(lockGate).toContain("persistUnlock(Date.now(), method, activeUserIdRef.current)");
   });
 
   it('شاشة الإعدادات تعرض الخيارات الأربعة من المصدر الواحد', () => {

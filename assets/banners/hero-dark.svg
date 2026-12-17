@@ -1,1 +1,70 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc"><title id="title">Mahfazati — Your finances. Your device.</title><desc id="desc">Mahfazati V4.1.0, offline-first personal finance. Copyright © 2026 Qusay Khadour. All Rights Reserved.</desc><defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#2C3B4D" stroke-width=".7"/></pattern></defs><rect width="1200" height="400" rx="24" fill="#0C141F"/><rect x="760" width="440" height="400" fill="url(#grid)"/><path d="M800 0v400" stroke="#2C3B4D"/><g font-family="Segoe UI, sans-serif"><rect x="48" y="42" width="56" height="56" rx="16" fill="#1D2D40"/><g transform="translate(59 51) scale(0.95)" fill="none" stroke="#80D6C6" stroke-width="2.3" stroke-linejoin="round"><path d="M4 11h28a4 4 0 0 1 4 4v20H8a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4h23v5"/><path d="M29 19h9v10h-9a5 5 0 0 1 0-10Z"/><circle cx="29" cy="24" r="1" fill="#80D6C6" stroke="none"/></g><text x="120" y="79" font-size="28" font-weight="700" fill="#F0F5F9">Mahfazati</text><text x="48" y="158" font-size="13" font-weight="700" letter-spacing="3" fill="#80D6C6">PRIVATE BY DESIGN · V4.1.0</text><text x="44" y="223" font-family="Georgia, serif" font-size="55" fill="#F0F5F9">Your finances.</text><text x="44" y="282" font-family="Georgia, serif" font-size="55" fill="#F0F5F9">Your device.</text><text x="48" y="330" font-size="17" fill="#ADBDCC">Offline first. Encrypted locally. Zero trackers.</text><rect x="866" y="72" width="244" height="252" rx="24" fill="#142130" stroke="#2C3B4D"/><path d="M988 107l57 22v48c0 47-57 76-57 76s-57-29-57-76v-48Z" fill="#1D2D40" stroke="#80D6C6" stroke-width="2"/><g transform="translate(960 145) scale(2.35)" fill="none" stroke="#80D6C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></g><text x="988" y="289" text-anchor="middle" font-size="13" font-weight="600" fill="#ADBDCC">NO ACCOUNT REQUIRED</text><text x="48" y="378" font-size="11" fill="#ADBDCC">Copyright © 2026 Qusay Khadour. All Rights Reserved.</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
+<title id="title">Mahfazati · محفظتي — Ink &amp; Jade v4.1.1</title>
+<desc id="desc">Local AES-256 encryption for offline-first personal finance. Sample wallet balance and monthly trend. 1,675 tests passed, 4 skipped. Copyright © 2026 Qusay Khadour. All Rights Reserved.</desc>
+<defs><clipPath id="card"><rect x="682" y="46" width="462" height="308" rx="26"/></clipPath>
+<linearGradient id="tint" x2="0" y2="1"><stop stop-color="#80D6C6" stop-opacity=".36"/><stop offset="1" stop-color="#80D6C6" stop-opacity="0"/></linearGradient></defs>
+<rect width="1200" height="400" fill="#0C141F" rx="24"/>
+<g fill="none" stroke="#80D6C6" stroke-width="1" opacity=".18"><path d="M508 422 Q913 256 1000 -42"/>
+<path d="M518 422 Q927 254 1000 -42"/>
+<path d="M528 422 Q941 252 1000 -42"/>
+<path d="M538 422 Q955 250 1000 -42"/>
+<path d="M548 422 Q969 248 1000 -42"/>
+<path d="M558 422 Q983 246 1000 -42"/>
+<path d="M568 422 Q997 244 1000 -42"/>
+<path d="M578 422 Q1011 242 1000 -42"/>
+<path d="M588 422 Q1025 240 1000 -42"/>
+<path d="M598 422 Q1039 238 1000 -42"/>
+<path d="M608 422 Q1053 236 1000 -42"/>
+<path d="M618 422 Q1067 234 1000 -42"/>
+<path d="M628 422 Q1081 232 1000 -42"/>
+<path d="M638 422 Q1095 230 1000 -42"/>
+<path d="M648 422 Q1109 228 1000 -42"/>
+<path d="M658 422 Q1123 226 1000 -42"/>
+<path d="M668 422 Q1137 224 1000 -42"/>
+<path d="M678 422 Q1151 222 1000 -42"/>
+<path d="M688 422 Q1165 220 1000 -42"/>
+<path d="M698 422 Q1179 218 1000 -42"/>
+<path d="M708 422 Q1193 216 1000 -42"/>
+<path d="M718 422 Q1207 214 1000 -42"/>
+<path d="M728 422 Q1221 212 1000 -42"/>
+<path d="M738 422 Q1235 210 1000 -42"/></g>
+<g font-family="Segoe UI,Arial,sans-serif">
+<rect x="48" y="40" width="56" height="56" rx="16" fill="#103843"/>
+<g transform="translate(59 51) scale(1.42)" stroke="#80D6C6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M12 2 3.5 5.5V12q0 6 8.5 10 8.5-4 8.5-10V5.5Z"/><path d="m8.5 12 2.5 2.5 5-5"/></g>
+<text x="121" y="78" fill="#F0F5F9" font-size="30" font-weight="700">Mahfazati</text>
+<text x="295" y="78" font-size="25" fill="#80D6C6" font-weight="600">محفظتي</text>
+<text x="46" y="181" font-size="62" font-weight="650" fill="#F0F5F9" letter-spacing="-2">Your finances.</text>
+<text x="46" y="249" font-size="62" font-weight="650" fill="#F0F5F9" letter-spacing="-2">Your device.</text>
+<text x="49" y="298" font-size="22" fill="#ADBDCC">Offline first · Local AES-256 encryption</text>
+<text x="49" y="353" font-size="19" fill="#80D6C6" font-weight="600">Ink &amp; Jade   ·   v4.1.1   ·   1,675 tests passed</text>
+<rect x="682" y="46" width="462" height="308" rx="26" fill="#103843" stroke="#335064"/>
+<g clip-path="url(#card)"><g fill="none" stroke="#80D6C6" opacity=".11" transform="translate(335 -70)"><path d="M508 422 Q913 256 1000 -42"/>
+<path d="M518 422 Q927 254 1000 -42"/>
+<path d="M528 422 Q941 252 1000 -42"/>
+<path d="M538 422 Q955 250 1000 -42"/>
+<path d="M548 422 Q969 248 1000 -42"/>
+<path d="M558 422 Q983 246 1000 -42"/>
+<path d="M568 422 Q997 244 1000 -42"/>
+<path d="M578 422 Q1011 242 1000 -42"/>
+<path d="M588 422 Q1025 240 1000 -42"/>
+<path d="M598 422 Q1039 238 1000 -42"/>
+<path d="M608 422 Q1053 236 1000 -42"/>
+<path d="M618 422 Q1067 234 1000 -42"/>
+<path d="M628 422 Q1081 232 1000 -42"/>
+<path d="M638 422 Q1095 230 1000 -42"/>
+<path d="M648 422 Q1109 228 1000 -42"/>
+<path d="M658 422 Q1123 226 1000 -42"/>
+<path d="M668 422 Q1137 224 1000 -42"/>
+<path d="M678 422 Q1151 222 1000 -42"/>
+<path d="M688 422 Q1165 220 1000 -42"/>
+<path d="M698 422 Q1179 218 1000 -42"/>
+<path d="M708 422 Q1193 216 1000 -42"/>
+<path d="M718 422 Q1207 214 1000 -42"/>
+<path d="M728 422 Q1221 212 1000 -42"/>
+<path d="M738 422 Q1235 210 1000 -42"/></g>
+<path d="M682 265l62-16 39 5 54-22 46 12 76-35 42 13 61-28 42 14 40-17v95H682Z" fill="url(#tint)"/>
+<path d="M682 265l62-16 39 5 54-22 46 12 76-35 42 13 61-28 42 14 40-17" stroke="#80D6C6" stroke-width="3" fill="none"/></g>
+<text x="716" y="94" fill="#BCE4E3" font-size="18">Sample balance</text><text x="1109" y="94" text-anchor="end" fill="#BCE4E3" font-size="18">رصيد تجريبي</text>
+<text x="714" y="158" fill="#FFF" font-size="50" font-weight="600">133,243,328<tspan font-size="21" fill="#BCE4E3">  SYP</tspan></text>
+<path d="M716 286H1110" stroke="#457078"/><text x="716" y="326" font-size="18" fill="#fff">6 accounts</text><text x="1110" y="326" text-anchor="end" font-size="18" fill="#80D6C6">5 currencies</text>
+</g></svg>

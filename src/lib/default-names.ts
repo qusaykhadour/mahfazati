@@ -115,14 +115,15 @@ export function isUntouchedDefault(id: string, name: string): boolean {
  * و«Personal spending»، فتظهر لاتينية في واجهة عربية (عطل لقطة المساحات).
  *
  * القرار: لا نُعدّل التخزين (صفر هجرة وصفر فقد)، بل نطوّع **العرض** فقط:
- *  - `User` / `User 1`  ⇒ «حسابي الشخصي» (و`My account` بالإنجليزية)
+ *  - `User` / `User 1`  ⇒ «المستخدم الرئيسي» (و`My account` بالإنجليزية)
  *  - `Personal spending` ⇒ «مصروف شخصي» (`Personal spending` بالإنجليزية)
  *  - `Space` / `Space 1` ⇒ «مصروف شخصي» (`Space` بالإنجليزية)
  * أي اسم عدّله المستخدم (ليس واحداً من هذه) يُعاد كما هو حرفياً.
  */
 const LEGACY_DEFAULT_NAMES: Readonly<Record<string, DefaultNamePair>> = {
-  user: { ar: 'حسابي الشخصي', en: 'My account' },
-  'user 1': { ar: 'حسابي الشخصي', en: 'My account' },
+  'my account': { ar: 'المستخدم الرئيسي', en: 'My account' },
+  user: { ar: 'المستخدم الرئيسي', en: 'My account' },
+  'user 1': { ar: 'المستخدم الرئيسي', en: 'My account' },
   'personal spending': { ar: 'مصروف شخصي', en: 'Personal spending' },
   space: { ar: 'مصروف شخصي', en: 'Space' },
   'space 1': { ar: 'مصروف شخصي', en: 'Space' },

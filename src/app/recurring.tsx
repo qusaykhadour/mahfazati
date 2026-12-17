@@ -179,7 +179,7 @@ export default function RecurringScreen() {
                           }
                           accessibilityRole="button"
                           style={{
-                            minHeight: 40,
+                            minHeight: 48,
                             justifyContent: 'center',
                             backgroundColor: theme.primary,
                             borderRadius: 12,
@@ -242,7 +242,7 @@ export default function RecurringScreen() {
                         onPress={() => runRecurring(r.id)}
                         accessibilityRole="button"
                         style={{
-                          minHeight: 40,
+                          minHeight: 48,
                           justifyContent: 'center',
                           backgroundColor: theme.incomeSoft,
                           borderRadius: 12,
@@ -291,7 +291,7 @@ export default function RecurringScreen() {
                     accessibilityState={{ selected: kind === k }}
                     style={{
                       flex: 1,
-                      minHeight: 44,
+                      minHeight: 48,
                       justifyContent: 'center',
                       borderRadius: 14,
                       paddingVertical: 8,
@@ -329,7 +329,7 @@ export default function RecurringScreen() {
                     accessibilityRole="button"
                     accessibilityState={{ selected: currency === c }}
                     style={{
-                      minHeight: 40,
+                      minHeight: 48,
                       justifyContent: 'center',
                       backgroundColor: currency === c ? theme.primary : theme.cardAlt,
                       borderRadius: 14,
@@ -356,7 +356,7 @@ export default function RecurringScreen() {
                     accessibilityRole="button"
                     accessibilityState={{ selected: accountId === a.id }}
                     style={{
-                      minHeight: 40,
+                      minHeight: 48,
                       justifyContent: 'center',
                       backgroundColor: accountId === a.id ? theme.primary : theme.cardAlt,
                       borderRadius: 14,

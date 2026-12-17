@@ -1,3 +1,6 @@
+import * as controls from '../../components/ui';
+import { setRateFetchImpl } from '../rates';
+import { UndoProvider } from '../../context/UndoContext';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { defaultDB } from '../storage';
@@ -18,16 +21,33 @@ import GoalForm from '../../app/goal-form';
 import { TransactionDetails } from '../../components/TransactionDetails';
 import { TxForm } from '../../components/TxForm';
 
+import Settings from '../../app/settings';
+import Profiles from '../../app/profiles';
+import Onboarding from '../../app/onboarding';
+import ImportCsv from '../../app/import-csv';
+import TxNew from '../../app/tx-new';
+import TxEdit from '../../app/tx-edit';
+import { LanguageFirstRunModal } from '../../components/LanguageFirstRunModal';
+import { UserGate } from '../../components/UserGate';
+import { PINSetupModal } from '../../components/PINSetupModal';
+import { ReportPreviewModal } from '../../components/ReportPreviewModal';
+import { ForgotPinRecoveryScreen } from '../../components/recovery/ForgotPinRecoveryScreen';
+import { EmergencyRecoverySetupScreen } from '../../components/recovery/EmergencyRecoverySetupScreen';
+import { LockGate } from '../../components/LockGate';
+import { SplashIntro } from '../../components/SplashIntro';
+const mockUpdateSettings = jest.fn();
+let mockPanel: string | undefined;
 let mockWidth = 390;
 let mockLocale: 'ar'|'en' = 'ar';
 let mockTheme = themes.light;
 let mockDb: ReturnType<typeof defaultDB>;
 jest.mock('react-native', () => ({
   ...jest.requireActual('react-native-web'),
+  Modal: ({visible, children}:{visible:boolean;children:React.ReactNode})=>visible?children:null,
   useWindowDimensions: () => ({width:mockWidth, height:mockWidth===390?844:mockWidth===800?1280:800, scale:1, fontScale:1}),
 }));
 jest.mock('../store', () => ({
-  useStore: () => ({db:mockDb,theme:mockTheme,ready:true,bootReady:true,profileCount:1}),
+  useStore: () => ({db:mockDb,updateSettings:mockUpdateSettings,theme:mockTheme,ready:true,bootReady:true,profileCount:1}),
   newId:(type:string)=>type+'-sample',
 }));
 jest.mock('../i18n', () => ({
@@ -40,10 +60,11 @@ jest.mock('../i18n', () => ({
 }));
 jest.mock('expo-router', () => ({
   useRouter:()=>({push:jest.fn(),replace:jest.fn(),back:jest.fn()}),usePathname:()=>'/',
-  useFocusEffect:()=>undefined,useLocalSearchParams:()=>({}),
+  useFocusEffect:()=>undefined,useLocalSearchParams:()=>({panel:mockPanel,id:'test'}),
 }));
 jest.mock('../share',()=>({sharePdf:jest.fn(),savePdfQuietly:jest.fn()}));
 jest.mock('expo-local-authentication',()=>({}));
+jest.mock('expo-constants',()=>({expoConfig:{version:'4.1.1'}}));
 jest.mock('expo-updates',()=>({}));
 jest.mock('expo-notifications',()=>({}));
 
@@ -94,4 +115,74 @@ describe.each([390,800,1280])('Ink & Jade · width %i', width => {
       });
     }
   }
+});
+
+describe.each([390,800,1280])('entry, dialogs and settings at %i', width => {
+  for (const locale of ['ar','en'] as const) for (const appearance of ['light','dark'] as const) {
+    it(locale+' '+appearance,()=>{
+      mockWidth=width;mockLocale=locale;mockTheme=themes[appearance];setTranslateLocale(locale);
+      seed(false,false);
+      const done = () => undefined;
+      const render = (node:React.ReactElement) => {
+        const html=renderToString(node);
+        expect(html.length).toBeGreaterThan(100);
+        return html;
+      };
+      for (const Screen of [Profiles,Onboarding,ImportCsv,TxNew,TxEdit,Settings,SplashIntro]) render(<Screen />);
+      render(<LanguageFirstRunModal onDone={done} />);
+      render(<UserGate onPicked={done} />);
+      render(<UndoProvider><LockGate><Settings /></LockGate></UndoProvider>);
+      for (const mode of ['set','change','remove'] as const)
+        render(<PINSetupModal visible mode={mode} onClose={done} onDone={done} />);
+      render(<ForgotPinRecoveryScreen spaceId="test" onApplyNewPin={done} onComplete={done} onCancel={done}/>);
+      for (const mode of ['provision','rotate'] as const)
+        render(<EmergencyRecoverySetupScreen mode={mode} spaceId="test" keyRing={new Uint8Array(64)} onClose={done}/>);
+      render(<ReportPreviewModal visible title="Preview" html="<p>Report</p>" onClose={done} onShare={async()=>true} />);
+      for (const [code,buy] of [['USD',157.5],['EUR',171.3],['TRY',3.09]] as const) {
+        mockDb.settings.rates[code] = {parallel:{buy,sell:buy+1},official:{buy:0,sell:0}};
+      }
+      try {
+        for (const panel of ['currencies','security','backup']) {
+          mockPanel=panel;
+          const html=render(<Settings />);
+          if (panel === 'currencies') {
+            for (const quote of ['157.5','171.3','3.09']) expect(html.includes(quote)).toBe(true);
+            expect(html.includes(t('settings.rates.refreshBtn'))).toBe(true);
+          }
+        }
+      } finally { mockPanel=undefined; }
+    });
+  }
+});
+
+it('invokes the settings refresh button and preserves all prices on a later outage',async()=>{
+  mockLocale='ar'; setTranslateLocale('ar'); mockWidth=390; mockTheme=themes.light;
+  seed(false,false);
+  mockDb.settings.rates = defaultDB().settings.rates;
+  mockPanel='currencies';
+  let press:(()=>void) | undefined;
+  const Button = controls.Btn;
+  const spy = jest.spyOn(controls,'Btn').mockImplementation(props=>{
+    if (props.label===t('settings.rates.refreshBtn') && !props.disabled) press=props.onPress;
+    return <Button {...props} />;
+  });
+  const body = JSON.stringify({rates:[['USD',15750],['EUR',17130],['TRY',309]].map(([code,buy])=>({
+    code,cities:{damascus:{buy,sell:Number(buy)+10}},
+  }))});
+  try {
+    mockUpdateSettings.mockClear();
+    setRateFetchImpl(async()=>({url:'https://sp-today.com/',ok:true,
+      headers:{get:(k:string)=>k==='content-type'?'text/html':null},text:async()=>body}) as unknown as Response);
+    renderToString(<Settings />);
+    expect(press).toBeDefined();
+    await press!();
+    expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
+    const patch=mockUpdateSettings.mock.calls[0][0];
+    mockDb.settings={...mockDb.settings,...patch};
+    const updated=renderToString(<Settings />);
+    for(const price of ['157.5','171.3','3.09']) expect(updated.includes(price)).toBe(true);
+    setRateFetchImpl(async()=>{throw Error('offline');});
+    await press!();
+    expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
+  } finally { mockPanel=undefined; setRateFetchImpl(null); spy.mockRestore(); }
 });

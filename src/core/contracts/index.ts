@@ -136,7 +136,7 @@ export type SettingsSectionDescriptor = {
   label: string;
   order: number;
   featureFlag: string;
-  component: React.ComponentType<{ spaceId: string }>;
+  component: React.ComponentType<{ spaceId: string; requestBackup?: () => void }>;
 };
 
 export type MigrationContext = {

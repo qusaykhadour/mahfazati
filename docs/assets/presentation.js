@@ -26,7 +26,7 @@
     themeButton.setAttribute('aria-label', language() === 'ar' ? 'المظهر الداكن' : 'Dark appearance');
     themeLabel.textContent = language() === 'ar' ? 'داكن' : 'Dark';
     themeButton.title = language() === 'ar' ? 'تبديل المظهر' : 'Toggle appearance';
-    document.querySelector('meta[name="theme-color"]').content = dark ? '#090d16' : '#f6f8f7';
+    document.querySelector('meta[name="theme-color"]').content = dark ? '#0C141F' : '#F5F7F9';
     document.querySelectorAll('[data-theme-image]').forEach(function (image) { image.src = 'assets/banners/' + image.dataset.themeImage + '-' + (dark ? 'dark' : 'light') + '.svg'; });
   }
   function setLanguage(value, persist) {

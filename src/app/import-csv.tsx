@@ -231,7 +231,7 @@ export default function ImportCsvScreen() {
                         </Text>
                       ) : null}
                       {badge ? (
-                        <Text style={{ color: tone, fontSize: 10, fontWeight: '800', ...textStyle }}>{badge}</Text>
+                        <Text style={{ color: tone, fontSize: 11, fontWeight: '800', ...textStyle }}>{badge}</Text>
                       ) : null}
                     </View>
                     {!db.settings.hideAmounts && !item.ok && item.reason ? (
