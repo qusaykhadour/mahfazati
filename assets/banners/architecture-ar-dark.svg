@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" xml:lang="ar" direction="rtl" role="img" aria-labelledby="title desc">
+  <title id="title">طبقات الحماية على الجهاز</title>
+  <desc id="desc">يحمي مخزن مفاتيح أندرويد حلقة المفاتيح التي تُستخدم لتشفير الحقول الحساسة والتحقق من سلامتها. يتفرع من الحلقة مسار مستقل لمفتاح الطوارئ.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#80D6C6"/></marker>
+  </defs>
+  <rect width="1200" height="520" rx="22" fill="#0C141F"/>
+  <g font-family="IBM Plex Sans Arabic, Segoe UI, Tahoma, Arial, sans-serif">
+  <text x="1160" y="42" direction="rtl" text-anchor="start" font-size="16" font-weight="700" fill="#80D6C6">الحبر واليشم · محفظتي ٤.١.١</text>
+  <text x="1160" y="89" direction="rtl" text-anchor="start" font-size="36" font-weight="700" fill="#F0F5F9">طبقات الحماية على الجهاز</text>
+  <text x="1160" y="123" direction="rtl" text-anchor="start" font-size="18" font-weight="400" fill="#ADBDCC">تبقى مفاتيحك وسجلاتك المالية على جهازك دون الحاجة إلى حساب على خادم.</text>
+  <g transform="translate(860 151)">
+    <rect width="300" height="132" rx="16" fill="#142130" stroke="#2C3B4D"/>
+    <text x="278" y="34" direction="rtl" text-anchor="start" font-size="17" font-weight="700" fill="#80D6C6">01 / حماية الجهاز</text>
+    <text x="278" y="74" direction="rtl" text-anchor="start" font-size="23" font-weight="600" fill="#F0F5F9">مخزن مفاتيح أندرويد</text>
+    <text x="278" y="107" direction="rtl" text-anchor="start" font-size="16" font-weight="400" fill="#ADBDCC">يحمي مفاتيح التشفير على الجهاز</text>
+  </g>
+  <g transform="translate(450 151)">
+    <rect width="300" height="132" rx="16" fill="#142130" stroke="#2C3B4D"/>
+    <text x="278" y="34" direction="rtl" text-anchor="start" font-size="17" font-weight="700" fill="#80D6C6">02 / مادة التشفير</text>
+    <text x="278" y="74" direction="rtl" text-anchor="start" font-size="23" font-weight="600" fill="#F0F5F9">حلقة المفاتيح</text>
+    <text x="278" y="107" direction="rtl" text-anchor="start" font-size="16" font-weight="400" fill="#ADBDCC">مفاتيح خاصة بكل مساحة</text>
+  </g>
+  <g transform="translate(40 151)">
+    <rect width="300" height="132" rx="16" fill="#142130" stroke="#2C3B4D"/>
+    <text x="278" y="34" direction="rtl" text-anchor="start" font-size="17" font-weight="700" fill="#80D6C6">03 / البيانات المشفّرة</text>
+    <text x="278" y="74" direction="rtl" text-anchor="start" font-size="23" font-weight="600" fill="#F0F5F9">حقول SQLite مختومة</text>
+    <text x="278" y="107" direction="ltr" text-anchor="end" font-size="16" font-weight="400" fill="#ADBDCC">AES-256-CTR + HMAC-SHA256</text>
+  </g>
+  <g transform="translate(40 323)">
+    <rect width="300" height="132" rx="16" fill="#142130" stroke="#2C3B4D"/>
+    <text x="278" y="34" direction="rtl" text-anchor="start" font-size="17" font-weight="700" fill="#80D6C6">04 / الاسترداد المستقل</text>
+    <text x="278" y="74" direction="rtl" text-anchor="start" font-size="23" font-weight="600" fill="#F0F5F9">مفتاح الطوارئ</text>
+    <text x="278" y="107" direction="rtl" text-anchor="start" font-size="16" font-weight="400" fill="#ADBDCC">تفويض لمرة واحدة برمز الدخول</text>
+  </g>
+  <g stroke="#80D6C6" stroke-width="2" fill="none" marker-end="url(#arrow)">
+    <path d="M860 222H757"/>
+    <path d="M450 222H347"/>
+    <path d="M600 283V345Q600 357 588 357H347" stroke-dasharray="6 5"/>
+  </g>
+  <text x="805" y="205" direction="rtl" text-anchor="middle" font-size="16" font-weight="500" fill="#ADBDCC">يحمي</text>
+  <text x="395" y="205" direction="rtl" text-anchor="middle" font-size="16" font-weight="500" fill="#ADBDCC">تُشفّر</text>
+  <text x="1160" y="354" direction="rtl" text-anchor="start" font-size="22" font-weight="600" fill="#F0F5F9">ما الذي يستعيده مفتاح الطوارئ؟</text>
+  <text x="1160" y="395" direction="rtl" text-anchor="start" font-size="18" font-weight="400" fill="#ADBDCC">يساعدك المفتاح المطبوع على استعادة الوصول إلى مفاتيح التشفير.</text>
+  <text x="1160" y="430" direction="rtl" text-anchor="start" font-size="18" font-weight="400" fill="#ADBDCC">لا يحتوي على سجلاتك المالية، لذا احتفظ أيضًا بنسخة احتياطية مشفّرة.</text>
+  <path d="M40 473H1160" stroke="#2C3B4D"/>
+  <text x="1160" y="502" direction="rtl" text-anchor="start" font-size="14" font-weight="400" fill="#ADBDCC">حقوق النشر © ٢٠٢٦ قصي خضور. جميع الحقوق محفوظة.</text>
+  </g>
+</svg>

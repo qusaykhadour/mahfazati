@@ -13,7 +13,7 @@
 **الحبر واليشم · Ink & Jade**
 Offline-first personal finance for Android · Local AES-256 encryption
 
-**[جرّب محفظتي الآن](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar)　·　[Try the live demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en)**
+**[جرّب محفظتي الآن](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar) · [Try the live demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en)**
 
 تجوّل في محفظة تجريبية قبل التنزيل. لا تحتاج إلى تسجيل أو بيانات مالية حقيقية.
 
@@ -57,17 +57,15 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 ### ما الذي يقدّمه الإصدار 4.1.1؟
 
-| المجال | تجربة الإصدار الحالي | ما يعنيه لك |
+| المجال | ما تغيّر في ٤.١.١ | الأثر |
 |---|---|---|
-| الهوية | الحبر واليشم في الوضعين الفاتح والداكن | أسطح أوضح وتباين وأزرار متناسقة |
-| التنقّل | خمسة تبويبات بأسماء ظاهرة | الوصول المباشر إلى الأقسام اليومية |
-| الليرة السورية الجديدة | قبول أسعار الدولار مقابل الليرة الأقل من 1000، دون تحجيم الأسعار القديمة آلياً | لا تحويل صامت للقيم القديمة؛ يبقى الإدخال اليدوي متاحاً |
-| تحديث الأسعار | قفل محاولة دائم لمدة ٣٠ دقيقة، يُكتب قبل الشبكة | منع الجلب المتكرر مع إبقاء السعر المحفوظ عند الفشل |
-| البحث العربي | تطبيع الحروف والتشكيل والأرقام محلياً | العثور على السجلات باختلاف طريقة الكتابة |
-| الإعدادات | أقسام قابلة للفتح داخل الصفحة | وصول أبسط مع ازدحام أقل |
-| مفتاح الطوارئ | صيغة MFZREC01 وورقة استرداد مع بوابة رمز الدخول | مسار استعادة للمفاتيح؛ يلزم أيضاً وجود البيانات ومواد الاسترداد المناسبة |
-| التابلت، بما فيه Redmi Pad 2 | شريط جانبي ونماذج متجاوبة واتجاهان عربي وإنجليزي | تخطيط مخصص للمساحة المتاحة؛ لا تتضمن هذه الصفحة نتيجة اختبار جهاز جديدة |
-| حذف المساحة | تحديث الحالة ذرياً عند بقاء مساحة أخرى | استمرار العمل دون ظهور ترحيب مؤقت |
+| قفل الجلسة | توحيد القفل لمساحات المستخدم ومسح حالة الفتح عند الانتقال إلى الخلفية | يحمي القفل المفعّل جميع مساحات المستخدم حتى على جهاز بلا بصمة |
+| الاسترجاع | ربط التفويض بالعملية والمساحة بعد التحقق من رمز الدخول | لا يمكن إعادة استخدام التفويض |
+| عزل البيانات | التحقق من ملكية اللقطات وربط البحث والإحصاءات بالمساحة النشطة | تبقى نتائج كل مساحة منفصلة |
+| أسعار الصرف | تصحيح وحدات الليرة السورية والتحقق من مصدر الرد | يبقى آخر سعر صالح متاحًا عند تعذّر التحديث |
+| الحركات المتكررة | حفظ سعر الصرف عند التسجيل وإيقاف قواعد الحساب المحذوف | تحتفظ الحركة بسعرها ولا تُسجّل حركات جديدة على حساب محذوف |
+| الإيصالات | تأجيل حذف الملف حتى انتهاء مهلة التراجع | يعود الإيصال مع الحركة عند التراجع |
+| الواجهة والإقلاع | تحسين محاذاة التبويبات والنصوص العربية وإصلاح ترتيب تحميل وحدات الويب | تظهر التسميات بوضوح وتفتح المعاينة دون خطأ التهيئة |
 
 ### اختر طريقة التجربة
 
@@ -106,9 +104,9 @@ Explore a sample wallet in your browser. No sign-up or installation.
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="Android Keystore protects the KeyRing, which seals fields in Encrypted SQLite; MFZREC01 Recovery is an independent recovery branch, not a copy of the ledger.">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-ar-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-ar-light.svg">
+  <img src="assets/banners/architecture-ar-light.svg" width="100%" alt="طبقات الحماية على الجهاز. يحمي مخزن مفاتيح أندرويد حلقة المفاتيح التي تُشفّر الحقول الحساسة، ويتفرع منها مسار مستقل لمفتاح الطوارئ.">
 </picture>
 
 <div dir="rtl">
@@ -157,17 +155,15 @@ The release also contains the store bundle; it is not a directly installable APK
 
 ### What is in 4.1.1?
 
-| Area | Current experience | Why it matters |
+| Area | What changed in 4.1.1 | Impact |
 |---|---|---|
-| Identity | Ink & Jade in light and dark modes | Consistent surfaces, buttons and navigation |
-| Navigation | Five clearly labelled tabs | Direct access to everyday sections |
-| New Syrian pound | USD/SYP rates below 1000; no automatic rescaling of old rates | No silent conversion of legacy values; manual entry stays available |
-| Rate refresh | A durable 30-minute attempt lock, stored before the network request | Prevents repeated automatic fetches and preserves saved rates on failure |
-| Arabic search | Local normalization of letter forms, diacritics and digits | Find records despite spelling differences |
-| Settings | Inline Accordion sections | Expand settings without leaving the page |
-| Emergency recovery | MFZREC01 format, printed key and PIN-only gate | Recover access to keys; corresponding data and sealed recovery material are also required |
-| Tablets, including Redmi Pad 2 | Navigation rail, responsive forms and RTL/LTR layouts | Uses available space; this page reports no new device test |
-| Space deletion | Atomic state transition when another space remains | No transient onboarding screen |
+| Session lock | One lock covers a user's spaces. Backgrounding clears the unlocked state. | The enabled lock protects every space even without a fingerprint sensor. |
+| Recovery | PIN verification issues a grant for one action in one space. | The grant cannot be reused. |
+| Data isolation | Snapshot access checks ownership. Search and statistics follow the active space. | Each space keeps its own results. |
+| Exchange rates | Corrected Syrian pound units and added response origin checks. | The last valid rates remain available if a refresh fails. |
+| Recurring entries | Each entry captures its exchange rate. Deleting an account stops its rules. | Posted entries retain their rates and deleted accounts receive no new entries. |
+| Receipts | File deletion waits until the undo window closes. | Undo restores the transaction with its receipt. |
+| Interface and startup | Refined tab alignment and Arabic spacing, and fixed web module loading order. | Labels are clearer and the preview starts without the initialization error. |
 
 ### Explore the wallet
 
