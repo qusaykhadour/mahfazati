@@ -61,10 +61,10 @@ export const PRAGMA_SQL = PRAGMA_STATEMENTS.map((statement) => `${statement};`).
 /* ==================== إصدار المخطط ==================== */
 
 /** إصدار مخطط SQLite الحالي — يزيد فقط عند تغيير بنيوي حقيقي */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** اسم الهجرة الأولية المسجّل في `schema_migrations` */
-export const SCHEMA_NAME = 'initial-encrypted-schema';
+export const SCHEMA_NAME = 'linked-transfer-entries';
 
 /* ==================== DDL الكامل ==================== */
 
@@ -421,8 +421,15 @@ interface MigrationRow {
 }
 
 /** بصمة SHA-256 لنص DDL — تُسجَّل مع كل هجرة في `schema_migrations` */
+export const TRANSFER_SCHEMA_SQL = `
+ALTER TABLE transactions ADD COLUMN transfer_group_id TEXT;
+ALTER TABLE transactions ADD COLUMN linked_transfer_role TEXT CHECK(linked_transfer_role IN ('fx-difference','fx-gain','commission'));
+ALTER TABLE transactions ADD COLUMN affects_balance INTEGER CHECK(affects_balance IN (0,1));
+ALTER TABLE transactions ADD COLUMN transfer_fx_enc BLOB;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_transfer_role ON transactions(space_id, transfer_group_id, linked_transfer_role);
+`;
 export function schemaChecksum(): Promise<string> {
-  return sha256Hex(SCHEMA_SQL);
+  return sha256Hex(SCHEMA_SQL+TRANSFER_SCHEMA_SQL);
 }
 
 /** يطبّق كل PRAGMA على المقبض — يجب استدعاؤها بعد كل فتح اتصال */
@@ -445,24 +452,33 @@ export async function ensureSchema(
   await applyPragmas(handle);
   await handle.execAsync(SCHEMA_SQL);
 
-  const checksum = await schemaChecksum();
-  const existing = await handle.getFirstAsync<MigrationRow>(
-    'SELECT version, name, applied_at_ms, checksum FROM schema_migrations WHERE version = ?',
-    [SCHEMA_VERSION]
-  );
-
-  if (existing) {
-    if (String(existing.checksum) !== checksum) {
-      throw new SchemaChecksumMismatchError(SCHEMA_VERSION, checksum, String(existing.checksum));
+  const checksum=await schemaChecksum();
+  const baseChecksum=await sha256Hex(SCHEMA_SQL);
+  const versions=[
+    {version:1,name:'initial-encrypted-schema',checksum:baseChecksum},
+    {version:SCHEMA_VERSION,name:SCHEMA_NAME,checksum},
+  ];
+  let applied=false;
+  await handle.execAsync('BEGIN IMMEDIATE');
+  try {
+    for(const step of versions){
+      const existing=await handle.getFirstAsync<MigrationRow>(
+        'SELECT version, name, applied_at_ms, checksum FROM schema_migrations WHERE version = ?', [step.version]);
+      if(existing){
+        if(existing.checksum!==step.checksum) throw new SchemaChecksumMismatchError(step.version,step.checksum,String(existing.checksum));
+        continue;
+      }
+      if(step.version===2) await handle.execAsync(TRANSFER_SCHEMA_SQL);
+      await handle.runAsync('INSERT INTO schema_migrations (version, name, applied_at_ms, checksum) VALUES (?, ?, ?, ?)',
+        [step.version,step.name,now(),step.checksum]);
+      applied=true;
     }
-    return { version: SCHEMA_VERSION, applied: false, checksum };
+    await handle.execAsync('COMMIT');
+  } catch(error) {
+    await handle.execAsync('ROLLBACK');
+    throw error;
   }
-
-  await handle.runAsync(
-    'INSERT INTO schema_migrations (version, name, applied_at_ms, checksum) VALUES (?, ?, ?, ?)',
-    [SCHEMA_VERSION, SCHEMA_NAME, now(), checksum]
-  );
-  return { version: SCHEMA_VERSION, applied: true, checksum };
+  return {version:SCHEMA_VERSION,applied,checksum};
 }
 
 /** يقرأ إصدار المخطط المسجّل — null إذا لم تُطبَّق أي هجرة بعد */

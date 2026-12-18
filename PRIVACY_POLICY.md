@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 4.2.0 (`versionCode` 22)
+**الإصدار · Version:** 4.2.1 (`versionCode` 23)
 **تاريخ السريان · Effective date:** 2026-12-17
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -687,3 +687,10 @@ This is a **systemic-fixes release**: no new permission, no new network scope, n
 تُجمع السجلات التي يملكها المستخدم نفسه فقط. لا يُحذف الأصل عند الجمع. في معاينة الويب يُخزّن محلياً مُتحقّق مملّح للرمز. تثبيت مفاتيح شهادات الأسعار خاص بأندرويد.
 
 Only records owned by the same user are combined. Source data is retained. The web preview stores a salted PIN verifier locally. Rate certificate pins apply to Android only.
+
+
+## 4.2.1 · تحسينات محلية / Local refinements
+
+يُشتق رمز الدخول على جهازك في مهمة أصلية على أندرويد، وتبقى قيود فرق التصريف والعمولة سجلات محلية ضمن مجموعة التحويل. لا نوع بيانات جديد يُجمع أو يُشارَك، ولا صلاحية جديدة، ولا نطاق شبكة جديد، ولا تغيير في صيغة التخزين.
+
+PIN derivation happens on your device in a native Android task, and FX spread and commission entries remain local records in the transfer group. No new data type is collected or shared, no new permission or network scope is added, and the storage format is unchanged.

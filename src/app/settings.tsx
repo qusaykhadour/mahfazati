@@ -1206,6 +1206,8 @@ export default function SettingsScreen() {
     setPinMsg('');
     setLockPinPending(null);
   };
+  const notifyTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (notifyTimer.current) clearTimeout(notifyTimer.current); }, []);
   const finishPinModal = (mode:'set'|'change'|'remove') => {
     setPinModal('none');
     setPinSet(mode !== 'remove');
@@ -1213,13 +1215,12 @@ export default function SettingsScreen() {
     const pending = lockPinPending;
     setLockPinPending(null);
     const scope = getProfileScope();
-    setSavingLock(true);
-    setTimeout(() => {
-      if (scope !== getProfileScope()) {setSavingLock(false);return;}
-      notifyPinChanged();
-      if (mode === 'set') void saveModes(pending !== 'bio' || pinOn, pending === 'bio' || bioOn);
-      else if (mode === 'remove') void saveModes(false,false);
-      else setSavingLock(false);
+    if (mode === 'set') void saveModes(true, pending === 'bio' || bioOn);
+    else if (mode === 'remove') void saveModes(false,false);
+    if (notifyTimer.current) clearTimeout(notifyTimer.current);
+    notifyTimer.current = setTimeout(() => {
+      notifyTimer.current = null;
+      if (scope === getProfileScope()) notifyPinChanged();
     },300);
   };
   const modeSwitch = (kind:'pin'|'bio',on:boolean,label:string) => (

@@ -1,4 +1,6 @@
+import { isLinkedRole, restoreTransferGroups } from './transfer-group';
 import { bump } from '../core/epoch';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, TxSplit, DB } from './types';
 import { CURRENCY_ORDER, assertMoneyMinor } from './money';
@@ -176,6 +178,9 @@ export function assertDbMoneyMinor(db: DB): void {
     assertMoneyMinor(account.opening, `account.opening:${account.id}`);
   }
   for (const tx of db.txs) {
+    if (tx.transferFx?.commissionMinor !== undefined) {
+      if (assertMoneyMinor(tx.transferFx.commissionMinor,'commission')<0) throw RangeError('negative-commission');
+    }
     assertMoneyMinor(tx.amount, `tx.amount:${tx.id}`);
     if (tx.toAmount !== undefined) assertMoneyMinor(tx.toAmount, `tx.toAmount:${tx.id}`);
     if (tx.splits) {
@@ -353,7 +358,12 @@ function sanitizeTx(raw: unknown): Tx | null {
     if (fx && isValidCurrency(fx.currency) && fx.currency !== tx.currency &&
         Number.isFinite(fx.rate) && fx.rate > 0 && Number.isFinite(fx.referenceRate) && fx.referenceRate >= 0 &&
         Number.isSafeInteger(fx.referenceMinor) && fx.referenceMinor >= 0) {
-      tx.transferFx = { currency:fx.currency, rate:fx.rate, referenceRate:fx.referenceRate,
+      const commission=fx.commissionMinor;
+      if (commission!==undefined && (!Number.isSafeInteger(commission) || commission<0 || commission>MAX_AMOUNT_MINOR))
+        throw Error('invalid-commission');
+      if(fx.referenceMinor>MAX_AMOUNT_MINOR) throw Error('invalid-reference');
+      if(t.transferGroupId===id || commission) tx.transferGroupId=id;
+      tx.transferFx = { ...(commission!==undefined ? {commissionMinor:commission}:{}), currency:fx.currency, rate:fx.rate, referenceRate:fx.referenceRate,
         referenceMinor:fx.referenceMinor, differenceMinor:fx.referenceMinor ? fx.referenceMinor - toAmount : 0 };
     }
   }
@@ -363,6 +373,15 @@ function sanitizeTx(raw: unknown): Tx | null {
   const receipt = sanitizeReceipt(t.receipt);
   if (receipt) tx.receipt = receipt;
   // تقسيم الحركة ينجو من الحفظ/التحميل/الاستيراد — بدونه تفقد التقارير نسب التصنيفات
+  if (kind!=='transfer' && (t.linkedTransferRole!==undefined || t.affectsBalance===false)) {
+    const group=boundedString(t.transferGroupId,1,64);
+    if (!isLinkedRole(t.linkedTransferRole) || !group || group===id || t.affectsBalance!==false) throw Error('invalid-linked-transfer');
+    tx.transferGroupId=group;
+    tx.linkedTransferRole=t.linkedTransferRole;
+    tx.affectsBalance=false;
+    delete tx.receipt;
+    return tx;
+  }
   const splits = sanitizeSplits(t.splits);
   if (splits.length) tx.splits = splits;
   return tx;
@@ -536,9 +555,9 @@ function sanitize(raw: unknown): DB {
       .filter((r): r is RecurringRule => r !== null),
     rateHistory: sanitizeRateHistory(db.rateHistory),
     // لا نقتطع سجل الحركات الصالحة عند التحميل أو الاستعادة أو الاستيراد.
-    txs: (Array.isArray(db.txs) ? db.txs : [])
+    txs: restoreTransferGroups((Array.isArray(db.txs) ? db.txs : [])
       .map(sanitizeTx)
-      .filter((t): t is Tx => t !== null),
+      .filter((t): t is Tx => t !== null)),
     debts: (Array.isArray(db.debts) ? db.debts : [])
       .map(sanitizeDebt)
       .filter((d): d is Debt => d !== null),
@@ -838,14 +857,20 @@ export async function saveDB(db: DB): Promise<void> {
 }
 
 /** فشل النسخة الثانوية يملك تنبيهه المستقل، ولا يعني فشل الكتابة الأساسية. */
+export type AutoSaveError = 'primary-save-failed' | 'web-key-unavailable';
+
 export async function autoSaveDB(db: DB): Promise<
-  { ok: true } | { ok: false; error: 'primary-save-failed' }
+  { ok: true } | { ok: false; error: AutoSaveError }
 > {
   try {
     await saveDB(db);
     return { ok: true };
   } catch (error) {
     // لا تسجّل رسالة النظام أو المكدّس، فقد يتضمنان بيانات من المحفظة.
+    // The persistent web notice owns this state. Logging it as an error also opens Expo's overlay.
+    if (Platform.OS === 'web' && error instanceof Error && error.message.startsWith('crypto-locked:')) {
+      return { ok: false, error: 'web-key-unavailable' };
+    }
     const kind = error instanceof RangeError ? 'RangeError'
       : error instanceof TypeError ? 'TypeError'
       : error instanceof Error ? 'Error' : 'Unknown';

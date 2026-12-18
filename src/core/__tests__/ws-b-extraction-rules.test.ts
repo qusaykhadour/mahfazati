@@ -278,8 +278,8 @@ describe('registration in app.json', () => {
 
     expect(appJson.expo.android.allowBackup).toBe(false);
     // v4.1.1 — الترقيم يتبعه فحص الوثائق (`check:docs` الفحصان ٢ و٣)
-    expect(appJson.expo.version).toBe('4.2.0');
-    expect(appJson.expo.android.versionCode).toBe(22);
+    expect(appJson.expo.version).toBe('4.2.1');
+    expect(appJson.expo.android.versionCode).toBe(23);
   });
 });
 

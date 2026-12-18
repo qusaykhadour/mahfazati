@@ -10,7 +10,10 @@ export default function TxEditScreen() {
   const { db } = useStore();
   const { t } = useI18n();
   const router = useRouter();
-  const tx = db.txs.find((item) => item.id === id);
+  const selected = db.txs.find((item) => item.id === id);
+  const tx = selected?.linkedTransferRole
+    ? db.txs.find(row=>row.kind==='transfer' && row.id===selected.transferGroupId)
+    : selected;
 
   if (!tx) {
     return (

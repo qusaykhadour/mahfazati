@@ -1,4 +1,4 @@
-import * as pinHost from '../lib/pin-crypto';
+import * as pinHost from '../lib/pin-access';
 /**
  * WS-H2 — recovery UI flow integration tests (v3.9.0)
  *
@@ -68,13 +68,15 @@ import { resetSpaceKeysResolver, setSpaceKeysResolver } from '../db/sqlite-crypt
 import {
   __resetPinStateForTests,
   __setPinKdfRoundsForTests,
+} from '../lib/pin-crypto';
+import {
   changePin,
   clearPin,
   hasPinSet,
   setPin,
   validatePinFormat,
   verifyPin,
-} from '../lib/pin-crypto';
+} from '../lib/pin-access';
 
 /* ==================== in-memory SecureStore ==================== */
 
@@ -729,7 +731,7 @@ describe('store hygiene after the WS-H2 wiring', () => {
 });
 
 /* A regression guard: `changePin` still behaves as the frozen module promises. */
-describe('frozen pin-crypto behaviour used by the flow', () => {
+describe('PIN access used by the flow', () => {
   test('changePin needs the current PIN while the recovery door does not', async () => {
     expect(await changePin('0000', NEW_PIN)).toBe(false);
     expect(await verifyPin(CURRENT_PIN)).toBe(true);

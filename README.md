@@ -21,15 +21,15 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 [الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
 
-![Version v4.2.0](https://img.shields.io/badge/Version-v4.2.0-09675E?style=flat-square)
+![Version v4.2.1](https://img.shields.io/badge/Version-v4.2.1-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-1%2C682_passed-09675E?style=flat-square)
-![Build 22](https://img.shields.io/badge/Android-Build_22-103843?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-1%2C694_passed-09675E?style=flat-square)
+![Build 23](https://img.shields.io/badge/Android-Build_23-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB Ready](https://img.shields.io/badge/Android-16KB_Ready-103843?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
 
-[العربية](#arabic) · [English](#english) · [الموقع الرسمي / Website](https://qusaykhadour.github.io/mahfazati/) · [تنزيل / Download](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.0)
+[العربية](#arabic) · [English](#english) · [الموقع الرسمي / Website](https://qusaykhadour.github.io/mahfazati/) · [تنزيل / Download](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.1)
 
 </div>
 
@@ -42,13 +42,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**الإصدار الحالي: 4.2.0 · versionCode 22 — هوية «الحبر واليشم».** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**الإصدار الحالي: 4.2.1 · versionCode 23 — هوية «الحبر واليشم».** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
-[تنزيل حزمة أندرويد ٤.٢.٠](https://github.com/qusaykhadour/mahfazati/releases/download/v4.2.0/mahfazati-4.2.0.apk) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.0)
+[تنزيل حزمة أندرويد ٤.٢.١](https://github.com/qusaykhadour/mahfazati/releases/download/v4.2.1/mahfazati-4.2.1.apk) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.1)
 
-يعمل الرابط المباشر عند نشر ملف `mahfazati-4.2.0.apk` ضمن [إصدارات المشروع](https://github.com/qusaykhadour/mahfazati/releases).
+يعمل الرابط المباشر عند نشر ملف `mahfazati-4.2.1.apk` ضمن [إصدارات المشروع](https://github.com/qusaykhadour/mahfazati/releases).
 
 > **خصوصية التجربة** — استخدم بيانات وهمية فقط. تعود المحفظة التجريبية إلى حالتها الأولى عند إعادة تحميل الصفحة. النسخ والتشفير والبصمة محاكاة للواجهة.
 
@@ -58,9 +58,9 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 حزمة المتجر متاحة في صفحة الإصدار أيضاً، لكنها ليست ملف تثبيت مباشر. تشير شارة **Android 16KB Ready** إلى تهيئة توافق صفحات الذاكرة الموثّقة؛ لا تعني اعتماداً من متجر أو ضماناً لكل جهاز.
 
-### ما الذي يقدّمه الإصدار 4.2.0؟
+### ما الذي يقدّمه الإصدار 4.2.1؟
 
-| المجال | ما تغيّر في ٤.٢.٠ | الأثر |
+| المجال | ما تغيّر في ٤.٢.١ | الأثر |
 |---|---|---|
 | الدفتر | حسابات وحركات المستخدم في عرض واحد | تبقى السجلات السابقة محفوظة دون مبدّل مساحات |
 | الرصيد | اختيار عملتين مختلفتين وتحديث الأسعار من البطاقة | يُحفظ الاختيار دون تغيير عملة الحساب |
@@ -68,6 +68,9 @@ Explore a sample wallet in your browser. No sign-up or installation.
 | القفل | مفتاح للرمز وآخر للبصمة أو الوجه | العودة للرمز عند الإلغاء أو بعد ثلاثة إخفاقات |
 | الحفظ | إزالة اقتطاع السجل عند إعادة التحميل | تنبيه وإعادة محاولة عند تعذّر الحفظ |
 | الاتصال | تثبيت مفاتيح شهادات مصدر الأسعار على أندرويد | لا يتغير آخر سعر صالح عند فشل الاتصال |
+| اشتقاق الرمز | حساب الرمز في مهمة أصلية خارج خيط الواجهة | لا تتجمّد الواجهة أثناء التحقق، ويبقى المحرك المفسح بديلاً عند غياب الوحدة |
+| قيود التحويل | قيدان مستقلان لفرق التصريف والعمولة ضمن مجموعة التحويل | وسم `affectsBalance: false` يمنع الخصم المزدوج ويحفظ اتساق التراجع والدمج |
+| التابلت والواجهة | توسيع الشريط الجانبي الإنجليزي وتنبيه الويب وحصر تظليل بطاقة الحسابات | مساحة أوسع للتسميات، وتنبيه حفظ واضح، وتحديد نظيف داخل حدود البطاقة |
 
 
 ### اختر طريقة التجربة
@@ -80,15 +83,16 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
-### ضوابط الأمان في الإصدار ٤.٢.٠
+### ضوابط الأمان في الإصدار ٤.٢.١
 
-نجح **١٬٦٨٢ اختبارًا** في ٩٤ مجموعة، وتُخطّيت ٤ اختبارات. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل.
+نجح **١٬٦٩٥ اختبارًا** في ٩٧ مجموعة، وتُخطّيت ٤ اختبارات. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل.
 
-| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٢.٠ |
+| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٢.١ |
 |---|---|---|
 | **ضبط الجلسة** | إعادة التحقق بعد مغادرة التطبيق | تُصفّر حالة الفتح عند الانتقال إلى الخلفية إذا كان القفل مفعّلًا. |
 | **عزل المستخدمين** | فحص ملكية البيانات | تُفحص ملكية المساحة قبل قراءة اللقطة أو كتابتها لحساب المستخدم الحالي. |
 | **حماية الاسترجاع** | تفويض لكل عملية حساسة | بعد التحقق من رمز الدخول، يُستهلك التفويض مرة واحدة للعملية والمساحة المحدّدتين. |
+| **اشتقاق الرمز** | إبعاد العمل الحسابي الثقيل عن خيط الواجهة | يُشتق رمز الدخول في مهمة أصلية على أندرويد، ويبقى المحرك المفسح بديلاً عند غياب الوحدة. |
 | **سرّية السجلات** | تشفير الحقول والتحقق من سلامتها | تُحمى الحقول الحساسة بواسطة AES-256-CTR وHMAC-SHA256. يتوقف الحفظ عند فشل التشفير. |
 | **روابط التحديث** | تقييد وجهة التصفح | يُفتح الرابط الآمن ضمن النطاقات المسموحة فقط. عند الرفض يُفتح سجل الإصدارات الرسمي. |
 | **أسعار الصرف** | التحقق من مصدر السعر | يُرفض الرد إذا انتقل إلى نطاق خارجي، ويبقى آخر سعر صالح متاحًا دون اتصال. |
@@ -143,13 +147,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Current release: 4.2.0 · versionCode 22 — the Ink & Jade identity.** [Release notes and historical changelog](CHANGELOG.md).
+**Current release: 4.2.1 · versionCode 23 — the Ink & Jade identity.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
-[Live Interactive Demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en) · [Download the v4.2.0 APK](https://github.com/qusaykhadour/mahfazati/releases/download/v4.2.0/mahfazati-4.2.0.apk) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.0)
+[Live Interactive Demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en) · [Download the v4.2.1 APK](https://github.com/qusaykhadour/mahfazati/releases/download/v4.2.1/mahfazati-4.2.1.apk) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.1)
 
-The direct link works once `mahfazati-4.2.0.apk` is published under [Releases](https://github.com/qusaykhadour/mahfazati/releases).
+The direct link works once `mahfazati-4.2.1.apk` is published under [Releases](https://github.com/qusaykhadour/mahfazati/releases).
 
 > **Demo privacy** — Use fictional data only. Reload to reset the sample wallet. Backups, encryption and biometrics are simulated.
 
@@ -159,9 +163,9 @@ The direct link works once `mahfazati-4.2.0.apk` is published under [Releases](h
 
 The release also contains the store bundle; it is not a directly installable APK. The **Android 16KB Ready** badge describes the documented page-size compatibility configuration, not store certification or a promise for every device.
 
-### What is in 4.2.0?
+### What is in 4.2.1?
 
-| Area | What changed in 4.2.0 | Impact |
+| Area | What changed in 4.2.1 | Impact |
 |---|---|---|
 | Ledger | Accounts and activity in one view per user | Original records are retained |
 | Balance | Two distinct display currencies and an in-card refresh | Saved independently of account currencies |
@@ -169,6 +173,9 @@ The release also contains the store bundle; it is not a directly installable APK
 | Lock | Separate PIN and biometric switches | PIN fallback on cancellation or after three failed prompts |
 | Storage | No history cut-off on reload | Visible save failure with retry |
 | Network | Android certificate key pins for the rate provider | Last valid rates survive connection failures |
+| PIN derivation | Derive the PIN in a native background task | The UI thread stays responsive, with the software engine as fallback |
+| Transfer entries | Separate FX spread and commission entries in one transfer group | `affectsBalance: false` prevents double debits and keeps undo and merge consistent |
+| Tablet & UI | Wider English tablet rail, web alert and contained account-card highlight | More room for labels, a visible save alert and selection clipped to the card |
 
 
 ### Explore the wallet
@@ -183,15 +190,16 @@ The release also contains the store bundle; it is not a directly installable APK
 
 Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
-### Security controls in v4.2.0
+### Security controls in v4.2.1
 
-**1,682 tests passed** across 94 suites, with 4 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints.
+**1,695 tests passed** across 97 suites, with 4 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints.
 
-| Control | Banking practice | Mahfazati v4.2.0 |
+| Control | Banking practice | Mahfazati v4.2.1 |
 |---|---|---|
 | **Session control** | Recheck access after backgrounding | With the lock enabled, backgrounding clears the unlocked state. |
 | **User isolation** | Verify ownership | Snapshot reads and writes check that the current user owns the space. |
 | **Recovery** | Authorize each sensitive action | PIN verification grants one use for a specific action and space. |
+| **PIN derivation** | Keep expensive key derivation off the UI thread | Android derives the PIN in a native task; the software engine remains available. |
 | **Data at rest** | Encrypt and authenticate fields | AES-256-CTR and HMAC-SHA256 protect sensitive fields. An encryption failure blocks the write. |
 | **Update links** | Restrict destinations | Only allowed HTTPS hosts can open. Rejected links lead to the official releases page. |
 | **Exchange rates** | Check the response origin | Responses redirected off the approved origin are rejected. The last valid rates remain available offline. |
@@ -210,7 +218,7 @@ This comparison describes common banking controls. Mahfazati records personal fi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="Local protection layers in v4.2.0 — Android Keystore, KeyRing, encrypted SQLite and an independent MFZREC01 recovery branch.">
+  <img src="assets/banners/architecture-light.svg" width="100%" alt="Local protection layers in v4.2.1 — Android Keystore, KeyRing, encrypted SQLite and an independent MFZREC01 recovery branch.">
 </picture>
 
 ### Everyday use and documentation
@@ -238,6 +246,6 @@ The app, source, documentation and graphics are **Proprietary**. Public readabil
 
 **Copyright © 2026 Qusay Khadour. All Rights Reserved.**
 
-Proprietary · [License](LICENSE) · [Official release](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.0)
+Proprietary · [License](LICENSE) · [Official release](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.1)
 
 </div>

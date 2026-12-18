@@ -1,3 +1,4 @@
+import { linkedCategory } from './transfer-group';
 import type { Account, Budget, Category, Currency, DB, Settings, Tx, TxSplit } from './types';
 import { fromSypMinor, minorAtRate, toSypMinor } from './money';
 
@@ -213,13 +214,14 @@ export function accountName(db: DB, id?: string): string {
 }
 
 export function categoryById(db: DB, id?: string): Category | undefined {
-  return db.categories.find((c) => c.id === id);
+  return linkedCategory(id) ?? db.categories.find((c) => c.id === id);
 }
 
 /** رصيد الحساب: افتتاحي + دخل − مصروف + التحويلات */
 export function accountBalance(db: DB, accountId: string): number {
   let balance = accountById(db, accountId)?.opening ?? 0;
   for (const tx of db.txs) {
+    if (tx.affectsBalance === false) continue;
     if (tx.kind === 'income' && tx.accountId === accountId) balance += tx.amount;
     else if (tx.kind === 'expense' && tx.accountId === accountId) balance -= tx.amount;
     else if (tx.kind === 'transfer') {

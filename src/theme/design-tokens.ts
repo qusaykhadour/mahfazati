@@ -697,7 +697,7 @@ export const layout = {
     railWidth: 216,
     contentMaxWidth: 1016,
   },
-  rail: { collapsedWidth: 80, expandedWidth: 216 },
+  rail: { collapsedWidth: 80, wideLabelWidth: 104, expandedWidth: 216 },
   masterDetail: { minPaneWidth: 320, minDetailWidth: 400, masterWidth: 384, detailWidth: 608, gap: 24, masterRatio: 384 / 992 },
   modal: { phoneMargin: 16, tabletMaxWidth: 540, formMaxWidth: 540 },
   card: { phonePadding: 16, tabletPadding: 20 },
@@ -812,9 +812,9 @@ export function getTypeScale(width: number): typeof typography.phone | typeof ty
 }
 
 /** Split only when the net space holds both panes, their gap, and outer margins. */
-export function isMasterDetailWidth(width: number): boolean {
+export function isMasterDetailWidth(width: number, wideLabels = false): boolean {
   const tokens = getLayoutTokens(width);
-  const available = width - tokens.railWidth - 2 * tokens.margin;
+  const available = width - getRailWidth(width, wideLabels) - 2 * tokens.margin;
   return width >= breakpoints.masterDetailMin && available >= layout.masterDetail.minPaneWidth + layout.masterDetail.minDetailWidth + layout.masterDetail.gap;
 }
 
@@ -824,16 +824,17 @@ export function isTabletWidth(width: number): boolean {
 }
 
 /** Navigation rail: 0 on phones, 80 on tablets, 216 on wide windows. */
-export function getRailWidth(width: number): number {
-  return getLayoutTokens(width).railWidth;
+export function getRailWidth(width: number, wideLabels = false): number {
+  const tokens = getLayoutTokens(width);
+  return wideLabels && tokens === layout.medium ? layout.rail.wideLabelWidth : tokens.railWidth;
 }
 
 /**
  * أقصى عرض للمحتوى حتى لا تتمدّد البطاقات على الشاشات العريضة.
  * 0 تعني "بلا سقف" — تحقّق منها قبل تمريرها إلى maxWidth.
  */
-export function getContentMaxWidth(width: number): number {
-  return isMasterDetailWidth(width) ? layout.expanded.contentMaxWidth : getLayoutTokens(width).contentMaxWidth;
+export function getContentMaxWidth(width: number, wideLabels = false): number {
+  return isMasterDetailWidth(width, wideLabels) ? layout.expanded.contentMaxWidth : getLayoutTokens(width).contentMaxWidth;
 }
 
 /** Calendar targets stay 48dp wide even in a narrow split-screen window. */

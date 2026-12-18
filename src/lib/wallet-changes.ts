@@ -1,11 +1,13 @@
+import { accountMembers } from './transfer-group';
 import type { DB, Tx } from './types';
 import { snapshotRate } from './money';
 
 export function withoutAccount(db: DB, id: string): DB {
+  const related=accountMembers(db.txs,id);
   return {
     ...db,
     accounts: db.accounts.filter(a => a.id !== id),
-    txs: db.txs.filter(t => t.accountId !== id && t.toAccountId !== id),
+    txs: db.txs.filter(t => !related(t)),
     recurring: db.recurring.filter(rule => rule.accountId !== id),
   };
 }

@@ -54,7 +54,8 @@ function RootStack() {
   const { t } = useI18n();
   const backupWarning = React.useSyncExternalStore(subscribeBackupWarning, hasBackupWarning, () => false);
   const theme = useStore().theme;
-  const { db, ready, profileCount, bootReady, ownerId, ledgerBlocked, autoSaveFailed, retryAutoSave } = useStore();
+  const { db, ready, profileCount, bootReady, ownerId, ledgerBlocked, autoSaveError, retryAutoSave } = useStore();
+  const webKeyUnavailable = autoSaveError === 'web-key-unavailable';
   const insets = useSafeAreaInsets();
   React.useLayoutEffect(() => {
     if (!ready || !bootReady) return;
@@ -191,7 +192,7 @@ function RootStack() {
       <ObscuredContent covered={privacyCoverVisible || !!confirmation || topModalLayer !== 'root'}>
       <LockGate>
         {ledgerBlocked && <Text accessibilityRole="alert" style={{padding:16,color:theme.expense,backgroundColor:theme.card}}>{t('wallet.incomplete')}</Text>}
-        {autoSaveFailed && (
+        {autoSaveError && (
           <View style={{ backgroundColor: theme.card, paddingHorizontal: 16, paddingTop: insets.top + 8 }}>
             <Text accessibilityRole="alert" accessibilityLiveRegion="assertive"
               style={{ color: theme.expense, textAlign: isRTL ? 'right' : 'left' }}>
@@ -203,7 +204,7 @@ function RootStack() {
             </Pressable>
           </View>
         )}
-        {!autoSaveFailed && backupWarning && <Text accessibilityRole="alert" style={{padding:16, color:theme.expense, backgroundColor:theme.card, textAlign:'center'}}>{t('backup.internalWarning')}</Text>}
+        {!autoSaveError && backupWarning && <Text accessibilityRole="alert" style={{padding:16, color:theme.expense, backgroundColor:theme.card, textAlign:'center'}}>{t('backup.internalWarning')}</Text>}
         <Stack
             key={getProfileScope() ?? 'local'}
           screenOptions={{

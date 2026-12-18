@@ -1,3 +1,4 @@
+import { transferRows } from '../../lib/transfer-group';
 /**
  * اختبارات الهجرة من JSON المشفّر إلى SQLite v3.5.0 (تشفير حقول + row MAC + تحقق BigInt).
  *
@@ -215,24 +216,25 @@ function makeHarness(count: number): Harness {
 /* ==================== 1) المخطط ==================== */
 
 describe('schema bootstrap', () => {
-  it('records version 1 with a checksum and is idempotent', async () => {
+  it('records both schema versions with checksums and is idempotent', async () => {
     const fake = createFakeSqlite();
     const first = await ensureSchema(fake, { now });
     expect(first.applied).toBe(true);
-    expect(first.version).toBe(1);
+    expect(first.version).toBe(2);
     expect(first.checksum).toMatch(/^[0-9a-f]{64}$/);
 
     const rows = fake.rows<{ version: number; name: string; applied_at_ms: number; checksum: string }>(
       'schema_migrations'
     );
-    expect(rows).toHaveLength(1);
+    expect(rows).toHaveLength(2);
     expect(rows[0].version).toBe(1);
     expect(rows[0].applied_at_ms).toBe(NOW);
-    expect(rows[0].checksum).toBe(first.checksum);
+    expect(rows[0].checksum).toMatch(/^[0-9a-f]{64}$/);
+    expect(rows[1].checksum).toBe(first.checksum);
 
     const second = await ensureSchema(fake, { now });
     expect(second.applied).toBe(false);
-    expect(fake.count('schema_migrations')).toBe(1);
+    expect(fake.count('schema_migrations')).toBe(2);
   });
 
   it('applies WAL/foreign_keys pragmas and the full DDL', async () => {
@@ -884,5 +886,40 @@ describe('repositories behaviour', () => {
     });
     expect(filtered).toHaveLength(1);
     expect(filtered[0].buy).toBe(14_700);
+  });
+});
+
+describe('linked FX transaction storage',()=>{
+  const transfer:Tx={id:'parent',kind:'transfer',currency:'USD',accountId:'from',amount:10000,
+  toAccountId:'to',toAmount:11000,date:'2026-12-10T12:00:00.000Z',
+  transferFx:{rate:111,referenceRate:112,referenceMinor:11200,differenceMinor:200,commissionMinor:100,currency:'SYP'}};
+const accounts:Account[]=[{id:'from',kind:'cash',opening:20000,currency:'USD',name:'A'},
+  {id:'to',kind:'cash',opening:500,currency:'SYP',name:'B'}];
+  test('migration preserves encrypted FX, child ids and both balances',async()=>{
+    const {db,deps,fake}=makeHarness(0);
+    db.accounts=accounts;
+    db.txs=transferRows(transfer);
+    db.recurring=[];
+    expect((await migrateActiveSpaceToSQLiteV35(deps)).status).toBe('migrated');
+    const r=createRepositories(fake,{resolveKeys,now});
+    expect(await r.tx.count(SPACE_ID)).toBe(3);
+    expect((await r.tx.getById(SPACE_ID,'parent'))?.transferFx).toEqual(transfer.transferFx);
+    expect(fake.findRow('transactions','parent')?.transfer_fx_enc).not.toContain('commissionMinor');
+    expect(await r.accounts.recomputeBalanceMinor(SPACE_ID,'from')).toBe(10000n);
+    expect(await r.accounts.recomputeBalanceMinor(SPACE_ID,'to')).toBe(11500n);
+    await r.accounts.removeWithCascade(SPACE_ID,'to');
+    expect(await r.tx.count(SPACE_ID)).toBe(0);
+  });
+  test('parent-only edits and grouped deletes are transactional',async()=>{
+    const db=createFakeSqlite();
+    await ensureSchema(db);
+    const r=createRepositories(db,{resolveKeys,now});
+    for(const a of accounts) await r.accounts.insert(SPACE_ID,a);
+    await r.tx.insert(SPACE_ID,transfer);
+    await expect(r.tx.update(SPACE_ID,'parent:fee',{amount:19})).rejects.toThrow('linked-row-readonly');
+    await r.tx.update(SPACE_ID,'parent',{toAmount:11250});
+    expect(await r.tx.getById(SPACE_ID,'parent:fx')).toMatchObject({kind:'income',amount:150,affectsBalance:false});
+    await r.tx.remove(SPACE_ID,'parent:fee');
+    expect(await r.tx.count(SPACE_ID)).toBe(0);
   });
 });

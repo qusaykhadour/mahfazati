@@ -251,9 +251,9 @@ function TxRow({
           numberOfLines={1}
         >
           {subtitle}
-          {!hidden && tx.note ? ` · ${tx.note}` : ''}
+          {tx.linkedTransferRole ? ' · '+t('tx.linked') : !hidden && tx.note ? ` · ${tx.note}` : ''}
         </Text>
-          {!hidden && tx.transferFx?.differenceMinor ? (
+          {!hidden && !tx.transferGroupId && tx.transferFx?.differenceMinor ? (
             <Text style={{color:theme.muted,fontSize:13,textAlign:align}}>
               {t(tx.transferFx.differenceMinor<0?'tx.fxGain':'tx.fxFee')} · {moneyText(Math.abs(tx.transferFx.differenceMinor),tx.transferFx.currency)}
             </Text>

@@ -1,3 +1,4 @@
+import { pbkdf2Sync } from 'node:crypto';
 /**
  * اختبارات WS-A — مغلّف مفاتيح SQLite بعاملين + آلة حالة الترقية S0..S3
  *
@@ -783,6 +784,14 @@ describe('keySource — العلم يبدّل المسار', () => {
 });
 
 describe('unlockController — تطبيع PIN قبل verifyPin', () => {
+  // Retain the real work factor when legacy records are upgraded inside Jest.
+  beforeEach(() => {
+    setPbkdf2EngineForTests(async (password, salt, rounds, size) =>
+      pbkdf2Sync(Buffer.from(password, 'hex'), Buffer.from(salt, 'hex'), rounds, size, 'sha256').toString('hex')
+    );
+  });
+  afterEach(() => __resetPbkdf2EngineForTests());
+
   test('رمز ASCII وقبوله، ثم الأرقام العربية والفارسية لنفس الرمز', async () => {
     await setPin('123456');
     const unlock = getUnlockController();

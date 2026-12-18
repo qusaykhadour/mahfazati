@@ -1,7 +1,7 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 4.2.0 (`versionCode` 22)
+**Version · الإصدار:** 4.2.1 (`versionCode` 23)
 **Contact · التواصل:** qusay.khadoor@gmail.com
 **Last updated · آخر تحديث:** 2026-12-16
 
@@ -189,8 +189,8 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 4.2.x | Current maintenance line. 4.2.0 is the approved release. |
-| 4.1.x | Previous release line. Upgrade to 4.2.0. |
+| 4.2.x | Current maintenance line. 4.2.1 is the approved release. |
+| 4.1.x | Previous release line. Upgrade to 4.2.1. |
 | 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
 | 3.8.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
 | 3.7.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (PIN-first lock, instant entry, direction contract) |
@@ -306,7 +306,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (4.2.0)
+## 10. Security standard · معيار الأمان (4.2.1)
 
 ### 10.16 v4.1.1 · User lock and cache scope
 
@@ -595,3 +595,10 @@ SQLite مشفّرة** مبنية على **`expo-sqlite` القياسي**. الش
 تُجمع السجلات التي يملكها المستخدم نفسه فقط. لا يُحذف الأصل عند الجمع. في معاينة الويب يُخزّن محلياً مُتحقّق مملّح للرمز. تثبيت مفاتيح شهادات الأسعار خاص بأندرويد.
 
 Only records owned by the same user are combined. Source data is retained. The web preview stores a salted PIN verifier locally. Rate certificate pins apply to Android only.
+
+
+## 4.2.1 · تحسينات الرمز والتحويل / PIN derivation, transfer entries and tablet UI
+
+يُشتق رمز الدخول في مهمة أصلية خارج خيط الواجهة على أندرويد، مع بقاء المحرك المفسح بديلاً عند غياب الوحدة. تُسجَّل قيود فرق التصريف والعمولة في مجموعة التحويل بوسم `affectsBalance: false` فلا تتكرر الخصومة. لا صلاحية جديدة ولا نطاق شبكة جديد ولا تغيير في صيغة التخزين أو مسارات التشفير المجمّدة.
+
+PIN derivation runs in a native background task on Android with the software engine as fallback. FX spread and commission entries in a transfer group carry `affectsBalance: false` to avoid double debits. No new permission, network scope, storage format change or frozen-crypto modification.

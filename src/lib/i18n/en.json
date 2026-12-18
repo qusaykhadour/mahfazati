@@ -1285,6 +1285,7 @@
   "security.pin.newHint": "6 digits",
   "security.pin.newInvalid": "Enter six digits for your new PIN.",
   "security.pin.failed": "Unable to save the PIN. Please try again.",
+  "storage.webKeyUnavailable": "The encryption key is unavailable in this browser. Changes are unsaved. Keep this page open and retry.",
   "storage.saveFailed": "Changes could not be saved to this device. Keep the app open and retry before closing it.",
   "backup.internalWarning": "Data saved, but the internal backup failed. Create a backup in Settings.",
   "lock.repair": "Lock is on without an available unlock method. Set a six-digit PIN, then enter it to unlock.",
@@ -1306,5 +1307,12 @@
   "lock.bioFallback": "A backup PIN is required. Cancel or fail three times to use it.",
   "lock.bioUnsupported": "No enrolled biometrics are available on this device.",
   "lock.timeout": "Operation timed out. Check PIN status before retrying.",
-  "wallet.incomplete": "The ledger could not load fully. Saving is paused to protect the originals. Reopen the app."
+  "wallet.incomplete": "The ledger could not load fully. Saving is paused to protect the originals. Reopen the app.",
+  "tx.fxLoss": "Exchange loss",
+  "tx.commission": "Transfer commission",
+  "tx.commissionHint": "The commission is in the receiving currency. We deduct it from a rate-based quote. A manually entered receipt is already net.",
+  "tx.commissionError": "Enter a non-negative commission using the currency’s precision.",
+  "tx.linked": "Linked to transfer",
+  "tx.deleteGroup": "This deletes the transfer and all linked exchange and commission entries.",
+  "tx.fxPosted": "Net deposit to the receiving account {amt}"
 }

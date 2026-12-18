@@ -1,4 +1,4 @@
-jest.mock('../lib/pin-crypto', () => ({ PIN_MIN_LENGTH:4, PIN_MAX_LENGTH:6, verifyPin:async (pin:string)=>pin==='258046' }));
+jest.mock('../lib/pin-access', () => ({ PIN_MIN_LENGTH:4, PIN_MAX_LENGTH:6, verifyPin:async (pin:string)=>pin==='258046' }));
 const CURRENT_PIN = '258046';
 /**
  * WS-G2 recovery-store tests — v3.9.0

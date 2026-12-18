@@ -81,7 +81,7 @@ function Entry({ tx, inline, onClose }: { tx: Tx; inline: boolean; onClose: () =
       </Card>
       <Btn label={t('tx.editTitle')} icon="pencil" onPress={() => {
         onClose();
-        router.push({ pathname:'/tx-edit', params:{id:tx.id} });
+        router.push({ pathname:'/tx-edit', params:{id:tx.transferGroupId ?? tx.id} });
       }} />
       <Btn label={t('txList.previewEntry')} icon="file-text" variant="soft" onPress={() => setMode('preview')} />
       {tx.receipt && !hidden ? <Btn label={t('receipt.title')} variant="soft" icon="paperclip"
@@ -92,6 +92,7 @@ function Entry({ tx, inline, onClose }: { tx: Tx; inline: boolean; onClose: () =
   if (mode === 'delete') return (
     <KeyboardAwareModal visible presentation="dialog" title={t('tx.delete')} onClose={closeChild}>
       <DetailRow label={kind} value={stamp} />
+          {tx.transferGroupId && <Text style={[textStyle,{color:theme.text}]}>{t('tx.deleteGroup')}</Text>}
       <Btn label={t('tx.confirmDelete')} variant="danger" onPress={() => { removeTx(tx.id); onClose(); }} />
       <Btn label={t('tx.cancel')} variant="soft" onPress={closeChild} />
     </KeyboardAwareModal>

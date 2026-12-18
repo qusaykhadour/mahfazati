@@ -787,7 +787,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     trace('PIN_SUBMIT');
     try {
       const generation = authGeneration.current;
-      const ok = await withTimeout(verifyPin(pin),15000,false);
+      const ok = await verifyPin(pin);
       // خصوصية: يُمسح الرمز من حالة React **فوراً** في نفس دورة التحقق، وقبل أي
       // `await` تالٍ (تصفير العدّاد ثم الفتح): لا يبقى أي رقم مُدخل في `useState`
       // بعد النجاح ولا بين التحقق والفتح.

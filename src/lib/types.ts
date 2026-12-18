@@ -78,7 +78,10 @@ export interface Tx {
   toAccountId?: string;
   /** للتحويل فقط: المبلغ الواصل بأصغر وحدة بعملة الحساب المستقبل */
   toAmount?: number;
-  transferFx?: { currency: Currency; referenceMinor: number; differenceMinor: number; rate: number; referenceRate: number };
+  transferGroupId?: string;
+  linkedTransferRole?: 'fx-difference' | 'fx-gain' | 'commission';
+  affectsBalance?: boolean;
+  transferFx?: { commissionMinor?: number; currency: Currency; referenceMinor: number; differenceMinor: number; rate: number; referenceRate: number };
   categoryId?: string;
   note?: string;
   /** ISO date */

@@ -1,3 +1,4 @@
+import { exchangeDifference } from '../lib/transfer-group';
 import { ChoiceSheet } from './ChoiceSheet';
 import { KeyboardAwareModal } from './KeyboardAwareModal';
 import { AppIcon, resolveAppIconName } from './AppIcon';
@@ -19,7 +20,7 @@ import {
   useTheme,
 } from './ui';
 import { referenceRate, receivedAtRate, transferFx } from '../lib/transfer-fx';
-import { amountToInput, CURRENCIES, moneyText, parseAmount } from '../lib/money';
+import { amountToInput, CURRENCIES, moneyText, parseAmount, normalizeDigits, MAX_AMOUNT_MINOR, minorFactor } from '../lib/money';
 import { newId, useStore } from '../lib/store';
 import { loadReceiptDataUri, removeReceiptFile, saveReceipt } from '../lib/receipts';
 import { singleTxHtml } from '../lib/export';
@@ -107,6 +108,8 @@ export function TxForm({
       ''
   );
   const [toAccountId, setToAccountId] = useState(initial?.toAccountId ?? '');
+  const [commission,setCommission]=useState(()=>initial?.transferFx?.commissionMinor
+    ? amountToInput(initial.transferFx.commissionMinor,initial.transferFx.currency) : '');
   const [rateInput, setRateInput] = useState('');
   const [toAmount, setToAmount] = useState(() => {
     if (initial?.toAmount == null) return '';
@@ -225,13 +228,21 @@ export function TxForm({
   const samePair = initial?.accountId === accountId && initial?.toAccountId === toAccountId;
   const original = samePair ? initial?.transferFx : undefined;
   const reference = original?.referenceRate ?? referenceRate(db.settings, currency, targetCurrency);
-  const autoReceived = currency === targetCurrency ? amountMinor :
-    receivedAtRate(amountMinor, currency, targetCurrency, reference.toFixed(8));
-  const receivedMinor = rateInput ? receivedAtRate(amountMinor, currency, targetCurrency, rateInput)
-    : toAmount ? parseAmount(toAmount, targetCurrency) : autoReceived;
-  const fx = kind !== 'transfer' || !targetAccount ? undefined :
-    original && !rateInput && amountMinor === initial?.amount && receivedMinor === initial.toAmount ? original :
-    transferFx(amountMinor, receivedMinor, currency, targetCurrency, reference, rateInput);
+  const foreign=kind==='transfer' && !!targetAccount && currency!==targetCurrency;
+  const feeText=foreign ? normalizeDigits(commission.replace(',', '.')) : '';
+  const feeValid=!feeText || (/^\d+(?:\.\d+)?$/.test(feeText)
+    && (feeText.split('.')[1]?.length??0)<=CURRENCIES[targetCurrency].decimals
+    && Number(feeText)*minorFactor(targetCurrency)<=MAX_AMOUNT_MINOR);
+  const commissionMinor=feeValid ? parseAmount(feeText,targetCurrency) : 0;
+  const gross=foreign ? receivedAtRate(amountMinor,currency,targetCurrency,rateInput || reference.toFixed(8)) : amountMinor;
+  const receivedMinor=toAmount ? parseAmount(toAmount,targetCurrency) : gross-commissionMinor;
+  const baseFx=!foreign ? undefined :
+    original && !rateInput && amountMinor===initial?.amount && receivedMinor===initial.toAmount
+      && commissionMinor===(original.commissionMinor??0) ? original :
+    transferFx(amountMinor,receivedMinor+commissionMinor,currency,targetCurrency,reference,rateInput);
+  const fx=baseFx && {...baseFx,commissionMinor,
+    differenceMinor:baseFx.referenceMinor>0 ? baseFx.referenceMinor-receivedMinor : 0};
+  const difference=fx ? exchangeDifference(fx) : 0;
 
   const attachReceipt = async () => {
     setReceiptMsg('');
@@ -296,7 +307,11 @@ export function TxForm({
         setError(t('tx.errSameAccount'));
         return;
       }
-      if (receivedMinor <= 0) {
+      if (!feeValid || receivedMinor+commissionMinor>MAX_AMOUNT_MINOR) {
+        setError(t('tx.commissionError'));
+        return;
+      }
+      if (receivedMinor <= 0 || (foreign && !fx?.rate)) {
         setError(t('tx.errInvalidReceived'));
         return;
       }
@@ -488,13 +503,13 @@ export function TxForm({
         ) : null}
 
         <ChoiceSheet title={kind === 'transfer' ? t('tx.fromAccount') : t('tx.account')}
-          options={accountOptions} value={accountId} onChange={value => { setAccountId(value); setRateInput(''); setToAmount(''); }} />
+          options={accountOptions} value={accountId} onChange={value => { setAccountId(value); setCommission(''); setRateInput(''); setToAmount(''); }} />
 
         {kind === 'transfer' ? (
           <>
             <ChoiceSheet title={t('tx.toAccount')} options={accountOptions.filter(item => item.value !== accountId)}
               value={toAccountId} placeholder={t('tx.chooseTarget')}
-              onChange={value => { setToAccountId(value); setRateInput(''); setToAmount(''); }} />
+              onChange={value => { setToAccountId(value); setCommission(''); setRateInput(''); setToAmount(''); }} />
 
             {targetAccount && currency !== targetCurrency ? <>
                 <Text style={[textStyle,{color:theme.muted,fontSize:14}]}>
@@ -509,13 +524,20 @@ export function TxForm({
                 onChangeText={value=>{setToAmount(value);setRateInput('');}}
                 placeholder={receivedMinor>0 ? amountToInput(receivedMinor,targetCurrency) : '0'}
                 keyboardType="decimal-pad" />
-              {fx && fx.referenceMinor>0 && !db.settings.hideAmounts ?
+              {foreign && <>
+                <Field label={t('tx.commission')+' · '+targetCurrency} value={commission} onChangeText={setCommission}
+                  keyboardType="decimal-pad" placeholder="0" />
+                <Text style={[textStyle,{color:feeValid?theme.muted:theme.expense,fontSize:13}]}>
+                  {t(feeValid?'tx.commissionHint':'tx.commissionError')}
+                </Text>
+              </>}
+              {difference!==0 && !db.settings.hideAmounts ?
                 <Text style={[textStyle,{color:theme.text,fontSize:14}]}>
-                  {t(fx.differenceMinor<0?'tx.fxGain':'tx.fxFee')} · {moneyText(Math.abs(fx.differenceMinor),targetCurrency)}
+                  {t(difference<0?'tx.fxGain':'tx.fxLoss')} · {moneyText(Math.abs(difference),targetCurrency)}
                 </Text> : null}
             <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
               {targetAccount && !db.settings.hideAmounts
-                ? t('tx.receivedNote', { amt: moneyText(receivedMinor, targetCurrency) })
+                ? t('tx.fxPosted', { amt: moneyText(receivedMinor, targetCurrency) })
                 : t('tx.chooseTarget')}
             </Text>
           </>
@@ -739,6 +761,7 @@ export function TxForm({
         confirmDelete ? (
           <KeyboardAwareModal visible presentation="dialog" title={t('tx.delete')} onClose={() => setConfirmDelete(false)}>
             <Text style={[textStyle,{color:theme.muted}]}>{new Date(initial.date).toLocaleDateString(locale)}</Text>
+              {initial.transferGroupId && <Text style={[textStyle,{color:theme.text}]}>{t('tx.deleteGroup')}</Text>}
             <View style={{ ...rowStyle, gap: 8 }}>
             <Btn
               label={t("tx.confirmDelete")}

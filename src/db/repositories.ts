@@ -1,3 +1,4 @@
+import { transferRows, isLinkedRole } from '../lib/transfer-group';
 /**
  * مستودعات v3.5.0 فوق `SqliteHandle` (docs/08 §4, §11).
  *
@@ -89,7 +90,7 @@ export interface TxFilter {
 export interface TransactionRepository {
   getById(spaceId: SpaceId, id: string): Promise<Tx | null>;
   list(filter: TxFilter): Promise<Page<Tx>>;
-  insert(spaceId: SpaceId, tx: Tx): Promise<void>;
+  insert(spaceId: SpaceId, tx: Tx, importedChildren?: Tx[]): Promise<void>;
   update(spaceId: SpaceId, id: string, patch: Partial<Tx>): Promise<void>;
   remove(spaceId: SpaceId, id: string): Promise<void>;
 
@@ -234,6 +235,7 @@ const TX_COLUMNS = [
   'receipt_mime',
   'receipt_bytes',
   'splits_enc',
+  'transfer_group_id', 'linked_transfer_role', 'affects_balance', 'transfer_fx_enc',
   'created_at_ms',
   'updated_at_ms',
   'row_mac',
@@ -655,6 +657,17 @@ class WhereSet {
 
 /* ==================== Repository: الحركات ==================== */
 
+// Bind the extension to the authenticated v1 tuple without changing old MACs.
+function macTransaction(row:Record<string,unknown>) {
+  const extra=[row.transfer_group_id,row.linked_transfer_role,row.affects_balance,row.transfer_fx_enc];
+  if(extra.every(x=>x==null)) return row;
+  return {...row,splits_enc:JSON.stringify(['transfer-v2',row.splits_enc??null,...extra])};
+}
+async function deleteTxRow(db:SqliteHandle,spaceId:string,id:string) {
+  await db.runAsync('DELETE FROM transaction_splits WHERE space_id = ? AND tx_id = ?',[spaceId,id]);
+  await db.runAsync('DELETE FROM transactions WHERE space_id = ? AND id = ?',[spaceId,id]);
+}
+
 class SQLiteTransactionRepository implements TransactionRepository {
   private readonly db: SqliteHandle;
   private readonly resolveKeys: SpaceKeysResolver;
@@ -784,7 +797,7 @@ class SQLiteTransactionRepository implements TransactionRepository {
       to_account_id: kind === 'transfer' && tx.toAccountId ? tx.toAccountId : null,
       to_amount_enc: toAmountEnc,
       to_amount_sort_minor: toAmountMinor,
-      category_id: tx.categoryId ?? null,
+      category_id: tx.linkedTransferRole ? null : tx.categoryId ?? null,
       note_enc: noteEnc,
       note_norm: normalizeSearch(note),
       occurred_at_ms: parts.occurredAtMs,
@@ -798,10 +811,16 @@ class SQLiteTransactionRepository implements TransactionRepository {
       receipt_mime: receiptMime,
       receipt_bytes: receiptBytes,
       splits_enc: splitsEnc,
+      transfer_group_id: tx.transferGroupId ?? null,
+      linked_transfer_role: tx.linkedTransferRole ?? null,
+      affects_balance: tx.affectsBalance===false ? 0 : null,
+      transfer_fx_enc: tx.transferFx ? await encryptField(keys,tx.transferFx,{
+        table:'transactions',column:'transfer_fx_enc',rowId:id,
+      }) : null,
       created_at_ms: createdAtMs,
       updated_at_ms: timestamp,
     };
-    row.row_mac = await computeRowMac(keys, 'transactions', row);
+    row.row_mac = await computeRowMac(keys, 'transactions', macTransaction(row));
     return row;
   }
 
@@ -812,7 +831,7 @@ class SQLiteTransactionRepository implements TransactionRepository {
     row: Record<string, unknown>
   ): Promise<Tx> {
     // 1) بصمة الصف أولاً — تكشف تعديل أعمدة الفرز/الفهرسة
-    await assertRowMac(keys, 'transactions', row);
+    await assertRowMac(keys, 'transactions', macTransaction(row));
 
     const id = assertRowId(str(row, 'id'), 'tx.id');
     const spaceId = assertRowId(str(row, 'space_id'), 'tx.space_id');
@@ -848,6 +867,19 @@ class SQLiteTransactionRepository implements TransactionRepository {
       date: isoFromMs(occurredAtMs),
     };
 
+    const group=str(row,'transfer_group_id');
+    if(group) tx.transferGroupId=group;
+    const role=str(row,'linked_transfer_role');
+    if(isLinkedRole(role)){
+      if(!group || row.affects_balance!==0 || group===id) throw Error('linked-row-invalid');
+      tx.linkedTransferRole=role;
+      tx.affectsBalance=false;
+      tx.categoryId='transfer:'+role;
+    }
+    const fx=str(row,'transfer_fx_enc');
+    if(fx) tx.transferFx=await decryptField<NonNullable<Tx['transferFx']>>(keys,fx,{
+      table:'transactions',column:'transfer_fx_enc',rowId:id,
+    });
     const toAccountId = str(row, 'to_account_id');
     if (toAccountId) tx.toAccountId = toAccountId;
 
@@ -1052,61 +1084,63 @@ class SQLiteTransactionRepository implements TransactionRepository {
     return { items, nextCursor };
   }
 
-  async insert(spaceId: SpaceId, tx: Tx): Promise<void> {
-    const keys = await this.keys(spaceId);
-    const row = await this.buildRow(keys, spaceId, tx, this.now());
-    await withTransaction(this.db, async (db) => {
-      await db.runAsync(insertSql('transactions', TX_COLUMNS), toValues(TX_COLUMNS, row));
-      if (tx.splits && tx.splits.length) {
-        await this.writeSplits(db, keys, spaceId, tx.id, tx.splits);
-      }
+  private async insertOne(db:SqliteHandle,keys:SpaceCryptoKeys,spaceId:string,tx:Tx) {
+    const row=await this.buildRow(keys,spaceId,tx,this.now());
+    await db.runAsync(insertSql('transactions', TX_COLUMNS),toValues(TX_COLUMNS,row));
+    if(tx.splits?.length) await this.writeSplits(db,keys,spaceId,tx.id,tx.splits);
+  }
+
+  async insert(spaceId: SpaceId, tx: Tx, importedChildren?:Tx[]): Promise<void> {
+    if(tx.linkedTransferRole || tx.affectsBalance===false) throw Error('linked-row-readonly');
+    const keys=await this.keys(spaceId);
+    // Historical ungrouped transfers retain their exact row count during migration.
+    const rows=importedChildren && !tx.transferGroupId ? [tx] : transferRows(tx,undefined,importedChildren);
+    await withTransaction(this.db,async db=>{
+      for(const row of rows) await this.insertOne(db,keys,spaceId,row);
     });
   }
 
   async update(spaceId: SpaceId, id: string, patch: Partial<Tx>): Promise<void> {
-    const keys = await this.keys(spaceId);
-    const existing = await this.db.getFirstAsync<Record<string, unknown>>(
-      'SELECT * FROM transactions WHERE space_id = ? AND id = ?',
-      [spaceId, id]
-    );
-    if (!existing) throw new RepositoryNotFoundError('transactions', id);
-    const current = await this.rowToTx(keys, existing);
-    const merged = mergePatch(current, { ...patch, id: current.id });
-    const createdAt = num(existing, 'created_at_ms') ?? this.now();
-    const row = await this.buildRow(keys, spaceId, merged, createdAt);
-    await withTransaction(this.db, async (db) => {
-      await db.runAsync(
-        updateSql(
-          'transactions',
-          TX_COLUMNS,
-          ['id', 'space_id', 'created_at_ms'],
-          ['id', 'space_id']
-        ),
-        updateValues(
-          TX_COLUMNS,
-          ['id', 'space_id', 'created_at_ms'],
-          row,
-          [id, spaceId]
-        )
-      );
-      if (merged.splits && merged.splits.length) {
-        await this.writeSplits(db, keys, spaceId, id, merged.splits);
-      } else {
-        await db.runAsync('DELETE FROM transaction_splits WHERE space_id = ? AND tx_id = ?', [
-          spaceId,
-          id,
-        ]);
+    const keys=await this.keys(spaceId);
+    await withTransaction(this.db,async db=>{
+      const existing=await db.getFirstAsync<Row>('SELECT * FROM transactions WHERE space_id = ? AND id = ?',[spaceId,id]);
+      if(!existing) throw new RepositoryNotFoundError('transactions',id);
+      const current=await this.rowToTx(keys,existing);
+      if(current.linkedTransferRole) throw Error('linked-row-readonly');
+      const merged={...current,...patch,id};
+      if((merged.currency!==current.currency || merged.toAccountId!==current.toAccountId) && !patch.transferFx) delete merged.transferFx;
+      const previous:Tx[]=[];
+      if(current.transferGroupId) {
+        const members=await db.getAllAsync<Row>('SELECT * FROM transactions WHERE space_id = ? AND transfer_group_id = ?',[spaceId,id]);
+        for(const member of members) if(member.id!==id){
+          const child=await this.rowToTx(keys,member);
+          previous.push(child);
+          await deleteTxRow(db,spaceId,child.id);
+        }
       }
+      const [parent,...children]=transferRows(merged,undefined,previous);
+      const row=await this.buildRow(keys,spaceId,parent,num(existing,'created_at_ms')??this.now());
+      const excluded=['id','space_id','created_at_ms'];
+      await db.runAsync(updateSql('transactions',TX_COLUMNS,excluded,['id','space_id']),
+        updateValues(TX_COLUMNS,excluded,row,[id,spaceId]));
+      if(parent.splits?.length) await this.writeSplits(db,keys,spaceId,id,parent.splits);
+      else await db.runAsync('DELETE FROM transaction_splits WHERE space_id = ? AND tx_id = ?',[spaceId,id]);
+      for(const child of children) await this.insertOne(db,keys,spaceId,child);
     });
   }
 
   async remove(spaceId: SpaceId, id: string): Promise<void> {
-    await withTransaction(this.db, async (db) => {
-      await db.runAsync('DELETE FROM transaction_splits WHERE space_id = ? AND tx_id = ?', [
-        spaceId,
-        id,
-      ]);
-      await db.runAsync('DELETE FROM transactions WHERE space_id = ? AND id = ?', [spaceId, id]);
+    const keys=await this.keys(spaceId);
+    await withTransaction(this.db,async db=>{
+      const row=await db.getFirstAsync<Row>('SELECT * FROM transactions WHERE space_id = ? AND id = ?',[spaceId,id]);
+      if(!row) return;
+      await assertRowMac(keys,'transactions',macTransaction(row));
+      if(!row.transfer_group_id) return deleteTxRow(db,spaceId,id);
+      const members=await db.getAllAsync<Row>('SELECT * FROM transactions WHERE space_id = ? AND transfer_group_id = ?',[spaceId,row.transfer_group_id]);
+      for(const member of members){
+        await assertRowMac(keys,'transactions',macTransaction(member));
+        await deleteTxRow(db,spaceId,String(member.id));
+      }
     });
   }
 
@@ -1292,43 +1326,42 @@ class SQLiteAccountRepository implements AccountRepository {
    * تُحذف أجزاء التقسيم أولاً ثم الحركات ثم الحساب داخل معاملة واحدة.
    */
   async removeWithCascade(spaceId: SpaceId, id: string): Promise<void> {
-    await withTransaction(this.db, async (db) => {
-      const rows = await db.getAllAsync<Record<string, unknown>>(
-        'SELECT id FROM transactions WHERE space_id = ? AND (account_id = ? OR to_account_id = ?)',
-        [spaceId, id, id]
-      );
-      for (const row of rows) {
-        const txId = str(row, 'id');
-        if (!txId) continue;
-        await db.runAsync('DELETE FROM transaction_splits WHERE space_id = ? AND tx_id = ?', [
-          spaceId,
-          txId,
-        ]);
-        await db.runAsync('DELETE FROM transactions WHERE space_id = ? AND id = ?', [
-          spaceId,
-          txId,
-        ]);
+    const keys=await this.keys(spaceId);
+    await withTransaction(this.db, async db=>{
+      const rows=await db.getAllAsync<Row>(
+        'SELECT * FROM transactions WHERE space_id = ? AND (account_id = ? OR to_account_id = ?)',[spaceId,id,id]);
+      const ids=new Set<string>();
+      for(const row of rows){
+        await assertRowMac(keys,'transactions',macTransaction(row));
+        ids.add(String(row.id));
+        if(row.kind==='transfer' && row.transfer_group_id){
+          const group=await db.getAllAsync<Row>('SELECT * FROM transactions WHERE space_id = ? AND transfer_group_id = ?',[spaceId,row.transfer_group_id]);
+          for(const child of group){
+            await assertRowMac(keys,'transactions',macTransaction(child));
+            ids.add(String(child.id));
+          }
+        }
       }
-      await db.runAsync('DELETE FROM accounts WHERE space_id = ? AND id = ?', [spaceId, id]);
+      for(const txId of ids) await deleteTxRow(db,spaceId,txId);
+      await db.runAsync('DELETE FROM accounts WHERE space_id = ? AND id = ?', [spaceId,id]);
     });
   }
 
-  /**
-   * رصيد الحساب بـBigInt: افتتاحي + دخل − مصروف − تحويل صادر + تحويل وارد.
-   * لا يُستخدم أي `number` في الجمع.
-   */
   async recomputeBalanceMinor(spaceId: SpaceId, accountId: string): Promise<bigint> {
     const account = await this.getById(spaceId, accountId);
     if (!account) throw new RepositoryNotFoundError('accounts', accountId);
     let balance = BigInt(assertNonNegativeMinor(account.opening, 'account.opening'));
 
     const rows = await this.db.getAllAsync<Record<string, unknown>>(
-      `SELECT kind, amount_sort_minor, to_amount_sort_minor, currency, account_id, to_account_id
+      `SELECT *
        FROM transactions WHERE space_id = ? AND (account_id = ? OR to_account_id = ?)`,
       [spaceId, accountId, accountId]
     );
 
+    const keys=await this.keys(spaceId);
     for (const row of rows) {
+      await assertRowMac(keys,'transactions',macTransaction(row));
+      if(row.affects_balance===0) continue;
       const kind = str(row, 'kind');
       const currency = row.currency;
       const amount = num(row, 'amount_sort_minor') ?? 0;

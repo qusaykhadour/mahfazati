@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.2.1] — 2026-12-18 · versionCode 23 · تحسينات الرمز والتحويل والتابلت
+
+- v4.2.1 · versionCode 23 · 1,695 tests passed · 4 skipped · 97 suites passed.
+
+- اشتقاق رمز الدخول في مهمة أصلية خارج خيط الواجهة على أندرويد، مع الإبقاء على المحرك المفسح بديلاً عند غياب الوحدة.
+- قيود مستقلة لفرق التصريف والعمولة ضمن مجموعة التحويل بوسم `affectsBalance: false`، مع دعم التراجع والدمج دون خصم مزدوج.
+- توسيع شريط التابلت الإنجليزي، وإضافة تنبيه الويب، وحصر تظليل صف الحساب المحدد داخل بطاقة الحسابات.
+- PIN derivation runs in a native background task on Android, with the software engine as fallback.
+- Separate FX spread and commission entries in one transfer group carry `affectsBalance: false`; undo and merge stay consistent without double debits.
+- Wider English tablet rail, web alert and account-card highlight contained within the rounded list card.
+
 ## [4.2.0] — 2026-12-18 · versionCode 22 · الدفتر الموحّد
 
 - v4.2.0 · versionCode 22 · 1,682 tests passed · 4 skipped · 94 suites passed.

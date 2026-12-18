@@ -216,7 +216,7 @@ describe('٧) صفّ قفل التطبيق يعرض الحالة الفعلية'
 
   it('حفظ رمز PIN يُفعّل القفل (رمز PIN هو قفل)', () => {
     const block = settings.slice(settings.indexOf('const finishPinModal'), settings.indexOf('const finishPinModal') + 1_600);
-    expect(block).toContain("saveModes(pending !== 'bio' || pinOn, pending === 'bio' || bioOn)");
+    expect(block).toContain("saveModes(true, pending === 'bio' || bioOn)");
     expect(settings).toContain('await updateSettingsNow({lockEnabled:pin || bio,pinLockEnabled:pin,biometricEnabled:bio})');
     expect(readSource('src/lib/store.tsx')).toContain('next.lockEnabled === true && !(await hasPinSet())');
     expect(block).toContain('setLockPinPending(null)');

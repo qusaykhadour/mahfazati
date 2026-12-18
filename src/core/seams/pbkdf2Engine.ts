@@ -133,7 +133,7 @@ const scratchH = new Uint32Array(8);
 const scratchW = new Uint32Array(64);
 
 /** SHA-256 كامل لرسالة خام — نفس مخرجات `sha256Reference` بايت-ببايت */
-function sha256Bytes(msg: Uint8Array): Uint8Array {
+export function sha256Bytes(msg: Uint8Array): Uint8Array {
   const msgLen = msg.length;
   // نفس صيغة التوسيط في sha256Reference حرفياً
   const padLen = (56 - ((msgLen + 1) % 64) + 64) % 64;

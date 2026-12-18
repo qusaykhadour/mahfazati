@@ -32,12 +32,10 @@ import { useI18n } from '../lib/i18n';
 import { useCloseOnAppStateLoss } from '../lib/app-state-close';
 import {
   PIN_MAX_LENGTH,
-  boundedPinTask,
   changePin,
-  clearPin,
+  removeVerifiedPin,
   setPin,
   validatePinFormat,
-  verifyPin,
 } from '../lib/pin-access';
 import { NEW_PIN_MIN_LENGTH, normalizeDigits } from '../security/pin/normalizePin';
 import { borderWidth, radius, spacing, touch } from '../theme/design-tokens';
@@ -122,33 +120,32 @@ export function PINSetupModal({
     }
     busyRef.current = true;
     setBusy(true);
-    Keyboard.dismiss();
     try {
-      await new Promise<void>(resolve => setTimeout(resolve, 16));
+      Keyboard.dismiss();
       if (mode === 'set') {
-        await boundedPinTask(setPin(next));
+        await setPin(next);
       } else if (mode === 'change') {
-        const ok = await boundedPinTask(changePin(current, next),30000);
+        const ok = await changePin(current, next);
         if (!ok) {
           setMessage(t('security.pin.wrong'));
           return;
         }
       } else {
-        const ok = await boundedPinTask(verifyPin(current));
+        const ok = await removeVerifiedPin(current);
         if (!ok) {
           setMessage(t('security.pin.wrong'));
           return;
         }
-        await boundedPinTask(clearPin());
       }
       resetFields();
+      busyRef.current = false;
+      setBusy(false);
       onDone(mode);
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       setMessage(code === 'pin-timeout' ? t('lock.timeout') : code === 'pin-exists' ? t('security.pin.wrong') : t('security.pin.failed'));
     } finally {
-      busyRef.current = false;
-      setBusy(false);
+      if (busyRef.current) { busyRef.current = false; setBusy(false); }
     }
   }, [confirm, current, mode, next, onDone, resetFields, t]);
 

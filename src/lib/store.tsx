@@ -1,3 +1,4 @@
+import { accountMembers, groupKey, putMovement } from './transfer-group';
 import { hasPinSet } from './pin-access';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useColorScheme } from 'react-native';
@@ -25,7 +26,7 @@ import { clearCryptState } from './crypt';
 import { clearAllReceipts, removeReceiptFile } from './receipts';
 import { cancelPlannedNotifications } from './notifications';
 import { hydrateLock, saveUserLock } from './user-lock';
-import { autoSaveDB, getProfileScope } from './storage';
+import { autoSaveDB, getProfileScope, type AutoSaveError } from './storage';
 import { restoreRows, runRule, withoutAccount } from './wallet-changes';
 import { pushUndo, dismiss as dismissUndo } from '../context/UndoContext';
 
@@ -37,7 +38,7 @@ interface StoreValue {
   db: DB;
   ready: boolean;
   ledgerBlocked: boolean;
-  autoSaveFailed: boolean;
+  autoSaveError?: AutoSaveError;
   retryAutoSave: () => void;
   /**
    * 🚪 v4.0.0 / Phase 4B-8 — هل استقرّت الحالة بعد آخر تحميل/تبديل مساحة؟
@@ -125,7 +126,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const writableRef = useRef(true);
   const switchingProfileRef = useRef(false);
   const [ledgerBlocked, setLedgerBlocked] = useState(false);
-  const [failedScope, setFailedScope] = useState<string | null | undefined>(undefined);
+  const [saveFailure, setSaveFailure] = useState<{ scope: string | null; error: AutoSaveError }>();
   const [retry, setRetry] = useState(0);
   const pendingSave = useRef<Promise<void>>(Promise.resolve());
 
@@ -171,7 +172,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!current || getProfileScope() !== scope || !writableRef.current) return;
       const result = await autoSaveDB(db);
       if (current && getProfileScope() === scope) {
-        setFailedScope(result.ok ? undefined : scope);
+        setSaveFailure(previous => {
+          if (result.ok) return undefined;
+          if (previous?.scope === scope && previous.error === result.error) return previous;
+          return { scope, error: result.error };
+        });
       }
     });
     return () => { current = false; };
@@ -312,9 +317,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       db,
       ready,
       ledgerBlocked,
-      autoSaveFailed: failedScope === ownerScope,
+      autoSaveError: saveFailure?.scope === ownerScope ? saveFailure.error : undefined,
       retryAutoSave: () => {
-        if (inScope() && writableRef.current && failedScope === ownerScope) {
+        if (inScope() && writableRef.current && saveFailure?.scope === ownerScope) {
           setRetry((attempt) => attempt + 1);
         }
       },
@@ -345,7 +350,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const snapshot = input.appliedRate ?? snapshotRate(current.settings, input.currency);
           if (snapshot) tx.appliedRate = snapshot;
           else delete tx.appliedRate;
-          return { ...current, txs: [tx, ...current.txs] };
+          return { ...current, txs: putMovement(current.txs,tx,current.settings,true) };
         });
         return id;
       },
@@ -358,10 +363,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             assertMoneyMinor(split.amount, `tx.split.amount:${id}:${split.id}`);
           }
         }
-        patch((current) => ({
-          ...current,
-          txs: current.txs.map((tx) => {
-            if (tx.id !== id) return tx;
+        patch((current) => {
+            const tx=current.txs.find(row=>row.id===id);
+            if(!tx || tx.linkedTransferRole) return current;
             const merged: Tx = { ...tx, ...next };
             // تغيير العملة يبطل اللقطة القديمة — نلتقط سعراً جديداً
             if (next.currency && next.currency !== tx.currency) {
@@ -369,20 +373,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               if (snapshot) merged.appliedRate = snapshot;
               else delete merged.appliedRate;
             }
-            return merged;
-          }),
-        }));
+            if ((next.toAccountId && next.toAccountId!==tx.toAccountId || next.currency && next.currency!==tx.currency) && !next.transferFx) delete merged.transferFx;
+            return {...current,txs:putMovement(current.txs,merged,current.settings)};
+        });
       },
       removeTx: (id) => {
-        const victim = db.txs.find((tx) => tx.id === id);
+        const parent = db.txs.find(row=>row.id===id)?.transferGroupId ?? id;
+        const victim = db.txs.find((tx) => tx.id === parent);
         if (!victim || !inScope()) return;
         pushUndo({
           label: victim.note ?? victim.kind,
           onFinalize: () => { if (victim.receipt) void removeReceiptFile(victim.receipt, ownerScope); },
           restore: () => patch(current => ({...current,
-            txs:restoreRows(current.txs,db.txs,row => row.id === id)})),
+            txs:restoreRows(current.txs,db.txs,row => groupKey(row) === parent)})),
         });
-        patch((current) => ({ ...current, txs: current.txs.filter((tx) => tx.id !== id) }));
+        patch((current) => ({ ...current, txs: current.txs.filter((tx) => groupKey(tx) !== parent) }));
       },
 
       addAccount: (input) =>
@@ -398,7 +403,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       removeAccount: (id) => {
         const account = db.accounts.find(a => a.id === id);
         if (!account || !inScope()) return;
-        const related = (tx: Tx) => tx.accountId === id || tx.toAccountId === id;
+        const related = accountMembers(db.txs,id);
         pushUndo({
           label: account.name,
           onFinalize: () => {
@@ -594,7 +599,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       exportText: () => JSON.stringify(db, null, 2),
     };
-  }, [db, ready, bootReady, systemScheme, ownerId, failedScope, ledgerBlocked]);
+  }, [db, ready, bootReady, systemScheme, ownerId, saveFailure, ledgerBlocked]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

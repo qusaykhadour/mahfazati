@@ -1,3 +1,4 @@
+import { nativePin } from './pin-derivation';
 import { Platform } from 'react-native';
 import * as native from './pin-crypto';
 export {
@@ -47,10 +48,10 @@ export async function hasPinSet() {
   if (window.localStorage.getItem(key) !== null) return true;
   return native.hasPinSet().catch(()=>false);
 }
-export async function verifyPin(pin:string) {
-  if (!browser) return native.verifyPin(pin);
+async function checkPin(pin:string) {
+  if (!browser) return nativePin('verify',pin);
   const stored = window.localStorage.getItem(key);
-  if (stored === null) return native.verifyPin(pin);
+  if (stored === null) return (await native.hasPinSet()) && nativePin('verify',pin);
   if (!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(stored)) return false;
   const [salt,expected] = stored.split(':');
   const actual = await derive(pin,salt);
@@ -58,20 +59,38 @@ export async function verifyPin(pin:string) {
   for(let i=0;i<expected.length;i++) diff |= expected.charCodeAt(i) ^ actual.charCodeAt(i);
   return diff === 0 && window.localStorage.getItem(key) === stored;
 }
-export async function setPin(pin:string) {
-  if (!browser) return native.setPin(pin);
+async function createPin(pin:string) {
+  if (!browser) { await nativePin('set',pin); return; }
   if (await hasPinSet()) throw Error('pin-exists');
   await writeWeb(pin,null);
 }
-export async function changePin(current:string,next:string) {
-  if (!browser) return native.changePin(current,next);
+async function rotatePin(current:string,next:string) {
+  if (!browser) return nativePin('change',current,next);
   const stored = window.localStorage.getItem(key);
-  if (stored === null) return native.changePin(current,next);
-  if (!await verifyPin(current)) return false;
+  if (stored === null) return (await native.hasPinSet()) && nativePin('change',current,next);
+  if (!await checkPin(current)) return false;
   await writeWeb(next,stored);
   return true;
 }
-export async function clearPin() {
+async function removePin() {
   if (!browser || window.localStorage.getItem(key)===null) return native.clearPin();
   window.localStorage.removeItem(key);
 }
+
+// A write cannot be cancelled once SecureStore has accepted it. Hold the lock
+// through read-back instead of reporting a false timeout and racing a retry.
+let busy = false;
+async function exclusive<T>(task:()=>Promise<T>):Promise<T>{
+  if(busy) throw Error('pin-busy');
+  busy=true;
+  try { return await task(); } finally { busy=false; }
+}
+export const setPin=(pin:string)=>exclusive(()=>createPin(pin));
+export const verifyPin=(pin:string)=>exclusive(()=>checkPin(pin));
+export const changePin=(current:string,next:string)=>exclusive(()=>rotatePin(current,next));
+export const clearPin=()=>exclusive(removePin);
+export const removeVerifiedPin=(pin:string)=>exclusive(async()=>{
+  if(!await checkPin(pin)) return false;
+  await removePin();
+  return true;
+});

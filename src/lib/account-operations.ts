@@ -86,11 +86,15 @@ export function mergeAccounts(
   if (!source || !target) return { ok: false, reason: 'missing-account' };
   if (source.currency !== target.currency) return { ok: false, reason: 'currency-mismatch' };
 
+  const collapsedIds=new Set(db.txs.filter(t=>t.kind==='transfer' &&
+    ((t.accountId===sourceAccountId && t.toAccountId===targetAccountId) ||
+     (t.accountId===targetAccountId && t.toAccountId===sourceAccountId))).map(t=>t.id));
   let movedTxs = 0;
   const txs: Tx[] = [];
 
   for (const tx of db.txs) {
     // حسابان فقط (المرسل/المستقبل) يمكن أن يشيرا إلى المصدر — نفحص الاثنين معاً
+    if (tx.linkedTransferRole && collapsedIds.has(tx.transferGroupId!)) continue;
     const touchesSource =
       tx.accountId === sourceAccountId || tx.toAccountId === sourceAccountId;
     if (!touchesSource) {
@@ -152,6 +156,8 @@ function collapseInternalTransfer(tx: Tx, targetAccountId: string): Tx {
   // طرفا التحويل لا معنى لهما في حركة أحادية الحساب
   delete collapsed.toAccountId;
   delete collapsed.toAmount;
+  delete collapsed.transferFx;
+  delete collapsed.transferGroupId;
   return collapsed;
 }
 

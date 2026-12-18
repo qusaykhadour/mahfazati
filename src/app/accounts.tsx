@@ -249,7 +249,7 @@ export default function AccountsScreen() {
     const menuOpen = menuFor === account.id;
     const highlighted = isMasterDetail && selectedAccount?.id === account.id;
     return (
-      <View style={[rowStyle, { alignItems: 'center', minHeight: 66,
+      <View style={[rowStyle, { alignItems: 'center', minHeight: 66, paddingHorizontal: 14,
         backgroundColor: highlighted ? theme.primarySoft : 'transparent' }]}>
         <Pressable onPress={() => pressAccount(account)} accessibilityRole="button"
           style={({ pressed }) => [rowStyle, { gap: 10, paddingVertical: 9, flex: 1, minWidth: 0,
@@ -463,7 +463,7 @@ export default function AccountsScreen() {
         <Empty emoji="wallet" text={t('accounts.empty')} hint={t('accounts.emptyHint')} />
       </Card>
     ) : (
-      <Card style={{ paddingVertical: 0, paddingHorizontal: 14 }}>
+      <Card style={{ padding: 0, borderRadius: 16, borderWidth: 1, overflow: 'hidden', gap: 0 }}>
         {activeAccounts.map((account, index) => (
           <React.Fragment key={account.id}>
             {index > 0 && <Divider />}
@@ -559,12 +559,14 @@ export default function AccountsScreen() {
         <MasterDetailView
           master={
             <PaneScroll>
-              {header}
-              {totalsRow}
-              {mergeNoticeCard}
-              {listBlock}
-              {savingsBlock}
-              {archivedBlock}
+              <View style={{ gap: 18, paddingBottom: 32 }}>
+                {header}
+                {totalsRow}
+                {mergeNoticeCard}
+                {listBlock}
+                {savingsBlock}
+                {archivedBlock}
+              </View>
             </PaneScroll>
           }
           detail={

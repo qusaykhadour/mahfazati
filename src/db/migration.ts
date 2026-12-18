@@ -13,7 +13,7 @@
  * @module db/migration
  */
 
-import type { DB } from '../lib/types';
+import type { DB, Tx } from '../lib/types';
 import { sha256Hex } from '../lib/crypt';
 import { withTransaction } from './connection';
 import {
@@ -340,6 +340,7 @@ export function recomputeBalancesFromJsonBigInt(db: DB): Map<string, bigint> {
     balances.set(account.id, BigInt(assertMoneyMinor(account.opening ?? 0, 'account.opening')));
   }
   for (const tx of db.txs) {
+    if (tx.affectsBalance===false) continue;
     const amount = BigInt(assertMoneyMinor(tx.amount, 'tx.amount'));
     const source = balances.get(tx.accountId);
     if (source !== undefined) {
@@ -373,11 +374,12 @@ export async function recomputeBalancesFromSQLiteBigInt(
   }
 
   const txRows = await handle.getAllAsync<Record<string, unknown>>(
-    `SELECT kind, amount_sort_minor, to_amount_sort_minor, currency, account_id, to_account_id
+    `SELECT kind, amount_sort_minor, to_amount_sort_minor, currency, account_id, to_account_id, affects_balance
      FROM transactions WHERE space_id = ?`,
     [spaceId]
   );
   for (const row of txRows) {
+    if (row.affects_balance===0) continue;
     const kind = String(row.kind);
     const amount = Number(row.amount_sort_minor ?? 0);
     const currency = String(row.currency);
@@ -589,7 +591,14 @@ async function copySpaceRows(
   }
 
   // مرجع حساب مفقود = بيانات مشوّهة: نرفض النسخ بدل تغيير معنى الأرصدة بصمت
+  const children=new Map<string,Tx[]>();
+  for(const tx of source.txs) if(tx.linkedTransferRole && tx.transferGroupId){
+    const group=children.get(tx.transferGroupId)??[];
+    group.push(tx);
+    children.set(tx.transferGroupId,group);
+  }
   for (const tx of source.txs) {
+    if(tx.linkedTransferRole) continue;
     if (!accountIds.has(tx.accountId)) {
       throw new MigrationDataError(`dangling-account:${tx.accountId}:${tx.id}`);
     }
@@ -602,7 +611,7 @@ async function copySpaceRows(
     await repositories.tx.insert(spaceId, {
       ...safe,
       ...(safe.categoryId ? {} : { splits: safe.splits?.filter((s) => categoryIds.has(s.categoryId)) }),
-    });
+    },children.get(tx.id)??[]);
   }
 
   const budgetKeys = new Set<string>();

@@ -162,7 +162,7 @@ describe('ربط الرأس والإعدادات ومفتاح الضغط', () =>
      * 🔷 Phase 4B-8: `bootReady` أُضيف إلى اعتماديات `useMemo` (بوابة استقرار
      * الحالة قبل أي توجيه) — القيمة تُحلّ من وضع النظام كما هي، والعقد نفسه.
      */
-    expect(store).toContain('[db, ready, bootReady, systemScheme, ownerId, failedScope, ledgerBlocked]');
+    expect(store).toContain('[db, ready, bootReady, systemScheme, ownerId, saveFailure, ledgerBlocked]');
     expect(store).toContain('normalizeThemePreference(theme)');
   });
 

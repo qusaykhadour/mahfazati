@@ -15,6 +15,7 @@ import { screenBottomPadding } from '../lib/keyboard-insets';
 import {
   breakpoints,
   getLayoutClass,
+  getRailWidth,
   getContentMaxWidth,
   isMasterDetailWidth,
   layout,
@@ -29,7 +30,7 @@ import {
  *
  * القاعدة الواحدة:
  * - Below 600dp: bottom navigation, retaining the same content tree.
- * - 600..1199dp: an 80dp rail; split panes only when net space permits.
+ * - 600..1199dp: an 80dp Arabic or 104dp English rail; split panes only when net space permits.
  * - From 1200dp: a 216dp rail, with the same net-space check.
  *
  * الاتجاه (RTL/LTR) — **موضع فيزيائي صريح، لا اعتماد على Yoga**:
@@ -55,7 +56,7 @@ export interface ResponsiveLayoutState {
   isRail: boolean;
   /** Both minimum pane widths, gap and margins fit after subtracting the rail. */
   isMasterDetail: boolean;
-  /** 0 on phones, 80 medium, 216 expanded. */
+  /** 0 on phones, 80/104 medium, 216 expanded. */
   railWidth: number;
   /** سقف عرض عمود المحتوى على الشاشات العريضة (0 = بلا سقف) */
   contentMaxWidth: number;
@@ -81,9 +82,9 @@ export function useResponsiveLayout(): ResponsiveLayoutState {
       layoutClass,
       isTablet: width >= breakpoints.mediumMin,
       isRail,
-      isMasterDetail: isRail && isMasterDetailWidth(width),
-      railWidth: tokens.railWidth,
-      contentMaxWidth: getContentMaxWidth(width),
+      isMasterDetail: isRail && isMasterDetailWidth(width, !isRTL),
+      railWidth: getRailWidth(width, !isRTL),
+      contentMaxWidth: getContentMaxWidth(width, !isRTL),
       isRTL,
     };
   }, [width, height, isRTL]);
@@ -136,10 +137,10 @@ export function RailItem({
         flexDirection: expanded ? layout.rowStyle.flexDirection : 'column',
         alignItems: 'center',
         justifyContent: expanded ? 'flex-start' : 'center',
-        gap: expanded ? 13 : 5,
+        gap: expanded ? 10 : 5,
         minHeight: 56,
         minWidth: touch.min,
-        paddingHorizontal: expanded ? 16 : 0,
+        paddingHorizontal: expanded ? 12 : 0,
         paddingVertical: 12,
         borderRadius: 12,
         backgroundColor: active
@@ -151,21 +152,20 @@ export function RailItem({
     >
       <AppIcon name={item.icon} color={active ? activeInk : inactiveInk} />
       <Text
-          numberOfLines={1}
-          /* 🔷 v4.0.0 / Phase 4A-2: سقف تكبير التسمية في الـRail الموسّع (228dp)
-             حتى لا تُقصّ التسمية مع تكبير خط النظام — مع هدف لمس 52dp أعلاه. */
-          maxFontSizeMultiplier={1.15}
-          style={{
-            flexShrink: 1,
-            color: active ? activeLabel : inactiveInk,
-            fontWeight: active ? '600' : '500',
-            fontSize: expanded ? 16 : 12,
-            maxWidth: '100%',
-            ...layout.textStyle,
-          }}
-        >
-          {label}
-        </Text>
+        maxFontSizeMultiplier={1.15}
+        style={{
+          ...layout.textStyle,
+          minWidth: 0,
+          flexShrink: 1,
+          color: active ? activeLabel : inactiveInk,
+          fontWeight: active ? '600' : '500',
+          fontSize: expanded ? 16 : 12,
+          maxWidth: '100%',
+          textAlign: expanded ? layout.textStyle.textAlign : 'center',
+        }}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
