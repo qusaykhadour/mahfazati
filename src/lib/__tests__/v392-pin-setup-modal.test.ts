@@ -72,15 +72,15 @@ describe('ربط الشاشة بالنافذة', () => {
     expect(start).toBeGreaterThan(-1);
     const block = settings.slice(start, start + 1600);
     expect(block).toContain("setPinModal('set')");
-    expect(block).toContain('setLockPinPending(true)');
+    expect(block).toContain('setLockPinPending(kind)');
   });
 
   it('إلغاء النافذة يعيد القفل إلى «معطّل» إن كان معلّقاً', () => {
     const start = settings.indexOf('const closePinModal');
     expect(start).toBeGreaterThan(-1);
-    const block = settings.slice(start, start + 700);
-    expect(block).toContain('lockPinPending');
-    expect(block).toContain('updateSettings({ lockEnabled: false })');
+    const block = settings.slice(start, settings.indexOf('const finishPinModal',start));
+    expect(block).toContain('setLockPinPending(null)');
+    expect(block).not.toContain('saveModes(');
   });
 });
 

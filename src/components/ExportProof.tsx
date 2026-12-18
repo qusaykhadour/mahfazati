@@ -11,7 +11,7 @@ import {
   resetPinFailures,
   validatePinFormat,
   verifyPin,
-} from '../lib/pin-crypto';
+} from '../lib/pin-access';
 import { useI18n } from '../lib/i18n';
 import { Btn, Field, useAppLayout, useTheme } from './ui';
 import { AppKeyboardContainer } from './AppKeyboardContainer';

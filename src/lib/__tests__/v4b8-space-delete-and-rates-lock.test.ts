@@ -325,11 +325,11 @@ describe('عقود الشاشات — بلا نصّ مقلوب ولا زرّ م�
   const budgets = read('src/app/budgets.tsx');
   const transactions = read('src/app/transactions.tsx');
 
-  it('الترحيب: التذييل مثبَّت بـmarginTop auto والمقترحات بلا كسر', () => {
+  it('الترحيب: التذييل مثبَّت بـmarginTop auto ودون مقترحات المساحات', () => {
     expect(onboarding.includes("marginTop: 'auto'")).toBe(true);
     expect(onboarding.includes('alignItems: \'center\'')).toBe(true);
     expect(onboarding.includes('flexGrow: 1')).toBe(true);
-    expect(onboarding.includes('nowrap')).toBe(true);
+    expect(onboarding).not.toContain('QUICK_NAMES.map');
   });
 
   it('الرئيسية: تذييل بكتلتين وبوابة استقرار قبل الترحيب', () => {

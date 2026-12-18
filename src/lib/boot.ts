@@ -7,6 +7,7 @@ import { saveDailyBackup } from './backups';
 import type { DB } from './types';
 
 export interface BootResult {
+  error?: 'space-forbidden' | 'snapshot-unavailable';
   db: DB;
   /** false = المخزون تالف ولم تُستعد أي نسخة — يُمنع الحفظ التلقائي فوقه */
   ok: boolean;
@@ -51,7 +52,8 @@ export async function bootstrap(): Promise<BootResult> {
       profiles = [first];
     }
     if (profiles.length > 0) {
-      const target = activeId && profiles.some((p) => p.id === activeId) ? activeId : profiles[0].id;
+      const owner = (profiles.find(p => p.id === activeId) ?? profiles[0]).userId;
+      const target = profiles.find(p=>p.userId===owner)!.id;
       setProfileScope(target);
       await setActiveProfileId(target);
     } else {
@@ -73,7 +75,7 @@ export async function bootstrap(): Promise<BootResult> {
       // فشل النسخ اليومي لا يوقف الإقلاع
     }
   }
-  return { db: res.db ?? defaultDB(), ok: res.ok, profileCount };
+  return { error: res.error, db: res.db ?? defaultDB(), ok: res.ok, profileCount };
 }
 
 /** تأخير «الدخول التلقائي الصامت» مع تعدّد المستخدمين (بلا أي واجهة عدّاد) */

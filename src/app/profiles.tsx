@@ -3,7 +3,7 @@ import { AppIcon } from '../components/AppIcon';
 import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, useWindowDimensions, View } from 'react-native';
 import { Text } from '../components/AppText';
-import { router, useFocusEffect } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
 import { Btn, Card, Field, IconTile, useAppLayout, useTheme } from '../components/ui';
@@ -77,7 +77,14 @@ function Shell({ children }: { children: React.ReactNode }) {
  *  - زر تسجيل الخروج يرفع علم البوابة (بلا حذف أي بيانات) ويعود للرئيسية،
  *    فتظهر بوابة اختيار المستخدم فوراً.
  */
-export default function SpacesScreen() {
+export default function ProfilesRoute() {
+  return <Redirect href="/" />;
+}
+
+// Retain the former management screen off the route for legacy compatibility.
+// Retain the legacy view for backward source compatibility. Only the redirect is mounted.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function SpacesScreen() {
   const { isRTL, rowStyle, textStyle } = useAppLayout();
   const alignText = textStyle.textAlign;
   const writingDir = textStyle.writingDirection;

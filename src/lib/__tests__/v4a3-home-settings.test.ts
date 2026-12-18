@@ -140,8 +140,8 @@ describe('الإعدادات المجموعة — Phase 4A-3', () => {
   it('سطر الإصدار مرة واحدة فقط — في تذييل «حول» (بلا تكرار في منطقة الخطر)', () => {
     expect(settings.split("t('settings.footer'").length - 1).toBe(1);
     // البطاقة المكررة «تبديل المستخدم» حُذفت وبقيت بطاقة واحدة للمساحات
-    expect(settings.split("t('settings.usersSpaces.manage')").length - 1).toBe(1);
-    expect(settings.split("router.push('/profiles')").length - 1).toBe(1);
+    expect(settings.split("t('settings.usersSpaces.manage')").length - 1).toBe(0);
+    expect(settings.split("router.push('/profiles')").length - 1).toBe(0);
     expect(settings.includes("t('profiles.switch')")).toBe(false);
   });
 

@@ -97,6 +97,8 @@ const STATE_LABELS: Record<EnvelopeMigrationState, string> = {
     );
   }
 
+  if (!state || state === 'S0_LEGACY') return null;
+
   const onChangePin = async (): Promise<void> => {
     const validation = validateNewPin(newPin);
     if (!validation.ok) {

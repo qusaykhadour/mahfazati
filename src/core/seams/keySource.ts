@@ -1,18 +1,5 @@
-/**
- * مصدر المفاتيح الافتراضي (Default KeySource) — WS-0/WS-A
- *
- * السلوك الافتراضي (العلم `keyEnvelopeV1` مطفأ) **لم يتغير**: يقرأ مفاتيح
- * التشفير من SecureStore باستخدام `spaceCryptoKeyNames(spaceId)`.
- * العقد: `mahfazati.profile.${spaceId}.sqlite.enc.v1` و `.mac.v1` و `.keyid.v1`.
- *
- * عند تفعيل العلم (في الاختبارات عبر `__setFlagsForTests` فقط حالياً):
- * إذا فُتحت جلسة مغلّف لهذه المساحة (`unlockEnvelopeSession` تخزّن المادة في
- * كاش ذاكري) تُقدَّم المادة من المغلّف بعد فكّها بـ K_pin/K_dev، وإلا يسقط
- * السلوك إلى المسار القديم كما هو (المفاتيح القديمة تبقى تعمل قبل S3).
- * لا يوجد أي اعتماد على المصادقة الحيوية — أجهزة بلا بصمة (Redmi Pad 2)
- * مدعومة بالكامل.
- */
-
+import { committedEnvelope } from '../../security/migration/envelopeMigration';
+/** لا يمحو التفعيل المفاتيح القديمة. بعد الالتزام لا يُقبل إلا مفتاح الجلسة المطابق. */
 import { KeySource, KeyMaterial } from '../contracts';
 import { loadSpaceCryptoKeys } from '../../db/sqlite-crypto';
 import { flags } from '../flags';
@@ -34,7 +21,11 @@ export function getKeySource(): KeySource {
     async getActiveKeyMaterial(spaceId: string): Promise<KeyMaterial> {
       // مسار المغلّف: فقط مع العلم مفعلاً وجلسة مفتوحة فعلاً لهذه المساحة
       if (flags.keyEnvelopeV1) {
+        const committed = await committedEnvelope(spaceId);
         const cached = getCachedUnlockedKeys(spaceId);
+        if (committed && (!cached || cached.keyId !== committed.envelope?.kid)) {
+          throw Error('envelope-locked');
+        }
         if (cached) {
           return {
             keyId: cached.keyId,

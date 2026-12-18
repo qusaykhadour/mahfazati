@@ -18,7 +18,8 @@ import {
   useAppLayout,
   useTheme,
 } from './ui';
-import { amountToInput, CURRENCIES, convertMinor, moneyText, parseAmount } from '../lib/money';
+import { referenceRate, receivedAtRate, transferFx } from '../lib/transfer-fx';
+import { amountToInput, CURRENCIES, moneyText, parseAmount } from '../lib/money';
 import { newId, useStore } from '../lib/store';
 import { loadReceiptDataUri, removeReceiptFile, saveReceipt } from '../lib/receipts';
 import { singleTxHtml } from '../lib/export';
@@ -106,6 +107,7 @@ export function TxForm({
       ''
   );
   const [toAccountId, setToAccountId] = useState(initial?.toAccountId ?? '');
+  const [rateInput, setRateInput] = useState('');
   const [toAmount, setToAmount] = useState(() => {
     if (initial?.toAmount == null) return '';
     const target = db.accounts.find((a) => a.id === initial.toAccountId);
@@ -220,8 +222,16 @@ export function TxForm({
     setSplitMode(true);
   };
 
-  const autoReceived = currency === targetCurrency ? amountMinor : convertMinor(amountMinor, currency, targetCurrency, db.settings);
-  const receivedMinor = toAmount ? parseAmount(toAmount, targetCurrency) : autoReceived;
+  const samePair = initial?.accountId === accountId && initial?.toAccountId === toAccountId;
+  const original = samePair ? initial?.transferFx : undefined;
+  const reference = original?.referenceRate ?? referenceRate(db.settings, currency, targetCurrency);
+  const autoReceived = currency === targetCurrency ? amountMinor :
+    receivedAtRate(amountMinor, currency, targetCurrency, reference.toFixed(8));
+  const receivedMinor = rateInput ? receivedAtRate(amountMinor, currency, targetCurrency, rateInput)
+    : toAmount ? parseAmount(toAmount, targetCurrency) : autoReceived;
+  const fx = kind !== 'transfer' || !targetAccount ? undefined :
+    original && !rateInput && amountMinor === initial?.amount && receivedMinor === initial.toAmount ? original :
+    transferFx(amountMinor, receivedMinor, currency, targetCurrency, reference, rateInput);
 
   const attachReceipt = async () => {
     setReceiptMsg('');
@@ -322,6 +332,7 @@ export function TxForm({
         ...base,
         toAccountId: targetAccount.id,
         toAmount: receivedMinor,
+        transferFx: fx,
         categoryId: undefined,
         // التحويل لا يحمل أجزاء تقسيم — نمسح أي أجزاء قديمة عند تعديل حركة مقسومة
         splits: undefined,
@@ -333,6 +344,7 @@ export function TxForm({
         ...base,
         toAccountId: undefined,
         toAmount: undefined,
+        transferFx: undefined,
         // التصنيف الأصلي يبقى أول جزء (لسرد الحركات) بينما التوزيع من splits
         categoryId: splitActive
           ? splitDrafts[0]?.categoryId || activeCategoryId || undefined
@@ -476,21 +488,31 @@ export function TxForm({
         ) : null}
 
         <ChoiceSheet title={kind === 'transfer' ? t('tx.fromAccount') : t('tx.account')}
-          options={accountOptions} value={accountId} onChange={setAccountId} />
+          options={accountOptions} value={accountId} onChange={value => { setAccountId(value); setRateInput(''); setToAmount(''); }} />
 
         {kind === 'transfer' ? (
           <>
             <ChoiceSheet title={t('tx.toAccount')} options={accountOptions.filter(item => item.value !== accountId)}
               value={toAccountId} placeholder={t('tx.chooseTarget')}
-              onChange={value => { setToAccountId(value); setToAmount(''); }} />
+              onChange={value => { setToAccountId(value); setRateInput(''); setToAmount(''); }} />
 
-            <Field
-              label={t('tx.receivedAmount', { sym: CURRENCIES[targetCurrency].symbol })}
-              value={toAmount}
-              onChangeText={setToAmount}
-              placeholder={autoReceived > 0 ? amountToInput(autoReceived, targetCurrency) : '0'}
-              keyboardType="decimal-pad"
-            />
+            {targetAccount && currency !== targetCurrency ? <>
+                <Text style={[textStyle,{color:theme.muted,fontSize:14}]}>
+                  {reference ? t('tx.fxReference')+' · '+currency+' → '+targetCurrency+'  '+reference : t('tx.fxMissing')}
+                </Text>
+                <Field label={t('tx.fxActual')+' · '+targetCurrency+' / '+currency}
+                  value={rateInput} keyboardType="decimal-pad"
+                  onChangeText={value=>{setRateInput(value);setToAmount('');}}
+                  placeholder={String(fx?.rate || reference || '—')} />
+              </> : null}
+              <Field label={t('tx.fxNet')+' · '+targetCurrency} value={toAmount}
+                onChangeText={value=>{setToAmount(value);setRateInput('');}}
+                placeholder={receivedMinor>0 ? amountToInput(receivedMinor,targetCurrency) : '0'}
+                keyboardType="decimal-pad" />
+              {fx && fx.referenceMinor>0 && !db.settings.hideAmounts ?
+                <Text style={[textStyle,{color:theme.text,fontSize:14}]}>
+                  {t(fx.differenceMinor<0?'tx.fxGain':'tx.fxFee')} · {moneyText(Math.abs(fx.differenceMinor),targetCurrency)}
+                </Text> : null}
             <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
               {targetAccount && !db.settings.hideAmounts
                 ? t('tx.receivedNote', { amt: moneyText(receivedMinor, targetCurrency) })

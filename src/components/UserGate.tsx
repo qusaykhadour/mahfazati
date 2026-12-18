@@ -8,7 +8,7 @@ import { Btn, Tag, useAppLayout, useTheme } from './ui';
 import { BrandLogo } from './BrandLogo';
 import { useI18n } from '../lib/i18n';
 import { autoEntryPlan } from '../lib/boot';
-import { hasPinSet } from '../lib/pin-crypto';
+import { hasPinSet } from '../lib/pin-access';
 import { listUsers, spacesOfUser, type UserMeta } from '../lib/profiles';
 
 /** صفّ في البوابة: المستخدم + عدد مساحاته (يُقرأ مرة واحدة عند الفتح) */
@@ -226,7 +226,7 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void | Pr
           </View>
         ) : null}
 
-        {rows.map(({ user, spaces }) => {
+        {rows.map(({ user }) => {
           const busy = pickedId === user.id;
           const dimmed = pickedId !== null && !busy;
           return (
@@ -284,7 +284,7 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void | Pr
                       { color: theme.muted, fontSize: 11.5 },
                     ]}
                   >
-                    {`${t('spaces.title')} · ${spaces}`}
+                    {t('wallet.name')}
                   </Text>
                 </View>
               </View>

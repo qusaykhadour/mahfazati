@@ -60,11 +60,7 @@ export function NetWorthCard() {
         >
           {t('home.wealth.title')}
         </Text>
-        {summary ? (
-          <Text style={{ color: theme.muted, fontSize: 11, fontWeight: '700', textAlign: alignText, writingDirection: writingDir }}>
-            {t('home.wealth.spacesCount', { n: summary.spaces.length })}
-          </Text>
-        ) : null}
+
       </View>
 
       {/*

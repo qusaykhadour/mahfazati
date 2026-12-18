@@ -119,6 +119,17 @@ export function getDefaultEnvelopeStateStore(): EnvelopeStateStore {
 }
 
 /** للاختبارات فقط */
+export function bindEnvelopeStateStore(handle: SqliteHandle): void {
+  defaultStore = createSqliteEnvelopeStateStore(handle);
+}
+
+export async function committedEnvelope(spaceId:string) {
+  const row = await getDefaultEnvelopeStateStore().get(spaceId);
+  if (!row || row.state !== 'S3_COMMITTED') return null;
+  if (row.spaceId !== spaceId || !isRowStructurallyValid(row)) throw Error('envelope-invalid');
+  return row;
+}
+
 export function setEnvelopeStateStoreForTests(store: EnvelopeStateStore | null): void {
   defaultStore = store;
 }
@@ -185,7 +196,10 @@ export function createSqliteEnvelopeStateStore(handle: SqliteHandle): EnvelopeSt
         `SELECT ${columns} FROM key_envelope_state WHERE space_id = ?`,
         [spaceId]
       );
-      return raw ? rawToRow(raw) : null;
+      if (!raw) return null;
+      const row = rawToRow(raw);
+      if (!row) throw Error('unknown-envelope-state');
+      return row;
     },
     async put(row) {
       const raw = rowToRaw(row);

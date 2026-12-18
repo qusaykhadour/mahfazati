@@ -77,6 +77,7 @@ export const SPACE_KEY_SUFFIXES = [
   'db.pre-restore.v1',
   'migration.v2',
   'db.pre-migration.v1',
+  'pre-ledger.v1',
 ] as const;
 
 /** حدود الأسماء — تمنع أسماء ملفات/مستخدمين مفتعَلة ضخمة */
@@ -314,26 +315,15 @@ export async function ensureUserLayer(): Promise<UserMeta[]> {
       const user: UserMeta = { id: DEFAULT_USER_ID, name, createdAt: nowISO(), isAdmin: true };
       await writeUsers([user]);
       // كل مساحة قديمة بلا مالك صريح تصبح مساحة المستخدم الافتراضي
-      if (spaces.some((space) => space.userId !== DEFAULT_USER_ID)) {
-        await writeProfiles(spaces.map((space) => ({ ...space, userId: DEFAULT_USER_ID })));
-      }
+      // Legacy rows without an owner already resolve to DEFAULT_USER_ID.
+      // Never reassign an explicit owner after an index read failure.
       return [user];
     }
 
     // فهرس موجود: ضمان وجود مدير واحد (يُكتب مرة واحدة فقط ثم يصبح no-op)
     const knownUsers = await ensureAdminFlag(users);
 
-    // ونضمن أن كل مساحة تُشير لمستخدم معروف (لا مساحات يتيمة)
-    const fallback =
-      knownUsers.find((user) => user.id === DEFAULT_USER_ID)?.id ?? knownUsers[0].id;
-    const known = new Set(knownUsers.map((user) => user.id));
-    let changed = false;
-    const fixed = spaces.map((space) => {
-      if (known.has(space.userId)) return space;
-      changed = true;
-      return { ...space, userId: fallback };
-    });
-    if (changed) await writeProfiles(fixed);
+    // Explicit ownership must survive a missing or incomplete user index.
     return knownUsers;
   } catch {
     return [];
@@ -652,6 +642,7 @@ export async function exportUserBundle(userId?: string): Promise<UserBundle | nu
         const text = await readProfileText(raw);
         exported.push({ id: space.id, name: space.name, db: JSON.parse(text) });
       } catch {
+        return null;
         // مساحة تالفة أو غير قابلة للفك — نتجاوزها بدل إفشال التصدير كله
       }
     }

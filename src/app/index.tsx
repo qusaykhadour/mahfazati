@@ -47,7 +47,7 @@ import { bootTarget } from '../lib/boot';
 import { useI18n } from '../lib/i18n';
 import { isolateBidi } from '../lib/rtl';
 import { localizeLegacyName, isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
-import { listProfiles, getActiveProfileId, getActiveUser } from '../lib/profiles';
+import { getActiveUser } from '../lib/profiles';
 
 /**
  * اسم معروض لحساب/تصنيف افتراضي: يُترجم فقط إن لم يعدّله المستخدم.
@@ -301,27 +301,13 @@ export default function HomeScreen() {
    * شارة «المستخدم · المساحة» النشِطة — قراءة محلية فقط (بلا أي تعديل على المتجر).
    * تُحدَّث عند كل تركيز للشاشة (العودة من منتقي المساحات) وعند تغيّر عدد المساحات.
    */
-  const [identity, setIdentity] = React.useState<{ user: string | null; space: string | null }>({
-    user: null,
-    space: null,
-  });
-  useFocusEffect(
-    React.useCallback(() => {
-      let alive = true;
-      Promise.all([getActiveUser(), listProfiles(), getActiveProfileId()])
-        .then(([activeUser, profiles, activeId]) => {
-          if (!alive) return;
-          const active = profiles.find((space) => space.id === activeId) ?? profiles[0];
-          setIdentity({ user: activeUser?.name ?? null, space: active?.name ?? null });
-        })
-        .catch(() => {
-          if (alive) setIdentity({ user: null, space: null });
-        });
-      return () => {
-        alive = false;
-      };
-    }, [ready, profileCount])
-  );
+  const [identity, setIdentity] = React.useState<{user: string | null}>({user:null});
+  useFocusEffect(React.useCallback(()=>{
+    let alive = true;
+    getActiveUser().then(user=>{ if (alive) setIdentity({user:user?.name ?? null}); })
+      .catch(()=>{ if (alive) setIdentity({user:null}); });
+    return ()=>{alive=false;};
+  },[ready,profileCount]));
 
   /**
    * استئناف وجهة اختصار أندرويد المعلّقة (إن وجدت) عند كل تركيز للرئيسية.
@@ -416,18 +402,12 @@ export default function HomeScreen() {
         <View style={[rowStyle, { flexDirection: isMasterDetail ? rowStyle.flexDirection : 'column', gap: isMasterDetail ? 24 : 18 }]}>
           <View style={{ flex: isMasterDetail ? 1 : undefined, minWidth: isMasterDetail ? 400 : 0, gap: 18 }}>
         <View style={[rowStyle, { alignItems: 'center', minHeight: 65 }]}>
-          <Pressable accessibilityRole="button" accessibilityHint={t('home.manageUsers')}
-            onPress={() => router.push('/profiles')} style={{ flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center' }}>
+          <View style={{flex:1,minWidth:0,minHeight: 48,justifyContent:'center'}}>
             <Text numberOfLines={1} style={[textStyle, { fontSize: 19, fontWeight: '700', color: theme.text }]}>
               {identity.user ? t('home.greeting', { name: localizeLegacyName(identity.user, locale) }) : t('home.welcome')}
             </Text>
-            <View style={[rowStyle, { alignItems: 'center', gap: 4 }]}>
-              <Text numberOfLines={1} style={[textStyle, { fontSize: 13, color: theme.muted, flexShrink: 1 }]}>
-                {identity.space ? localizeLegacyName(identity.space, locale) : t('profiles.title')}
-              </Text>
-              <AppIcon name="chevron-down" size={14} color={theme.muted} />
-            </View>
-          </Pressable>
+            <Text style={[textStyle,{color:theme.muted,fontSize:13}]}>{t('wallet.name')}</Text>
+          </View>
           <Pressable onPress={toggleTheme} accessibilityRole="button" accessibilityState={{ selected: effectiveDark }}
             accessibilityLabel={effectiveDark ? t('home.theme.toLight') : t('home.theme.toDark')} style={headerAction}>
             <AppIcon name={effectiveDark ? 'sun' : 'moon'} size={22} color={theme.text} />

@@ -26,7 +26,7 @@
  */
 
 import { current } from '../../core/epoch';
-import { PIN_MAX_LENGTH, PIN_MIN_LENGTH, verifyPin } from '../../lib/pin-crypto';
+import { PIN_MAX_LENGTH, PIN_MIN_LENGTH, verifyPin } from '../../lib/pin-access';
 
 import { RECOVERY_GROUPS, normalizeRecoveryInput, normalizeToGroups } from './base32-crockford';
 import { randomBytes } from './random';

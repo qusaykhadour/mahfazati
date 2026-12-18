@@ -63,3 +63,28 @@ export async function authenticate(promptLabel: string): Promise<boolean> {
     return false;
   }
 }
+
+/** Only authentication failures are retried. Cancellation, timeout and missing hardware use the PIN. */
+export async function biometricFirst(promptMessage:string, active:()=>boolean) {
+  for (let attempt=0;attempt<3 && active();attempt++) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        LocalAuthentication.authenticateAsync({
+          promptMessage, cancelLabel:translate('common.cancel'), disableDeviceFallback:true,
+        }),
+        new Promise<null>(resolve=>{timer=setTimeout(()=>resolve(null),20000);}),
+      ]);
+      if (!result) {
+        void LocalAuthentication.cancelAuthenticate().catch(()=>undefined);
+        return false;
+      }
+      if (!active()) return false;
+      if (result.success) return true;
+      if (result.error !== 'authentication_failed') return false;
+    } catch { return false; }
+    finally { if (timer !== undefined) clearTimeout(timer); }
+    if (attempt < 2) await new Promise<void>(resolve=>setTimeout(resolve,300));
+  }
+  return false;
+}

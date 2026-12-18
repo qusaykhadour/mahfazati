@@ -5,7 +5,7 @@ import { Text } from '../components/AppText';
 import { useRouter } from 'expo-router';
 import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
 import { tilePalette } from '../theme/design-tokens';
-import { Btn, Card, Chip, Field, IconTile, Screen, useAppLayout, useTheme } from '../components/ui';
+import { Btn, Card, Field, IconTile, Screen, useAppLayout, useTheme } from '../components/ui';
 import { BrandLogo } from '../components/BrandLogo';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
@@ -17,17 +17,10 @@ import {
   getActiveProfileId,
   getActiveUser,
   listProfiles,
-  renameSpace,
   renameUser,
 } from '../lib/profiles';
 
 /** اقتراحات سريعة لاسم المساحة الأولى — تُملأ بالضغط على الشريحة */
-const QUICK_NAMES = [
-  'onboarding.quickPersonal',
-  'onboarding.quickHome',
-  'onboarding.quickWork',
-  'onboarding.quickStore',
-] as const;
 
 /**
  * شاشة الترحيب الأولى — تظهر مرة واحدة فقط.
@@ -42,7 +35,6 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [userName, setUserName] = useState(db.settings.userName ?? '');
-  const [spaceName, setSpaceName] = useState('');
 
   /**
    * اتجاه النص من `useAppLayout()` حصراً — لا كتابة صريحة لـ rtl/ltr في الشاشة،
@@ -53,7 +45,6 @@ export default function OnboardingScreen() {
 
   const nextLabel = t('onboarding.next');
   /** تلميح لطيف عندما يترك المستخدم حقلي الاسم فارغين: ما الاسم الذي سيُستخدم */
-  const bothNamesEmpty = userName.trim() === '' && spaceName.trim() === '';
 
   /* ================= مجلد محفظتي (اختياري تماماً) ================= */
   const [folderBusy, setFolderBusy] = useState(false);
@@ -93,7 +84,8 @@ export default function OnboardingScreen() {
    */
   const finish = async () => {
     const wantedUser = userName.trim();
-    const wantedSpace = spaceName.trim();
+    const settingsPatch: { welcomed: true; userName?: string } = { welcomed: true };
+    if (wantedUser) settingsPatch.userName = wantedUser;
     try {
       const users = await ensureUserLayer();
       const [activeUser, activeId] = await Promise.all([getActiveUser(), getActiveProfileId()]);
@@ -104,7 +96,6 @@ export default function OnboardingScreen() {
       if (activeSpace) {
         // مسار قائم: نُعيد التسمية فقط — لا مساحة ولا بيانات تُنشأ من جديد
         if (activeUser && wantedUser) await renameUser(activeUser.id, wantedUser);
-        if (wantedSpace) await renameSpace(activeSpace.id, wantedSpace);
       } else {
         let owner = activeUser ?? users[0] ?? null;
         /**
@@ -114,8 +105,10 @@ export default function OnboardingScreen() {
          */
         if (!owner) owner = await createUser(wantedUser || t('users.defaultUserName'));
         else if (wantedUser) await renameUser(owner.id, wantedUser);
-        const space = await createSpace(wantedSpace || t('users.defaultSpaceName'), owner.id);
-        await switchProfile(space.id);
+        const space = await createSpace(t('wallet.name'), owner.id);
+        await switchProfile(space.id, settingsPatch);
+        router.replace('/');
+        return;
       }
     } catch {
       // تجاهل بهدوء: التسمية تُعاد من شاشة المساحات لاحقاً
@@ -131,8 +124,6 @@ export default function OnboardingScreen() {
      * فيرجع العرض إلى الاسم الافتراضي. الآن: نكتب الاسم فقط إن كان غير فارغ،
      * وإلا نُبقي المحفوظ كما هو (لا حذف ولا كتابة فوق اسم قائم).
      */
-    const settingsPatch: { welcomed: true; userName?: string } = { welcomed: true };
-    if (wantedUser) settingsPatch.userName = wantedUser;
     await updateSettings(settingsPatch);
     router.replace('/');
   };
@@ -259,53 +250,6 @@ export default function OnboardingScreen() {
             <Text style={[{ color: theme.muted, fontSize: 11.5 }, dirText]}>
               {t('onboarding.nameNote')}
             </Text>
-            <Field
-              label={t('onboarding.spaceLabel')}
-              value={spaceName}
-              onChangeText={setSpaceName}
-              placeholder={t('onboarding.spacePlaceholder')}
-            />
-            {/*
-              🔷 4A-4: عبارت «اكتب أي اسم أو اختر من المقترحات:» تحت حقل الإدخال
-              وفوق أزرار المقترحات مباشرةً — لا فوق الحقل.
-            */}
-            <Text style={[{ color: theme.muted, fontSize: 11.5 }, dirText]}>
-              {t('onboarding.spaceHint')}
-            </Text>
-            {/* اقتراحات جاهزة تملأ حقل المساحة بنقرة — أسرع من الكتابة على الهاتف */}
-            {/*
-              🔷 4B-2: المقترحات تبدأ من **يمين** الشاشة في العربية: `rowStyle`
-              صفٌّ `row-reverse`، و`justifyContent: 'flex-start'` يثبّت البداية على
-              أول المحور (يمين العربية) فلا تُدفع الأقراص إلى المنتصف أو اليسار.
-            */}
-            <View style={[layout.rowStyle, { flexWrap: 'wrap', gap: 8, justifyContent: 'flex-start' }]}>
-              {QUICK_NAMES.map((key) => {
-                const hint = t(key);
-                return (
-                  <Chip
-                    key={key}
-                    label={hint}
-                    /*
-                     * `nowrap` يمنع كسر «مكتب / متجر» على سطرين داخل القرص نفسه
-                     * (كانت الكلمة تُقطع بقوس مقلوب المنظر على عرض 390px).
-                     */
-                    nowrap
-                    active={spaceName.trim() === hint}
-                    onPress={() => setSpaceName(hint)}
-                  />
-                );
-              })}
-            </View>
-            {/*
-              🔷 4B-2: تلميح الاسم الافتراضي — إن تُرك الحقلان فارغين لا يظهر اسم
-              لاتيني أو «User»، بل «حسابي الشخصي» و«مصروف شخصي» (المفاتيح
-              `users.defaultUserName`/`users.defaultSpaceName`). النص هادئ لا خطأ.
-            */}
-            {bothNamesEmpty ? (
-              <Text style={[{ color: theme.muted, fontSize: 11.5, lineHeight: 19 }, dirText]}>
-                {t('onboarding.defaultsNote')}
-              </Text>
-            ) : null}
             <View style={[layout.rowStyle, { gap: 8 }]}>
               <Btn label={t('common.back')} variant="soft" style={{ flex: 1 }} onPress={() => setStep(0)} />
               <Btn

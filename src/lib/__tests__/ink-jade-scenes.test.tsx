@@ -59,6 +59,7 @@ jest.mock('../i18n', () => ({
   }),
 }));
 jest.mock('expo-router', () => ({
+  Redirect:({href}:{href:string})=><div data-route={href} />,
   useRouter:()=>({push:jest.fn(),replace:jest.fn(),back:jest.fn()}),usePathname:()=>'/',
   useFocusEffect:()=>undefined,useLocalSearchParams:()=>({panel:mockPanel,id:'test'}),
 }));
@@ -128,7 +129,8 @@ describe.each([390,800,1280])('entry, dialogs and settings at %i', width => {
         expect(html.length).toBeGreaterThan(100);
         return html;
       };
-      for (const Screen of [Profiles,Onboarding,ImportCsv,TxNew,TxEdit,Settings,SplashIntro]) render(<Screen />);
+      expect(renderToString(<Profiles/>)).toContain('data-route="/"');
+      for (const Screen of [Onboarding,ImportCsv,TxNew,TxEdit,Settings,SplashIntro]) render(<Screen />);
       render(<LanguageFirstRunModal onDone={done} />);
       render(<UserGate onPicked={done} />);
       render(<UndoProvider><LockGate><Settings /></LockGate></UndoProvider>);

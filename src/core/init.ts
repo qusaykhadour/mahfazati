@@ -1,3 +1,5 @@
+import { bindEnvelopeStateStore, setEnvelopeStateStoreForTests } from '../security/migration/envelopeMigration';
+import { clearUnlockedKeyCache } from '../security/envelope/keyEnvelope';
 /**
  * تهيئة النواة (Core Bootstrap) — WS-0 ⇒ WS-G
  *
@@ -69,6 +71,7 @@ export async function bootstrapCore(db: SqliteHandle): Promise<void> {
   bindLegacy(db);
   registerSwarmMigrations();
   await runSwarmMigrations(db, createSwarmMigrationContext(db));
+  bindEnvelopeStateStore(db);
   isBootstrapped = true;
 }
 
@@ -84,6 +87,7 @@ export async function bootstrapCore(db: SqliteHandle): Promise<void> {
 function installEpochInvalidation(): void {
   if (epochUnsubscribe) return;
   epochUnsubscribe = subscribeEpoch(() => {
+    clearUnlockedKeyCache();
     sessionKeyVault.clearAll('epoch-bump');
     const activeSpaceId = getActiveSpaceId();
     if (activeSpaceId !== null) invalidateSpaceCache(activeSpaceId);
@@ -210,6 +214,7 @@ function registerFeatureTranslationBundles(): void {
 
 /** للاختبارات فقط */
 export function __resetBootstrapForTests(): void {
+  setEnvelopeStateStoreForTests(null);
   runtimeReady = false;
   isBootstrapped = false;
   if (epochUnsubscribe) {

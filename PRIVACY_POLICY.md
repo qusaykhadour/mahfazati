@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 4.1.1 (`versionCode` 21)
+**الإصدار · Version:** 4.2.0 (`versionCode` 22)
 **تاريخ السريان · Effective date:** 2026-12-17
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -236,7 +236,7 @@ profileId / profileName / exportedAt
 
 هذا الإصدار **إصدار قدرات كاملة محلية**: لا صلاحية جديدة، ولا نطاق شبكة جديد، ولا نوع بيانات جديد يُجمع أو يُشارَك، ولا تغيير في صيغة التخزين القائمة. وكل ما أضيف يعزّز مبدأ «على جهازك وحده» ولا يستثني منه:
 
-- **مغلّف مفاتيح القاعدة (اختياري صريح)**: يمكنك تفعيل تشفير مغلّف لمفاتيح قاعدة `SQLite` بمفتاح مشتق من رمز الدخول **وعامل جهاز** محفوظ في `Android Keystore`. التفعيل **اختياري صريح** (علم `keyEnvelopeV1` مطفأ افتراضاً)، ومفاتيحك الأصلية لا تُستبدل ولا تُعاد توليدها — فالتراجع يبقى ممكناً. الرمز والمفتاح والجهاز لا يغادرون جهازك في أي مسار.
+- **مغلّف مفاتيح القاعدة (اختياري صريح)**: يمكنك تفعيل تشفير مغلّف لمفاتيح قاعدة `SQLite` بمفتاح مشتق من رمز الدخول **وعامل جهاز** محفوظ في `Android Keystore`. التفعيل **اختياري صريح** (دعم `keyEnvelopeV1` مفعّل دون ترحيل تلقائي)، ومفاتيحك الأصلية لا تُستبدل ولا تُعاد توليدها — فالتراجع يبقى ممكناً. الرمز والمفتاح والجهاز لا يغادرون جهازك في أي مسار.
 - **منع النقل بالكابل والنسخ السحابي**: قواعد استخراج البيانات المولّدة وقت البناء (`dataExtractionRules`) تستثني صراحةً كل نطاقات تخزين التطبيق من النسخ الاحتياطي السحابي ومن النقل بين الأجهزة (الكابل) على أندرويد 12 وأحدث — أي **صفر بيانات تُنسخ أو تُنقل**، وهذا حزام أمان ثانٍ فوق `allowBackup=false` المعطّل أصلاً.
 - **النسخ الاحتياطي الذرّي والتذكير**: الكاتب الذرّي عبر `SAF` لا يستبدل نسخة قديمة إلا بعد كتابة نسخة جديدة والتحقق منها (ترويسة و`HMAC`) بالكامل؛ والتذكير بالنسخ **دالة محلية حتمية على جهازك** — لا خادم ولا حساب ولا إشعارات دفع، ولا يُقترح التذكير إلا إذا كان المجلد الممنوح قابلاً للكتابة فعلاً.
 - **كاش الجلسة الذاكري**: الكاش الجديد **في الذاكرة فقط** (لا على القرص ولا في `AsyncStorage`)، ويُفرغ **مزامنةً** عند القفل أو خروج التطبيق إلى الخلفية أو تبديل المساحة — فلا يبقى أي سرّ مفكوك التشفير بعد القفل.
@@ -542,7 +542,7 @@ This is a **root-cause behavioural fix, not a data change**: no new permission, 
 
 This is an **entirely local capabilities release**: no new permission, no new network scope, no new data type collected or shared, and no change to the existing storage format. Everything added here strengthens the “on your device alone” principle rather than making an exception to it:
 
-- **An optional, explicit key envelope**: you can enable a wrapper around your `SQLite` database keys under a key derived from your unlock PIN **plus a device factor** held in the **Android Keystore**. Enabling is an **explicit opt-in** (the `keyEnvelopeV1` flag is off by default), and your original keys are never replaced or regenerated, so a rollback stays possible. The PIN, the keys and the device factor never leave your device on any path.
+- **An optional, explicit key envelope**: you can enable a wrapper around your `SQLite` database keys under a key derived from your unlock PIN **plus a device factor** held in the **Android Keystore**. Enabling is an **explicit opt-in** (`keyEnvelopeV1` support is enabled without automatic migration), and your original keys are never replaced or regenerated, so a rollback stays possible. The PIN, the keys and the device factor never leave your device on any path.
 - **No cable transfer and no cloud backup**: the data-extraction rules generated at build time (`dataExtractionRules`) explicitly exclude every app-storage domain from cloud backup and from device-to-device (cable) transfer on Android 12 and newer — **zero data copied or transferred**. This is a second belt over the already-disabled `allowBackup=false`.
 - **Atomic backups and the nudge**: the atomic `SAF` writer never replaces an old backup until the new one is fully written and verified (header and `HMAC`); and the backup nudge is a **deterministic local function on your device** — no server, no account and no push service — and it is only offered when the granted folder is actually writable.
 - **A memory-only session cache**: the new cache lives **in RAM only** (never on disk, never in `AsyncStorage`) and is flushed **synchronously** on lock, on backgrounding and on space switch — no decrypted secret survives the lock.
@@ -669,7 +669,7 @@ This is a **systemic-fixes release**: no new permission, no new network scope, n
 | Analytics, ads, trackers · تحليلات وإعلانات | ✅ None |
 | Launcher shortcuts (3.6.0): deep links only, no amount / no save / no permission · اختصارات المشغّل | ✅ LockGate still gates every link; the pending route lives in memory only |
 | Data-extraction rules (3.8.0): all domains excluded from cloud backup and device transfer · قواعد الاستخراج | ✅ Generated at build time, zero new permissions |
-| Optional key envelope (3.8.0): DB keys wrapped under PIN + device key, original keys never replaced · مغلّف المفاتيح الاختياري | ✅ Explicit opt-in — `keyEnvelopeV1` off by default |
+| Optional key envelope (3.8.0): DB keys wrapped under PIN + device key, original keys never replaced · مغلّف المفاتيح الاختياري | ✅ Explicit opt-in — `keyEnvelopeV1` support enabled, no automatic migration |
 | Memory-only session cache + offline insights (3.8.0) · الكاش الذاكري والرؤى المحلية | ✅ Cache flushed on lock; insights run 100% offline, nothing uploaded |
 
 ---
@@ -680,3 +680,10 @@ This is a **systemic-fixes release**: no new permission, no new network scope, n
 - The notification permission (`POST_NOTIFICATIONS`) is requested **only when you activate your first reminder**, never at startup and never in the background; declining it simply means no reminders.
 - Reminders are cancelled immediately when a debt is fully paid, archived or deleted, and they can be turned off at any time from the debt card (`cancel reminder`).
 - **تذكيرات الديون والمتكررات تُجدول على جهازك فقط** عبر واجهة الإشعارات المحلية في أندرويد — لا يوجد FCM ولا خدمة دفع سحابية ولا مجدول خلفي، ولا يغادر الهاتف أي اسم شخص أو مبلغ أو موعد. إذن `POST_NOTIFICATIONS` يُطلب **عند تفعيل أول تذكير فقط**، ويُلغى التذكير فوراً عند السداد الكامل أو الأرشفة أو الحذف.
+
+
+## 4.2.0 · دفتر موحّد / Unified ledger
+
+تُجمع السجلات التي يملكها المستخدم نفسه فقط. لا يُحذف الأصل عند الجمع. في معاينة الويب يُخزّن محلياً مُتحقّق مملّح للرمز. تثبيت مفاتيح شهادات الأسعار خاص بأندرويد.
+
+Only records owned by the same user are combined. Source data is retained. The web preview stores a salted PIN verifier locally. Rate certificate pins apply to Android only.

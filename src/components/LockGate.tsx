@@ -15,7 +15,7 @@ import { applyRecoveredSpaceKeyAndPin, hasRecoveryKey } from '../security/recove
 import { getProfileScope } from '../lib/storage';
 import { notifyAppLocked, subscribePinChanged } from '../lib/lock-signal';
 import {
-  authenticate,
+  biometricFirst,
   checkBiometric,
   getProfileLockEnabled,
   type BiometricStatus,
@@ -61,7 +61,7 @@ import {
   resetPinFailures,
   verifyPin,
   type PinAttemptState,
-} from '../lib/pin-crypto';
+} from '../lib/pin-access';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import {
@@ -222,7 +222,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
    */
   const [bioProbed, setBioProbed] = useState(false);
   /** هل البصمة متاحة ومسجّلة معاً؟ (تحدد ظهور الزر الثانوي في لوحة الرمز) */
-  const bioReady = bioAvailable && bioEnrolled;
+  const bioEnabled = enabled && db.settings.biometricEnabled === true;
+  const bioReady = bioEnabled && bioAvailable && bioEnrolled;
 
   /** هل يوجد رمز مضبوط؟ null = لم تُقرأ الحالة بعد (لا تُطلق بصمة تلقائية) */
   const [pinRevision, refreshPin] = React.useReducer((n: number) => n + 1, 0);
@@ -260,7 +261,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
    * فقط عندما تكون متاحة ومسجّلة معاً. لا شرط في هذا العقد يمنع الفتح بالرمز.
    */
   const lockAvailability = computeLockAvailability({
-    biometricAvailable: bioAvailable,
+    biometricAvailable: bioEnabled && pinSet === true && bioAvailable,
     biometricEnrolled: bioEnrolled,
     pinSet: pinSet === true,
   });
@@ -475,7 +476,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         markSessionLocked();
         void clearPersistedUnlock();
         // الترتيب: قفل الجهاز ← بوابة المستخدمين ← قفل المساحة
-        if (deviceLock) {
+        if (deviceLock && bioReadyRef.current) {
           trace('DEVICE_GATE');
           // محاولة تلقائية واحدة فقط، بنفس حراس البصمة العادية
           autoTriggeredRef.current = false;
@@ -563,7 +564,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         setDeviceGateChecking(true);
         const deviceLock = await withTimeout(readDeviceLock(), DEVICE_LOCK_TIMEOUT_MS, null);
         if (!mountedRef.current) return;
-        if (deviceLock) {
+        if (deviceLock && bioReadyRef.current) {
           // جلسة فتح سابقة أُنهيت للتو (تسجيل خروج): محاولة تلقائية واحدة مسموحة
           autoTriggeredRef.current = false;
           armAutoAttempt();
@@ -716,7 +717,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     if (mountedRef.current) setChecking(true);
     try {
       const generation = authGeneration.current;
-      const ok = await authenticate(tRef.current('lock.unlockWith', { label: labelRef.current }));
+      await new Promise<void>(resolve=>setTimeout(resolve,300));
+      const ok = await biometricFirst(tRef.current('lock.unlockWith', { label: labelRef.current }),
+        () => mountedRef.current && generation === authGeneration.current && appActiveRef.current && bioReadyRef.current);
       if (generation !== authGeneration.current || !appActiveRef.current) return;
       if (!mountedRef.current) return;
       if (ok) {
@@ -749,7 +752,10 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     trace('DEVICE_AUTH_START');
     if (mountedRef.current) setChecking(true);
     try {
-      const ok = await authenticate(tRef.current('lock.deviceFirst'));
+      const generation = authGeneration.current;
+      const ok = await biometricFirst(tRef.current('lock.deviceFirst'),
+        () => generation===authGeneration.current && mountedRef.current && appActiveRef.current && bioReadyRef.current);
+      if (!ok) setDeviceGatePending(false);
       if (!mountedRef.current) return;
       if (ok) {
         backgroundedAtRef.current = null;
@@ -781,13 +787,19 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     trace('PIN_SUBMIT');
     try {
       const generation = authGeneration.current;
-      const ok = await verifyPin(pin);
+      const ok = await withTimeout(verifyPin(pin),15000,false);
       // خصوصية: يُمسح الرمز من حالة React **فوراً** في نفس دورة التحقق، وقبل أي
       // `await` تالٍ (تصفير العدّاد ثم الفتح): لا يبقى أي رقم مُدخل في `useState`
       // بعد النجاح ولا بين التحقق والفتح.
       setPin('');
       if (!mountedRef.current) return;
       if (ok) {
+        const scope = getProfileScope();
+        const migration = await import('../security/migration/envelopeMigration');
+        if (scope && await migration.committedEnvelope(scope)) {
+          await migration.unlockEnvelopeSession(migration.getDefaultEnvelopeStateStore(),scope,pin);
+        }
+        if (generation !== authGeneration.current || scope !== getProfileScope() || !appActiveRef.current) return;
         await resetPinFailures();
         if (!mountedRef.current) return;
         setAttempts(PIN_ATTEMPTS_FALLBACK);
@@ -924,7 +936,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         setAttempts(attemptState);
         setNowTick(Date.now());
         // بصمة واحدة بعد الاختيار إن لم يكن هناك رمز — لا نوافذ متداخلة أبداً
-        if (hasPin === false && bioReady && !manualOnly && !stormTripped) void attemptUnlock();
+        if (hasPin === false) setDeviceGatePending(false);
       } catch {
         if (mountedRef.current) {
           trace('USER_GATE_RETRY');
@@ -938,7 +950,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         if (mountedRef.current) setGateBusy(false);
       }
     },
-    [attemptUnlock, bioReady, manualOnly, reloadActiveProfile, stormTripped]
+    [reloadActiveProfile]
   );
 
   // ملاحظة تصميمية: لا يوجد أي زر «متابعة بالمستخدم الحالي» (تخطٍّ للبوابة) — البوابة
@@ -1054,6 +1066,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         // v3.9.1: انتهاء مهلة الخمول يُنهي جلسة التحقق للمستخدم فوراً
         clearUserSession();
         trace('RELOCK');
+        setFailedOnce(false);
         void clearPersistedUnlock();
         setPin('');
         setPinMsg(null);
@@ -1064,7 +1077,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         // (هذه ليست حلقة: لا تدخل هنا إلا بعد خمول فعلي تجاوز ربع ساعة)
         if (gateNeededRef.current) {
           void readDeviceLock().then((deviceLock) => {
-            if (!deviceLock || !mountedRef.current) return;
+            if (!deviceLock || !mountedRef.current || !bioReadyRef.current) return;
             trace('DEVICE_GATE');
             setDeviceGatePending(true);
           });
@@ -1074,7 +1087,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
            * البصمة مرة واحدة تلقائياً (بنفس قاطع التيار)، وإلا بقي المستخدم أمام زر
            * يدوي فقط بعد كل تبديل تطبيق. جهاز برمز: اللوحة تظهر ولا نافذة تلقائية.
            */
-          pinSetRef.current === false &&
+          pinSetRef.current === true &&
           bioReadyRef.current &&
           !manualOnlyRef.current &&
           !stormRef.current
@@ -1110,7 +1123,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     if (gateNeeded) return;
     if (!locked) return;
     // الرمز أولاً: متى كان هناك رمز (أو لم تُقرأ حالته بعد) لا نافذة بصمة تلقائية
-    if (pinSet !== false || !lockAvailability.biometricOffered) return;
+    if (pinSet !== true || !lockAvailability.biometricOffered || !bioReady || checking || failedOnce) return;
     if (manualOnly || stormTripped) {
       // حالة طوارئ: الزر اليدوي فقط، بلا أي نافذة بصمة تلقائية
       return;
@@ -1129,7 +1142,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     manualOnly,
     stormTripped,
     pinSet,
-    lockAvailability.biometricOffered,
+    lockAvailability.biometricOffered, bioReady, checking, failedOnce,
     attemptUnlock,
     attemptDeviceUnlock,
   ]);
@@ -1462,11 +1475,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                 small
                 style={{ alignSelf: 'stretch' }}
               />
-              {/* البصمة زر ثانوي فقط: تُعرض بحسب `biometricOffered` من العقد النقي
-                  (توفّر البصمة وحدها تقرر)، ولا تُطلب تلقائياً متى كان هناك رمز */}
-              {lockAvailability.biometricOffered ? (
-                <Btn
-                  label={t('lock.pinUseBiometric', { label })}
+
+              {lockAvailability.biometricOffered && !failedOnce ? (
+                    <Btn label={t('lock.pinUseBiometric', { label })}
                   icon="fingerprint"
                   variant="soft"
                   onPress={() => void attemptUnlock()}

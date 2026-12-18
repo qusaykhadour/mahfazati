@@ -30,7 +30,7 @@ import { NEW_PIN_MIN_LENGTH } from '../pin/normalizePin';
  */
 
 import { ensureSpaceCryptoKeys, loadSpaceCryptoKeys } from '../../db/sqlite-crypto';
-import { clearPin, hasPinSet, setPin, validatePinFormat } from '../../lib/pin-crypto';
+import { clearPin, hasPinSet, setPin, validatePinFormat } from '../../lib/pin-access';
 
 import { timingSafeEqualBytes } from './bytes';
 import { RECOVERY_KEY_RING_BYTES } from './recovery-slot';

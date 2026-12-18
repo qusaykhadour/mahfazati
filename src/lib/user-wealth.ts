@@ -180,9 +180,12 @@ export async function loadUserSpaces(userId?: string): Promise<UserSpaceSnapshot
     const metas: ProfileMeta[] = await spacesOfUser(owner);
     if (metas.length === 0) return [];
     const out: UserSpaceSnapshot[] = [];
+    const joined = new Set<string>();
     for (const meta of metas) {
+      if (joined.has(meta.id)) continue;
       const { db, ok } = await readSpaceDBSnapshot(meta.id);
       if (!ok) continue;
+      if (meta.id === metas[0].id) for (const id of db.ledgerSources ?? []) joined.add(id);
       out.push({ id: meta.id, name: meta.name, db });
     }
     return out;

@@ -30,7 +30,7 @@ import {
   useResponsiveLayout,
 } from '../components/ResponsiveNavigation';
 import { TabBar } from '../components/TabBar';
-import { CURRENCY_ORDER } from '../lib/money';
+import { CURRENCY_ORDER, moneyText } from '../lib/money';
 import { accountById, categoryById } from '../lib/selectors';
 import { MAX_MULTI_TX, multiTxHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
@@ -253,6 +253,11 @@ function TxRow({
           {subtitle}
           {!hidden && tx.note ? ` · ${tx.note}` : ''}
         </Text>
+          {!hidden && tx.transferFx?.differenceMinor ? (
+            <Text style={{color:theme.muted,fontSize:13,textAlign:align}}>
+              {t(tx.transferFx.differenceMinor<0?'tx.fxGain':'tx.fxFee')} · {moneyText(Math.abs(tx.transferFx.differenceMinor),tx.transferFx.currency)}
+            </Text>
+          ) : null}
       </View>
       {/* عمود المبلغ على الحدّ التابع (trailing) — flex-end منطقي يتبع اتجاه الجذر، لا 'right' مكتوب */}
       <View style={{ alignItems: 'flex-end', maxWidth: '57%', gap: 2 }}>

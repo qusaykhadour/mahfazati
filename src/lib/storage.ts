@@ -17,7 +17,7 @@ import {
   setCryptProfileScope,
 } from './crypt';
 import { cleanupCacheDir, clearAllReceiptDirs } from './cleanup';
-import { clearPin } from './pin-crypto';
+import { clearPin } from './pin-access';
 import {
   getActiveProfileId,
   ACTIVE_PROFILE_KEY,
@@ -66,12 +66,6 @@ export function getActiveDataKey(): string {
 export const MAX_AMOUNT_MINOR = 1_000_000_000_000_000;
 /** سقف أجزاء تقسيم الحركة الواحدة — تقسيم واقعي لا يتحول لملف مفتوح */
 const MAX_TX_SPLITS = 20;
-/** حدود عناصر الاستيراد — حماية من ملفات ضخمة أو حقن عناصر كثيرة */
-const MAX_ACCOUNTS = 200;
-const MAX_TXS = 20000;
-const MAX_DEBTS = 2000;
-const MAX_GOALS = 200;
-const MAX_CATEGORIES = 200;
 /** سقف نقاط سجل أسعار الصرف المحفوظة (≈ سنة كاملة لخمس عملات وسوقين) */
 export const MAX_RATE_POINTS = 3000;
 
@@ -355,6 +349,13 @@ function sanitizeTx(raw: unknown): Tx | null {
     if (toAccountId === accountId) return null;
     tx.toAccountId = toAccountId;
     tx.toAmount = toAmount;
+    const fx = t.transferFx as Tx['transferFx'];
+    if (fx && isValidCurrency(fx.currency) && fx.currency !== tx.currency &&
+        Number.isFinite(fx.rate) && fx.rate > 0 && Number.isFinite(fx.referenceRate) && fx.referenceRate >= 0 &&
+        Number.isSafeInteger(fx.referenceMinor) && fx.referenceMinor >= 0) {
+      tx.transferFx = { currency:fx.currency, rate:fx.rate, referenceRate:fx.referenceRate,
+        referenceMinor:fx.referenceMinor, differenceMinor:fx.referenceMinor ? fx.referenceMinor - toAmount : 0 };
+    }
   }
   if (Number.isNaN(new Date(date).getTime())) return null;
   const appliedRate = sanitizeAppliedRate(t.appliedRate);
@@ -452,6 +453,8 @@ function migrateSettings(rawSettings: Record<string, unknown>, base: Settings): 
   next.theme = normalizeThemePreference(next.theme);
   // إعدادات الأمان إجبارياً منطقية صحيحة
   next.lockEnabled = next.lockEnabled === true;
+  next.biometricEnabled = next.lockEnabled && next.biometricEnabled === true;
+  next.pinLockEnabled = next.lockEnabled && (next.pinLockEnabled !== false || !next.biometricEnabled);
   next.hideAmounts = next.hideAmounts === true;
   // بطاقة الأسعار مطويّة افتراضياً في v3.6.0: الغياب يعني مطويّة، فلا ترحيل مطلوب
   next.rateCardCollapsed = next.rateCardCollapsed !== false;
@@ -520,37 +523,32 @@ function sanitize(raw: unknown): DB {
   settings.rates = sanitizeRates(settings.rates);
   const accounts = (Array.isArray(db.accounts) ? db.accounts : [])
     .map(sanitizeAccount)
-    .filter((a): a is Account => a !== null)
-    .slice(0, MAX_ACCOUNTS);
+    .filter((a): a is Account => a !== null);
   return {
     version: 2,
+    ledgerSources: Array.isArray(db.ledgerSources) ? db.ledgerSources.filter(id=>typeof id==='string') : undefined,
     accounts: accounts.length ? accounts : base.accounts,
     budgets: (Array.isArray(db.budgets) ? db.budgets : [])
       .map(sanitizeBudget)
-      .filter((b): b is Budget => b !== null)
-      .slice(0, 500),
+      .filter((b): b is Budget => b !== null),
     recurring: (Array.isArray(db.recurring) ? db.recurring : [])
       .map(sanitizeRecurring)
-      .filter((r): r is RecurringRule => r !== null)
-      .slice(0, 200),
+      .filter((r): r is RecurringRule => r !== null),
     rateHistory: sanitizeRateHistory(db.rateHistory),
+    // لا نقتطع سجل الحركات الصالحة عند التحميل أو الاستعادة أو الاستيراد.
     txs: (Array.isArray(db.txs) ? db.txs : [])
       .map(sanitizeTx)
-      .filter((t): t is Tx => t !== null)
-      .slice(0, MAX_TXS),
+      .filter((t): t is Tx => t !== null),
     debts: (Array.isArray(db.debts) ? db.debts : [])
       .map(sanitizeDebt)
-      .filter((d): d is Debt => d !== null)
-      .slice(0, MAX_DEBTS),
+      .filter((d): d is Debt => d !== null),
     goals: (Array.isArray(db.goals) ? db.goals : [])
       .map(sanitizeGoal)
-      .filter((g): g is Goal => g !== null)
-      .slice(0, MAX_GOALS),
+      .filter((g): g is Goal => g !== null),
     categories: (() => {
       const cats = (Array.isArray(db.categories) ? db.categories : [])
         .map(sanitizeCategory)
-        .filter((c): c is Category => c !== null)
-        .slice(0, MAX_CATEGORIES);
+        .filter((c): c is Category => c !== null);
       return cats.length ? cats : base.categories;
     })(),
     settings,
@@ -683,9 +681,48 @@ export async function runDatabaseIntegrityCheck(): Promise<IntegrityReport> {
 }
 
 export async function loadDB(): Promise<LoadResult> {
-  const result = await loadDBInner();
+  let result = await loadDBInner();
+  if (result.ok && activeProfileId) result = await joinOwnedLedger(result, activeProfileId);
   scheduleBootIntegrityCheck(result.db, result.ok);
   return result;
+}
+
+async function joinOwnedLedger(initial:LoadResult, primary:string): Promise<LoadResult> {
+  try {
+    const profiles = await listProfiles();
+    const owner = profiles.find(row=>row.id === primary)?.userId;
+    if (!owner) return initial;
+    const siblings = profiles.filter(row=>row.userId === owner);
+    if (siblings.length < 2) return initial;
+    if (siblings[0].id !== primary || !await ownsSpace(primary)) throw Error('ledger-owner');
+    let db = initial.db;
+    for (const other of siblings.slice(1)) {
+      if (db.ledgerSources?.includes(other.id)) continue;
+      if (!await AsyncStorage.getItem(profileDataKey(other.id,'db.v2'))) continue;
+      const snapshot = await readSpaceDBSnapshot(other.id);
+      if (!snapshot.ok || activeProfileId !== primary) throw Error('ledger-unavailable');
+      const { mergeLedger } = await import('./unified-ledger');
+      const { copyLedgerReceipt } = await import('./receipts');
+      db = mergeLedger(db, snapshot.db, other.id, (tx,nextId) => tx.receipt
+        ? copyLedgerReceipt(tx.receipt,other.id,primary,nextId) : undefined);
+    }
+    if (db !== initial.db) {
+      // Preserve the exact encrypted original before the first combined write.
+      const key = profileDataKey(primary,'pre-ledger.v1');
+      const original = await AsyncStorage.getItem(profileDataKey(primary,'db.v2'));
+      if (original && !await AsyncStorage.getItem(key)) {
+        const protectedCopy = isEncryptedPayload(original) ? original : await encryptText(original);
+        if (!isEncryptedPayload(protectedCopy)) throw Error('ledger-copy');
+        await AsyncStorage.setItem(key,protectedCopy);
+        if (await AsyncStorage.getItem(key) !== protectedCopy) throw Error('ledger-copy');
+      }
+      if (activeProfileId !== primary || !await ownsSpace(primary)) throw Error('ledger-owner');
+      assertDbMoneyMinor(db);
+    }
+    return {db,ok:true};
+  } catch {
+    return {db:initial.db,ok:false,error:'snapshot-unavailable'};
+  }
 }
 
 async function loadDBInner(): Promise<LoadResult> {
@@ -800,6 +837,23 @@ export async function saveDB(db: DB): Promise<void> {
   noteBackupResult(profileId, partial);
 }
 
+/** فشل النسخة الثانوية يملك تنبيهه المستقل، ولا يعني فشل الكتابة الأساسية. */
+export async function autoSaveDB(db: DB): Promise<
+  { ok: true } | { ok: false; error: 'primary-save-failed' }
+> {
+  try {
+    await saveDB(db);
+    return { ok: true };
+  } catch (error) {
+    // لا تسجّل رسالة النظام أو المكدّس، فقد يتضمنان بيانات من المحفظة.
+    const kind = error instanceof RangeError ? 'RangeError'
+      : error instanceof TypeError ? 'TypeError'
+      : error instanceof Error ? 'Error' : 'Unknown';
+    console.error('[storage] primary-save-failed', kind);
+    return { ok: false, error: 'primary-save-failed' };
+  }
+}
+
 /* ============ مساحة أخرى بلا تغيير النطاق العام (v3.9.1) ============ */
 
 /**
@@ -907,6 +961,7 @@ const PURGE_KNOWN_KEYS: readonly string[] = [
 
 /** لواحق مفاتيح المساحة الواحدة — تُستعمل في المسار الاحتياطي فقط */
 const PURGE_PROFILE_SUFFIXES: readonly string[] = [
+  'pre-ledger.v1',
   'db.v2',
   'db.rescue.v1',
   'recovery.v1',

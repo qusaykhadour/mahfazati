@@ -1,11 +1,11 @@
 import { Text } from '../components/AppText';
 import React from 'react';
-import { ActivityIndicator, Linking, Platform, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { localFonts } from '../theme/local-fonts';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '../lib/store';
 import { I18nProvider, useI18n } from '../lib/i18n';
 import { SplashIntro } from '../components/SplashIntro';
@@ -54,7 +54,8 @@ function RootStack() {
   const { t } = useI18n();
   const backupWarning = React.useSyncExternalStore(subscribeBackupWarning, hasBackupWarning, () => false);
   const theme = useStore().theme;
-  const { db, ready, profileCount, bootReady, ownerId } = useStore();
+  const { db, ready, profileCount, bootReady, ownerId, ledgerBlocked, autoSaveFailed, retryAutoSave } = useStore();
+  const insets = useSafeAreaInsets();
   React.useLayoutEffect(() => {
     if (!ready || !bootReady) return;
     const scope = getProfileScope();
@@ -189,7 +190,20 @@ function RootStack() {
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />
       <ObscuredContent covered={privacyCoverVisible || !!confirmation || topModalLayer !== 'root'}>
       <LockGate>
-        {backupWarning && <Text accessibilityRole="alert" style={{padding:16, color:theme.expense, backgroundColor:theme.card, textAlign:'center'}}>{t('backup.internalWarning')}</Text>}
+        {ledgerBlocked && <Text accessibilityRole="alert" style={{padding:16,color:theme.expense,backgroundColor:theme.card}}>{t('wallet.incomplete')}</Text>}
+        {autoSaveFailed && (
+          <View style={{ backgroundColor: theme.card, paddingHorizontal: 16, paddingTop: insets.top + 8 }}>
+            <Text accessibilityRole="alert" accessibilityLiveRegion="assertive"
+              style={{ color: theme.expense, textAlign: isRTL ? 'right' : 'left' }}>
+              {t('storage.saveFailed')}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={retryAutoSave}
+              style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: theme.primary, fontWeight: '600' }}>{t('errors.retry')}</Text>
+            </Pressable>
+          </View>
+        )}
+        {!autoSaveFailed && backupWarning && <Text accessibilityRole="alert" style={{padding:16, color:theme.expense, backgroundColor:theme.card, textAlign:'center'}}>{t('backup.internalWarning')}</Text>}
         <Stack
             key={getProfileScope() ?? 'local'}
           screenOptions={{

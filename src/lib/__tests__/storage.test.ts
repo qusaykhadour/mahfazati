@@ -3,6 +3,7 @@ import { __reset as resetAsyncStorage } from '../../__mocks__/async-storage';
 import * as SecureStoreMock from '../../__mocks__/expo-secure-store';
 import { __resetCryptStateForTests } from '../crypt';
 import {
+  autoSaveDB,
   parseImportedDB,
   defaultDB,
   isValidDueDate,
@@ -190,3 +191,51 @@ describe('hasChosenLanguage — language gate on first launch', () => {
   });
 });
 
+describe('storage continuity', () => {
+  beforeEach(async () => {
+    resetAsyncStorage();
+    await SecureStoreMock.__reset();
+    __resetCryptStateForTests();
+    setProfileScope(null);
+  });
+
+  it('keeps every valid transaction across import and cold load beyond 50,000 rows', async () => {
+    const db = defaultDB();
+    const txs = Array.from({ length: 50_001 }, (_, i) => ({
+      id: 'entry-' + i, accountId: 'cash', kind: 'expense', amount: i + 1,
+      currency: 'SYP', date: '2026-01-01',
+    }));
+    const raw = JSON.stringify({ ...db, accounts: [
+      { id: 'cash', name: 'Cash', kind: 'cash', currency: 'SYP', opening: 0 },
+    ], txs });
+    const check = (rows: typeof db.txs) => {
+      expect(rows).toHaveLength(txs.length);
+      expect(rows.every((row, i) => row.id === txs[i].id && row.amount === txs[i].amount)).toBe(true);
+    };
+    check(parseImportedDB(raw).txs);
+    await AsyncStorage.setItem(LEGACY_KEY, raw);
+    const loaded = await loadDB();
+    expect(loaded.ok).toBe(true);
+    check(loaded.db.txs);
+  });
+
+  it('reports a primary write failure safely and retries with the latest wallet', async () => {
+    const db = defaultDB();
+    await saveDB(db);
+    const original = await AsyncStorage.getItem(LEGACY_KEY);
+    const write = jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('private data'));
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await autoSaveDB(db)).toEqual({ ok: false, error: 'primary-save-failed' });
+      expect(log).toHaveBeenCalledWith('[storage] primary-save-failed', 'Error');
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private data');
+      expect(await AsyncStorage.getItem(LEGACY_KEY)).toBe(original);
+      db.settings.userName = 'Updated';
+      expect(await autoSaveDB(db)).toEqual({ ok: true });
+      expect((await loadDB()).db.settings.userName).toBe('Updated');
+    } finally {
+      write.mockRestore();
+      log.mockRestore();
+    }
+  });
+});

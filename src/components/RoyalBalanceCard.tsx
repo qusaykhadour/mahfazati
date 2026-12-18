@@ -5,6 +5,7 @@ import { Text } from './AppText';
 import { AppIcon } from './AppIcon';
 import Svg, { Path } from 'react-native-svg';
 import { KeyboardAwareModal } from './KeyboardAwareModal';
+import { fetchRatesSafe } from '../lib/rates';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { MoneyText, useAppLayout, useTheme } from './ui';
@@ -107,6 +108,14 @@ export interface WealthSummary {
  * حزمة إلى الليرة بسعرها المجمّد، ثم جمع الإجمالي بـBigInt، وأخيراً تحويل واحد
  * للعملة الأساس وواحد لعملة العرض. لا جمع عائم في أي خطوة.
  */
+export const balanceCodes: Currency[] = ['SYP','USD','TRY','EUR'];
+
+export function balancePair(settings: Settings): [Currency, Currency] {
+  const a = balanceCodes.find(c => c === (settings.balancePrimary ?? settings.baseCurrency)) ?? 'SYP';
+  const b = balanceCodes.find(c => c === settings.balanceSecondary && c !== a);
+  return [a, b ?? (a === 'USD' ? 'SYP' : 'USD')];
+}
+
 export function summarizeWealth(db: DB): WealthSummary {
   const settings = db.settings;
   const buckets = new Map<Currency, bigint>();
@@ -150,9 +159,8 @@ export function summarizeWealth(db: DB): WealthSummary {
       return Math.abs(b.sypMinor) - Math.abs(a.sypMinor);
     });
 
-  const base = settings.baseCurrency;
-  const secondary: Currency = base === 'USD' ? 'SYP' : 'USD';
-  const primaryBig = fromSypBig(totalSyp, base, settings) ?? totalSyp;
+  const [base, secondary] = balancePair(settings);
+  const primaryBig = fromSypBig(totalSyp, base, settings) ?? 0n;
   const secondaryBig = fromSypBig(totalSyp, secondary, settings);
 
   return {
@@ -220,6 +228,34 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
   const wealth = React.useMemo(() => summarizeWealth(db), [db]);
   const activeAccounts = countActiveAccounts(db);
   const [detail, setDetail] = React.useState(false);
+  const [picker, setPicker] = React.useState<'primary' | 'secondary' | null>(null);
+  const [refreshing, setRefreshing] = React.useState(false);
+  const [notice, setNotice] = React.useState('');
+  function choose(code: Currency) {
+    const [a,b] = balancePair(db.settings);
+    const primary = picker === 'primary' ? code : code === a ? b : a;
+    const secondary = picker === 'secondary' ? code : code === b ? a : b;
+    updateSettings({ balancePrimary: primary, balanceSecondary: secondary });
+    setPicker(null);
+  }
+  async function refresh() {
+    if (refreshing) return;
+    setRefreshing(true);
+    setNotice('');
+    try {
+      const rates = { ...db.settings.rates };
+      const previous = Object.fromEntries(Object.entries(rates).map(([k,v])=>[k,v?.parallel]));
+      const result = await fetchRatesSafe(previous);
+      if (!result.found.length) { setNotice(t('rates.sourceUnavailable')); return; }
+      for (const code of result.found) {
+        const parallel = result.quotes[code];
+        if (parallel) rates[code] = {parallel, official: rates[code]?.official ?? { buy:0, sell:0, manual:true }};
+      }
+      updateSettings({rates});
+      setNotice(t('wallet.refreshed'));
+    } catch { setNotice(t('rates.sourceUnavailable')); }
+    finally { setRefreshing(false); }
+  }
   const market = rateQuote(db.settings, 'USD');
   const official = rateQuote(db.settings, 'USD', 'official');
   const quote = (n: number) => n ? isolateBidi(String(n)) : '—';
@@ -244,18 +280,43 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
           <AppIcon name={hidden ? 'eye-off' : 'eye'} color={inkHero.ink} size={20} />
         </Pressable>
       </View>
-      <View accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
-        {hidden ? <Text style={[textStyle, { ...base, color: inkHero.ink }]}>••••</Text> : (
+      <View style={{ minHeight: 96, justifyContent: 'center' }}>
+        <View accessibilityElementsHidden={hidden}
+            importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
+          {hidden ? <Text style={[textStyle, { ...base, color: inkHero.ink }]}>••••</Text> : (
           <>
-            <MoneyText amount={wealth.primaryMinor} currency={wealth.primaryCurrency}
-              fitNumber unitSize={18} color={inkHero.ink} style={{ paddingVertical: tablet ? 8 : 2 }}
-              textStyle={{ ...base, fontWeight: '600' }} />
-            <MoneyText amount={wealth.secondaryMinor} currency={wealth.secondaryCurrency}
-              prefix="≈ " color={inkHero.secondary} fitNumber unitSize={12}
-              textStyle={{ fontSize: 15, lineHeight: 21, fontWeight: '500' }} />
+            {(['primary', 'secondary'] as const).map(slot => {
+              const first = slot === 'primary';
+              const currency = first ? wealth.primaryCurrency : wealth.secondaryCurrency;
+              const amount = first ? wealth.primaryMinor : wealth.secondaryMinor;
+              return <Pressable key={slot} accessibilityRole="button"
+                accessibilityHint={t('wallet.currency')} onPress={() => setPicker(slot)}
+                style={{minHeight:48,justifyContent:'center',marginLeft:first?0:52}}>
+                {rateQuote(db.settings,currency).buy > 0 ?
+                  <MoneyText amount={amount} currency={currency} prefix={first ? '' : '≈ '}
+                    fitNumber unitSize={first ? 18 : 12} color={first ? inkHero.ink : inkHero.secondary}
+                    textStyle={first ? { ...base, fontWeight:'600' } : {fontSize:15,lineHeight:21,fontWeight:'500'}} />
+                  : <Text style={[textStyle,{color:inkHero.secondary}]}>{'— '+currency}</Text>}
+              </Pressable>;
+            })}
           </>
         )}
+        </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('wallet.refresh')}
+          accessibilityState={{busy:refreshing}} disabled={refreshing} onPress={refresh}
+          style={{position:'absolute',bottom:0,left:0,width:48,height:48,alignItems:'center',justifyContent:'center'}}>
+          <AppIcon name={refreshing?'clock':'refresh-cw'} color={inkHero.link} size={19}/>
+        </Pressable>
       </View>
+      {notice ? <Text accessibilityLiveRegion="polite" style={[textStyle,{color:inkHero.secondary,fontSize:13}]}>{notice}</Text> : null}
+      <KeyboardAwareModal title={t('wallet.currency')} presentation="sheet" visible={picker !== null} onClose={() => setPicker(null)}>
+        {balanceCodes.map(code => <Pressable key={code} accessibilityRole="button" onPress={()=>choose(code)}
+          style={[rowStyle,{alignItems:'center',minHeight:52,justifyContent:'space-between'}]}>
+          <Text style={{color:theme.text,fontWeight:'600'}}>{code}</Text>
+          {code === (picker==='primary'?wealth.primaryCurrency:wealth.secondaryCurrency) ?
+            <AppIcon name="check" color={theme.primary} size={20}/> : null}
+        </Pressable>)}
+      </KeyboardAwareModal>
       <View style={[rowStyle, { minHeight: 48, borderTopWidth: 1, borderTopColor: inkHero.divider,
         marginTop: 13, alignItems: 'center', justifyContent: 'space-between', gap: 6 }]}>
         <Text style={[textStyle, { color: inkHero.footer, fontSize: 13, flexShrink: 1 }]}>

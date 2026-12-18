@@ -58,7 +58,7 @@ import {
   validateBackupPassphrase,
   validatePinFormat,
   type BackupPassphraseReason,
-} from '../lib/pin-crypto';
+} from '../lib/pin-access';
 import {
   getCryptModeAsync,
   isFallbackCompatEnabled,
@@ -87,7 +87,6 @@ import {
   logoutToUserGate,
   parseUserBundle,
   signInUser,
-  spacesOfUser,
   type UserBundle,
   type UserMeta,
 } from '../lib/profiles';
@@ -325,6 +324,7 @@ export default function SettingsScreen() {
     resetAll,
     replaceDB,
     switchProfile,
+    reloadActiveProfile,
   } = useStore();
   const { t, locale, currencyLabel } = useI18n();
 
@@ -537,7 +537,7 @@ export default function SettingsScreen() {
     setUsersMsg('');
     try {
       const created = await createUser(name);
-      await createSpace(t('users.defaultSpaceName'), created.id);
+      await createSpace(t('wallet.name'), created.id);
       setNewUserName('');
       setUsersMsg(t('cats.added'));
       await refreshDeviceUsers();
@@ -600,7 +600,7 @@ export default function SettingsScreen() {
    * ونموذج ضبط الرمز مفتوح لهذا السبب وحده. إلغاؤه يعيد القفل إلى «معطّل» — فلا يبقى
    * قفل بلا أي وسيلة فتح.
    */
-  const [lockPinPending, setLockPinPending] = useState(false);
+  const [lockPinPending, setLockPinPending] = useState<'pin'|'bio'|null>(null);
 
   /* ================= 🗝️ مفتاح استرداد الطوارئ (WS-H2) ================= */
 
@@ -819,22 +819,9 @@ export default function SettingsScreen() {
 
   /* ================= النسخ الاحتياطي الموحّد (.mfz) ================= */
   // عدد مساحات المستخدم النشط — يظهر في القسم للتوضيح فقط
-  const [spacesCount, setSpacesCount] = useState<number | null>(null);
   /** معرّف المساحة النشطة — يُمرَّر لأقسام المزايا المسجَّلة في السجل */
   const featureSpaceId = getProfileScope() ?? '';
 
-  const refreshUserScope = async () => {
-    try {
-      const user = await getActiveUser();
-
-      setSpacesCount(user ? (await spacesOfUser(user.id)).length : null);
-    } catch {
-
-      setSpacesCount(null);
-    }
-  };
-
-  useFocusEffect(React.useCallback(() => { void refreshUserScope(); }, []));
 
   /**
    * أقسام المزايا المسجَّلة في سجل الإعدادات (WS-0): تُقرأ مرة عند فتح الشاشة،
@@ -1011,13 +998,13 @@ export default function SettingsScreen() {
     setRestoreBusy(true);
     try {
       const result = await importUserBundle(bundle);
-      await switchProfile(result.firstSpaceId);
+      if (!result.firstSpaceId || result.spaces !== bundle.spaces.length) throw Error('restore-incomplete');
+      await reloadActiveProfile();
       setRestorePin('');
       setPendingRestore(null);
       setRestoreModalOpen(false);
       setBackupMsg(t('folder.restored', { name }));
       await refreshFolderList();
-      await refreshUserScope();
     } catch {
       setRestoreMsg(t('folder.restoreFailed'));
     } finally {
@@ -1186,105 +1173,67 @@ export default function SettingsScreen() {
   });
 
   /** رسالة حالة القفل المفعّل: البصمة إن كانت متاحة، وإلا رمز PIN (المتاح دائماً) */
-  const lockOnMessage = () =>
-    lockAvailability.biometricOffered
-      ? t('security.on', { label: biometric.label })
-      : t('security.pin.enabled');
-
-  /**
-   * تبديل قفل التطبيق — لا يُمنع على أي جهاز إطلاقاً.
-   * البصمة لا تُشترط هنا: رمز PIN يعمل على كل جهاز. إن لم يكن الرمز مضبوطاً يُفتح
-   * نموذج ضبطه فوراً، ولا يُفعَّل القفل قبل ثبوت حفظ الرمز.
-   */
-  const activateVerifiedLock = async () => {
+  const pinOn = db.settings.lockEnabled === true && db.settings.pinLockEnabled !== false;
+  const bioOn = db.settings.lockEnabled === true && db.settings.biometricEnabled === true;
+  const [savingLock,setSavingLock] = useState(false);
+  const saveModes = async (pin:boolean,bio:boolean) => {
+    setSavingLock(true);
     try {
-      await updateSettingsNow({lockEnabled:true});
-      setSecurityMsg(lockOnMessage());
+      await updateSettingsNow({lockEnabled:pin || bio,pinLockEnabled:pin,biometricEnabled:bio});
+      setSecurityMsg(t(pin || bio ? 'security.lockState.on':'security.lockState.off'));
     } catch { setSecurityMsg(t('security.pin.failed')); }
+    finally { setSavingLock(false); }
   };
-  const setLockEnabled = async (wantsLock: boolean) => {
-
-    if (!wantsLock) {
-      updateSettings({ lockEnabled: false });
-      // تعطيل القفل يُغلق نموذج الرمز الذي فُتح من أجله فقط (لا يمسّ نموذجاً قائماً)
-      if (lockPinPending) {
-        setLockPinPending(false);
-        setPinModal('none');
-      }
-      setSecurityMsg(t('security.off'));
+  const setLockEnabled = async (kind:'pin'|'bio',on:boolean) => {
+    if (savingLock || pinBusy) return;
+    if (kind==='bio' && on && !lockAvailability.biometricOffered) {
+      setSecurityMsg(t('lock.bioUnsupported')); return;
+    }
+    if (on && !await hasPinSet().catch(()=>false)) {
+      setLockPinPending(kind);
+      setPinMsg('');
+      setPinModal('set');
       return;
     }
-    // قراءة حديثة لحالة الرمز بدل الاعتماد على حالة لم تُقرأ من التخزين بعد
-    const hasPin = await hasPinSet().catch(() => false);
-    if (hasPin) {
-      void activateVerifiedLock();
-      setPinSet(true);
-      setLockPinPending(false);
-      return;
-    }
-    // لا رمز بعد: نفتح نافذة ضبطه فوراً (مكشوفة فوق لوحة الأرقام)
-    setLockPinPending(true);
-    setPinMsg('');
-    setPinModal('set');
-    setSecurityMsg(t('security.pin.note'));
+    await saveModes(kind==='pin'?on:pinOn,kind==='bio'?on:bioOn);
   };
-
-  /** فتح نافذة الرمز (ضبط/تغيير/إزالة) — زر واحد لكل عملية */
-  const openPinModal = (mode: 'set' | 'change' | 'remove') => {
+  const openPinModal = (mode:'set'|'change'|'remove') => {
     setPinMsg('');
     setPinModal(mode);
   };
-
-  /**
-   * إغلاق نافذة الرمز بلا حفظ: لو كانت مفتوحة بسبب تفعيل القفل، يُعاد القفل إلى
-   * «معطّل» — لا يبقى قفل بلا وسيلة فتح.
-   */
   const closePinModal = () => {
     setPinModal('none');
     setPinMsg('');
-    if (lockPinPending) {
-      setLockPinPending(false);
-      updateSettings({ lockEnabled: false });
-      setSecurityMsg(t('security.off'));
-    }
+    setLockPinPending(null);
   };
-
-  /**
-   * نجاح العملية في النافذة: تحديث حالة الرمز ورسائلها، وإغلاق أي التزام معلّق
-   * على وجود رمز (تفعيل القفل / آخر وسيلة فتح).
-   */
-  const finishPinModal = (mode: 'set' | 'change' | 'remove') => {
+  const finishPinModal = (mode:'set'|'change'|'remove') => {
     setPinModal('none');
-    setPinMsg(
-      mode === 'set'
-        ? t('security.pin.saved')
-        : mode === 'change'
-          ? t('security.pin.changed')
-          : t('security.pin.removed')
-    );
-    notifyPinChanged();
     setPinSet(mode !== 'remove');
-    if (mode === 'set') {
-      /**
-       * 🔒 v3.9.3 — رمز PIN **هو** قفل: من يحفظ رمزاً يفترض أن تطبيقه صار مقفولاً.
-       *
-       * العطل الميداني: زرّ «تعيين الرمز» المستقل كان يحفظ الرمز ويترك
-       * `lockEnabled = false`، فيصير الجهاز برمز مضبوط وقفل معطّل: صفّ القفل يقول
-       * «معطّل»، والقفل التلقائي لا يعمل إطلاقاً (كل منطق `AppState` في `LockGate`
-       * مشروط بـ`enabled`). فيبقى التطبيق مفتوحاً بلا أي رمز بعد الخروج — أسوأ ما
-       * يمكن أن يحدث في تطبيق مالي (لقطات en-phone-dark 94/137، وar-tablet-dark 32–40).
-       */
-      setLockPinPending(false);
-      void activateVerifiedLock();
-    }
-    if (mode === 'remove' && db.settings.lockEnabled === true) {
-      // إزالة الرمز تُعطّل القفل حتى لا تبقى البصمة وسيلة إلزامية.
-      setLockPinPending(false);
-      updateSettings({ lockEnabled: false });
-      setSecurityMsg(t('security.off'));
-    }
+    setPinMsg(t(mode === 'set' ? 'security.pin.saved' : mode === 'change' ? 'security.pin.changed' : 'security.pin.removed'));
+    const pending = lockPinPending;
+    setLockPinPending(null);
+    const scope = getProfileScope();
+    setSavingLock(true);
+    setTimeout(() => {
+      if (scope !== getProfileScope()) {setSavingLock(false);return;}
+      notifyPinChanged();
+      if (mode === 'set') void saveModes(pending !== 'bio' || pinOn, pending === 'bio' || bioOn);
+      else if (mode === 'remove') void saveModes(false,false);
+      else setSavingLock(false);
+    },300);
   };
-
+  const modeSwitch = (kind:'pin'|'bio',on:boolean,label:string) => (
+    <Pressable accessibilityRole="switch" accessibilityState={{checked:on,disabled:savingLock || pinBusy}}
+      disabled={savingLock || pinBusy} onPress={()=>void setLockEnabled(kind,!on)}
+      style={[rowStyle,{alignItems:'center',minHeight:52,gap:12}]}>
+      <AppIcon name={kind==='pin'?'lock-keyhole':'fingerprint'} size={21} color={theme.primary}/>
+      <Text style={{flex:1,color:theme.text,fontWeight:'600',fontSize:15,textAlign:alignText}}>{label}</Text>
+      <View style={{width:46,height:26,borderRadius:14,backgroundColor:on?theme.primary:theme.muted,padding:3,
+        alignItems:on?'flex-end':'flex-start'}}>
+        <View style={{width:20,height:20,borderRadius:10,backgroundColor:theme.card}}/>
+      </View>
+    </Pressable>
+  );
   const rateRequest = React.useRef(false);
   const refreshRates = async () => {
     if (rateRequest.current) return;
@@ -1794,44 +1743,12 @@ export default function SettingsScreen() {
           <SectionTitle>{t('security.title')}</SectionTitle>
           <Card form style={{ gap: 10 }}>
             <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>{t('security.lock')}</Text>
-            {/* 🔒 قفل التطبيق متاح على **كل** جهاز: لا شرط بصمة ولا خيار «غير متوفر»
-                إطلاقاً. القيمة من الإعدادات المحفوظة وحدها (`lockEnabled === true`)،
-                والرمز (PIN) هو الوسيلة الأولى — والبصمة تبقى خياراً ثانوياً إضافياً. */}
-            <Segmented
-              value={db.settings.lockEnabled === true ? 'true' : 'false'}
-              onChange={(value) => void setLockEnabled(value === 'true')}
-              options={[
-                { value: 'false', label: t('security.lockDisable'), emoji: '🔓' },
-                { value: 'true', label: t('security.lockEnable'), emoji: '🔒' },
-              ]}
-            />
-            {/*
-              🔒 v3.9.3 — سطر حالة صريح يقرأ الإعداد المحفوظ وحده (`lockEnabled`)
-              بدل أن يبقى المستخدم يخمّن: في v3.9.2 كان الصفّ يعرض «معطّل» مع رمز
-              PIN مضبوط (لقطة en-phone-dark 94)، والآن الحالة مكتوبة صراحةً ومربوطة
-              بنفس القيمة التي تقرأها بوابة القفل.
-            */}
-            <Text
-              style={{
-                color: db.settings.lockEnabled === true ? theme.primary : theme.expense,
-                fontSize: 11.5,
-                fontWeight: '700',
-                textAlign: alignText,
-                writingDirection: writingDir,
-              }}
-            >
-              {db.settings.lockEnabled === true
-                ? t('security.lockState.on')
-                : t('security.lockState.off')}
+            {modeSwitch('pin',pinOn,t('lock.pinToggle'))}
+            {modeSwitch('bio',bioOn,t('lock.bioToggle'))}
+            <Text style={{color:theme.muted,fontSize:13,textAlign:alignText}}>
+              {t(lockAvailability.biometricOffered ? 'lock.bioFallback' : 'lock.bioUnsupported')}
             </Text>
-            {/* صفّ البصمة الثانوي: يظهر فقط عندما تكون البصمة متاحة ومسجّلة معاً
-                (`biometricOffered` من العقد النقي) — ولا يمنع القفل ولا يُشترط له. */}
-            {lockAvailability.biometricOffered ? (
-              <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
-                {t('lock.pinUseBiometric', { label: biometric.label })}
-              </Text>
-            ) : null}
-
+            {securityMsg ? <Text accessibilityLiveRegion="polite" style={{color:theme.text}}>{securityMsg}</Text> : null}
             {/*
               🔒 v3.9.2 — مهلة القفل التلقائي: «فوري عند الخلفية» هو الافتراضي الآمن
               (الغياب في الإعدادات = فوري). كل القيم من `AUTO_LOCK_MODES` وكل النصوص من
@@ -1891,7 +1808,7 @@ export default function SettingsScreen() {
                   label={t('security.pin.remove')}
                   variant="ghost"
                   style={{ flex: 1, minWidth: 48, minHeight: 48 }}
-                  disabled={pinBusy}
+                  disabled={pinBusy || bioOn || savingLock}
                   onPress={() => openPinModal('remove')}
                 />
               ) : null}
@@ -2092,9 +2009,7 @@ export default function SettingsScreen() {
               </Text>
             ) : null}
 
-            {securityMsg ? (
-              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{securityMsg}</Text>
-            ) : null}
+
 
             <Divider />
             {/* وضع تشفير البيانات: عرض للقراءة فقط — لا نعرض زراً يغيّر مفتاحاً قائماً */}
@@ -2293,11 +2208,6 @@ export default function SettingsScreen() {
                 </View>
               </>
             )}
-            {spacesCount !== null ? (
-              <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
-                {t('backup2.spacesIncluded', { n: spacesCount })}
-              </Text>
-            ) : null}
             {folderMsg ? (
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{folderMsg}</Text>
             ) : null}
@@ -2589,26 +2499,6 @@ export default function SettingsScreen() {
               icon="import"
               variant="soft"
               onPress={() => router.push('/import-csv')}
-            />
-          </Card>
-
-          {/*
-            👥 المستخدمون والمساحات — **موضع واحد فقط** (Phase 4A-3).
-            كان في الإعدادات مكانان لتبديل المستخدم/إدارة المساحات
-            (بطاقة «تبديل المستخدم» + بطاقة «المستخدمون»)، فحُذف الأول وبقيت
-            هذه البطاقة الواحدة: إدارة المساحات من `/profiles`، ومستخدمو الجهاز
-            (إضافة/تبديل/خروج) هنا — لا تكرار.
-          */}
-          <SectionTitle>{t('settings.usersSpaces.title')}</SectionTitle>
-          <Card style={{ gap: 10 }}>
-            <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
-              {t('settings.usersSpaces.note')}
-            </Text>
-            <Btn
-              label={t('settings.usersSpaces.manage')}
-              icon="users"
-              variant="soft"
-              onPress={() => router.push('/profiles')}
             />
           </Card>
 

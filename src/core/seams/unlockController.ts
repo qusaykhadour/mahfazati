@@ -8,7 +8,7 @@
  */
 
 import { UnlockResult } from '../contracts';
-import { verifyPin } from '../../lib/pin-crypto';
+import { verifyPin } from '../../lib/pin-access';
 import { normalizePin } from '../../security/pin/normalizePin';
 
 let injectedController: ((pin: string) => Promise<UnlockResult>) | null = null;

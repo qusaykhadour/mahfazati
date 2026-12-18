@@ -21,7 +21,6 @@ jest.mock('react-native', () => ({
   },
 }));
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import fs from 'fs';
 import path from 'path';
 import { __reset as resetAsyncStorage } from '../../__mocks__/async-storage';
@@ -250,7 +249,7 @@ describe('المحطة ٣ — الرئيسية بلا تكرار وبفصحى', 
     expect(card.includes("label('reports.net')")).toBe(false);
     // الرصيد الرئيسي والمعادل بالدولار عبر MoneyText
     expect(card.includes('<MoneyText')).toBe(true);
-    expect(card.includes('prefix="≈ "')).toBe(true);
+    expect(card.includes("prefix={first ? '' : '≈ '}")).toBe(true);
     expect(card).toContain('wealth.rows.map');
     expect(card).toContain('presentation="sheet"');
     expect(card).not.toContain('currencyChips');
@@ -586,7 +585,7 @@ describe('المحطة ٨ — الإعدادات: بلا تكرار وبفصحى
     expect(ar['security.pin.title']).toBe('رمز القفل');
     expect(ar['security.lockEnable']).toBe('مفعّل بالرمز أو البصمة');
     expect(ar['security.pin.note']).toBe(
-      'اختر رمزًا من ستة أرقام لفتح التطبيق على جميع مساحات المستخدم الحالي.'
+      'اختر رمزًا من ستة أرقام لفتح دفتر المستخدم الحالي.'
     );
   });
 

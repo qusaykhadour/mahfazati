@@ -208,18 +208,18 @@ describe('٧) صفّ قفل التطبيق يعرض الحالة الفعلية'
   const settings = readSource('src/app/settings.tsx');
 
   it('يقرأ lockEnabled ويعرض حالة صريحة', () => {
-    expect(settings).toContain("t('security.lockState.on')");
-    expect(settings).toContain("t('security.lockState.off')");
+    expect(settings).toContain("'security.lockState.on'");
+    expect(settings).toContain("'security.lockState.off'");
     expect(readSource('src/lib/i18n/ar.json')).toContain('"security.lockState.on"');
     expect(readSource('src/lib/i18n/en.json')).toContain('"security.lockState.on"');
   });
 
   it('حفظ رمز PIN يُفعّل القفل (رمز PIN هو قفل)', () => {
     const block = settings.slice(settings.indexOf('const finishPinModal'), settings.indexOf('const finishPinModal') + 1_600);
-    expect(block).toContain('activateVerifiedLock()');
-    expect(settings).toContain('await updateSettingsNow({lockEnabled:true})');
+    expect(block).toContain("saveModes(pending !== 'bio' || pinOn, pending === 'bio' || bioOn)");
+    expect(settings).toContain('await updateSettingsNow({lockEnabled:pin || bio,pinLockEnabled:pin,biometricEnabled:bio})');
     expect(readSource('src/lib/store.tsx')).toContain('next.lockEnabled === true && !(await hasPinSet())');
-    expect(block).not.toContain('lockPinPending');
+    expect(block).toContain('setLockPinPending(null)');
   });
 
   it('نص القفل يذكر المهل الفعلية بدل «ربع ساعة» القديمة', () => {

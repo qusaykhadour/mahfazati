@@ -1,4 +1,4 @@
-import { hasPinSet } from './pin-crypto';
+import { hasPinSet } from './pin-access';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { defaultDB, saveDB, loadDB, setProfileScope, parseImportedDB, purgeAll } from './storage';
@@ -25,7 +25,7 @@ import { clearCryptState } from './crypt';
 import { clearAllReceipts, removeReceiptFile } from './receipts';
 import { cancelPlannedNotifications } from './notifications';
 import { hydrateLock, saveUserLock } from './user-lock';
-import { getProfileScope } from './storage';
+import { autoSaveDB, getProfileScope } from './storage';
 import { restoreRows, runRule, withoutAccount } from './wallet-changes';
 import { pushUndo, dismiss as dismissUndo } from '../context/UndoContext';
 
@@ -36,6 +36,9 @@ export function newId(prefix = 'id'): string {
 interface StoreValue {
   db: DB;
   ready: boolean;
+  ledgerBlocked: boolean;
+  autoSaveFailed: boolean;
+  retryAutoSave: () => void;
   /**
    * 🚪 v4.0.0 / Phase 4B-8 — هل استقرّت الحالة بعد آخر تحميل/تبديل مساحة؟
    *
@@ -91,7 +94,7 @@ interface StoreValue {
    */
   updateSettingsNow: (patch: Partial<Settings>) => Promise<void>;
   replaceDB: (next: DB) => void;
-  switchProfile: (id: string) => Promise<void>;
+  switchProfile: (id: string, welcome?: Pick<Settings, 'welcomed'|'userName'>) => Promise<void>;
   reloadActiveProfile: () => Promise<void>;
   /**
    * 🗑️ حذف مساحة **ذرّياً**: يحدّث المساحة النشِطة والفهرس و`welcomed` دفعةً واحدة،
@@ -121,6 +124,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // false بعد إقلاع فاشل (مخزون تالف بلا استعادة) — يمنع الحفظ التلقائي فوق المخزون
   const writableRef = useRef(true);
   const switchingProfileRef = useRef(false);
+  const [ledgerBlocked, setLedgerBlocked] = useState(false);
+  const [failedScope, setFailedScope] = useState<string | null | undefined>(undefined);
+  const [retry, setRetry] = useState(0);
+  const pendingSave = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let alive = true;
@@ -128,6 +135,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await bootstrap();
         if (!alive) return;
+        setLedgerBlocked(res.error === 'snapshot-unavailable');
         writableRef.current = res.ok;
         const loaded = await hydrateLock(res.db, getProfileScope());
         if (!alive) return;
@@ -156,12 +164,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // الحفظ فقط بعد اكتمال الإقلاع وعندما يكون المخزون قابلاً للكتابة
   useEffect(() => {
     if (!ready || !writableRef.current || switchingProfileRef.current) return;
-    saveDB(db).catch(() => {});
-  }, [db, ready]);
+    const scope = getProfileScope();
+    let current = true;
+    // تسلسل الكتابات يمنع انتهاء حفظ قديم بعد حفظ أحدث. نتجاوز اللقطات المنتظرة التي استُبدلت.
+    pendingSave.current = pendingSave.current.then(async () => {
+      if (!current || getProfileScope() !== scope || !writableRef.current) return;
+      const result = await autoSaveDB(db);
+      if (current && getProfileScope() === scope) {
+        setFailedScope(result.ok ? undefined : scope);
+      }
+    });
+    return () => { current = false; };
+  }, [db, ready, retry]);
 
   const value = useMemo<StoreValue>(() => {
     const ownerScope = getProfileScope();
-    const inScope = () => !switchingProfileRef.current && ownerScope === getProfileScope();
+    const inScope = () => !ledgerBlocked && !switchingProfileRef.current && ownerScope === getProfileScope();
     const patch = (fn: (current: DB) => DB) => {
       // أي تعديل من المستخدم إجراء صريح — يُخوّل الكتابة حتى بعد إقلاع فاشل
       if (!inScope()) return;
@@ -175,6 +193,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       writableRef.current = false;
       setBootReady(false);
       try {
+        await pendingSave.current;
         const [storedId, profiles] = await Promise.all([getActiveProfileId(), listProfiles()]);
         /**
          * 🛡️ v4.0.0 / Phase 4B-8 — معرّف المساحة النشِطة لا يشير أبداً إلى
@@ -194,8 +213,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           profileId = profiles[0].id;
           await setActiveProfileId(profileId);
         }
+        const chosen = profiles.find(row=>row.id===profileId);
+        if (chosen) {
+          profileId = profiles.find(row=>row.userId===chosen.userId)!.id;
+          if (profileId !== storedId) await setActiveProfileId(profileId);
+        }
         setProfileScope(profileId);
         const result = await loadDB();
+        setLedgerBlocked(result.error === 'snapshot-unavailable');
         const hydrated = await hydrateLock(result.db,profileId);
         setOwnerId(hydrated.owner);
         setDb(hydrated.db);
@@ -208,7 +233,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    const switchProfile = async (id: string) => {
+    const switchProfile = async (id: string, welcome?: Pick<Settings, 'welcomed'|'userName'>) => {
       if (!inScope()) return;
       switchingProfileRef.current = true;
       setBootReady(false);
@@ -216,9 +241,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const profiles = await listProfiles();
         if (!profiles.some(profile => profile.id === id)) throw new Error('profile-not-found');
+        await pendingSave.current;
         if (writable) await saveDB(db);
         await setActiveProfileId(id);
         await reloadActiveProfile();
+      if (welcome && writableRef.current && getProfileScope() === id) {
+        setDb(current=>({...current,settings:{...current.settings,...welcome}}));
+      }
       } catch (error) {
         setProfileScope(ownerScope);
         writableRef.current = writable;
@@ -250,6 +279,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       writableRef.current = false;
       setBootReady(false);
       try {
+        await pendingSave.current;
         const [storedId, profiles] = await Promise.all([getActiveProfileId(), listProfiles()]);
         const plan = planSpaceDelete(profiles, storedId, spaceId);
 
@@ -281,6 +311,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return {
       db,
       ready,
+      ledgerBlocked,
+      autoSaveFailed: failedScope === ownerScope,
+      retryAutoSave: () => {
+        if (inScope() && writableRef.current && failedScope === ownerScope) {
+          setRetry((attempt) => attempt + 1);
+        }
+      },
       bootReady,
       profileCount,
       ownerId,
@@ -496,6 +533,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await saveUserLock(ownerId,settings);
           if (!inScope()) return;
         }
+        await pendingSave.current;
+        if (!inScope()) return;
         await saveDB({ ...db, settings, rateHistory });
         patch((current) => {
           const mergedSettings = { ...current.settings, ...next };
@@ -531,6 +570,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         writableRef.current = false;
         let failure: string | null = null;
         try {
+          await pendingSave.current;
           await purgeAll();
           await clearAllReceipts();
           await cancelPlannedNotifications();
@@ -554,7 +594,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       exportText: () => JSON.stringify(db, null, 2),
     };
-  }, [db, ready, bootReady, systemScheme, ownerId]);
+  }, [db, ready, bootReady, systemScheme, ownerId, failedScope, ledgerBlocked]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

@@ -5,7 +5,7 @@ import { listProfiles } from './profiles';
 import { readSpaceDBSnapshot } from './storage';
 import type { DB, Settings } from './types';
 
-type Policy = Pick<Settings, 'lockEnabled' | 'autoLockMode'>;
+type Policy = Pick<Settings, 'lockEnabled' | 'autoLockMode' | 'pinLockEnabled' | 'biometricEnabled'>;
 const key = (owner:string) => 'mahfazati.user-lock.v1.' + owner;
 const writes = new Map<string,Promise<void>>();
 
@@ -14,6 +14,8 @@ export async function saveUserLock(owner:string, policy:Policy) {
   const write = (async () => {
     if (prior) await prior.catch(() => undefined);
     const sealed = await encryptText(JSON.stringify({owner, lockEnabled:policy.lockEnabled === true,
+      pinLockEnabled:policy.pinLockEnabled ?? policy.lockEnabled === true,
+      biometricEnabled:policy.biometricEnabled === true,
       autoLockMode:normalizeAutoLockMode(policy.autoLockMode)}));
     if (!isEncryptedPayload(sealed)) throw new Error('lock-write');
     await AsyncStorage.setItem(key(owner),sealed);
@@ -33,7 +35,9 @@ export async function userLockForSpace(space:string, settings:Settings) {
       if (!isEncryptedPayload(raw)) throw new Error('lock-format');
       const p = JSON.parse(await decryptText(raw));
       if (p.owner !== owner || typeof p.lockEnabled !== 'boolean') throw new Error('lock-owner');
-      return {owner,policy:{lockEnabled:p.lockEnabled as boolean,autoLockMode:normalizeAutoLockMode(p.autoLockMode)}};
+      return {owner,policy:{lockEnabled:p.lockEnabled as boolean,
+        pinLockEnabled:p.lockEnabled && (p.pinLockEnabled !== false || p.biometricEnabled !== true),
+        biometricEnabled:p.lockEnabled && p.biometricEnabled === true,autoLockMode:normalizeAutoLockMode(p.autoLockMode)}};
     }
     // Old releases kept policy per space. A protected sibling wins during migration.
     let enabled = settings.lockEnabled === true;
@@ -47,7 +51,8 @@ export async function userLockForSpace(space:string, settings:Settings) {
         mode = normalizeAutoLockMode(result.db.settings.autoLockMode);
       }
     }
-    const policy = {lockEnabled:enabled, autoLockMode:mode};
+    const policy = {lockEnabled:enabled, autoLockMode:mode, ...(enabled && settings.biometricEnabled === true && settings.lockEnabled === true ?
+      {pinLockEnabled:settings.pinLockEnabled !== false,biometricEnabled:true} : {})};
     if (enabled) await saveUserLock(owner,policy);
     return {owner,policy};
   } catch {

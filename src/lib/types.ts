@@ -78,6 +78,7 @@ export interface Tx {
   toAccountId?: string;
   /** للتحويل فقط: المبلغ الواصل بأصغر وحدة بعملة الحساب المستقبل */
   toAmount?: number;
+  transferFx?: { currency: Currency; referenceMinor: number; differenceMinor: number; rate: number; referenceRate: number };
   categoryId?: string;
   note?: string;
   /** ISO date */
@@ -197,6 +198,10 @@ export interface Settings {
   theme: ThemePreference;
   /** العملة الأساس للتجميع والتقارير — سوريا: الليرة السورية */
   baseCurrency: Currency;
+  balancePrimary?: Currency;
+  balanceSecondary?: Currency;
+  pinLockEnabled?: boolean;
+  biometricEnabled?: boolean;
   /** السوق المعتد للتحويل والتقارير */
   preferredMarket: RateMarket;
   /** جدول الأسعار: لكل عملة سعرا السوق السودا والرسمي مقابل الليرة */
@@ -250,6 +255,7 @@ export interface Settings {
 }
 
 export interface DB {
+  ledgerSources?: string[];
   version: number;
   accounts: Account[];
   txs: Tx[];

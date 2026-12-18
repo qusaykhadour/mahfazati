@@ -64,6 +64,7 @@ import {
   __resetVaultForTests,
   sessionKeyVault,
 } from '../seams/sessionKeyVault';
+import { getDefaultEnvelopeStateStore } from '../../security/migration/envelopeMigration';
 import { getKeySource, __resetKeySourceForTests } from '../seams/keySource';
 import { DEFAULT_FLAGS, __resetFlagsForTests, flags } from '../flags';
 import {
@@ -294,27 +295,32 @@ describe('١) bootstrapCore — الهجرات 0040..0045 تُسجَّل وتُ�
 /* ==================== ٢) الأعلام ==================== */
 
 describe('٢) أعلام WS-G — التفعيل المستقر وopt-in المغلّف', () => {
-  test('الأعلام المستقرة مفعّلة افتراضياً وkeyEnvelopeV1 يبقى false', () => {
+  test('الأعلام المستقرة مفعّلة افتراضياً وkeyEnvelopeV1 مفعّل دون ترحيل تلقائي', () => {
     __resetFlagsForTests();
     expect(DEFAULT_FLAGS).toEqual({
-      keyEnvelopeV1: false,
+      keyEnvelopeV1: true,
       sessionCacheV1: true,
       backupNudgeV1: true,
       fxMultiSourceV1: true,
       insightsL1: true,
       dataExtractionRules: true,
     });
-    expect(flags.keyEnvelopeV1).toBe(false);
+    expect(flags.keyEnvelopeV1).toBe(true);
     expect(flags.sessionCacheV1).toBe(true);
     expect(flags.backupNudgeV1).toBe(true);
     expect(flags.fxMultiSourceV1).toBe(true);
     expect(flags.insightsL1).toBe(true);
   });
 
-  test('keySource يبقى على المسار القديم ما دام keyEnvelopeV1 مطفأ (حماية بيانات المستخدمين)', () => {
+  test('لا يُستبدل مفتاح مغلف ملتزم غير صالح بمفتاح جديد',async()=>{
+    await getDefaultEnvelopeStateStore().put({spaceId:'sealed',state:'S3_COMMITTED',envelope:null,canary:null,saltPin:'',rounds:0,pinUpgradeOffered:false,updatedAtMs:0});
+    await expect(getKeySource().getActiveKeyMaterial('sealed')).rejects.toThrow('envelope-invalid');
+  });
+
+  test('keySource يتبع دورة الجلسة عند بدء التشغيل', () => {
     const source = getKeySource();
     // epoch 0 = المسار القديم غير المربوط بالمغلّف — لا قفزة إلى حقبة المغلّف
-    expect(source.getKeyEpoch()).toBe(0);
+    expect(source.getKeyEpoch()).toBe(current());
   });
 });
 
@@ -344,9 +350,9 @@ describe('٣) سجل الإعدادات وi18n — المكونات الحقيق
     expect(getSettingsSection('fx')?.component).toBe(FxSettingsSection);
     expect(getSettingsSection('insights')?.component).toBe(InsightsSettingsSection);
 
-    // التصفية بالأعلام الافتراضية: كل شيء مفعّل ما عدا security (keyEnvelopeV1 off)
+    // التصفية بالأعلام الافتراضية: بما في ذلك قسم الأمان
     const enabled = getEnabledSettingsSections({ ...DEFAULT_FLAGS });
-    expect(enabled.map((s) => s.id)).toEqual(['backup', 'search', 'fx', 'insights']);
+    expect(enabled.map((s) => s.id)).toEqual(['security', 'backup', 'search', 'fx', 'insights']);
   });
 
   test('حزم ترجمة الأقسام الخمس مسجّلة للعربية', async () => {

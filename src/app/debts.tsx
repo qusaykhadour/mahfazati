@@ -171,7 +171,7 @@ export default function DebtsScreen() {
   const activeSpaceId = getProfileScope();
   const spaces = useMemo<UserSpaceSnapshot[]>(() => {
     if (!activeSpaceId) return userSpaces;
-    const others = userSpaces.filter((space) => space.id !== activeSpaceId);
+    const others = userSpaces.filter((space) => space.id !== activeSpaceId && !db.ledgerSources?.includes(space.id));
     const known = userSpaces.find((space) => space.id === activeSpaceId);
     return [...others, { id: activeSpaceId, name: known?.name ?? '', db }];
   }, [userSpaces, db, activeSpaceId]);
@@ -537,10 +537,7 @@ export default function DebtsScreen() {
                       }}
                     >
                       <Text style={[textStyle, { color: theme.text, fontSize: 12.5, fontWeight: '800' }]}>
-                        {t('debts.paymentSpaceAccount', {
-                          space: ref.spaceName,
-                          account: ref.account.name,
-                        })}
+                        {ref.account.name}
                       </Text>
                     </Pressable>
                   );
@@ -604,7 +601,7 @@ export default function DebtsScreen() {
         </Pressable>
         <ProgressBar value={percent(debt.paid, debt.amount) / 100} color={theme.primary} />
         <View style={[rowStyle,{alignItems:'center',gap:10}]}>
-          <Text style={[textStyle,{color:theme.muted,fontSize:13,flex:1}]}>{entry.spaceName}</Text>
+          <Text style={[textStyle,{color:theme.muted,fontSize:13,flex:1}]}>{t('wallet.name')}</Text>
           {!settled ? (
             <Pressable onPress={() => startPayment(entry)} accessibilityRole="button"
               style={{minHeight:48, minWidth:48, justifyContent:'center'}}>

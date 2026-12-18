@@ -130,3 +130,16 @@ export async function removeReceiptFile(ref: ReceiptRef | undefined | null, scop
 export async function clearAllReceipts(): Promise<void> {
   await clearAllReceiptDirs();
 }
+
+/** Copy the encrypted file without moving or decoding the original. */
+export function copyLedgerReceipt(ref: ReceiptRef, source: string, target: string, txId: string): ReceiptRef {
+  const src = receiptFile(ref.fileName.replace(/\.enc$/, ''),source);
+  const fileName = safeReceiptFileName(txId);
+  const dest = receiptFile(txId,target);
+  if (!fileName || !src || !dest) throw Error('ledger-receipt-path');
+  if (src.exists) {
+    if (!dest.exists) src.copy(dest);
+    if (!dest.exists || dest.size !== src.size) throw Error('ledger-receipt-copy');
+  }
+  return { ...ref, fileName };
+}

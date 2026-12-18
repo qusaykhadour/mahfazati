@@ -322,20 +322,17 @@ describe('الترحيب والمساحات — Phase 4A-4', () => {
 
   it('الاسم الافتراضي عربي في الترحيب وشاشة المساحات', () => {
     expect(onboarding.includes("t('users.defaultUserName')")).toBe(true);
-    expect(onboarding.includes("t('users.defaultSpaceName')")).toBe(true);
+    expect(onboarding.includes("t('wallet.name')")).toBe(true);
     expect(onboarding.includes("'User'")).toBe(false);
     expect(read('src/app/profiles.tsx').includes("t('users.defaultSpaceName')")).toBe(true);
     expect(ar['users.defaultUserName']).toBe('المستخدم الرئيسي');
     expect(ar['users.defaultSpaceName']).toBe('مصروف شخصي');
   });
 
-  it('تلميح «اكتب أي اسم أو اختر من المقترحات:» تحت حقل المساحة وفوق المقترحات', () => {
-    const fieldAt = onboarding.indexOf("t('onboarding.spaceLabel')");
-    const hintAt = onboarding.indexOf("t('onboarding.spaceHint')");
-    const chipsAt = onboarding.indexOf('QUICK_NAMES.map');
-    expect(fieldAt).toBeGreaterThan(-1);
-    expect(hintAt).toBeGreaterThan(fieldAt);
-    expect(hintAt).toBeLessThan(chipsAt);
+  it('الترحيب يعرض اسم المستخدم وحده دون منتقي مساحات', () => {
+    expect(onboarding).toContain('value={userName}');
+    expect(onboarding).not.toContain("t('onboarding.spaceLabel')");
+    expect(onboarding).not.toContain('QUICK_NAMES.map');
   });
 
   it('بطاقة مجلد محفظتي (SAF) مخفية على الويب', () => {
