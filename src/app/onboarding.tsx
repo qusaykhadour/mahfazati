@@ -1,3 +1,4 @@
+import { KeyboardActions } from '../components/KeyboardScrollView';
 import { AppIcon } from '../components/AppIcon';
 import React, { useEffect, useState } from 'react';
 import { Platform, TextStyle, View } from 'react-native';
@@ -250,15 +251,17 @@ export default function OnboardingScreen() {
             <Text style={[{ color: theme.muted, fontSize: 11.5 }, dirText]}>
               {t('onboarding.nameNote')}
             </Text>
-            <View style={[layout.rowStyle, { gap: 8 }]}>
-              <Btn label={t('common.back')} variant="soft" style={{ flex: 1 }} onPress={() => setStep(0)} />
-              <Btn
-                label={nextLabel}
-                variant="emerald"
-                style={{ flex: 1 }}
-                onPress={() => setStep(2)}
-              />
-            </View>
+            <KeyboardActions>
+              <View style={[layout.rowStyle, { gap: 8 }]}>
+                <Btn label={t('common.back')} variant="soft" style={{ flex: 1 }} onPress={() => setStep(0)} />
+                <Btn
+                  label={nextLabel}
+                  variant="emerald"
+                  style={{ flex: 1 }}
+                  onPress={() => setStep(2)}
+                />
+              </View>
+            </KeyboardActions>
           </Card>
         ) : null}
 

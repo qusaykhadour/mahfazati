@@ -21,8 +21,8 @@ import { useStore } from '../lib/store';
 import { themeOf, type Theme } from '../lib/theme';
 import { countTextParts, moneyTextParts } from '../lib/money';
 import type { Currency } from '../lib/types';
-import { screenBottomPadding } from '../lib/keyboard-insets';
-import { notifyFieldFocus } from '../lib/keyboard-focus';
+import { phoneTabOverlay, screenBottomPadding } from '../lib/keyboard-insets';
+import { KeyboardField } from './KeyboardScrollView';
 import {
   AA,
   tilePalette,
@@ -238,10 +238,11 @@ export function Screen({
         {scroll ? (
           /*
            * v3.9.1: كل شاشات `Screen` القابلة للتمرير تستعمل الغلاف الموحّد
-           * `AppKeyboardContainer` (KeyboardAvoidingView + ScrollView + المنطقة الآمنة
+           * `AppKeyboardContainer` (KeyboardViewport + KeyboardScrollView + المنطقة الآمنة
            * + تمرير الحقل المركَّز). لذلك لا يوجد بعدها أي `ScrollView` عارٍ في الشاشات.
            */
-          <AppKeyboardContainer minBottomPadding={footer ? 8 : bottomPad} extraBottom={0}>
+          <AppKeyboardContainer minBottomPadding={footer ? 8 : bottomPad} extraBottom={0}
+              bottomOverlay={!form && !footer && width < breakpoints.mediumMin ? phoneTabOverlay(insets.bottom) : 0}>
             {inner}
           </AppKeyboardContainer>
         ) : (
@@ -777,26 +778,20 @@ export function Field({
   inputStyle,
   onFocus,
   ...props
-}: TextInputProps & { label?: string; style?: StyleProp<ViewStyle>; inputStyle?: StyleProp<TextStyle> }) {
+}: TextInputProps & { keyboardGroup?: string; label?: string; style?: StyleProp<ViewStyle>; inputStyle?: StyleProp<TextStyle> }) {
   const theme = useTheme();
   const { textAlign: alignText, writingDirection } = useAppLayout();
   const light = theme.name === 'light';
   const [focused, setFocused] = React.useState(false);
-  /**
-   * 📍 v3.9.2: كل حقل يُعلن التركيز لغلاف لوحة المفاتيح (`AppKeyboardContainer`)
-   * كي يُمرَّر إلى الرؤية حتى لو كانت اللوحة مفتوحة أصلاً — فلا يبقى زر الحفظ أو
-   * «متابعة» تحت اللوحة بعد الانتقال بين الحقول. لا يمسّ `onFocus` القادم من المستدعي.
-   */
   const handleFocus = React.useCallback(
     (event: Parameters<NonNullable<TextInputProps['onFocus']>>[0]) => {
       setFocused(true);
-      notifyFieldFocus();
       onFocus?.(event);
     },
     [onFocus]
   );
   return (
-    <View style={[{ gap: 6 }, style]}>
+    <KeyboardField style={[{ gap: 6 }, style]}>
       {label ? (
         <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
           {label}
@@ -826,7 +821,7 @@ export function Field({
           focused ? { borderColor: surfaceSchemes[light ? 'light' : 'dark'].focus, borderWidth: borderWidth.focus } : null,
         ]}
       />
-    </View>
+    </KeyboardField>
   );
 }
 

@@ -1,46 +1,24 @@
-// Copyright © 2026 Qusay Khadour. All Rights Reserved.
-/**
- * ⌨️ ناقل حدث «حقل صار مركَّزاً» (v3.9.2) — وحدة صغيرة بلا React.
- *
- * لماذا: `AppKeyboardContainer` كان يستمع إلى `keyboardDidShow` وحده، فإذا كانت
- * اللوحة مفتوحة أصلاً وانتقل المستخدم إلى حقل آخر (أو استُدعي `focus()` برمجياً)
- * لم يصل أي حدث، فلا يُمرَّر الحقل الجديد — فيبقى زر «متابعة»/«حفظ» تحت اللوحة.
- *
- * الحل: `Field` في `components/ui.tsx` يُعلن التركيز هنا، والحاوية تشترك في هذا
- * الناقل وتُمرّر المقدار الناقص بنفس منطق `revealScrollOffset`. لا حالة عامة ولا
- * تخزين: مشتركون فقط، والوحدة آمنة في أي بيئة (لا استيراد أصلي).
- */
+import { fieldScrollTarget, type Frame } from './keyboard-geometry';
 
-type FocusListener = () => void;
+type ReadFrame = (receive: (bounds: Frame) => void) => void;
 
-const listeners = new Set<FocusListener>();
-
-/** يُستدعى من الحقل عند التركيز — بلا رمي وبلا أي أثر في بيئة الاختبار */
-export function notifyFieldFocus(): void {
-  for (const listener of [...listeners]) {
-    try {
-      listener();
-    } catch {
-      // مشترك واحد رمى: بقية المشتركين يكملون، والواجهة لا تنكسر
-    }
-  }
-}
-
-/** اشتراك: يعيد دالة إلغاء اشتراك آمنة للتكرار */
-export function onFieldFocus(listener: FocusListener): () => void {
-  if (typeof listener !== 'function') return () => undefined;
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-/** للاختبارات: عدد المشتركين الحالي */
-export function fieldFocusListenerCount(): number {
-  return listeners.size;
-}
-
-/** للاختبارات: تفريغ الناقل بين الحالات */
-export function __resetFieldFocusForTests(): void {
-  listeners.clear();
+// All three rectangles must be in window coordinates. Keep the focus check
+// next to the write: measurements can arrive after a modal closes or focus moves.
+export function revealField(
+  viewport: ReadFrame, input: ReadFrame, field: ReadFrame | null,
+  offset: number, extraTopOffset: number, current: () => boolean, scrollTo: (y: number) => void,
+) {
+  viewport(port => {
+    if (!current()) return;
+    input(box => {
+      if (!current()) return;
+      const finish = (bounds: Frame) => {
+        if (!current()) return;
+        const y = fieldScrollTarget(port, bounds, box, offset, extraTopOffset);
+        if (y !== null) scrollTo(y);
+      };
+      if (field) field(finish);
+      else finish(box);
+    });
+  });
 }

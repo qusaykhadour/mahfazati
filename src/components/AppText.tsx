@@ -1,5 +1,6 @@
+import { KeyboardInput } from './KeyboardScrollView';
 import React from 'react';
-import { Platform, StyleSheet, Text as NativeText, TextInput as NativeTextInput } from 'react-native';
+import { Platform, StyleSheet, Text as NativeText, type TextInput as NativeTextInput } from 'react-native';
 import type { TextStyle } from 'react-native';
 import { useI18n } from '../lib/i18n';
 import { typography } from '../theme/design-tokens';
@@ -38,7 +39,7 @@ export function Text({ style, children, ...props }: React.ComponentProps<typeof 
   return <NativeText {...props} style={[style, fontStyle(locale, StyleSheet.flatten(style) ?? {})]}>{Array.isArray(children) ? children.map(child => caption(child, locale)) : caption(children, locale)}</NativeText>;
 }
 
-export function TextInput({ style, ...props }: React.ComponentProps<typeof NativeTextInput>) {
+export function TextInput({ style, ...props }: React.ComponentProps<typeof NativeTextInput> & { keyboardGroup?: string }) {
   const { locale } = useI18n();
-  return <NativeTextInput {...props} style={[style, fontStyle(locale, StyleSheet.flatten(style) ?? {})]} />;
+  return <KeyboardInput {...props} style={[style, fontStyle(locale, StyleSheet.flatten(style) ?? {})]} />;
 }

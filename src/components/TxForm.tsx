@@ -1,3 +1,4 @@
+import { KeyboardActions } from './KeyboardScrollView';
 import { exchangeDifference } from '../lib/transfer-group';
 import { ChoiceSheet } from './ChoiceSheet';
 import { KeyboardAwareModal } from './KeyboardAwareModal';
@@ -659,7 +660,9 @@ export function TxForm({
                     {splitSumOk && splitCategoriesOk ? t('split.match') : t('split.mismatch')}
                   </Text>
                 </View>
-                <Btn label={t('split.done')} disabled={!splitValid} onPress={() => setBeforeSplit(null)} />
+                <KeyboardActions>
+                  <Btn label={t('split.done')} disabled={!splitValid} onPress={() => setBeforeSplit(null)} />
+                </KeyboardActions>
                 <Btn label={t('split.disable')} variant="ghost" onPress={() => {setSplitMode(false);setBeforeSplit(null);}} />
               </KeyboardAwareModal>
             ) : null}

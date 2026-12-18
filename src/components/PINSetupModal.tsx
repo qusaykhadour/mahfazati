@@ -1,3 +1,4 @@
+import { KeyboardActions } from './KeyboardScrollView';
 import { AppIcon } from './AppIcon';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 /**
@@ -294,21 +295,23 @@ export function PINSetupModal({
             ) : null}
 
             {/* زر الحفظ بارز (≥ 50dp) + إلغاء — هدفا لمس واضحان فوق اللوحة */}
-            <View style={[rowStyle, { gap: spacing[2] }]}>
-              <Btn
-                label={t('common.cancel')}
-                variant="soft"
-                style={{ flex: 1 }}
-                onPress={close}
-                disabled={busy}
-              />
-              <Btn
-                label={busy ? t('security.pin.saving') : t('security.pin.saveLabel')}
-                style={{ flex: 1, minHeight: Math.max(50, touch.min) }}
-                onPress={() => void submit()}
-                disabled={busy}
-              />
-            </View>
+            <KeyboardActions>
+              <View style={[rowStyle, { gap: spacing[2] }]}>
+                <Btn
+                  label={t('common.cancel')}
+                  variant="soft"
+                  style={{ flex: 1 }}
+                  onPress={close}
+                  disabled={busy}
+                />
+                <Btn
+                  label={busy ? t('security.pin.saving') : t('security.pin.saveLabel')}
+                  style={{ flex: 1, minHeight: Math.max(50, touch.min) }}
+                  onPress={() => void submit()}
+                  disabled={busy}
+                />
+              </View>
+            </KeyboardActions>
 
             <Text style={[textStyle, { color: theme.muted, fontSize: 10.5, textAlign: 'center' }]}>
               {showsNew ? t('security.pin.lengthNote') : t('lock.pinHint')}

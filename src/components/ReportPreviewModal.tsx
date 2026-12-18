@@ -197,7 +197,7 @@ export function ReportPreviewModal({
           ) : null}
 
           {/* جسم المعاينة: أسطر التقرير كما ستظهر في الملف */}
-          <ScrollView
+          <ScrollView keyboardShouldPersistTaps="handled"
             style={{
               flexShrink: 1,
               maxHeight: 360,

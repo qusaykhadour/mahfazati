@@ -150,7 +150,7 @@ function ActionPill({
 function ChipsRow({ children }: { children: React.ReactNode }) {
   const { rowStyle } = useAppLayout();
   return (
-    <ScrollView
+    <ScrollView keyboardShouldPersistTaps="handled"
       horizontal
       showsHorizontalScrollIndicator={false}
       /* في العربية يبدأ التمرير من اليمين، وفي الإنجليزية من اليسار */
@@ -496,9 +496,10 @@ export default function TransactionsScreen() {
   } />;
   const controls = (
     <>
-      <View style={[rowStyle, { alignItems: 'center', gap: 8 }]}>
+      <View style={[rowStyle, { alignItems: 'flex-end', gap: 8 }]}>
         <View style={{ flex: 1, minWidth: 0 }}>
       <Field
+        label={t('ns.search.title')}
         value={filter.text ?? ''}
         onChangeText={(text) => patch({ text })}
         placeholder={t('txList.searchPh')}

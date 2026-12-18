@@ -51,8 +51,8 @@ const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
 /* exact final `npm test` figures — update together with README/CHANGELOG/assets */
-const EXPECTED_TESTS = 1695;
-const EXPECTED_SUITES = 97;
+const EXPECTED_TESTS = 1707;
+const EXPECTED_SUITES = 98;
 const EXPECTED_SKIPPED = 4;
 const exportSource = read('src/lib/export.ts');
 const pinSource = read('src/lib/pin-crypto.ts');
@@ -88,12 +88,12 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
   }
 });
 
-/* 3 — versionCode 24 is configured and documented outside the changelog */
-check('android.versionCode is 24 and a non-CHANGELOG doc states it', (problems) => {
-  if (versionCode !== 24) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 24`);
-  const mention = /versionCode[^0-9]{0,12}24\b/;
+/* 3 — versionCode 25 is configured and documented outside the changelog */
+check('android.versionCode is 25 and a non-CHANGELOG doc states it', (problems) => {
+  if (versionCode !== 25) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 25`);
+  const mention = /versionCode[^0-9]{0,12}25\b/;
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
-    problems.push('neither SECURITY.md nor README.md states `versionCode` 24');
+    problems.push('neither SECURITY.md nor README.md states `versionCode` 25');
   }
 });
 

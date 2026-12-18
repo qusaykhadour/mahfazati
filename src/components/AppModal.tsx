@@ -1,3 +1,4 @@
+import { KeyboardViewport } from './KeyboardViewport';
 import React from 'react';
 import { AccessibilityInfo, Modal as NativeModal, View } from 'react-native';
 import { getTopModalLayer, registerModalLayer, subscribeModalLayers } from '../lib/modal-layers';
@@ -40,10 +41,12 @@ export function Modal({ children, visible = true, onRequestClose, animationType,
   return (
     <NativeModal {...props} visible={shown} animationType={reduceMotion ? 'none' : animationType} onRequestClose={dismiss}>
       <View ref={focusRef} style={{ flex: 1, direction: 'ltr' }}>
-        <ObscuredContent covered={covered || !!confirm}>
-          {children}
-        </ObscuredContent>
-        <ThemedConfirmDialogHost layerId={id} />
+        <KeyboardViewport>
+          <ObscuredContent covered={covered || !!confirm}>
+            {children}
+          </ObscuredContent>
+          <ThemedConfirmDialogHost layerId={id} />
+        </KeyboardViewport>
         <PrivacyOverlay visible={covered} />
       </View>
     </NativeModal>

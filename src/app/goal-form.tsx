@@ -1,3 +1,4 @@
+import { KeyboardActions } from '../components/KeyboardScrollView';
 import { CurrencySheet } from '../components/ChoiceSheet';
 import React, { useState } from 'react';
 import { View } from 'react-native';
@@ -107,7 +108,9 @@ export default function GoalFormScreen() {
         </Card>
       ) : null}
 
-      <Btn label={existing ? t('goals.form.save') : t('goals.form.add')} onPress={save} />
+      <KeyboardActions>
+        <Btn label={existing ? t('goals.form.save') : t('goals.form.add')} onPress={save} />
+      </KeyboardActions>
 
       {existing ? (
         confirmDelete ? (

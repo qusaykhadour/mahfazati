@@ -61,17 +61,22 @@ describe('تمرير الحقل المركَّز', () => {
 describe('ربط الشاشات: غلاف واحد لكل الإدخال', () => {
   const container = readSource('src/components/AppKeyboardContainer.tsx');
 
-  it('يجمع KeyboardAvoidingView + ScrollView + المنطقة الآمنة + الحقل المركَّز', () => {
-    expect(container).toContain('KeyboardAvoidingView');
-    expect(container).toContain('ScrollView');
+  it('يربط الحقل بعنوانه وحاويته دون تمرير النوافذ التي خلفه', () => {
+    const scroller = readSource('src/components/KeyboardScrollView.tsx');
+    expect(container).toContain('KeyboardScrollView');
     expect(container).toContain('useSafeAreaInsets');
-    expect(container).toContain('keyboardShouldPersistTaps="handled"');
-    expect(container).toContain('currentlyFocusedInput');
-    expect(container).toContain('revealScrollOffset');
+    expect(scroller).toContain('keyboardShouldPersistTaps="handled"');
+    expect(scroller).toContain('revealField');
+    expect(scroller).not.toContain('currentlyFocusedInput');
+    expect(scroller).not.toContain('scrollToEnd');
   });
 
-  it('لا behavior على أندرويد (app.json يضبط resize) ولا direction مكتوب', () => {
-    expect(container).toContain("Platform.OS === 'ios' ? 'padding' : undefined");
+  it('تُحتسب مساحة اللوحة مرة واحدة في الجذر والنوافذ', () => {
+    expect(JSON.parse(readSource('app.json')).expo.android.softwareKeyboardLayoutMode).toBe('resize');
+    expect(readSource('src/app/_layout.tsx')).toContain('<KeyboardProvider>');
+    expect(readSource('src/components/AppModal.tsx')).toContain('<KeyboardViewport>');
+    expect(readSource('src/components/KeyboardAwareModal.tsx')).not.toContain('KeyboardAvoidingView');
+    expect(container).not.toContain('keyboardHeight');
     expect(container).not.toContain("direction: '");
   });
 

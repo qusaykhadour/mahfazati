@@ -1,3 +1,4 @@
+import { KeyboardActions, KeyboardField, KeyboardInput as TextInput } from '../KeyboardScrollView';
 import { runPinGatedRecoveryAction } from '../../security/recovery';
 import { NEW_PIN_MIN_LENGTH, normalizeDigits } from '../../security/pin/normalizePin';
 /**
@@ -29,7 +30,7 @@ import { NEW_PIN_MIN_LENGTH, normalizeDigits } from '../../security/pin/normaliz
  */
 
 import React from 'react';
-import { ActivityIndicator, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, View, useWindowDimensions } from 'react-native';
 import { Text } from '../AppText';
 
 import {
@@ -37,7 +38,6 @@ import {
   validatePinFormat,
 } from '../../lib/pin-crypto';
 import { useI18n } from '../../lib/i18n';
-import { notifyFieldFocus } from '../../lib/keyboard-focus';
 import { SafeClipboard, useTemporaryClipboard } from '../../lib/safe-clipboard';
 import { useScreenCaptureGuard } from '../../lib/safe-screen-capture';
 import {
@@ -455,7 +455,7 @@ export function ForgotPinRecoveryScreen({
               const isBad = status === 'bad' || badGroups.includes(index + 1);
               const isOk = status === 'ok';
               return (
-                <View key={`group-${index}`} style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                <KeyboardField key={`group-${index}`} style={{ flex: 1, minWidth: 0, gap: 4 }}>
                   <Text
                     style={{
                       color: isBad ? theme.danger : isOk ? theme.primary : theme.muted,
@@ -468,7 +468,6 @@ export function ForgotPinRecoveryScreen({
                     {copy.groupLabel(index + 1)}
                   </Text>
                   <TextInput
-                    onFocus={notifyFieldFocus}
                     ref={(node) => {
                       fieldsRef.current[index] = node;
                     }}
@@ -494,7 +493,7 @@ export function ForgotPinRecoveryScreen({
                       },
                     ]}
                   />
-                </View>
+                </KeyboardField>
               );
             })}
           </View>
@@ -523,7 +522,9 @@ export function ForgotPinRecoveryScreen({
         ) : null}
         <Btn label={copy.paste} variant="soft" icon="copy" onPress={() => void pasteWholeKey()} />
       </Card>
-      <Btn label={copy.submit} onPress={() => void submitKey()} icon="lock-open" />
+      <KeyboardActions>
+        <Btn label={copy.submit} onPress={() => void submitKey()} icon="lock-open" />
+      </KeyboardActions>
       <Btn label={copy.cancel} variant="ghost" onPress={onCancel} />
     </>
   );
@@ -547,48 +548,52 @@ export function ForgotPinRecoveryScreen({
         {rotationFailed ? t('recovery.forgot.retryPin') : copy.newPinNote}
       </Text>
       <Card form style={{ gap: spacing[3] }}>
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
-          {copy.newPinLabel}
-        </Text>
-        <TextInput
-          onFocus={notifyFieldFocus}
-          value={newPin}
-          onChangeText={(text) => {
-            setNewPin(normalizeDigits(text).replace(/[^0-9]/g, ''));
-            setPinError(null);
-          }}
-          placeholder="••••••"
-          placeholderTextColor={theme.muted}
-          secureTextEntry
-          keyboardType="number-pad"
-          maxLength={PIN_MAX_LENGTH}
-          accessibilityLabel={copy.newPinLabel}
-          style={[pinFieldBase, { borderColor: pinError ? theme.danger : (theme.cardBorder ?? theme.border) }]}
-        />
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
-          {copy.confirmLabel}
-        </Text>
-        <TextInput
-          onFocus={notifyFieldFocus}
-          value={confirmPin}
-          onChangeText={(text) => {
-            setConfirmPin(normalizeDigits(text).replace(/[^0-9]/g, ''));
-            setPinError(null);
-          }}
-          placeholder="••••••"
-          placeholderTextColor={theme.muted}
-          secureTextEntry
-          keyboardType="number-pad"
-          maxLength={PIN_MAX_LENGTH}
-          accessibilityLabel={copy.confirmLabel}
-          style={[pinFieldBase, { borderColor: pinError ? theme.danger : (theme.cardBorder ?? theme.border) }]}
-        />
+        <KeyboardField style={{ gap: 6 }}>
+          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
+            {copy.newPinLabel}
+          </Text>
+          <TextInput
+            value={newPin}
+            onChangeText={(text) => {
+              setNewPin(normalizeDigits(text).replace(/[^0-9]/g, ''));
+              setPinError(null);
+            }}
+            placeholder="••••••"
+            placeholderTextColor={theme.muted}
+            secureTextEntry
+            keyboardType="number-pad"
+            maxLength={PIN_MAX_LENGTH}
+            accessibilityLabel={copy.newPinLabel}
+            style={[pinFieldBase, { borderColor: pinError ? theme.danger : (theme.cardBorder ?? theme.border) }]}
+          />
+        </KeyboardField>
+        <KeyboardField style={{ gap: 6 }}>
+          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
+            {copy.confirmLabel}
+          </Text>
+          <TextInput
+            value={confirmPin}
+            onChangeText={(text) => {
+              setConfirmPin(normalizeDigits(text).replace(/[^0-9]/g, ''));
+              setPinError(null);
+            }}
+            placeholder="••••••"
+            placeholderTextColor={theme.muted}
+            secureTextEntry
+            keyboardType="number-pad"
+            maxLength={PIN_MAX_LENGTH}
+            accessibilityLabel={copy.confirmLabel}
+            style={[pinFieldBase, { borderColor: pinError ? theme.danger : (theme.cardBorder ?? theme.border) }]}
+          />
+        </KeyboardField>
         {pinError ? (
           <Text style={{ color: theme.danger, fontSize: 12.5, lineHeight: 20, textAlign: alignText, writingDirection }}>
             {pinError}
           </Text>
         ) : null}
-        <Btn label={copy.applyPin} onPress={() => void applyNewPin()} icon="✓" />
+        <KeyboardActions>
+          <Btn label={copy.applyPin} onPress={() => void applyNewPin()} icon="✓" />
+        </KeyboardActions>
       </Card>
     </>
   );

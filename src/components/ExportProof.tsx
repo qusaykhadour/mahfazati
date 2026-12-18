@@ -1,3 +1,4 @@
+import { KeyboardActions } from './KeyboardScrollView';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppIcon } from './AppIcon';
@@ -254,7 +255,8 @@ export function ExportProofHost(): React.ReactElement | null {
 
           {pinSet ? (
             <Field
-              accessibilityLabel={t('lock.pinHint')}
+              label={t('lock.pinTitle')}
+              accessibilityHint={t('lock.pinHint')}
               value={pin}
               onChangeText={(next) => {
                 setPin(next.replace(/[^0-9]/g, '').slice(0, 6));
@@ -288,11 +290,13 @@ export function ExportProofHost(): React.ReactElement | null {
 
           <View style={styles.actions}>
             {pinSet ? (
-              <Btn
-                label={t('lock.pinUnlock')}
-                onPress={() => void submitPin()}
-                disabled={busy}
-              />
+              <KeyboardActions>
+                <Btn
+                  label={t('lock.pinUnlock')}
+                  onPress={() => void submitPin()}
+                  disabled={busy}
+                />
+              </KeyboardActions>
             ) : null}
             {bioReady ? (
               <Btn

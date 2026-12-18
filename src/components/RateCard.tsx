@@ -1,3 +1,4 @@
+import { KeyboardActions } from './KeyboardScrollView';
 import { RateChart } from './RateChart';
 import { AppIcon } from './AppIcon';
 import React, { useEffect, useState } from 'react';
@@ -400,7 +401,7 @@ export function RateCard() {
                 </View>
               </View>
 
-              <Field
+              <Field keyboardGroup="convert"
                 label={t('tx.amount', { sym: CURRENCIES[from].short })}
                 value={amountInput}
                 onChangeText={setAmountInput}
@@ -441,12 +442,14 @@ export function RateCard() {
                   {t('rates.hideHint')}
                 </Text>
               ) : null}
-              <Btn
-                label={t('rates.record')}
-                variant="soft"
-                disabled={amountMinor <= 0}
-                onPress={record}
-              />
+              <KeyboardActions group="convert">
+                <Btn
+                  label={t('rates.record')}
+                  variant="soft"
+                  disabled={amountMinor <= 0}
+                  onPress={record}
+                />
+              </KeyboardActions>
             </View>
           ) : null}
         </>

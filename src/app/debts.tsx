@@ -1,3 +1,4 @@
+import { KeyboardActions } from '../components/KeyboardScrollView';
 import { subscribeAppLocked } from '../lib/lock-signal';
 import { AppIcon, resolveAppIconName } from '../components/AppIcon';
 import React, { useCallback, useMemo, useState } from 'react';
@@ -555,20 +556,22 @@ export default function DebtsScreen() {
             </Text>
           ) : null}
 
-          <View style={{ ...rowStyle, gap: 8 }}>
-            <Btn
-              label={t('confirm.cancel')}
-              variant="soft"
-              style={{ flex: 1 }}
-              onPress={() => setPaymentFor(null)}
-            />
-            <Btn
-              label={t('debts.recordPayment')}
-              style={{ flex: 1 }}
-              disabled={payBusy || paymentAccounts.length === 0}
-              onPress={submitPayment}
-            />
-          </View>
+          <KeyboardActions>
+            <View style={{ ...rowStyle, gap: 8 }}>
+              <Btn
+                label={t('confirm.cancel')}
+                variant="soft"
+                style={{ flex: 1 }}
+                onPress={() => setPaymentFor(null)}
+              />
+              <Btn
+                label={t('debts.recordPayment')}
+                style={{ flex: 1 }}
+                disabled={payBusy || paymentAccounts.length === 0}
+                onPress={submitPayment}
+              />
+            </View>
+          </KeyboardActions>
     </KeyboardAwareModal>
   ) : null;
 

@@ -1,3 +1,4 @@
+import { KeyboardProvider, KeyboardViewport } from '../components/KeyboardViewport';
 import { Text } from '../components/AppText';
 import React from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, View } from 'react-native';
@@ -189,66 +190,68 @@ function RootStack() {
     // Yoga لا يعكس الصفوف، والانعكاس العربي يحدث في `flexDirection` (rowStyle) وحده.
     <View style={{ flex: 1, backgroundColor: theme.bg, direction: 'ltr' }}>
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />
-      <ObscuredContent covered={privacyCoverVisible || !!confirmation || topModalLayer !== 'root'}>
-      <LockGate>
-        {ledgerBlocked && <Text accessibilityRole="alert" style={{padding:16,color:theme.expense,backgroundColor:theme.card}}>{t('wallet.incomplete')}</Text>}
-        {autoSaveError && (
-          <View style={{ backgroundColor: theme.card, paddingHorizontal: 16, paddingTop: insets.top + 8 }}>
-            <Text accessibilityRole={webKeyUnavailable ? 'text' : 'alert'}
-              accessibilityLiveRegion={webKeyUnavailable ? 'polite' : 'assertive'}
-              style={{ color: webKeyUnavailable ? theme.text : theme.expense, textAlign: isRTL ? 'right' : 'left' }}>
-              {webKeyUnavailable ? t('storage.webKeyUnavailable') : t('storage.saveFailed')}
-            </Text>
-            <Pressable accessibilityRole="button" onPress={retryAutoSave}
-              style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: theme.primary, fontWeight: '600' }}>{t('errors.retry')}</Text>
-            </Pressable>
-          </View>
-        )}
-        {!autoSaveError && backupWarning && <Text accessibilityRole="alert" style={{padding:16, color:theme.expense, backgroundColor:theme.card, textAlign:'center'}}>{t('backup.internalWarning')}</Text>}
-        <Stack
-            key={getProfileScope() ?? 'local'}
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: theme.bg },
-            animation: isRTL ? 'slide_from_right' : 'slide_from_left',
-          }}
-        />
-      </LockGate>
-      {/*
-        شاشة البداية خارج بوابة القفل عن قصد: داخل البوابة كانت تُفكّك وتُركّب من جديد
-        مع كل قفل/فتح، فتُعيد حركاتها ومؤقّتها — وهو ما ظهر على الجهاز كـ«تعليق على
-        شاشة البداية». هنا تُركّب مرة واحدة لكل عملية وتختفي نهائياً بعد ~١٫٦ ثانية.
-      */}
-      <SplashIntro />
-      {/*
-        🈯 نافذة اللغة الأولى: تظهر فقط بعد الجاهزية وقبل اختيار اللغة، فوق شاشة
-        البداية (zIndex 900 مقابل 100 لها) فلا تحجب تلاشيها ولا تمنع انتهاء مؤقتها.
-        لا تبدأ التنقّل أبداً — نافذة `useEffect` أعلاه هي من يوجّه بعد الاختيار.
-        الـ`onDone` إشعار صرف: النافذة تحفظ الاختيار بنفسها (setLocale + await
-        updateSettings)، واختفاؤها يحصل من تغيّر الحالة لا من منطق هنا.
-        عقد v3.7.2: النافذة لا تستدعي `onDone` إلا بعد نجاح الحفظ، فإغلاقها
-        بلا حفظ مستحيل — ولأن تركيبها مشروط بهذا العلم، لا تظهر لحظة إن كان
-        `hasChosenLanguage === true` محفوظاً من تشغيل سابق.
-      */}
-      {ready && !languageChosen ? <LanguageFirstRunModal onDone={noop} /> : null}
-      {/*
-        ↩️ شريط التراجع العالمي انتقل إلى **داخل** `LockGate`: هناك يُخفى فور القفل
-        ويبقى مركّباً مرة واحدة، فلا يُعاد تركيب شريط التراجع ولا يُصفَّر مؤقّت
-        الخمس ثوانٍ. (كان هنا آخر عنصر في الجذر — لا تُعِد إضافته هنا، وإلا ظهر مرتين.)
+      <KeyboardViewport>
+        <ObscuredContent covered={privacyCoverVisible || !!confirmation || topModalLayer !== 'root'}>
+          <LockGate>
+          {ledgerBlocked && <Text accessibilityRole="alert" style={{padding:16,color:theme.expense,backgroundColor:theme.card}}>{t('wallet.incomplete')}</Text>}
+          {autoSaveError && (
+            <View style={{ backgroundColor: theme.card, paddingHorizontal: 16, paddingTop: insets.top + 8 }}>
+              <Text accessibilityRole={webKeyUnavailable ? 'text' : 'alert'}
+                accessibilityLiveRegion={webKeyUnavailable ? 'polite' : 'assertive'}
+                style={{ color: webKeyUnavailable ? theme.text : theme.expense, textAlign: isRTL ? 'right' : 'left' }}>
+                {webKeyUnavailable ? t('storage.webKeyUnavailable') : t('storage.saveFailed')}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={retryAutoSave}
+                style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: theme.primary, fontWeight: '600' }}>{t('errors.retry')}</Text>
+              </Pressable>
+            </View>
+          )}
+          {!autoSaveError && backupWarning && <Text accessibilityRole="alert" style={{padding:16, color:theme.expense, backgroundColor:theme.card, textAlign:'center'}}>{t('backup.internalWarning')}</Text>}
+          <Stack
+              key={getProfileScope() ?? 'local'}
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.bg },
+              animation: isRTL ? 'slide_from_right' : 'slide_from_left',
+            }}
+          />
+        </LockGate>
+        {/*
+          شاشة البداية خارج بوابة القفل عن قصد: داخل البوابة كانت تُفكّك وتُركّب من جديد
+          مع كل قفل/فتح، فتُعيد حركاتها ومؤقّتها — وهو ما ظهر على الجهاز كـ«تعليق على
+          شاشة البداية». هنا تُركّب مرة واحدة لكل عملية وتختفي نهائياً بعد ~١٫٦ ثانية.
+        */}
+        <SplashIntro />
+        {/*
+          🈯 نافذة اللغة الأولى: تظهر فقط بعد الجاهزية وقبل اختيار اللغة، فوق شاشة
+          البداية (zIndex 900 مقابل 100 لها) فلا تحجب تلاشيها ولا تمنع انتهاء مؤقتها.
+          لا تبدأ التنقّل أبداً — نافذة `useEffect` أعلاه هي من يوجّه بعد الاختيار.
+          الـ`onDone` إشعار صرف: النافذة تحفظ الاختيار بنفسها (setLocale + await
+          updateSettings)، واختفاؤها يحصل من تغيّر الحالة لا من منطق هنا.
+          عقد v3.7.2: النافذة لا تستدعي `onDone` إلا بعد نجاح الحفظ، فإغلاقها
+          بلا حفظ مستحيل — ولأن تركيبها مشروط بهذا العلم، لا تظهر لحظة إن كان
+          `hasChosenLanguage === true` محفوظاً من تشغيل سابق.
+        */}
+        {ready && !languageChosen ? <LanguageFirstRunModal onDone={noop} /> : null}
+        {/*
+          ↩️ شريط التراجع العالمي انتقل إلى **داخل** `LockGate`: هناك يُخفى فور القفل
+          ويبقى مركّباً مرة واحدة، فلا يُعاد تركيب شريط التراجع ولا يُصفَّر مؤقّت
+          الخمس ثوانٍ. (كان هنا آخر عنصر في الجذر — لا تُعِد إضافته هنا، وإلا ظهر مرتين.)
 
-        🔒 ستارة الخصوصية: آخر عنصر في الجذر عن قصد، بـ`zIndex/elevation` ٩٠٠٠،
-        فتُغطي كل ما تحتها — بوابة القفل (40/60/70) وشاشة البداية (100) وشريط
-        التراجع (20) — ولا تُركَّب إلا عند خروج التطبيق من الواجهة.
-        الترتيب هنا ثابت: الغطاء هو آخر ما يُصيَّر دائماً، فترتيب الطبقات حتمي.
-      */}
-      {/*
-        🪟 كل نافذة منبثقة في التطبيق (تأكيد/تنبيه) تُرسم هنا بهوية Royal Emerald.
-        تُركَّب مرة واحدة تحت ستارة الخصوصية (8500 < 9000) فلا يبقى نصها في لقطة
-        شريط المهام عند خروج التطبيق.
-      */}
-      </ObscuredContent>
-      <ThemedConfirmDialogHost />
+          🔒 ستارة الخصوصية: آخر عنصر في الجذر عن قصد، بـ`zIndex/elevation` ٩٠٠٠،
+          فتُغطي كل ما تحتها — بوابة القفل (40/60/70) وشاشة البداية (100) وشريط
+          التراجع (20) — ولا تُركَّب إلا عند خروج التطبيق من الواجهة.
+          الترتيب هنا ثابت: الغطاء هو آخر ما يُصيَّر دائماً، فترتيب الطبقات حتمي.
+        */}
+        {/*
+          🪟 كل نافذة منبثقة في التطبيق (تأكيد/تنبيه) تُرسم هنا بهوية Royal Emerald.
+          تُركَّب مرة واحدة تحت ستارة الخصوصية (8500 < 9000) فلا يبقى نصها في لقطة
+          شريط المهام عند خروج التطبيق.
+        */}
+        </ObscuredContent>
+        <ThemedConfirmDialogHost />
+      </KeyboardViewport>
       <PrivacyOverlay visible={privacyCoverVisible} />
       {/*
         🛡️ مضيف إثبات الحضور: نافذة الرمز/البصمة التي يطلبها حارس التصدير
@@ -268,7 +271,7 @@ export default function RootLayout() {
         <StoreProvider>
           <UndoProvider>
             <RootErrorBoundary>
-              <FontReady><RootStack /></FontReady>
+              <KeyboardProvider><FontReady><RootStack /></FontReady></KeyboardProvider>
             </RootErrorBoundary>
           </UndoProvider>
         </StoreProvider>

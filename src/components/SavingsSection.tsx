@@ -1,3 +1,4 @@
+import { KeyboardActions } from './KeyboardScrollView';
 import { subscribeAppLocked } from '../lib/lock-signal';
 import { KeyboardAwareModal } from './KeyboardAwareModal';
 import { AppIcon } from './AppIcon';
@@ -145,15 +146,17 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
                 {error}
               </Text>
             ) : null}
-            <View style={[rowStyle, { gap: 8 }]}>
-              <Btn
-                label={t('common.confirm')}
-                variant="emerald"
-                style={{ flex: 1 }}
-                onPress={() => confirmMove(goal)}
-              />
-              <Btn label={t('common.cancel')} variant="soft" style={{ flex: 1 }} onPress={closeMove} />
-            </View>
+            <KeyboardActions>
+              <View style={[rowStyle, { gap: 8 }]}>
+                <Btn
+                  label={t('common.confirm')}
+                  variant="emerald"
+                  style={{ flex: 1 }}
+                  onPress={() => confirmMove(goal)}
+                />
+                <Btn label={t('common.cancel')} variant="soft" style={{ flex: 1 }} onPress={closeMove} />
+              </View>
+            </KeyboardActions>
           </KeyboardAwareModal>
         ) : null}
       </Card>

@@ -1326,7 +1326,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             elevation: 40,
           }}
         >
-          <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 12 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 12 }}>
           <View style={{ width: '100%', maxWidth: 440, alignItems: 'center', gap: 12 }}>
           <BrandLogo size={64} />
           <Text

@@ -318,7 +318,7 @@ export function UnifiedDateTimePicker({
               </View>
 
               {/* شرائح السنوات: 2026 · 2027 · 2028 ... بضغطة واحدة */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={false}>
                 <View style={[rowStyle, { gap: spacing[1] + 2 }]}>
                   {years.map((year) => {
                     const active = year === view.year;
@@ -363,7 +363,7 @@ export function UnifiedDateTimePicker({
                 </View>
               </ScrollView>
 
-              <ScrollView horizontal showsHorizontalScrollIndicator={calendar.needsHorizontalScroll}>
+              <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={calendar.needsHorizontalScroll}>
               <View style={{ width: calendar.gridWidth, gap: spacing[3] }}>
               {/* أسماء الأيام — ثابتة (الأحد أولاً) في اللغتين */}
               <View style={[rowStyle, { flexWrap: 'wrap' }]}>

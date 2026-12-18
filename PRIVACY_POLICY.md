@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 4.2.2 (`versionCode` 24)
+**الإصدار · Version:** 4.2.3 (`versionCode` 25)
 **تاريخ السريان · Effective date:** 2026-12-18
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -702,4 +702,10 @@ PIN derivation happens on your device in a native Android task, and FX spread an
 
 Android releases enable V1 (JAR), V2 and V3 signing and require verification before publication. Web previews display a single unsaved-changes notice when the encryption key is unavailable. No new data type is collected or shared, no new permission or network scope is added, and the storage format is unchanged.
 
-[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,695 tests passed · 4 skipped.
+## 4.2.3 · مواضع الحقول ولوحة المفاتيح / Keyboard layout
+
+يستخدم التطبيق أبعاد الحقل والنافذة على الجهاز لتمرير الحقل إلى موضع ظاهر. لا تسجّل آلية التمرير ما تكتبه ولا ترسله إلى أي جهة.
+
+The layout uses local field and window coordinates. It does not record or transmit typed text.
+
+[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,707 tests passed · 4 skipped.

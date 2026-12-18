@@ -167,7 +167,7 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void | Pr
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
-      <ScrollView
+      <ScrollView keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 22, gap: 14, flexGrow: 1 }}
         showsVerticalScrollIndicator={false}
         // أي لمس أو تمرير = «لا تستعجلني»: يُلغى المؤقّت الصامت فوراً

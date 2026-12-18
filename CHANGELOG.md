@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.3] — 2026-12-18 · versionCode 25
+
+- يُقاس الجزء المحجوب من كل نافذة بعد تقليص النظام لها، وتُمرّر التسمية والحقل معاً عند الانتقال بين الحقول.
+- تبقى إجراءات الحفظ والتأكيد الخاصة بالنموذج النشط فوق اللوحة، وتستجيب حاويات التمرير للنقرة الأولى.
+- Keyboard-aware forms and dialogs use the remaining viewport, scoped focus and accessible save actions. The five navigation tabs are unchanged.
+- 1,707 tests passed across 98 suites, 4 skipped.
+
 ## [4.2.2] — 2026-12-18 · versionCode 24 · توقيع APK بمخططات V1/V2/V3 والتحقق من V1/V2
 
 - v4.2.2 · versionCode 24 · 1,695 tests passed · 4 skipped · 97 suites passed.

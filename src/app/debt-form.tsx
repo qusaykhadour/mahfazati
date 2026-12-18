@@ -1,3 +1,4 @@
+import { KeyboardActions } from '../components/KeyboardScrollView';
 import { CurrencySheet } from '../components/ChoiceSheet';
 import React, { useState } from 'react';
 import { View } from 'react-native';
@@ -144,7 +145,9 @@ export default function DebtFormScreen() {
         </Card>
       ) : null}
 
-      <Btn label={existing ? t('debts.form.save') : t('debts.form.add')} onPress={save} />
+      <KeyboardActions>
+        <Btn label={existing ? t('debts.form.save') : t('debts.form.add')} onPress={save} />
+      </KeyboardActions>
 
       {existing ? (
         confirmDelete ? (

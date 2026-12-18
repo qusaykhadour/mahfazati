@@ -140,7 +140,7 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
         // وترتيب العربية يأتي من `layout.rowStyle` على الصفوف وحدها (بلا انعكاس مزدوج).
       }}
     >
-      <ScrollView
+      <ScrollView keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           flexGrow: 1,
           justifyContent: 'center',

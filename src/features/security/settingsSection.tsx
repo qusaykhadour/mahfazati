@@ -1,3 +1,4 @@
+import { KeyboardActions, KeyboardField, KeyboardInput as TextInput } from '../../components/KeyboardScrollView';
 import { useSection } from '../useSection';
 /**
  * قسم إعدادات الأمان — WS-A
@@ -12,7 +13,7 @@ import { useSection } from '../useSection';
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, TextInput, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
 import { Text } from '../../components/AppText';
 
 import { flags } from '../../core/flags';
@@ -175,34 +176,42 @@ const STATE_LABELS: Record<EnvelopeMigrationState, string> = {
       {showChangeForm && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{security.pinChange}</Text>
-          <TextInput
-            style={styles.input}
-            value={currentPin}
-            onChangeText={setCurrentPin}
-            placeholder={security.pinCurrentLabel}
-            placeholderTextColor={theme.muted}
-            secureTextEntry
-            keyboardType="number-pad"
-            maxLength={16}
-          />
-          <TextInput
-            style={styles.input}
-            value={newPin}
-            onChangeText={setNewPin}
-            placeholder={`${security.pinNewLabel} (${NEW_PIN_MIN_LENGTH}+)`}
-            placeholderTextColor={theme.muted}
-            secureTextEntry
-            keyboardType="number-pad"
-            maxLength={16}
-          />
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy}
-            style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
-            onPress={() => void onChangePin()}
-          >
-            <Text style={styles.buttonText}>{security.pinChangeConfirm}</Text>
-          </Pressable>
+          <KeyboardField style={{ gap: 6 }}>
+            <Text style={styles.mutedSmall}>{security.pinCurrentLabel}</Text>
+            <TextInput keyboardGroup="changePin"
+              style={styles.input}
+              value={currentPin}
+              onChangeText={setCurrentPin}
+              placeholder={security.pinCurrentLabel}
+              placeholderTextColor={theme.muted}
+              secureTextEntry
+              keyboardType="number-pad"
+              maxLength={16}
+            />
+          </KeyboardField>
+          <KeyboardField style={{ gap: 6 }}>
+            <Text style={styles.mutedSmall}>{security.pinNewLabel}</Text>
+            <TextInput keyboardGroup="changePin"
+              style={styles.input}
+              value={newPin}
+              onChangeText={setNewPin}
+              placeholder={`${security.pinNewLabel} (${NEW_PIN_MIN_LENGTH}+)`}
+              placeholderTextColor={theme.muted}
+              secureTextEntry
+              keyboardType="number-pad"
+              maxLength={16}
+            />
+          </KeyboardField>
+          <KeyboardActions group="changePin">
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+              onPress={() => void onChangePin()}
+            >
+              <Text style={styles.buttonText}>{security.pinChangeConfirm}</Text>
+            </Pressable>
+          </KeyboardActions>
           <Pressable
             accessibilityRole="button"
             disabled={busy}

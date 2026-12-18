@@ -1,3 +1,4 @@
+import { KeyboardScrollView } from './KeyboardScrollView';
 import { LockAction } from './LockAction';
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
@@ -11,7 +12,7 @@ import { BrandLogo } from './BrandLogo';
 import { AppIcon, resolveAppIconName } from './AppIcon';
 import { useAppLayout } from './ui';
 import { TAB_ITEMS, type TabItem } from '../lib/tabs';
-import { screenBottomPadding } from '../lib/keyboard-insets';
+import { phoneTabOverlay, screenBottomPadding } from '../lib/keyboard-insets';
 import {
   breakpoints,
   getLayoutClass,
@@ -210,7 +211,7 @@ export function NavigationRail() {
         zIndex: 10,
       }}
     >
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{flexGrow:1, gap:8}}>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{flexGrow:1, gap:8}}>
       <View style={[layout.rowStyle,{gap:7,alignItems:'center',justifyContent:'center',marginBottom:28}]}>
         <BrandLogo size={44} />
         {expanded && <Text style={[layout.textStyle,{fontSize:21,fontWeight:'600',color:theme.text}]}>{t('home.title')}</Text>}
@@ -372,7 +373,8 @@ export function PaneScroll({
   const insets = useSafeAreaInsets();
   const { isMasterDetail, isRail } = useResponsiveLayout();
   return (
-    <ScrollView
+    <KeyboardScrollView
+      bottomOverlay={isRail ? 0 : phoneTabOverlay(insets.bottom)}
       style={[{ flex: 1, backgroundColor: theme.bg }, style]}
       contentContainerStyle={[
         {
@@ -385,11 +387,10 @@ export function PaneScroll({
         contentStyle,
       ]}
       showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets
+
     >
       {children}
-    </ScrollView>
+    </KeyboardScrollView>
   );
 }
 

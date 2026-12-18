@@ -1,3 +1,4 @@
+import { KeyboardActions } from '../components/KeyboardScrollView';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { requestConfirm } from '../lib/confirm-queue';
 import { subscribeAppLocked } from '../lib/lock-signal';
@@ -387,7 +388,9 @@ export default function RecurringScreen() {
               {error ? (
                 <Text style={[{ color: theme.expense, fontSize: 12.5 }, textStyle]}>{error}</Text>
               ) : null}
-              <Btn label={t('recurring.save')} onPress={save} />
+              <KeyboardActions>
+                <Btn label={t('recurring.save')} onPress={save} />
+              </KeyboardActions>
             </KeyboardAwareModal>}
           </View>
         </Screen>

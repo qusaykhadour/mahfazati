@@ -1,3 +1,4 @@
+import { KeyboardActions, KeyboardField, KeyboardInput as TextInput } from '../KeyboardScrollView';
 import { runPinGatedRecoveryAction, rotateRecoveryKey, isRecoveryFlowError } from '../../security/recovery';
 /**
  * EmergencyRecoverySetupScreen — standalone "create my paper key" screen (WS-H1/WS-H2)
@@ -19,12 +20,11 @@ import { runPinGatedRecoveryAction, rotateRecoveryKey, isRecoveryFlowError } fro
  */
 
 import React from 'react';
-import { ActivityIndicator, Platform, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform } from 'react-native';
 import { Text } from '../AppText';
 
 import { PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../../lib/pin-crypto';
 import { useI18n } from '../../lib/i18n';
-import { notifyFieldFocus } from '../../lib/keyboard-focus';
 import { useTemporaryClipboard } from '../../lib/safe-clipboard';
 import { useScreenCaptureGuard } from '../../lib/safe-screen-capture';
 import { requestConfirm } from '../../lib/confirm-queue';
@@ -327,36 +327,37 @@ export function EmergencyRecoverySetupScreen({
         <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 21, textAlign: alignText, writingDirection }}>
           {copy.pinNote}
         </Text>
-        <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
-          {copy.pinLabel}
-        </Text>
-        <TextInput
-          onFocus={notifyFieldFocus}
-          value={pin}
-          onChangeText={(text) => {
-            setPin(text.replace(/[^0-9]/g, ''));
-            setPinError(null);
-            setFatalError(null);
-          }}
-          placeholder={copy.pinPlaceholder}
-          placeholderTextColor={theme.muted}
-          secureTextEntry
-          keyboardType="number-pad"
-          maxLength={PIN_MAX_LENGTH}
-          autoFocus={Platform.OS !== 'web'}
-          accessibilityLabel={copy.pinLabel}
-          style={[
-            fieldBase,
-            {
-              writingDirection: 'ltr',
-              textAlign: 'center',
-              letterSpacing: 8,
-              fontSize: 22,
-              fontFamily: typography.fontFamily.mono,
-              borderColor: pinError ? theme.danger : (theme.cardBorder ?? theme.border),
-            },
-          ]}
-        />
+        <KeyboardField style={{ gap: 6 }}>
+          <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
+            {copy.pinLabel}
+          </Text>
+          <TextInput
+            value={pin}
+            onChangeText={(text) => {
+              setPin(text.replace(/[^0-9]/g, ''));
+              setPinError(null);
+              setFatalError(null);
+            }}
+            placeholder={copy.pinPlaceholder}
+            placeholderTextColor={theme.muted}
+            secureTextEntry
+            keyboardType="number-pad"
+            maxLength={PIN_MAX_LENGTH}
+            autoFocus={Platform.OS !== 'web'}
+            accessibilityLabel={copy.pinLabel}
+            style={[
+              fieldBase,
+              {
+                writingDirection: 'ltr',
+                textAlign: 'center',
+                letterSpacing: 8,
+                fontSize: 22,
+                fontFamily: typography.fontFamily.mono,
+                borderColor: pinError ? theme.danger : (theme.cardBorder ?? theme.border),
+              },
+            ]}
+          />
+        </KeyboardField>
         {pinError ? (
           <Text style={{ color: theme.danger, fontSize: 12.5, textAlign: alignText, writingDirection }}>
             {pinError}
@@ -370,7 +371,9 @@ export function EmergencyRecoverySetupScreen({
         <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 19, textAlign: alignText, writingDirection }}>
           {copy.replaceNote}
         </Text>
-        <Btn label={copy.generate} onPress={submitPin} icon="key-round" />
+        <KeyboardActions>
+          <Btn label={copy.generate} onPress={submitPin} icon="key-round" />
+        </KeyboardActions>
         <Btn label={copy.cancel} variant="ghost" onPress={onClose} />
       </Card>
     </>
@@ -443,12 +446,11 @@ export function EmergencyRecoverySetupScreen({
         {challenge.map((groupIndex, position) => {
           const isBad = badChallengeGroups.includes(groupIndex);
           return (
-            <View key={`challenge-${groupIndex}`} style={{ gap: 6 }}>
+            <KeyboardField key={`challenge-${groupIndex}`} style={{ gap: 6 }}>
               <Text style={{ color: isBad ? theme.danger : theme.muted, fontSize: 12.5, fontWeight: '700', textAlign: alignText, writingDirection }}>
                 {`${copy.challengeGroup} ${groupIndex + 1}`}
               </Text>
               <TextInput
-                onFocus={notifyFieldFocus}
                 ref={(node) => {
                   challengeInputs.current[position] = node;
                 }}
@@ -482,7 +484,7 @@ export function EmergencyRecoverySetupScreen({
                   },
                 ]}
               />
-            </View>
+            </KeyboardField>
           );
         })}
         {challengeError ? (
@@ -491,7 +493,9 @@ export function EmergencyRecoverySetupScreen({
           </Text>
         ) : null}
       </Card>
-      <Btn label={copy.confirm} onPress={verifyChallenge} icon="✓" />
+      <KeyboardActions>
+        <Btn label={copy.confirm} onPress={verifyChallenge} icon="✓" />
+      </KeyboardActions>
       <Btn label={copy.showKeyAgain} variant="soft" onPress={() => setStep('reveal')} />
     </>
   );

@@ -63,6 +63,11 @@ export function revealScrollOffset(
 
 /** ارتفاع شريط التبويبات السفلي كما في رموز التصميم (`components.tabBar.height`) */
 export const TAB_BAR_HEIGHT = 72;
+
+// Visible footprint of the absolute phone navigation: 69dp target, 6dp padding, 1dp divider.
+export function phoneTabOverlay(insetBottom: number) {
+  return 76 + safe(insetBottom);
+}
 /** مساحة تنفّس إلزامية بين آخر عنصر قابل للتمرير وحدّ الشريط */
 export const TAB_BAR_CLEARANCE = 40;
 /** أرضية الحشو السفلي في أي شاشة (منع لمس الزر الأخير لشريط الإيماءات) */

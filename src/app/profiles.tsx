@@ -1,3 +1,4 @@
+import { KeyboardActions } from '../components/KeyboardScrollView';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { AppIcon } from '../components/AppIcon';
 import React, { useCallback, useRef, useState } from 'react';
@@ -405,24 +406,26 @@ function SpacesScreen() {
                       placeholder={t('profiles.namePlaceholder')}
                       onSubmitEditing={() => void commitRename()}
                     />
-                    <View style={{ ...rowStyle, gap: 8 }}>
-                      <Btn
-                        label={t('common.save')}
-                        small
-                        style={{ flex: 1 }}
-                        onPress={() => void commitRename()}
-                      />
-                      <Btn
-                        label={t('common.cancel')}
-                        small
-                        variant="ghost"
-                        style={{ flex: 1 }}
-                        onPress={() => {
-                          setEditingId(null);
-                          setEditName('');
-                        }}
-                      />
-                    </View>
+                    <KeyboardActions>
+                      <View style={{ ...rowStyle, gap: 8 }}>
+                        <Btn
+                          label={t('common.save')}
+                          small
+                          style={{ flex: 1 }}
+                          onPress={() => void commitRename()}
+                        />
+                        <Btn
+                          label={t('common.cancel')}
+                          small
+                          variant="ghost"
+                          style={{ flex: 1 }}
+                          onPress={() => {
+                            setEditingId(null);
+                            setEditName('');
+                          }}
+                        />
+                      </View>
+                    </KeyboardActions>
                   </KeyboardAwareModal>
                 ) : (
                   <View style={{ ...rowStyle, gap: 8 }}>
@@ -481,7 +484,9 @@ function SpacesScreen() {
               placeholder={t('spaces.newName')}
               onSubmitEditing={() => void addSpace()}
             />
-            <Btn label={t('spaces.add')} variant="primary" onPress={() => void addSpace()} />
+            <KeyboardActions>
+              <Btn label={t('spaces.add')} variant="primary" onPress={() => void addSpace()} />
+            </KeyboardActions>
             <Btn
               label={t('common.cancel')}
               variant="ghost"

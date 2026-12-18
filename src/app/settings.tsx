@@ -1,3 +1,4 @@
+import { KeyboardActions } from '../components/KeyboardScrollView';
 import { localizeLegacyName } from '../lib/default-names';
 import { notifyPinChanged } from '../lib/lock-signal';
 import { AppIcon, resolveAppIconName } from '../components/AppIcon';
@@ -27,7 +28,7 @@ import {
 import { CURRENCIES, rateQuote, MAX_RATE } from '../lib/money';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getContentMaxWidth } from '../theme/design-tokens';
-import { screenBottomPadding } from '../lib/keyboard-insets';
+import { phoneTabOverlay, screenBottomPadding } from '../lib/keyboard-insets';
 import { isolateBidi } from '../lib/rtl';
 import appConfig from '../../app.json';
 import { normalizeDigits } from '../security/pin/normalizePin';
@@ -1430,6 +1431,7 @@ export default function SettingsScreen() {
           «محفظتي · الإصدار». الحساب في `screenBottomPadding` (نقي ومُختبَر).
         */}
         <AppKeyboardContainer
+        bottomOverlay={width < 600 ? phoneTabOverlay(insets.bottom) : 0}
           style={{ flex: 1 }}
           contentContainerStyle={{
             paddingHorizontal: width >= 600 ? 24 : 20,
@@ -1683,14 +1685,14 @@ export default function SettingsScreen() {
                             {t('settings.rates.keepAuto')}
                           </Text>
                           <View style={{ ...rowStyle, gap: 8 }}>
-                            <Field
+                            <Field keyboardGroup="rates"
                               label={t('settings.rates.marketBuy')}
                               value={editParallelBuy}
                               onChangeText={setEditParallelBuy}
                               keyboardType="decimal-pad"
                               style={{ flex: 1 }}
                             />
-                            <Field
+                            <Field keyboardGroup="rates"
                               label={t('settings.rates.marketSell')}
                               value={editParallelSell}
                               onChangeText={setEditParallelSell}
@@ -1699,14 +1701,14 @@ export default function SettingsScreen() {
                             />
                           </View>
                           <View style={{ ...rowStyle, gap: 8 }}>
-                            <Field
+                            <Field keyboardGroup="rates"
                               label={t('settings.rates.officialBuy')}
                               value={editOfficialBuy}
                               onChangeText={setEditOfficialBuy}
                               keyboardType="decimal-pad"
                               style={{ flex: 1 }}
                             />
-                            <Field
+                            <Field keyboardGroup="rates"
                               label={t('settings.rates.officialSell')}
                               value={editOfficialSell}
                               onChangeText={setEditOfficialSell}
@@ -1714,7 +1716,9 @@ export default function SettingsScreen() {
                               style={{ flex: 1 }}
                             />
                           </View>
-                          <Btn label={t('settings.rates.save')} onPress={saveManual} />
+                          <KeyboardActions group="rates">
+                            <Btn label={t('settings.rates.save')} onPress={saveManual} />
+                          </KeyboardActions>
                         </View>
                       ) : null}
                     </View>
@@ -1903,7 +1907,7 @@ export default function SettingsScreen() {
               </View>
             ) : recoveryPanel === 'revoke' || recoveryPanel === 'reminder' ? (
               <View style={{ gap: 8 }}>
-                <Field
+                <Field keyboardGroup="gate"
                   label={t('recovery.gate.pinLabel', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH })}
                   value={recoveryPin}
                   onChangeText={(text) => {
@@ -1920,29 +1924,31 @@ export default function SettingsScreen() {
                     {recoveryPinMsg}
                   </Text>
                 ) : null}
-                <View style={{ ...rowStyle, gap: 8 }}>
-                  <Btn
-                    label={recoveryPanel === 'reminder' ? t('common.save') : t('recovery.gate.confirm')}
-                    variant={recoveryPanel === 'reminder' ? 'primary' : 'danger'}
-                    style={{ flex: 1 }}
-                    disabled={recoveryBusy}
-                    onPress={() => void submitRecoveryGate()}
-                  />
-                  <Btn
-                    label={t('common.cancel')}
-                    variant="soft"
-                    style={{ flex: 1 }}
-                    onPress={() => {
-                      setRecoveryPin('');
-                      setRecoveryPinMsg('');
-                      setRecoveryPanel('none');
-                    }}
-                  />
-                </View>
+                <KeyboardActions group="gate">
+                  <View style={{ ...rowStyle, gap: 8 }}>
+                    <Btn
+                      label={recoveryPanel === 'reminder' ? t('common.save') : t('recovery.gate.confirm')}
+                      variant={recoveryPanel === 'reminder' ? 'primary' : 'danger'}
+                      style={{ flex: 1 }}
+                      disabled={recoveryBusy}
+                      onPress={() => void submitRecoveryGate()}
+                    />
+                    <Btn
+                      label={t('common.cancel')}
+                      variant="soft"
+                      style={{ flex: 1 }}
+                      onPress={() => {
+                        setRecoveryPin('');
+                        setRecoveryPinMsg('');
+                        setRecoveryPanel('none');
+                      }}
+                    />
+                  </View>
+                </KeyboardActions>
               </View>
             ) : recoveryPanel === 'test' ? (
               <View style={{ gap: 8 }}>
-                <Field
+                <Field keyboardGroup="recovery"
                   label={t('recovery.forgot.paste')}
                   value={recoveryTestKey}
                   onChangeText={(text) => {
@@ -1958,24 +1964,26 @@ export default function SettingsScreen() {
                     {recoveryTestMsg}
                   </Text>
                 ) : null}
-                <View style={{ ...rowStyle, gap: 8 }}>
-                  <Btn
-                    label={t('recovery.action.verify')}
-                    style={{ flex: 1 }}
-                    disabled={recoveryBusy || recoveryTestKey.trim().length === 0}
-                    onPress={() => void submitRecoveryTest()}
-                  />
-                  <Btn
-                    label={t('common.cancel')}
-                    variant="soft"
-                    style={{ flex: 1 }}
-                    onPress={() => {
-                      setRecoveryTestKey('');
-                      setRecoveryTestMsg('');
-                      setRecoveryPanel('none');
-                    }}
-                  />
-                </View>
+                <KeyboardActions group="recovery">
+                  <View style={{ ...rowStyle, gap: 8 }}>
+                    <Btn
+                      label={t('recovery.action.verify')}
+                      style={{ flex: 1 }}
+                      disabled={recoveryBusy || recoveryTestKey.trim().length === 0}
+                      onPress={() => void submitRecoveryTest()}
+                    />
+                    <Btn
+                      label={t('common.cancel')}
+                      variant="soft"
+                      style={{ flex: 1 }}
+                      onPress={() => {
+                        setRecoveryTestKey('');
+                        setRecoveryTestMsg('');
+                        setRecoveryPanel('none');
+                      }}
+                    />
+                  </View>
+                </KeyboardActions>
               </View>
             ) : (
               // provision/rotate: الشاشة الكاملة نفسها تتولى بوابة `PIN` وتحقق الحفظ
@@ -2144,7 +2152,7 @@ export default function SettingsScreen() {
                     { value: 'income', label: t('cats.kindIncome') },
                   ]}
                 />
-                <Field label={t('cats.newName')} value={catName} onChangeText={setCatName} placeholder={t('cats.namePh')} />
+                <Field keyboardGroup="category" label={t('cats.newName')} value={catName} onChangeText={setCatName} placeholder={t('cats.namePh')} />
                 <Text style={[textStyle, { color: theme.text, fontSize: 14 }]}>{t('cats.chooseIcon')}</Text>
                 <View style={[rowStyle, { flexWrap:'wrap', gap:6 }]}>
                   {([['🏷️','category.cat-other'], ['🍽️','category.cat-food'], ['🚗','category.cat-transport'],
@@ -2161,8 +2169,10 @@ export default function SettingsScreen() {
                     </Pressable>;
                   })}
                 </View>
-                <Field label={t('cats.emoji')} value={catEmoji} onChangeText={setCatEmoji} />
-                <Btn label={t('cats.add')} variant="soft" onPress={submitCategory} />
+                <Field keyboardGroup="category" label={t('cats.emoji')} value={catEmoji} onChangeText={setCatEmoji} />
+                <KeyboardActions group="category">
+                  <Btn label={t('cats.add')} variant="soft" onPress={submitCategory} />
+                </KeyboardActions>
                 {catMsg ? (
                   <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{catMsg}</Text>
                 ) : null}
@@ -2247,7 +2257,7 @@ export default function SettingsScreen() {
                 <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
                   {useAppLockPin ? t('backup2.pinBody') : t('backup2.passBody')}
                 </Text>
-                <Field
+                <Field keyboardGroup="backup"
                   label={useAppLockPin ? t('backup2.pinField') : t('backup2.passField')}
                   value={backupPin}
                   onChangeText={(next) => {
@@ -2304,26 +2314,28 @@ export default function SettingsScreen() {
                     {t('backup2.passUsePinWarn')}
                   </Text>
                 ) : null}
-                <View style={{ ...rowStyle, gap: 8 }}>
-                  <Btn
-                    label={backupBusy ? t('backup2.working') : t('backup2.encrypt')}
-                    style={{ flex: 1 }}
-                    disabled={backupBusy}
-                    onPress={() => void runBackup()}
-                  />
-                  <Btn
-                    label={t('common.cancel')}
-                    variant="soft"
-                    style={{ flex: 1 }}
-                    disabled={backupBusy}
-                    onPress={() => {
-                      setPinPanel('none');
-                      setBackupPin('');
-                      setPinError('');
-                      setUseAppLockPin(false);
-                    }}
-                  />
-                </View>
+                <KeyboardActions group="backup">
+                  <View style={{ ...rowStyle, gap: 8 }}>
+                    <Btn
+                      label={backupBusy ? t('backup2.working') : t('backup2.encrypt')}
+                      style={{ flex: 1 }}
+                      disabled={backupBusy}
+                      onPress={() => void runBackup()}
+                    />
+                    <Btn
+                      label={t('common.cancel')}
+                      variant="soft"
+                      style={{ flex: 1 }}
+                      disabled={backupBusy}
+                      onPress={() => {
+                        setPinPanel('none');
+                        setBackupPin('');
+                        setPinError('');
+                        setUseAppLockPin(false);
+                      }}
+                    />
+                  </View>
+                </KeyboardActions>
                 {pinError ? (
                   <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{pinError}</Text>
                 ) : null}
@@ -2514,20 +2526,22 @@ export default function SettingsScreen() {
                 <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                   {t('users.adminCardNote')}
                 </Text>
-                <Field
+                <Field keyboardGroup="user"
                   label={t('users.newName')}
                   value={newUserName}
                   onChangeText={setNewUserName}
                   placeholder={t('profiles.namePlaceholder')}
                   maxLength={40}
                 />
-                <Btn
-                  label={t('users.add')}
-                  icon="plus"
-                  variant="soft"
-                  disabled={usersBusy || !newUserName.trim()}
-                  onPress={() => void addDeviceUser()}
-                />
+                <KeyboardActions group="user">
+                  <Btn
+                    label={t('users.add')}
+                    icon="plus"
+                    variant="soft"
+                    disabled={usersBusy || !newUserName.trim()}
+                    onPress={() => void addDeviceUser()}
+                  />
+                </KeyboardActions>
                 <Divider />
                 {deviceUsers.length === 0 ? (
                   <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>

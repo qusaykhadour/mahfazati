@@ -105,7 +105,7 @@ export function QuickTemplatesBar() {
         ) : null}
       </View>
 
-      <ScrollView
+      <ScrollView keyboardShouldPersistTaps="handled"
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ ...rowStyle, gap: 8, paddingVertical: 2 }}

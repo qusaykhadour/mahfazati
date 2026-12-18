@@ -1,12 +1,10 @@
+import { KeyboardScrollView } from './KeyboardScrollView';
 import { inkScrim, tilePalette } from '../theme/design-tokens';
 import { AppIcon } from './AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React from 'react';
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -18,12 +16,7 @@ import { Modal } from './AppModal';
 /**
  * نافذة منبثقة آمنة مع لوحة المفاتيح.
  *
- * لماذا مكوّن مستقل: النوافذ القديمة كانت `View` عادياً فوق الشاشة، فتختفي حقول
- * الإدخال والأزرار خلف لوحة المفاتيح. هنا:
- * - `KeyboardAvoidingView` يرفع البطاقة (padding على iOS، height على أندرويد).
- * - `ScrollView` بخصائص `keyboardShouldPersistTaps="handled"` (النقرة الأولى على
- *   زر لا تُستهلك لإغلاق اللوحة) و`automaticallyAdjustKeyboardInsets` (iOS).
- * - التذييل مثبّت تحت منطقة التمرير فلا يُدفع خارج الشاشة.
+ * تتولى حاوية النافذة قياس التداخل، ويبقى التذييل خارج الجزء القابل للتمرير.
  *
  * الاتجاه: كل شيء من `useAppLayout()` وحدها (لغة التطبيق لا لغة الجهاز):
  * - الجذر هنا يفرض `dir` صريحاً: نافذة Modal تُصيَّر في شجرة أصلية منفصلة عن
@@ -77,7 +70,7 @@ export function KeyboardAwareModal({
   const theme = useTheme();
   const layout = useAppLayout();
   const { t } = useI18n();
-  const { height, width } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const sheet = width < 600 && presentation === 'sheet';
   const full = width < 600 && presentation === 'full';
@@ -100,8 +93,7 @@ export function KeyboardAwareModal({
           accessibilityRole="button"
           accessibilityLabel={t('common.close')}
         />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        <View
           pointerEvents="box-none"
           style={{
             position: 'absolute',
@@ -120,7 +112,7 @@ export function KeyboardAwareModal({
               width: '100%',
               maxWidth: presentation === 'dialog' ? 440 : presentation === 'full' ? 600 : 540,
               alignSelf: 'center',
-              maxHeight: full ? '100%' : height * (sheet ? 0.9 : 0.94),
+              maxHeight: full ? '100%' : sheet ? '90%' : '94%',
               height: full ? '100%' : undefined,
               paddingTop: full ? insets.top : 0,
               paddingBottom: sheet || full ? insets.bottom : 0,
@@ -166,9 +158,7 @@ export function KeyboardAwareModal({
               <ModalCloseButton onClose={onClose} />
             </View>
 
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              automaticallyAdjustKeyboardInsets
+            <KeyboardScrollView
               showsVerticalScrollIndicator={false}
               style={{ flexShrink: 1 }}
               // اتجاه المحتوى المُمرَّر صريح أيضاً: `ScrollView` يُصيَّر داخل شجرة
@@ -176,7 +166,7 @@ export function KeyboardAwareModal({
               contentContainerStyle={{ direction: layout.dir, paddingHorizontal: 20, paddingVertical: 19, gap: 14 }}
             >
               {children}
-            </ScrollView>
+            </KeyboardScrollView>
 
             {footer ? (
               <View
@@ -196,7 +186,7 @@ export function KeyboardAwareModal({
               </View>
             ) : null}
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </View>
     </Modal>
   );
