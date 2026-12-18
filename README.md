@@ -46,7 +46,9 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 ### التنزيل والبدء
 
-[تنزيل حزمة التثبيت الرسمية](https://github.com/qusaykhadour/mahfazati/releases/download/v4.2.0/mahfazati-4.2.0.apk) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.0)
+[تنزيل حزمة أندرويد ٤.٢.٠](https://github.com/qusaykhadour/mahfazati/releases/download/v4.2.0/mahfazati-4.2.0.apk) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.0)
+
+يعمل الرابط المباشر عند نشر ملف `mahfazati-4.2.0.apk` ضمن [إصدارات المشروع](https://github.com/qusaykhadour/mahfazati/releases).
 
 > **خصوصية التجربة** — استخدم بيانات وهمية فقط. تعود المحفظة التجريبية إلى حالتها الأولى عند إعادة تحميل الصفحة. النسخ والتشفير والبصمة محاكاة للواجهة.
 
@@ -145,7 +147,9 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 ### Download and get started
 
-[Live Interactive Demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en) · [Download the official APK](https://github.com/qusaykhadour/mahfazati/releases/download/v4.2.0/mahfazati-4.2.0.apk) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.0)
+[Live Interactive Demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en) · [Download the v4.2.0 APK](https://github.com/qusaykhadour/mahfazati/releases/download/v4.2.0/mahfazati-4.2.0.apk) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.2.0)
+
+The direct link works once `mahfazati-4.2.0.apk` is published under [Releases](https://github.com/qusaykhadour/mahfazati/releases).
 
 > **Demo privacy** — Use fictional data only. Reload to reset the sample wallet. Backups, encryption and biometrics are simulated.
 
