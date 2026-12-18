@@ -2,7 +2,7 @@
   "expo": {
     "name": "محفظتي",
     "slug": "mahfazati",
-    "version": "4.2.1",
+    "version": "4.2.2",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "mahfazati",
@@ -20,7 +20,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "allowBackup": false,
-      "versionCode": 23,
+      "versionCode": 24,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": ["android.permission.POST_NOTIFICATIONS"],
       "blockedPermissions": [

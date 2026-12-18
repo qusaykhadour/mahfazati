@@ -1,8 +1,8 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 4.2.1 (`versionCode` 23)
-**تاريخ السريان · Effective date:** 2026-12-17
+**الإصدار · Version:** 4.2.2 (`versionCode` 24)
+**تاريخ السريان · Effective date:** 2026-12-18
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
 > هذه الوثيقة هي النصّ الرسمي المعتمد لسياسة الخصوصية في صفحة Google Play. النسخة العربية والإنجليزية متطابقتان في المعنى، وأي تعارض يُحسم بالنصّ العربي.
@@ -694,3 +694,12 @@ Only records owned by the same user are combined. Source data is retained. The w
 يُشتق رمز الدخول على جهازك في مهمة أصلية على أندرويد، وتبقى قيود فرق التصريف والعمولة سجلات محلية ضمن مجموعة التحويل. لا نوع بيانات جديد يُجمع أو يُشارَك، ولا صلاحية جديدة، ولا نطاق شبكة جديد، ولا تغيير في صيغة التخزين.
 
 PIN derivation happens on your device in a native Android task, and FX spread and commission entries remain local records in the transfer group. No new data type is collected or shared, no new permission or network scope is added, and the storage format is unchanged.
+
+
+## 4.2.2 · إصلاح توقيع الحزمة / Package signing fix
+
+فُعّل توقيع V1 (JAR) وV2 وV3 في بناء إصدار أندرويد ويُفحص التوقيع قبل النشر. توضح معاينة الويب تعذّر الحفظ عند غياب مفتاح التشفير. لا نوع بيانات جديد يُجمع أو يُشارَك، ولا صلاحية جديدة، ولا نطاق شبكة جديد، ولا تغيير في صيغة التخزين.
+
+Android releases enable V1 (JAR), V2 and V3 signing and require verification before publication. Web previews display a single unsaved-changes notice when the encryption key is unavailable. No new data type is collected or shared, no new permission or network scope is added, and the storage format is unchanged.
+
+[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,695 tests passed · 4 skipped.

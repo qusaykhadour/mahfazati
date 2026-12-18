@@ -199,6 +199,9 @@ jobs:
           keyPassword=${ANDROID_KEY_PASSWORD}
           EOF
           node scripts/ci-sign-android.mjs
+          for scheme in V1 V2 V3; do
+            grep -Eq "^[[:space:]]*enable${scheme}Signing = true$" android/app/build.gradle
+          done
       # حزمة المتجر: بلا متغيّر البيئة → ALLOW_SCREENSHOTS=false → FLAG_SECURE مفعّل بالكامل.
       # ولا تُبنى إطلاقاً بلا سرّ التوقيع: حزمة متجر موقّعة بمفتاح debug يجب ألا تخرج أبداً.
       # غياب السرّ ⇒ تخطٍّ بتحذير (لا فشل)، ومسار APK الاختباري أعلاه يبقى كما هو تماماً.
@@ -207,7 +210,7 @@ jobs:
         shell: bash
         run: |
           echo "::warning::ANDROID_KEYSTORE_BASE64 is not set — the Play Store AAB is NOT built and NOT uploaded (a debug-signed store bundle must never ship)."
-      - name: Build Play Store AAB (FLAG_SECURE enforced)
+      - name: Build signed release APK + Play Store AAB (FLAG_SECURE enforced)
         if: env.ANDROID_KEYSTORE_BASE64 != ''
         working-directory: android
         shell: bash
@@ -227,19 +230,23 @@ jobs:
               sleep 15
             done
           }
-          run_gradle ./gradlew bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+          # نعيد بناء APK بعد رقعة التوقيع أيضاً ليكون الملف الذي يفحصه
+          # verify-built-package.sh موقّعاً بمخططات V1 (JAR) وV2 وV3.
+          run_gradle ./gradlew assembleRelease bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
       # التحقق من الحزمة **المبنية فعلياً** (لا من مصدر المانيفست فقط):
       # debuggable=false · allowBackup=false · غياب MANAGE_EXTERNAL_STORAGE ·
-      # توافق صفحات 16 KB لمكتبات arm64-v8a الأصلية داخل الحزمة · محاذاة zip للـAPK.
+      # توافق صفحات 16 KB لمكتبات arm64-v8a الأصلية داخل الحزمة · محاذاة zip للـAPK ·
+      # توقيع APK الصارم: META-INF/MANIFEST.MF + apksigner --min-sdk-version 21
+      # مع V1 (JAR) وV2.
       #
       # المنطق كله في `scripts/verify-built-package.sh` (مصدر واحد للفحص تستدعيه
       # وظيفتان). سبب الاستخراج: النسخة المضمّنة سابقاً كانت تخرج برمز ١ في ٠ ثانية
       # بلا رسالة، لأن `attr_value` تفشل عند غياب `android:debuggable` من مانيفست
       # الإصدار (وهو غياب طبيعي)، و`shell: bash` في GitHub يعمل بـ`-e` ضمنياً
       # فكان الإسناد يُسقط السكربت قبل طباعة أي تشخيص.
-      # الأدوات تُقرأ من Android SDK على الـrunner؛ وأي أداة غائبة ⇒ تحذير لا فشل،
+      # أدوات التوقيع إلزامية. غياب أداة فحص اختيارية يولّد تحذيراً،
       # ولا نفشل إلا عند مخالفة مُثبَته بالدليل (مع طباعة تشخيص كامل قبل الفشل).
-      - name: Verify built Play Store package (manifest + 16 KB pages)
+      - name: Verify built Play Store package (manifest + 16 KB pages + V1/V2 signing)
         if: env.ANDROID_KEYSTORE_BASE64 != ''
         shell: bash
         run: bash scripts/verify-built-package.sh
@@ -260,7 +267,7 @@ jobs:
           if-no-files-found: warn
 
   release:
-    name: Android APK + AAB (tagged, signed when secrets exist)
+    name: Android APK + AAB (tagged, release signing required)
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -270,8 +277,6 @@ jobs:
     # نشر صفحة الإصدار يحتاج كتابة محتوى — تُمنح لهذه الوظيفة وحدها
     permissions:
       contents: write
-    # نفس أسرار التوقيع الاختيارية: بدونها يبقى السلوك السابق (APK بمفتاح debug).
-    # ومثل مهمة apk تُحجب هذه الأسرار عن أحداث pull_request ('' أي بلا أسرار).
     env:
       ANDROID_KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
       ANDROID_STORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_STORE_PASSWORD || '' }}
@@ -295,14 +300,15 @@ jobs:
       - name: Verify / repair Android NDK
         shell: bash
         run: bash scripts/verify-android-ndk.sh
-      - name: Configure release signing (optional)
+      - name: Configure mandatory release signing
         shell: bash
         run: |
-          set -eo pipefail
-          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-            echo "no keystore secret — unsigned/debug build"
-            exit 0
-          fi
+          set -euo pipefail
+          : "${ANDROID_KEYSTORE_BASE64:?Missing release keystore}"
+          : "${ANDROID_STORE_PASSWORD:?Missing store password}"
+          : "${ANDROID_KEY_ALIAS:?Missing key alias}"
+          : "${ANDROID_KEY_PASSWORD:?Missing key password}"
+          node -e "if ('v'+require('./app.json').expo.version !== process.env.GITHUB_REF_NAME) throw Error('Tag/version mismatch')"
           echo "keystore secret found — applying release signing"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/mahfazati.keystore
           cat > android/keystore.properties <<EOF
@@ -312,8 +318,13 @@ jobs:
           keyPassword=${ANDROID_KEY_PASSWORD}
           EOF
           node scripts/ci-sign-android.mjs
+          for scheme in V1 V2 V3; do
+            grep -Eq "^[[:space:]]*enable${scheme}Signing = true$" android/app/build.gradle
+          done
       # نسخة الوسم لا يُضبط لها متغيّر السماح باللقطات إطلاقاً (لا في job ولا في الخطوة)
       # → ALLOW_SCREENSHOTS=false → FLAG_SECURE مفعّل بالكامل، والتوقيع توقيع إصدار حقيقي.
+      # يبني APK وAAB معاً بعد رقعة التوقيع، ويفحص verify-built-package.sh الـAPK
+      # والـAAB معاً (V1/V2 للمخططات، وMETA-INF/MANIFEST.MF داخل الـAPK).
       - name: Build release APK + AAB
         working-directory: android
         shell: bash
@@ -334,28 +345,15 @@ jobs:
             done
           }
           run_gradle ./gradlew assembleRelease bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+      - name: Verify built Play Store package (manifest + 16 KB pages + V1/V2 signing)
+        shell: bash
+        run: bash scripts/verify-built-package.sh
       - uses: actions/upload-artifact@v4
         with:
           name: app-release-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-      # اسم مختلف عن مهمة apk لأن المهمتين تعملان معاً على الوسم (tag) وأسماء
-      # القطع المتطابقة في التشغيل الواحد غير مدعومة في actions/upload-artifact@v4
-      # حزمة الوسم تُرفع فقط إذا وُجد سرّ التوقيع — لا تُنشر حزمة متجر بمفتاح debug إطلاقاً.
-      # نفس فحص الحزمة المبنية في وظيفة apk — مصدر واحد (`scripts/verify-built-package.sh`)
-      # كي لا تختلف نتيجة الوظيفتين على نفس الحزمة.
-      - name: Verify built Play Store package (manifest + 16 KB pages)
-        if: env.ANDROID_KEYSTORE_BASE64 != ''
-        shell: bash
-        run: bash scripts/verify-built-package.sh
-
-      - name: Signed AAB skipped — no signing secret
-        if: env.ANDROID_KEYSTORE_BASE64 == ''
-        shell: bash
-        run: |
-          echo "::warning::ANDROID_KEYSTORE_BASE64 is not set — the tagged AAB is NOT uploaded or published (a debug-signed store bundle must never ship)."
       - name: Upload Play Store AAB (signed)
-        if: env.ANDROID_KEYSTORE_BASE64 != ''
         uses: actions/upload-artifact@v4
         with:
           name: mahfazati-playstore-aab-signed
@@ -377,11 +375,7 @@ jobs:
           ver="${GITHUB_REF_NAME#v}"
           mkdir -p release-assets
           cp app/build/outputs/apk/release/app-release.apk "release-assets/mahfazati-${ver}.apk"
-          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-            cp app/build/outputs/bundle/release/app-release.aab "release-assets/mahfazati-${ver}.aab"
-          else
-            echo "::warning::no signing secret — the AAB is not staged into the release assets (debug-signed bundles are never published)"
-          fi
+          cp app/build/outputs/bundle/release/app-release.aab "release-assets/mahfazati-${ver}.aab"
           if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
             cp app/build/outputs/mapping/release/mapping.txt "release-assets/mahfazati-${ver}-mapping.txt"
           else

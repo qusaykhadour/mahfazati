@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.2.2] — 2026-12-18 · versionCode 24 · توقيع APK بمخططات V1/V2/V3 والتحقق من V1/V2
+
+- v4.2.2 · versionCode 24 · 1,695 tests passed · 4 skipped · 97 suites passed.
+
+- تفعيل توقيع V1 (JAR) وV2 وV3 في إعداد الإصدار لمعالجة بلاغات تعذّر التثبيت على أجهزة HyperOS. يتوقف نشر الوسم عند غياب بيانات توقيع الإصدار أو اختلاف رقم النسخة.
+- توضيح تعذّر الحفظ في المتصفح عند غياب مفتاح التشفير، مع إبقاء زر إعادة المحاولة.
+- فحص صارم للحزمة المبنية: وجود `META-INF/MANIFEST.MF` داخل الـ`APK`، ونجاح `apksigner verify --verbose --min-sdk-version 21` مع إثبات توقيع V1 (JAR) وV2، وفشل مغلق عند غياب الحزمة أو الأداة.
+- إعادة بناء `assembleRelease` في مهمة بناء الاختبار بعد رقعة التوقيع بدل الاكتفاء بحزمة الاختبار الموقّعة بمفتاح debug، وترقية سكربت التحقق المحلي بتغطية حالات الغياب ورفض V1/V2.
+- توسيع بوابة الوثائق لفحص نصوص ملفات `SVG` في `docs/assets/` و`assets/` ورفض أي إصدار أو رقم اختبارات قديم، مع التحقق من تطابق النسخ المشتركة بايتاً ببايت.
+- مزامنة `README.md` و`docs/index.html` و`docs/demo.html` والشارات والرسوم مع الإصدار `4.2.2` والبناء `24` والنتيجة الفعلية `1,695` اختباراً ناجحاً في `97` مجموعة.
+- Android signing now explicitly enables V1 (JAR), V2 and V3; the built package gate requires `META-INF/MANIFEST.MF` and a passing `apksigner verify --min-sdk-version 21` with V1/V2. Docs, banners and both web surfaces move to 4.2.2 / versionCode 24 with 1,695 passing tests across 97 suites.
+
 ## [4.2.1] — 2026-12-18 · versionCode 23 · تحسينات الرمز والتحويل والتابلت
 
 - v4.2.1 · versionCode 23 · 1,695 tests passed · 4 skipped · 97 suites passed.

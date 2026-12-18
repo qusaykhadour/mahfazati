@@ -9,13 +9,14 @@
 // الحل: هذا السكربت يعدّل الملف المولّد بعد prebuild فيُضيف signingConfig
 // اسمها release يقرأ بياناتها من android/keystore.properties (أو من متغيرات
 // البيئة MAHFAZATI_* التي يضبطها CI)، ويجعل buildTypes.release يستخدمها.
+// كما يفعّل صراحةً توقيع V1 (JAR) وV2 وV3، لأن AGP 9 يترك V1 معطّلًا عندما
+// تكون minSdk 24 فتخرج الحزم بتوقيع V2 وحده وترفضها أجهزة مثل HyperOS.
 //
 // الاستخدام:
 //   node scripts/ci-sign-android.mjs [مسار build.gradle]
 //   (الافتراضي: android/app/build.gradle)
 //
-// آمن للتكرار: إن وُجدت علامة "mahfazati: release-signing" لا يعيد التعديل.
-// لا يفشل إلا إذا تعذّرت قراءة الملف؛ أي جزء مفقود يُتجاوَز مع تحذير.
+// نعيد بناء الرقعة عند التكرار ونرفض البنية غير المتوقعة قبل كتابة الملف.
 // ============================================================================
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -39,10 +40,8 @@ try {
 // نحترم نوع نهاية السطر المستخدم في الملف المولّد (LF على CI، CRLF محلياً)
 const eol = contents.includes('\r\n') ? '\r\n' : '\n';
 
-if (contents.includes(MARKER)) {
-  console.log(`[ci-sign] already applied, nothing to do: ${target}`);
-  process.exit(0);
-}
+// Refresh older injected blocks as well as validating a second run.
+contents = contents.replace(/^[ \t]*\/\/ mahfazati: release-signing[ \t]*\r?\n/gm, '');
 
 /**
  * يجد '}' المطابق لـ '{' مع تجاهل الأقواس داخل النصوص والتعليقات (Groovy).
@@ -118,6 +117,10 @@ function buildReleaseConfig(indent, eol) {
   const p = (line) => `${indent}${line}`;
   return [
     p('release {'),
+    p('    // توقيع V1 (JAR) مع V2 وV3 صراحةً: AGP 9 يعطّل V1 عندما تكون minSdk >= 24'),
+    p('    enableV1Signing = true'),
+    p('    enableV2Signing = true'),
+    p('    enableV3Signing = true'),
     p('    // يقرأ بيانات التوقيع من كيستر معرَّف: keystore.properties أو متغيرات البيئة'),
     p('    def mahfazatiProps = new java.util.Properties()'),
     p("    def mahfazatiPropsFile = rootProject.file('keystore.properties')"),
@@ -131,17 +134,14 @@ function buildReleaseConfig(indent, eol) {
     p("        keyAlias (System.getenv('MAHFAZATI_KEY_ALIAS') ?: mahfazatiProps.getProperty('keyAlias', ''))"),
     p("        keyPassword (System.getenv('MAHFAZATI_KEY_PASSWORD') ?: mahfazatiProps.getProperty('keyPassword', ''))"),
     p('    } else {'),
-    p('        // لا يوجد كيستر إصدار — نرجع إلى مفتاح debug حتى لا ينكسر البناء محلياً'),
-    p("        storeFile file('debug.keystore')"),
-    p("        storePassword 'android'"),
-    p("        keyAlias 'androiddebugkey'"),
-    p("        keyPassword 'android'"),
+    p("        throw new GradleException('Release keystore is missing')"),
     p('    }'),
     p('}'),
   ].join(eol);
 }
 
 let patched = contents;
+let releaseBound = false;
 const notes = [];
 
 // ── 1) حقن (أو استبدال) signingConfigs.release ──────────────────────────────
@@ -208,24 +208,26 @@ if (!btMatch) {
         notes.push('buildTypes.release is unbalanced — left unchanged');
       } else {
         const body = patched.slice(relOpen + 1, relClose);
-        if (/signingConfig\s+signingConfigs\.debug/.test(body)) {
-          const newBody = body.replace(
-            /signingConfig\s+signingConfigs\.debug/,
-            'signingConfig signingConfigs.release',
-          );
-          patched = patched.slice(0, relOpen + 1) + newBody + patched.slice(relClose);
-          notes.push('buildTypes.release now uses signingConfigs.release');
-        } else if (/signingConfig\s+signingConfigs\.release/.test(body)) {
-          notes.push('buildTypes.release already uses signingConfigs.release');
+        const bindings = [...body.matchAll(/^[ \t]*signingConfig\b[^\r\n]*/gm)];
+        const binding = bindings[0]?.[0].trim();
+        if (bindings.length === 1 && /^signingConfig\s+(?:=\s*)?signingConfigs\.(?:debug|release)\s*;?(?:\s*\/\/.*)?$/.test(binding)) {
+          const updated = body.replace(bindings[0][0], bindings[0][0].replace('signingConfigs.debug', 'signingConfigs.release'));
+          patched = patched.slice(0, relOpen + 1) + updated + patched.slice(relClose);
+          releaseBound = true;
+          notes.push('buildTypes.release uses signingConfigs.release');
         } else {
-          notes.push('buildTypes.release has no signingConfig line — left unchanged');
+          notes.push('missing or ambiguous buildTypes.release signing config');
         }
       }
     }
   }
 }
 
-if (patched === contents) {
+if (!releaseBound || !patched.includes(MARKER)) {
+  throw new Error('[ci-sign] Refusing incomplete release signing: ' + notes.join(' / '));
+}
+
+if (patched === readFileSync(target, 'utf8')) {
   console.log(`[ci-sign] no changes needed: ${target}`);
 } else {
   writeFileSync(target, patched, 'utf8');

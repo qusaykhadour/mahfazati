@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 4.2.1 (`versionCode` 23)
+**Version · الإصدار:** 4.2.2 (`versionCode` 24)
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**Last updated · آخر تحديث:** 2026-12-16
+**Last updated · آخر تحديث:** 2026-12-18
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -189,8 +189,8 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 4.2.x | Current maintenance line. 4.2.1 is the approved release. |
-| 4.1.x | Previous release line. Upgrade to 4.2.1. |
+| 4.2.x | Current maintenance line. 4.2.2 is the approved release (V1/V2/V3 signing and package verification). |
+| 4.1.x | Previous release line. Upgrade to 4.2.2. |
 | 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
 | 3.8.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
 | 3.7.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (PIN-first lock, instant entry, direction contract) |
@@ -262,7 +262,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - A plaintext PDF/CSV export in hidden-amounts mode requires **PIN or biometric proof** before it is produced, and the amounts stay masked throughout the confirmation.
 - Exchange-rate reads are bounded: **2 MB response cap**, `Content-Type` check, **anomalous-jump rejection**, and a fallback to the **last valid price** — a bad response can never empty the rate history.
 - The optional update check reads only the public GitHub Releases API, can be disabled in Settings, and **never downloads or installs an APK** — it opens the official release page in the browser.
-- CI asserts the invariant on the **built** artifact, not only on the manifest source: `debuggable=false`, `allowBackup=false`, no `MANAGE_EXTERNAL_STORAGE`, and 16 KB page alignment of the packaged `arm64-v8a` native libraries.
+- CI asserts the invariant on the **built** artifact, not only on the manifest source: `debuggable=false`, `allowBackup=false`, no `MANAGE_EXTERNAL_STORAGE`, 16 KB page alignment of the packaged `arm64-v8a` native libraries, and strict APK signature verification — `META-INF/MANIFEST.MF` must exist inside the APK and `apksigner verify --verbose --min-sdk-version 21` must report V1 (JAR) and V2 as verified. A missing APK, manifest entry, `apksigner` or V1/V2 result fails the build.
 - Restores take a safety backup of the live database **before** replacing it.
 - Storage stays narrow: `MANAGE_EXTERNAL_STORAGE` absent, legacy storage permissions blocked at build, and the only external writer is the user-granted SAF `Mahfazati` folder with sanitized names and extension enforcement.
 - The four launcher shortcuts are **deep links only**: `plugins/withAndroidShortcuts.js` emits four `<shortcut>` entries with no `categories` and no `android.shortcut.conversation`, and it **refuses to inject anything** (loud warning, build keeps going) when the resolved manifest would carry `android:allowBackup="true"`, when a legacy all-files/install-packages permission appears, or when a link contains an `amount`/`save`/`note` parameter. `src/lib/pending-route.ts` accepts only `mahfazati://tx-new?kind=expense|income|transfer` and `mahfazati://transactions?focus=search`, keeps the destination in memory only, and resumes it once through `router.push` — after `LockGate` has committed an unlocked state.
@@ -270,7 +270,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
 - `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
-- 257+ unit tests, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
+- **1,695 tests passed** across 97 suites, with 4 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 - **v3.8.0:** data-extraction rules exclude every app domain from cloud backup and device transfer at build time (`plugins/withDataExtractionRules.js`, zero new permissions, fail-safe); the optional key envelope wraps the database keys under PIN + device key without ever replacing them (`keyEnvelopeV1`, opt-in); SAF backups are written atomically with verify-after-write; the session cache is RAM-only and flushed synchronously on lock; and the statistical assistant is 100% offline. Precise wording in section 10.8.
@@ -306,7 +306,17 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (4.2.1)
+## 10. Security standard · معيار الأمان (4.2.2)
+
+### 10.17 v4.2.2 · Release APK signing and package verification
+
+Release `4.2.2` (`versionCode` 24) makes **no cryptographic primitive, key material, permission, network scope or storage-format change**. `src/lib/crypt.ts`, `src/lib/pin-crypto.ts` and `src/db/sqlite-crypto.ts` carry a **zero diff**.
+
+- **Installer compatibility:** To address reported HyperOS installation failures, `scripts/ci-sign-android.mjs` now writes `enableV1Signing = true`, `enableV2Signing = true` and `enableV3Signing = true` explicitly inside `signingConfigs.release`.
+- **Fail-closed artifact gate:** `scripts/verify-built-package.sh` now requires the built APK to exist, requires `META-INF/MANIFEST.MF` inside it, and runs `apksigner verify --verbose --min-sdk-version 21`; the output must contain `Verified using v1 scheme (JAR signing): true` and `Verified using v2 scheme (APK Signature Scheme v2): true`. UTF-16 / missing APK / missing tool / false V1 or V2 all exit non-zero.
+- **Publication:** Tagged builds require release credentials and a matching version tag. Both release artifacts are staged only after verification.
+- **CI rebuild:** the `apk` job now runs `assembleRelease` together with `bundleRelease` **after** applying release signing, so the verified APK is the signed release artifact rather than the earlier debug-signed test build. The local fixture suite `scripts/test-verify-built-package.sh` covers the new failure modes.
+- **Documentation guard:** `scripts/verify-docs-sync.cjs` scans visible text and accessible labels of every SVG under `docs/assets/` and `assets/` and fails on any version, `versionCode`, test, skipped or suite count that differs from the release; shared root/docs SVG copies must be byte-identical. Final test run: **1,695 tests passed across 97 suites, 4 skipped**.
 
 ### 10.16 v4.1.1 · User lock and cache scope
 
@@ -602,3 +612,10 @@ Only records owned by the same user are combined. Source data is retained. The w
 يُشتق رمز الدخول في مهمة أصلية خارج خيط الواجهة على أندرويد، مع بقاء المحرك المفسح بديلاً عند غياب الوحدة. تُسجَّل قيود فرق التصريف والعمولة في مجموعة التحويل بوسم `affectsBalance: false` فلا تتكرر الخصومة. لا صلاحية جديدة ولا نطاق شبكة جديد ولا تغيير في صيغة التخزين أو مسارات التشفير المجمّدة.
 
 PIN derivation runs in a native background task on Android with the software engine as fallback. FX spread and commission entries in a transfer group carry `affectsBalance: false` to avoid double debits. No new permission, network scope, storage format change or frozen-crypto modification.
+
+
+## 4.2.2 · توقيع الحزمة والتحقق منها / Release signing and package verification
+
+فُعّل توقيع V1 (JAR) وV2 وV3 صراحةً في بناء إصدار أندرويد، وأضيف فحص صارم يمنع نشر حزمة بلا `META-INF/MANIFEST.MF` أو بلا نتيجة `apksigner` مؤكدة لمخططي V1 وV2. لا صلاحية جديدة ولا نطاق شبكة جديد ولا تغيير في صيغة التخزين أو مسارات التشفير المجمّدة. نتيجة الاختبارات: ١٬٦٩٥ اختباراً ناجحاً في ٩٧ مجموعة وتُخطّيت ٤ اختبارات.
+
+Android release builds now enable V1 (JAR), V2 and V3 signing explicitly, and a strict gate rejects any APK without `META-INF/MANIFEST.MF` or verified V1/V2 `apksigner` results. No new permission, network scope, storage-format change or frozen-crypto modification. Test result: 1,695 tests passed across 97 suites, 4 skipped.

@@ -194,9 +194,10 @@ function RootStack() {
         {ledgerBlocked && <Text accessibilityRole="alert" style={{padding:16,color:theme.expense,backgroundColor:theme.card}}>{t('wallet.incomplete')}</Text>}
         {autoSaveError && (
           <View style={{ backgroundColor: theme.card, paddingHorizontal: 16, paddingTop: insets.top + 8 }}>
-            <Text accessibilityRole="alert" accessibilityLiveRegion="assertive"
-              style={{ color: theme.expense, textAlign: isRTL ? 'right' : 'left' }}>
-              {t('storage.saveFailed')}
+            <Text accessibilityRole={webKeyUnavailable ? 'text' : 'alert'}
+              accessibilityLiveRegion={webKeyUnavailable ? 'polite' : 'assertive'}
+              style={{ color: webKeyUnavailable ? theme.text : theme.expense, textAlign: isRTL ? 'right' : 'left' }}>
+              {webKeyUnavailable ? t('storage.webKeyUnavailable') : t('storage.saveFailed')}
             </Text>
             <Pressable accessibilityRole="button" onPress={retryAutoSave}
               style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>

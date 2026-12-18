@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
-<title id="title">Mahfazati · محفظتي — Ink &amp; Jade v4.2.0</title>
-<desc id="desc">Local AES-256 encryption for offline-first personal finance. Sample wallet balance and monthly trend. 1,682 tests passed, 4 skipped. Copyright © 2026 Qusay Khadour. All Rights Reserved.</desc>
+<title id="title">Mahfazati · محفظتي — Ink &amp; Jade v4.2.2</title>
+<desc id="desc">Local AES-256 encryption for offline-first personal finance. Sample wallet balance and monthly trend. 1,695 tests passed, 4 skipped. Copyright © 2026 Qusay Khadour. All Rights Reserved.</desc>
 <defs><clipPath id="card"><rect x="682" y="46" width="462" height="308" rx="26"/></clipPath>
 <linearGradient id="tint" x2="0" y2="1"><stop stop-color="#80D6C6" stop-opacity=".36"/><stop offset="1" stop-color="#80D6C6" stop-opacity="0"/></linearGradient></defs>
 <rect width="1200" height="400" fill="#F5F7F9" rx="24"/>
@@ -36,7 +36,7 @@
 <text x="46" y="181" font-size="62" font-weight="650" fill="#122235" letter-spacing="-2">Your finances.</text>
 <text x="46" y="249" font-size="62" font-weight="650" fill="#122235" letter-spacing="-2">Your device.</text>
 <text x="49" y="298" font-size="22" fill="#4E6173">Offline first · Local AES-256 encryption</text>
-<text x="49" y="353" font-size="19" fill="#09675E" font-weight="600">Ink &amp; Jade   ·   v4.2.0   ·   1,682 tests passed</text>
+<text x="49" y="353" font-size="19" fill="#09675E" font-weight="600">Ink &amp; Jade   ·   v4.2.2   ·   1,695 tests passed</text>
 <rect x="682" y="46" width="462" height="308" rx="26" fill="#103843" stroke="#CEDCE2"/>
 <g clip-path="url(#card)"><g fill="none" stroke="#80D6C6" opacity=".11" transform="translate(335 -70)"><path d="M508 422 Q913 256 1000 -42"/>
 <path d="M518 422 Q927 254 1000 -42"/>

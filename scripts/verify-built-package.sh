@@ -6,6 +6,9 @@
 #   ٣) غياب MANAGE_EXTERNAL_STORAGE (في المانيفست المطبوع وفي مدخل الحزمة الخام)
 #   ٤) توافق صفحات 16 KB: كل مقطع LOAD في كل مكتبة arm64-v8a محاذى 0x4000
 #   ٥) التحقق من محاذاة zip في APK الاختباري إن دعمت الأداة -P
+#   ٦) توقيع APK الصارم: وجود META-INF/MANIFEST.MF داخل الـAPK، ونجاح
+#      `apksigner verify --verbose --min-sdk-version 21` مع إثبات توقيع
+#      V1 (JAR) وV2 معاً — فشل مغلق إذا غاب الـAPK أو apksigner.
 #
 # سبب إعادة كتابة هذا الفحص (2026-12-08):
 #   النسخة السابقة كانت تفشل في ٠ ثانية برمز ١ **بلا أي رسالة**، لأن
@@ -18,7 +21,8 @@
 #   أمان `trap ERR` تطبع السطر والتشخيص بدل الخروج الصامت.
 #
 # الاستعمال: bash scripts/verify-built-package.sh [path/to/app-release.aab] [path/to/app-release.apk]
-# لا يرمي أبداً عند غياب أداة SDK: يُحذّر ويتخطى، ولا يفشل إلا بدليل مخالفة.
+# أدوات المانيفست والمحاذاة تتحول إلى تحذير عند غيابها، أما فحص التوقيع خط ٦
+# فصارم ولا يُتجاوَز: غياب الـAPK أو MANIFEST.MF أو apksigner أو V1/V2 = فشل.
 # ---------------------------------------------------------------------------
 set -uo pipefail
 set -e
@@ -30,7 +34,7 @@ DIAG="$(mktemp 2>/dev/null || echo /tmp/mahfazati-verify.log)"
 : >"$DIAG" 2>/dev/null || true
 
 echo "verify-built-package: AAB=$AAB"
-echo "verify-built-package: APK=$APK (used only for cross-checks)"
+echo "verify-built-package: APK=$APK (required for release signing)"
 
 # كل فشل غير متوقع يطبع مكانه وتشخيصه — لا خروج صامت بعد اليوم
 on_err() {
@@ -84,18 +88,22 @@ pick() {
 aapt2=""
 zipalign=""
 apkanalyzer=""
+apksigner=""
 if [ -n "$sdk" ]; then
   aapt2="$(pick "$sdk/build-tools/*/aapt2")"
   zipalign="$(pick "$sdk/build-tools/*/zipalign")"
+  apksigner="$(pick "$sdk/build-tools/*/apksigner")"
   apkanalyzer="$(pick "$sdk/cmdline-tools/*/bin/apkanalyzer")"
   [ -n "$apkanalyzer" ] || apkanalyzer="$(pick "$sdk/tools/bin/apkanalyzer")"
 fi
 [ -n "$apkanalyzer" ] || apkanalyzer="$(command -v apkanalyzer 2>/dev/null || true)"
 [ -n "$aapt2" ] || aapt2="$(command -v aapt2 2>/dev/null || true)"
 [ -n "$zipalign" ] || zipalign="$(command -v zipalign 2>/dev/null || true)"
+[ -n "$apksigner" ] || apksigner="$(command -v apksigner 2>/dev/null || true)"
 note "aapt2: ${aapt2:-<none>}"
 note "apkanalyzer: ${apkanalyzer:-<none>}"
 note "zipalign: ${zipalign:-<none>}"
+note "apksigner: ${apksigner:-<none>}"
 
 # ---------- ٢) استخراج المانيفست من الحزمة نفسها ----------
 dump=""
@@ -302,6 +310,50 @@ if [ -n "$zipalign" ] && [ -x "$zipalign" ] && [ -f "$APK" ]; then
 else
   warn "zipalign or the test APK is unavailable — the APK-level 16 KB alignment check was skipped"
 fi
+
+# ---------- ٦) توقيع APK الصارم: V1 (JAR) + V2 ----------
+if [ ! -f "$APK" ]; then
+  fail "built APK not found at $APK — cannot verify V1/V2 signatures"
+fi
+if ! command -v unzip >/dev/null 2>&1; then
+  fail "unzip is unavailable — cannot inspect $APK for META-INF/MANIFEST.MF"
+fi
+
+if ! apk_entries="$(unzip -Z1 "$APK" 2>/dev/null)"; then
+  fail "cannot read APK archive at $APK"
+fi
+if [ -z "$apk_entries" ]; then
+  fail "cannot list zip entries inside $APK — the APK is missing or not a valid zip"
+fi
+if ! printf '%s\n' "$apk_entries" | grep -Fx 'META-INF/MANIFEST.MF' >/dev/null; then
+  printf '%s\n' "$apk_entries" | head -n 30 >>"$DIAG" 2>/dev/null || true
+  fail "META-INF/MANIFEST.MF is missing inside $APK — the APK has no V1 (JAR) signature"
+fi
+note "APK: META-INF/MANIFEST.MF present"
+
+if [ -z "$apksigner" ]; then
+  fail "apksigner not found under the Android SDK build-tools or PATH — cannot verify V1/V2 signatures"
+fi
+if [ ! -x "$apksigner" ]; then
+  fail "apksigner at $apksigner is not executable"
+fi
+
+apksig_status=0
+apksig_out="$("$apksigner" verify --verbose --min-sdk-version 21 "$APK" 2>&1)" || apksig_status=$?
+if [ "$apksig_status" -ne 0 ]; then
+  printf '%s\n' "$apksig_out" >>"$DIAG" 2>/dev/null || true
+  printf '%s\n' "$apksig_out" | head -n 40 || true
+  fail "apksigner verify --verbose --min-sdk-version 21 failed for $APK (exit $apksig_status)"
+fi
+if ! grep -Fx 'Verified using v1 scheme (JAR signing): true' <<<"$apksig_out" >/dev/null; then
+  printf '%s\n' "$apksig_out" >>"$DIAG" 2>/dev/null || true
+  fail "apksigner did not report 'Verified using v1 scheme (JAR signing): true' for $APK"
+fi
+if ! grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$apksig_out" >/dev/null; then
+  printf '%s\n' "$apksig_out" >>"$DIAG" 2>/dev/null || true
+  fail "apksigner did not report 'Verified using v2 scheme (APK Signature Scheme v2): true' for $APK"
+fi
+note "APK signature verified: v1 scheme (JAR signing)=true, v2 scheme=true"
 
 note "verify-built-package: OK"
 exit 0

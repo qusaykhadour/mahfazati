@@ -14,7 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
-/* digits: Arabic-Indic → ASCII, then `150,000` / `150 000` → `150000` */
+/* digits: Arabic-Indic → ASCII, then `150,000` / `150٬000` / `150 000` → `150000` */
 const ARABIC = '٠١٢٣٤٥٦٧٨٩';
 const PERSIAN = '۰۱۲۳۴۵۶۷۸۹';
 const squashNumbers = (text) =>
@@ -23,9 +23,9 @@ const squashNumbers = (text) =>
       const arabic = ARABIC.indexOf(ch);
       return arabic !== -1 ? String(arabic) : String(PERSIAN.indexOf(ch));
     })
-    .replace(/(\d)[,_\u00a0\u2009\u202f ](?=\d{3})/g, '$1');
+    .replace(/(\d)[,_\u066c\u00a0\u2009\u202f ](?=\d{3})/g, '$1');
 const statesNumber = (text, value) => squashNumbers(text).includes(String(value));
-const toNumber = (raw) => Number(String(raw).replace(/[,_\s]/g, ''));
+const toNumber = (raw) => Number(String(raw).replace(/[,_\s\u066c]/g, ''));
 
 /* one ✓/✗ line per check; `skipped` holds soft checks that cannot run yet */
 const results = [];
@@ -50,6 +50,10 @@ const appConfig = JSON.parse(read('app.json'));
 const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
+/* exact final `npm test` figures — update together with README/CHANGELOG/assets */
+const EXPECTED_TESTS = 1695;
+const EXPECTED_SUITES = 97;
+const EXPECTED_SKIPPED = 4;
 const exportSource = read('src/lib/export.ts');
 const pinSource = read('src/lib/pin-crypto.ts');
 
@@ -84,12 +88,12 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
   }
 });
 
-/* 3 — versionCode 23 is configured and documented outside the changelog */
-check('android.versionCode is 23 and a non-CHANGELOG doc states it', (problems) => {
-  if (versionCode !== 23) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 23`);
-  const mention = /versionCode[^0-9]{0,12}23\b/;
+/* 3 — versionCode 24 is configured and documented outside the changelog */
+check('android.versionCode is 24 and a non-CHANGELOG doc states it', (problems) => {
+  if (versionCode !== 24) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 24`);
+  const mention = /versionCode[^0-9]{0,12}24\b/;
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
-    problems.push('neither SECURITY.md nor README.md states `versionCode` 23');
+    problems.push('neither SECURITY.md nor README.md states `versionCode` 24');
   }
 });
 
@@ -378,8 +382,125 @@ if (!store.listing || !store.csv) {
 }
 
 
+/* 13 — SVG assets: stale version or test count inside any SVG fails the gate */
+const decodeXml = (text) =>
+  text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, entity) => {
+    const lower = entity.toLowerCase();
+    if (lower.startsWith('#x')) return String.fromCodePoint(parseInt(lower.slice(2), 16));
+    if (lower.startsWith('#')) return String.fromCodePoint(Number(lower.slice(1)));
+    return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }[lower] ?? whole;
+  });
+/** visible SVG text + accessible attributes; style/script bodies are ignored */
+function svgVisibleText(source) {
+  const attrs = [];
+  for (const match of source.matchAll(/\b(?:aria-label|aria-description|alt|title)="([^"]*)"/g)) {
+    attrs.push(match[1]);
+  }
+  const body = source
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]*>/g, '\n');
+  return decodeXml(`${attrs.join('\n')}\n${body}`);
+}
+function walkSvg(dir, out) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const abs = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkSvg(abs, out);
+    else if (entry.isFile() && /\.svg$/i.test(entry.name)) out.push(abs);
+  }
+}
+const SVG_COUNT_RULES = [
+  {
+    kind: 'test count',
+    expected: EXPECTED_TESTS,
+    pattern: /(?<![0-9])(\d+)\+?\s+(?:tests?\s+passed|passing\s+tests?)/gi,
+  },
+  {
+    kind: 'test count',
+    expected: EXPECTED_TESTS,
+    pattern: /(?<![0-9])(\d+)\s+اختبار\S*\s+ناجح/gi,
+  },
+  {
+    kind: 'skipped count',
+    expected: EXPECTED_SKIPPED,
+    pattern: /(?<![0-9])(\d+)\s+(?:tests?\s+)?skipped\b/gi,
+  },
+  {
+    kind: 'skipped count',
+    expected: EXPECTED_SKIPPED,
+    pattern: /(?<![0-9])(\d+)\s+اختبار\S*\s+(?:متخط|متجاوز)/gi,
+  },
+  {
+    kind: 'suite count',
+    expected: EXPECTED_SUITES,
+    pattern: /(?<![0-9])(\d+)\s+(?:test\s+)?suites?\b/gi,
+  },
+  {
+    kind: 'suite count',
+    expected: EXPECTED_SUITES,
+    pattern: /(?<![0-9])(\d+)\s+مجموعة(?:\s+اختبار)?/gi,
+  },
+];
+check('SVG assets match release version/test counts and paired copies stay identical', (problems) => {
+  const roots = ['docs/assets', 'assets'];
+  const svgFiles = [];
+  for (const root of roots) walkSvg(path.join(ROOT, root), svgFiles);
+  if (svgFiles.length === 0) {
+    problems.push('no SVG assets found under docs/assets or assets — the SVG sweep scanned nothing');
+    return;
+  }
+  for (const abs of svgFiles) {
+    const rel = path.relative(ROOT, abs).split(path.sep).join('/');
+    const raw = fs.readFileSync(abs, 'utf8');
+    const text = squashNumbers(svgVisibleText(raw));
+    const seen = new Set();
+    const report = (message) => {
+      if (seen.has(message)) return;
+      seen.add(message);
+      problems.push(`${rel}: ${message}`);
+    };
+    for (const match of text.matchAll(/(?<![0-9A-Za-z])v?(\d+\.\d+\.\d+)(?![0-9A-Za-z])/g)) {
+      if (match[1] !== version) {
+        report(`stale version "${match[0]}" (expected ${version})`);
+      }
+    }
+    for (const match of text.matchAll(/versionCode[^0-9]{0,12}(\d+)/gi)) {
+      if (Number(match[1]) !== versionCode) {
+        report(`stale versionCode "${match[0].trim()}" (expected ${versionCode})`);
+      }
+    }
+    for (const rule of SVG_COUNT_RULES) {
+      for (const match of text.matchAll(rule.pattern)) {
+        const stated = Number(match[1]);
+        if (stated !== rule.expected) {
+          report(`stale ${rule.kind} "${match[0].trim()}" (expected ${rule.expected})`);
+        }
+      }
+    }
+  }
+  /* copies shared between assets/ and docs/assets/ must not drift apart */
+  const docsAssets = path.join(ROOT, 'docs/assets');
+  if (fs.existsSync(docsAssets)) {
+    const walkPairs = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, entry.name);
+        if (entry.isDirectory()) walkPairs(abs);
+        else if (entry.isFile() && /\.svg$/i.test(entry.name)) {
+          const rel = path.relative(docsAssets, abs);
+          const rootCopy = path.join(ROOT, 'assets', rel);
+          if (fs.existsSync(rootCopy) && !fs.readFileSync(rootCopy).equals(fs.readFileSync(abs))) {
+            problems.push(`assets/${rel.split(path.sep).join('/')} differs from docs/assets/${rel.split(path.sep).join('/')}`);
+          }
+        }
+      }
+    };
+    walkPairs(docsAssets);
+  }
+});
+
 /* 13 — الترميز: لا UTF-8 BOM ولا محارف مشوّهة (Mojibake) في أي ملف نصي */
-const TEXT_EXT = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|txt|html|css)$/i;
+const TEXT_EXT = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|txt|html|css|svg)$/i;
 /** ملفات ويندوز التي تحتاج BOM فعلاً (PowerShell 5.1) — مستثناة صراحةً */
 const BOM_ALLOWED_EXT = /\.(?:ps1|bat|cmd)$/i;
 /**

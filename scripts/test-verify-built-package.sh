@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # حزمة اختبار محلية للسكربت scripts/verify-built-package.sh — تُحاكي بيئة الـrunner
-# بلا أي بناء أندرويد: AAB وهمي + aapt2 وreadelf وهميان، ونتحقق من كل مسار.
+# بلا أي بناء أندرويد: AAB وAPK وهميان + aapt2 وreadelf وapksigner وهميون، ونتحقق من كل مسار.
 #
 # الاستعمال (على لينكس/WSL فقط، أو Git Bash):
 #   bash scripts/test-verify-built-package.sh
@@ -58,6 +58,53 @@ esac
 STUB
 chmod +x "$WORK/sdk/build-tools/35.0.0/aapt2"
 
+# ---------- apksigner وهمي: يُثبت استدعاء --verbose --min-sdk-version 21 ونتيجة $MZ_SIGN ----------
+cat >"$WORK/sdk/build-tools/35.0.0/apksigner" <<'STUB'
+#!/bin/sh
+args=" $* "
+case "$args" in
+  *" --min-sdk-version 21 "*) ;;
+  *) echo "ERROR: missing --min-sdk-version 21 (args:$args)" >&2; exit 2 ;;
+esac
+case "$args" in
+  *" --verbose "*) ;;
+  *) echo "ERROR: missing --verbose (args:$args)" >&2; exit 2 ;;
+esac
+case "${MZ_SIGN:-ok}" in
+  ok)
+    cat <<'OUT'
+Verifies
+Verified using v1 scheme (JAR signing): true
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+OUT
+    exit 0
+    ;;
+  v1_false)
+    cat <<'OUT'
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+OUT
+    exit 0
+    ;;
+  v2_false)
+    cat <<'OUT'
+Verifies
+Verified using v1 scheme (JAR signing): true
+Verified using v2 scheme (APK Signature Scheme v2): false
+OUT
+    exit 0
+    ;;
+  fail)
+    echo "DOES NOT VERIFY"
+    echo "ERROR: Missing META-INF/MANIFEST.MF"
+    exit 1
+    ;;
+esac
+STUB
+chmod +x "$WORK/sdk/build-tools/35.0.0/apksigner"
+
 # ---------- readelf وهمي: محاذاة المقاطع حسب $MZ_ALIGN ----------
 cat >"$WORK/bin/readelf" <<'STUB'
 #!/bin/sh
@@ -99,19 +146,47 @@ PY
   rm -rf "$stage"
 }
 
+# ---------- APK وهمي: مدخل META-INF/MANIFEST.MF (أو بدونه) ----------
+mk_apk() {
+  local with_manifest="$1"
+  local stage
+  stage="$(mktemp -d)"
+  mkdir -p "$stage/META-INF"
+  if [ "$with_manifest" = "yes" ]; then
+    printf 'Manifest-Version: 1.0\r\nCreated-By: stub\r\n\r\n' >"$stage/META-INF/MANIFEST.MF"
+  fi
+  printf 'stub-dex' >"$stage/classes.dex"
+  python3 - "$WORK/app/build/outputs/apk/release/app-release.apk" "$stage" <<'PY'
+import os, sys, zipfile
+out, stage = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, 'w') as z:
+    for root, _dirs, files in os.walk(stage):
+        for name in files:
+            full = os.path.join(root, name)
+            z.write(full, os.path.relpath(full, stage))
+PY
+  rm -rf "$stage"
+}
+
 run_case() {
   local name="$1" expect="$2" scenario="$3" align="$4" raw_manage="$5"
+  local apk_state="${6:-signed}" sign_state="${7:-ok}"
   local aab="$WORK/app/build/outputs/bundle/release/app-release.aab"
   local apk="$WORK/app/build/outputs/apk/release/app-release.apk"
 
-  rm -f "$aab"
+  rm -f "$aab" "$apk"
   if [ "$expect" != "missing" ]; then
     mk_aab "$raw_manage"
   fi
-  touch "$apk"
+  case "$apk_state" in
+    signed) mk_apk yes ;;
+    no_manifest) mk_apk no ;;
+    missing) : ;;
+    *) mk_apk yes ;;
+  esac
 
   local out status
-  out="$(MZ_SCENARIO="$scenario" MZ_ALIGN="$align" ANDROID_HOME="$WORK/sdk" PATH="$WORK/bin:$PATH" \
+  out="$(MZ_SCENARIO="$scenario" MZ_ALIGN="$align" MZ_SIGN="$sign_state" ANDROID_HOME="$WORK/sdk" PATH="$WORK/bin:$PATH" \
     bash "$SCRIPT" "$aab" "$apk" 2>&1)" && status=0 || status=$?
 
   local verdict="FAIL"
@@ -138,6 +213,14 @@ run_case "مكتبة بمحاذاة 0x1000 يجب أن تُفشل" fail clean 0x
 run_case "مكتبة بمحاذاة مختلطة (0x4000 + 0x1000) يجب أن تُفشل" fail clean mixed no
 run_case "مكتبة بمحاذاة 0x4000 تمر" pass clean 0x4000 no
 run_case "حزمة مفقودة يجب أن تُفشل بتشخيص" missing clean 0x4000 no
+echo
+echo "=== فحص توقيع APK الصارم: META-INF/MANIFEST.MF + نتيجة apksigner ==="
+run_case "APK فيه MANIFEST.MF وapksigner يؤكد V1 وV2 يمر" pass clean 0x4000 no signed ok
+run_case "APK بلا META-INF/MANIFEST.MF يجب أن يُفشل" fail clean 0x4000 no no_manifest ok
+run_case "apksigner يفشل (V2 فقط / --min-sdk-version 21) يجب أن يُفشل" fail clean 0x4000 no signed fail
+run_case "apksigner بلا Verified v1=true يجب أن يُفشل" fail clean 0x4000 no signed v1_false
+run_case "apksigner بلا Verified v2=true يجب أن يُفشل" fail clean 0x4000 no signed v2_false
+run_case "APK مفقود يجب أن يُفشل عند فحص التوقيع" fail clean 0x4000 no missing ok
 
 echo
 echo "=== إثبات السبب الجذري: النمط القديم يموت بصمت تحت -e -o pipefail (بلا أي طباعة) ==="
