@@ -95,7 +95,7 @@ describe('keyboard components', () => {
     for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
       if (!file.endsWith('.tsx') || file.includes('__tests__')) continue;
       const text = readFileSync(join(src, file), 'utf8');
-      for (const tag of text.matchAll(/<(?:ScrollView|FlatList|SectionList)\b[\s\S]*?(?=\s*\n?\s*\>|\/>)/g)) {
+      for (const tag of text.matchAll(/<(?:ScrollView|FlatList|SectionList)\b[\s\S]*?(?=\s*\n?\s*>|\/>)/g)) {
         if (!tag[0].includes('keyboardShouldPersistTaps="handled"')) unmatched.push(file);
       }
     }

@@ -53,7 +53,7 @@ counts Unicode code points (not UTF-16 units), which is how Play counts them.
 |---|---|---|---|
 | App name · اسم التطبيق | 30 | 18 | 18 |
 | Short description · وصف قصير | 80 | 75 | 77 |
-| Full description · وصف كامل | 4 000 | 3 670 | 3 839 |
+| Full description · وصف كامل | 4 000 | 3 667 | 3 824 |
 | "What's new" · الجديد | 500 | 432 | 496 |
 | Keyword line (internal, not a Play field) | — | 109 | 128 |
 
@@ -122,7 +122,7 @@ search. No emoji, no "app", no "free", no repeated keywords.
 • واجهة عربية وإنجليزية كاملة، وتخطيط لوحي بشريط تنقّل جانبي وقائمة وتفاصيل جنباً إلى جنب.
 
 ■ كيف يحمي بياناتك؟
-• تشفير AES-256 بمفتاح داخل Android Keystore، وقاعدة SQLite مشفّرة على مستوى الحقل وبتوقيع لكل صف.
+• تشفير AES-256 لحمولة الدفتر الحي المحفوظة محلياً في AsyncStorage؛ بنية SQLite مستقلة وليست دفتر الواجهة.
 • قفل مستقل تماماً عن البصمة: رمز PIN من ٤–٦ أرقام تُخزَّن تجزئته فقط (PBKDF2-HMAC-SHA256)، يُضبط ويعمل على كل جهاز بلا شرط مستشعر — بما فيه الأجهزة اللوحية بلا مستشعر بصمة (Redmi Pad 2 مثال توافق، لا إعلان). البصمة أو الوجه خيار ثانوي إضافي يظهر فقط إن توفّر وسُجّل، وغيابه لا يمنع الحماية.
 • قفل تصاعدي بعد خمس محاولات خاطئة: ٣٠ ثانية، ثم دقيقتان، ثم ١٠ دقائق.
 • منع لقطات الشاشة، ووضع إخفاء المبالغ، وحارس لا يسمح بتصدير أرقام حقيقية بلا تأكيد صريح.
@@ -144,11 +144,11 @@ search. No emoji, no "app", no "free", no repeated keywords.
 • الإنترنت، والتنبيهات المحلية، والاهتزاز، والبصمة — فقط. الكاميرا والميكروفون والموقع وجهات الاتصال والسجلّات والتخزين الخارجي: غير مطلوبة، ومحجوبة وقت البناء.
 
 سياسة الخصوصية: https://qusaykhadour.github.io/mahfazati/
-الشيفرة المصدرية (رخصة MIT): https://github.com/qusaykhadour/mahfazati
+الشيفرة المصدرية: https://github.com/qusaykhadour/mahfazati
 للتواصل: qusay.khadoor@gmail.com
 ```
 
-**Measured: 3 670 / 4 000 characters** (re-measured from the fenced block by Unicode code point on 2026-12-10; the earlier 2 937 figure was stale). Arabic first because the app's default locale is `ar`.
+**Measured: 3667 / 4 000 characters** (re-measured from the fenced block by Unicode code point on 2026-12-19; the earlier 2 937 figure was stale). Arabic first because the app's default locale is `ar`.
 Kept factual line by line: every sentence is backed by `README.md`, `PRIVACY_POLICY.md` or
 `SECURITY.md`. The "ما الذي لا يفعله" block is deliberate — it is what a reviewer looks for when an
 app is filed under Finance, and it is the same sentence we repeat in the appeal template.
@@ -259,7 +259,7 @@ Everything you enter stays inside an encrypted database on your own phone — no
 • Full Arabic and English UI, each with the correct text direction, and a tablet layout.
 
 ■ How your data is protected
-• AES-256 encryption with a key held in the Android Keystore, an encrypted SQLite database with field-level encryption and a per-row MAC.
+• AES-256 protects the live ledger payload stored locally in AsyncStorage; SQLite infrastructure is separate from the UI ledger.
 • Dual lock: a 4–6 digit PIN stored only as a hash (PBKDF2-HMAC-SHA256), plus optional fingerprint or face unlock.
 • An escalating lockout after five wrong attempts: 30 seconds, then 2 minutes, then 10 minutes.
 • Screenshot blocking, a hidden-amounts mode, and a guard that refuses to export real figures without explicit confirmation.
@@ -281,11 +281,11 @@ Everything you enter stays inside an encrypted database on your own phone — no
 • Internet, local notifications, vibration and biometric unlock — that is the whole list. Camera, microphone, location, contacts, call log and external storage are not requested and are removed at build time.
 
 Privacy policy: https://qusaykhadour.github.io/mahfazati/
-Source code (MIT): https://github.com/qusaykhadour/mahfazati
+Source code: https://github.com/qusaykhadour/mahfazati
 Contact: qusay.khadoor@gmail.com
 ```
 
-**Measured: 3 839 / 4 000 characters** (re-measured from the fenced block by Unicode code point on 2026-12-10; the earlier 3 684 figure was stale). Same facts as the Arabic text; no sentence was added for
+**Measured: 3824 / 4 000 characters** (re-measured from the fenced block by Unicode code point on 2026-12-19; the earlier 3 684 figure was stale). Same facts as the Arabic text; no sentence was added for
 the English version that the Arabic version does not carry.
 
 ### 2.4 Keyword line (internal only)

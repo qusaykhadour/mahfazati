@@ -96,6 +96,8 @@ export function bigintToMinorNumber(value: bigint, field = 'amount'): number {
 /* ==================== نص البحث ==================== */
 
 const TASHKEEL = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g;
+// Intentional sanitization: remove ASCII C0 and DEL controls from searchable text.
+// eslint-disable-next-line no-control-regex -- the control range is the security boundary being removed
 const CONTROL_CHARS = /[\u0000-\u001F\u007F]/g;
 
 /** يزيل التشكيل ويوحّد الألف/الياء/التاء المربوطة ويقصّ المسافات */

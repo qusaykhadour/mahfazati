@@ -153,6 +153,8 @@ async function newUserId(): Promise<string> {
 /** اسم عرض منظّف — بلا فواصل أسطر ولا أطوال خيالية */
 function boundedName(raw: unknown, fallback: string): string {
   if (typeof raw !== 'string') return fallback;
+  // Intentional sanitization: profile names must not carry control characters.
+  // eslint-disable-next-line no-control-regex -- the control range is the security boundary being removed
   const clean = raw.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!clean) return fallback;
   return clean.slice(0, MAX_NAME_LENGTH);
@@ -170,18 +172,31 @@ function boundedId(raw: unknown): string | null {
 
 /* ==================== قراءة/كتابة فهرس المستخدمين ==================== */
 
-async function readUsers(): Promise<UserMeta[]> {
+async function readUsers(strict = false): Promise<UserMeta[]> {
   try {
     const raw = await AsyncStorage.getItem(USERS_KEY);
-    if (!raw) return [];
+    if (raw === null || (!strict && !raw)) return [];
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) {
+      if (strict) throw new Error('users-index-invalid');
+      return [];
+    }
     const seen = new Set<string>();
     const out: UserMeta[] = [];
     for (const item of parsed) {
-      if (!item || typeof item !== 'object') continue;
+      if (!item || typeof item !== 'object') {
+        if (strict) throw new Error('users-index-invalid');
+        continue;
+      }
       const id = boundedId((item as { id?: unknown }).id);
-      if (!id || seen.has(id)) continue;
+      if (!id) {
+        if (strict) throw new Error('users-index-invalid');
+        continue;
+      }
+      if (seen.has(id)) {
+        if (strict) throw new Error('users-index-invalid');
+        continue;
+      }
       seen.add(id);
       const record = item as { name?: unknown; createdAt?: unknown; isAdmin?: unknown };
       out.push({
@@ -194,7 +209,8 @@ async function readUsers(): Promise<UserMeta[]> {
       });
     }
     return out;
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }
@@ -481,19 +497,13 @@ export async function logoutToUserGate(): Promise<void> {
  * مستخدم واحد = بلا بوابة إطلاقاً (السلوك القديم كما هو).
  */
 export async function isUserGateRequired(): Promise<boolean> {
-  try {
-    const users = await ensureUserLayer();
-    if (users.length < 2) return false;
-    if (sessionUserId === null) return true;
-    try {
-      const flag = await AsyncStorage.getItem(USER_GATE_KEY);
-      return flag === '1';
-    } catch {
-      return false;
-    }
-  } catch {
-    return false;
-  }
+  // A failed or malformed index is not proof that only one user exists. Let the
+  // caller preserve the privacy cover and offer an explicit retry instead.
+  const users = await readUsers(true);
+  if (users.length < 2) return false;
+  if (sessionUserId === null || !users.some((user) => user.id === sessionUserId)) return true;
+  const flag = await AsyncStorage.getItem(USER_GATE_KEY);
+  return flag === '1';
 }
 
 /** مسح علم البوابة بعد اختيار مستخدم ناجح (لا يمسّ الجلسة في الذاكرة) */

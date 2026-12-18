@@ -1,6 +1,6 @@
 {
   "name": "mahfazati",
-  "version": "4.2.3",
+  "version": "4.2.4",
   "license": "SEE LICENSE IN LICENSE",
   "main": "expo-router/entry",
   "dependencies": {
@@ -38,11 +38,18 @@
     "react-native-web": "^0.21.4"
   },
   "devDependencies": {
+    "@eslint/js": "9.39.5",
     "@types/aes-js": "^3.1.4",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.6",
     "@types/react": "~19.3.0",
+    "@types/react-test-renderer": "^19.3.1",
+    "@typescript-eslint/eslint-plugin": "8.76.0",
+    "@typescript-eslint/parser": "8.76.0",
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "jest": "^30.5.2",
+    "react-test-renderer": "19.3.0",
     "sharp": "^0.35.5",
     "ts-jest": "^29.4.15",
     "typescript": "~6.0.3"
@@ -53,6 +60,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint src plugins scripts *.config.js eslint.config.cjs",
     "check:i18n": "node scripts/check-i18n.js",
     "check:docs": "node scripts/verify-docs-sync.cjs",
     "check:headers": "node scripts/check-headers.cjs",

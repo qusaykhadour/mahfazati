@@ -1291,6 +1291,8 @@
   "lock.repair": "Lock is on without an available unlock method. Set a six-digit PIN, then enter it to unlock.",
   "lock.repairAction": "Confirm PIN setup",
   "lock.readRetry": "Recheck unlock method",
+  "lock.gateReadFailed": "Could not verify the user gate. Your data stays hidden until the check succeeds.",
+  "lock.gateRetry": "Retry",
   "recovery.forgot.retryPin": "To retry, enter and confirm the PIN you just saved.",
   "wallet.name": "My wallet",
   "wallet.currency": "Change balance currency",

@@ -1,6 +1,6 @@
-# Mahfazati v4.1.0 — Architecture Overview
+# Mahfazati local v4.2.4 — Architecture Overview
 
-> Release: `v4.1.0` · `versionCode 20` · 2026-12-17
+> Local: `v4.2.4` · `versionCode 26` · 2026-12-19 · local checks passed, ready for preview, unpublished. Approved published release: `v4.2.3` / build 25.
 
 ## Runtime and navigation
 
@@ -14,7 +14,8 @@
 ## Data and security boundaries
 
 - Offline-first personal finance data stays on the device. There is no account service, sync backend, analytics, or financial-data upload.
-- SQLite uses standard `expo-sqlite` with WAL; sensitive fields are encrypted in the app with AES-256-CTR and HMAC-SHA256. SQLCipher is not used.
+- The live UI ledger follows `store.tsx` → `storage.ts`: an encrypted payload in AsyncStorage, serialized as a complete ledger on save. AES-256-CTR and HMAC-SHA256 protect that payload.
+- Standard `expo-sqlite` with WAL supplies initialization/schema, repositories, migrations and the key-envelope core. Its field-level encryption is infrastructure; SQLite is not the live ledger. SQLCipher is not used. A schema file does not establish migration of the UI records.
 - Key material is protected by Android Keystore-backed storage. PIN and optional biometrics remain separate; backup and recovery paths retain their existing formats.
 - Frozen crypto modules remain unchanged in `v4.1.0` (zero diff): `src/lib/crypt.ts`, `src/lib/pin-crypto.ts`, and `src/db/sqlite-crypto.ts`.
 
@@ -28,7 +29,7 @@
 
 - Space deletion settles the active space and database state atomically, avoiding a transient first-run screen when another space remains.
 - Forms and settings adapt to tablets with keyboard-aware layouts, touch targets, and inline accordion sections.
-- `versionCode` is 20. No new runtime permission or network scope was introduced for this release.
+- Local `versionCode` is 26; local checks passed; the build is ready for preview and unpublished. This documentation correction does not change the ledger's stored format.
 
 ## Presentation layer
 

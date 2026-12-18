@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Version · الإصدار:** 4.2.3 (`versionCode` 25)
+**Local version · الإصدار المحلي:** 4.2.4 (`versionCode` 26) — local checks passed / اجتازت الفحوص المحلية، جاهزة للمعاينة وغير منشورة. Published approved release / الإصدار المنشور المعتمد: 4.2.3 (`versionCode` 25).
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**Last updated · آخر تحديث:** 2026-12-18
+**Last updated · آخر تحديث:** 2026-12-19
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -17,7 +17,7 @@ Mahfazati is a **local-first** app. There is no backend, no user account, and no
 | Property | How it is achieved |
 |---|---|
 | **Confidentiality at rest** | Every byte written to disk (database, internal backups, rescue box, receipts) is encrypted with **AES-256-CTR + HMAC-SHA256** (encrypt-then-MAC) before it touches storage. |
-| **Storage engine (since 3.5.0)** | The live store is an **encrypted SQLite database** on **standard `expo-sqlite`** in `WAL` mode with foreign keys on: each sensitive **column** is sealed on device (`AES-256-CTR` + per-column `HMAC-SHA256`), and every row carries a `row_mac`. **SQLCipher is not used and no extra native crypto library is added** — full detail in section 11. |
+| **Live ledger and SQLite infrastructure** | `store.tsx` → `storage.ts` reads and writes an **encrypted payload in AsyncStorage**. Standard `expo-sqlite` with `WAL`, a schema, migrations and the key-envelope core exists as infrastructure; **SQLite is not the live ledger**. Its repositories implement column-level encryption and `row_mac`; **SQLCipher is not used**. A schema does not establish a UI-ledger migration — section 11. |
 | **Key protection** | The data key is 32 random bytes generated on device and stored in the **Android Keystore** (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`). It is never exported, logged, or transmitted. |
 | **No plaintext fallback** | Fail-closed: if encryption is unavailable, the app refuses to write. A corrupted or unreadable store is never overwritten with an empty one. |
 | **No cloud leakage** | `android:allowBackup="false"` disables Android cloud backup and `adb backup` for all app data. |
@@ -189,14 +189,14 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 4.2.x | Current maintenance line. 4.2.3 is the approved release and retains the 4.2.2 safeguards (V1/V2/V3 signing and package verification). |
+| 4.2.x | 4.2.3 is the approved published release. Local 4.2.4 / build 26 is locally verified, ready for preview and not published. V1/V2/V3 signing and package verification remain required. |
 | 4.1.x | Previous release line. Upgrade to 4.2.2. |
 | 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
 | 3.8.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
 | 3.7.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (PIN-first lock, instant entry, direction contract) |
 | 3.6.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (Royal Emerald identity, tablet layout, launcher shortcuts) |
 | 3.5.x | ⚠️ Critical fixes only — upgrade to 3.9.0 |
-| 3.4.x | ⚠️ Critical fixes only — upgrade for the encrypted SQLite engine |
+| 3.4.x | ⚠️ Critical fixes only — upgrade to the current supported release |
 | 3.3.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
 | 3.2.x | ⚠️ Critical fixes only — upgrade for the new KDF standard |
 | 3.1.x | ⚠️ Critical fixes only |
@@ -270,7 +270,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
 - `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
-- **1,707 tests passed** across 98 suites, with 4 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
+- **1,724 tests passed** across 101 suites, with 4 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 - **v3.8.0:** data-extraction rules exclude every app domain from cloud backup and device transfer at build time (`plugins/withDataExtractionRules.js`, zero new permissions, fail-safe); the optional key envelope wraps the database keys under PIN + device key without ever replacing them (`keyEnvelopeV1`, opt-in); SAF backups are written atomically with verify-after-write; the session cache is RAM-only and flushed synchronously on lock; and the statistical assistant is 100% offline. Precise wording in section 10.8.
@@ -284,8 +284,8 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 - التطبيق محلي بالكامل: لا خادم، لا حساب، لا تتبّع، ولا جمع بيانات.
 - كل ما يُكتب على القرص مشفّر AES-256 مع مصادقة HMAC-SHA256، والمفتاح داخل Android Keystore ولا يغادر الجهاز.
-- **قاعدة البيانات في 3.5.0**: `SQLite` على **`expo-sqlite` القياسي** بوضع `WAL` ومفاتيح أجنبية مفعّلة، والتشفير **على مستوى الحقل** داخل كل صف (`AES-256-CTR` + `HMAC-SHA256` + `row_mac`). **لا نستخدم SQLCipher إطلاقاً** ولا أي مكتبة تشفير أصلية إضافية، فتبقى الحزمة على `arm64-v8a` ومتوافقة مع صفحات 16 كيلوبايت. المقايضة المعلنة: عمود `amount_sort_minor` الواضح يبقي الفرز ممكناً وهو محمي بـ`row_mac`؛ التفاصيل في القسم ١١.
-- **الترحيل آمن**: معاملة واحدة، تحقق أرصدة بـ`BigInt`، وJSON القديم يبقى **للقراءة فقط** في 3.5.0 (لا يُمسح) وتُستعاد منه عند أي فشل — أي انقطاع ينتهي إما بترحيل مكتمل مُتحقَّق أو بمخزون قديم سليم، بلا نصف نقل.
+- **الدفتر الحي**: `store.tsx` → `storage.ts` يقرأ ويكتب حمولة مشفّرة في `AsyncStorage`. طبقة `expo-sqlite` و`WAL` موجودة للتهيئة والمخطط والهجرات ونواة المغلف؛ ليست الدفتر الحي. مستودعاتها تتضمن تشفير الحقول و`row_mac`، بلا SQLCipher؛ هذه خصائص البنية وليست إثبات نقل دفتر الواجهة.
+- **نطاق الترحيل**: نواة الترحيل تتضمن التحقق من الأعداد والأرصدة والتراجع، لكن الواجهة لم تنتقل إلى مستودعات SQLite. تفاصيل القسم ١١ تخص هذه النواة ولا تعني حصول ترحيل تلقائي لدفتر المستخدم.
 - **القفل المزدوج**: رمز ٤–٦ أرقام يُخزَّن **تجزئة PBKDF2-HMAC-SHA256 فقط** (**100,000 دورة** وملح عشوائي ١٦ بايت داخل SecureStore المدعوم بالـ Keystore)، مع بصمة اختيارية، وعدّاد محاولات في SecureStore وقفل **تصاعدي**: ٥ محاولات خاطئة ← ٣٠ ثانية ← دقيقتان ← ١٠ دقائق. سجلّ قديم بـ4000 دورة يُقبل ثم يُرقّى تلقائياً إلى 100,000. الرمز لا يُخزَّن ولا يُسجَّل ولا يخرج من الجهاز. القفل يحمي **باب التطبيق**، لا مفتاح قاعدة البيانات.
 - **قفل التطبيق برمز PIN لا يشترط وجود بصمة على الجهاز (3.7.2)**: يمكن ضبط الرمز وتفعيل القفل على أي جهاز حتى لو لم يكن فيه مستشعر بصمة أو لم تُسجَّل بصمة؛ البصمة **خيار ثانوي** يُعرض فقط إن توفّرت وكانت مسجّلة، وغيابها لا يمنع الحماية إطلاقاً (`computeLockAvailability`).
 - **إضافات 3.8.0 (كلها محلية وصفر صلاحيات جديدة)**: (١) **مغلّف مفاتيح اختياري صريح** (تفعّل دعم `keyEnvelopeV1` في الإصدار ٤.٢.٠ دون ترحيل تلقائي) يلفّ مفاتيح قاعدة `SQLite` بمفتاح مشتق من الرمز + مفتاح جهاز في `SecureStore` عبر `HKDF`، والتغليف `AES-256-CTR` + `HMAC-SHA256` — والمفاتيح الأصلية لا تُستبدل أبداً فيبقى التراجع ممكناً، ولا اعتماد على البصمة في أي مسار. (٢) **قواعد استخراج بيانات** (`plugins/withDataExtractionRules.js`) تستثني صراحةً كل نطاقات التطبيق من النسخ السحابي ومن النقل بالكابل على أندرويد 12 فأحدث — صفر بيانات تُنسخ أو تُنقل، و`allowBackup=false` يبقى الحاجز الأول. (٣) **كاتب نسخ ذرّي عبر `SAF`** لا يستبدل نسخة قديمة إلا بعد كتابة جديدة والتحقق منها (ترويسة + `HMAC`)، ومفتاح النسخة يُقرأ من خزانة الجلسة ويربط بحقبة الفتح ويُمحى فوراً عند القفل. (٤) **تذكير نسخ حتمي محلي** بتراجع ٣ ← ٧ ← ١٤ يوماً لا يظهر إذا كان المجلد غير قابل للكتابة. (٥) **كاش جلسة ذاكري** يُفرغ مزامنةً عند القفل والخلفية وتبديل المساحة — لا سرّ مفكوك التشفير يبقى بعد القفل. (٦) **منسّق أسعار متعدد المصادر** بإجماع وسيط وحساب `BigInt` فقط، وحارس إعادة تقييم **لا يطبق شيئاً تلقائياً** — التأكيد صريح منك. (٧) **مساعد إحصائي محلي 100%** بلا إنترنت ولا رفع ولا خدمة خارجية، حتمي بايت-بايت مع دليل `txIds` لكل نتيجة. التفاصيل في القسم ١٠.٨.
@@ -306,7 +306,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (4.2.3)
+## 10. Security standard · معيار الأمان (local 4.2.4 / محلي قيد التحقق)
 
 ### 10.17 v4.2.2 · Release APK signing and package verification
 
@@ -458,11 +458,11 @@ The following descriptions are version-specific. The figures are asserted by `np
 
 ---
 
-## 11. v3.5.0 encrypted SQLite architecture · بنية SQLite المشفّرة في 3.5.0
+## 11. SQLite infrastructure and the live ledger · بنية SQLite والدفتر الحي
 
-`3.5.0` (`versionCode` 8) ينقل التخزين من كتلة JSON مشفّرة واحدة داخل `AsyncStorage` إلى **قاعدة
-SQLite مشفّرة** مبنية على **`expo-sqlite` القياسي**. الشاشات لا تعرف الفرق: نفس النماذج ونفس
-الشاشات، والطبقة الجديدة تعيش **تحت** واجهات Repository لا داخل الواجهة.
+**الحالة المحلية في 4.2.4:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
+
+الأقسام 11.1–11.6 التالية تصف عقود **نواة SQLite** عند استدعائها، وخطة ترحيلها؛ ولا تصف محرك الحفظ الحالي للواجهة. The UI ledger still uses the encrypted AsyncStorage payload; the following column/row and migration details apply to SQLite infrastructure only.
 
 ### 11.1 المحرّك أولاً — القياسي وحده · The engine, and what is deliberately absent
 
@@ -504,7 +504,7 @@ SQLite مشفّرة** مبنية على **`expo-sqlite` القياسي**. الش
 
 - الترحيل يتم داخل **معاملة واحدة** (`BEGIN IMMEDIATE` … `COMMIT`): إما تُنقل كل الكيانات أو لا شيء.
 - **تحقق بـ`BigInt`**: تُقارن الأرصدة المعاد حسابها من المصدر مع الأرصدة المعاد حسابها من SQLite، إضافةً إلى عدد الصفوف في كل جدول — بأعداد صحيحة كاملة بلا حساب عائم.
-- **JSON القديم يبقى للقراءة فقط**: لا يُمسح في `3.5.0`. يبقى نسخة إنقاذ تُستعاد إليها إن فشل التحقق.
+- **ضمن نواة الترحيل فقط** يبقى مصدر JSON دون حذف. أما مسار الواجهة الحالي فيستمر بقراءة حمولة AsyncStorage المشفّرة وكتابتها، وليس نسخة للقراءة فقط.
 - **حالة الترحيل محفوظة** (`migration_state`) مع بصمة المصدر والهدف، فإعادة الفتح تعرف تماماً أين توقّف الترحيل.
 
 ### 11.5 الانقطاع والتراجع · Crash and rollback guarantees
@@ -516,7 +516,7 @@ SQLite مشفّرة** مبنية على **`expo-sqlite` القياسي**. الش
 | أثناء النسخ (داخل المعاملة) | SQLite يُرجِع المعاملة تلقائياً؛ لا يظهر نصف نقل |
 | بعد النسخ وقبل التحقق | يُعاد التحقق؛ وإن فشل تُهمَل القاعدة الجديدة ويبقى JSON |
 | بعد التحقق وقبل التفعيل | يُفعَّل SQLite فقط إن طابقت بصمة المصدر |
-| بعد التفعيل | SQLite هو المخزون، وJSON يبقى للقراءة فقط كنسخة احتياطية |
+| بعد تفعيل نواة الترحيل | تعتمد النواة هدف SQLite؛ ربط دفتر الواجهة بهذا الهدف عمل مستقل لم يُنجز بعد |
 
 التراجع لا يحتاج إعادة كتابة JSON لأنه لم يُحذف أصلاً — وهذا هو سبب بقائه في `3.5.0`.
 

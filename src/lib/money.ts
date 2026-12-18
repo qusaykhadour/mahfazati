@@ -117,6 +117,8 @@ function describeOffendingValue(value: unknown): string {
   } else {
     text = typeof value; // undefined / symbol / boolean / function
   }
+  // Intentional sanitization: keep rejected values single-line and log-safe.
+  // eslint-disable-next-line no-control-regex -- the control range is the security boundary being removed
   return text.replace(/[\u0000-\u001F\u007F]/g, '?').slice(0, MAX_OFFENDING_TEXT + 2);
 }
 

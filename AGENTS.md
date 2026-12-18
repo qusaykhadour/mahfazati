@@ -2,9 +2,9 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 
 ## Current state
 
-- Owner-approved release `4.2.3`, `versionCode 25` (`app.json` is the single source of truth). Tagged builds require release credentials, V1/V2 verification and an APK manifest before publication. Future releases require explicit approval.
+- Local `4.2.4`, `versionCode 26` is authorized for preparation and locally verified, ready for preview, unpublished (`app.json` is the single source of truth). Approved published release: `4.2.3` / 25. Tagged builds require release credentials, V1/V2 verification and an APK manifest before publication. Publication requires explicit approval.
 - `v4.1.0` ships the **Ink & Jade** identity across 22 screens and 52 modal/sheet surfaces: local Plex/Inter/Mono fonts, Lucide vector icons, one window-layer owner (`src/lib/modal-layers.ts`), largest-remainder percentages, and a decorative-SVG fix that keeps the web console clean (`accessible={Platform.OS === 'web' ? undefined : false}`). `v4.0.0` added the five-tab navigation, normalized Arabic search, `Inline Accordion` settings, the durable 30-minute rate-refresh lock and atomic space deletion; `v3.9.2` added the strict auto-lock.
-- Offline-first personal finance app (`com.mahfazati.app`): expo-router, TypeScript, Hermes, `expo-sqlite` + WAL with field-level encryption (no SQLCipher).
+- Offline-first personal finance app (`com.mahfazati.app`): expo-router, TypeScript, Hermes. Live UI ledger: `store.tsx` → `storage.ts` → encrypted AsyncStorage payload. `expo-sqlite` + WAL supplies initialization/schema, migrations and key-envelope infrastructure (field-level repositories, no SQLCipher), not the live ledger.
 - RTL/LTR comes from the app language only (`src/lib/rtl.ts`); never call `I18nManager.forceRTL`.
 - The printed **Emergency Recovery Key** (v3.9.0) lives in `src/security/recovery/`: Base32 Crockford, 8 groups × 5 characters with a per-group `mod-37` check, the `MFZREC01` seal, atomic `expo-secure-store` storage, a PIN-only gate and an opt-in yearly reminder. No camera and no QR.
 - Read `PROJECT_HANDOVER.md` §15 first: current state, ecosystem, frozen files, hard rules, cloud-QA results, roadmap (`v4.1.0` Ink & Jade; post-quantum work is not started).

@@ -51,8 +51,8 @@ const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
 /* exact final `npm test` figures — update together with README/CHANGELOG/assets */
-const EXPECTED_TESTS = 1707;
-const EXPECTED_SUITES = 98;
+const EXPECTED_TESTS = 1724;
+const EXPECTED_SUITES = 101;
 const EXPECTED_SKIPPED = 4;
 const exportSource = read('src/lib/export.ts');
 const pinSource = read('src/lib/pin-crypto.ts');
@@ -88,12 +88,12 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
   }
 });
 
-/* 3 — versionCode 25 is configured and documented outside the changelog */
-check('android.versionCode is 25 and a non-CHANGELOG doc states it', (problems) => {
-  if (versionCode !== 25) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 25`);
-  const mention = /versionCode[^0-9]{0,12}25\b/;
+/* 3 — versionCode 26 is configured and documented outside the changelog */
+check('android.versionCode is 26 and a non-CHANGELOG doc states it', (problems) => {
+  if (versionCode !== 26) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 26`);
+  const mention = /versionCode[^0-9]{0,12}26\b/;
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
-    problems.push('neither SECURITY.md nor README.md states `versionCode` 25');
+    problems.push('neither SECURITY.md nor README.md states `versionCode` 26');
   }
 });
 
@@ -204,15 +204,13 @@ check('no MANAGE_EXTERNAL_STORAGE grant and APK handling is browser-only', (prob
 const notUsingSqlCipher =
   /(no SQLCipher|SQLCipher is not used|SQLCipher[^.\n]{0,40}not used|not used[^.\n]{0,40}SQLCipher|لا نستخدم SQLCipher|بدون SQLCipher|دون SQLCipher|SQLCipher غير مستخدم)/i;
 
-/* «التخزين الوحيد JSON»: صحيح قبل SQLite، وخطأ بعد وجود مخططه */
-const staleJsonOnlyClaims = [
-  /التخزين الوحيد[^\n]{0,80}(JSON|AsyncStorage)/i,
-  /(JSON|AsyncStorage)[^\n]{0,60}التخزين الوحيد/,
-  /(?:only|sole) (?:storage|persistence)[^\n]{0,80}(JSON|AsyncStorage)/i,
-  /(JSON|AsyncStorage)[^\n]{0,80}(?:is|remains) the only (?:storage|persistence)/i,
-  /لا SQLite/,
-  /بدون SQLite/,
-  /no SQLite/,
+/* A schema proves infrastructure exists, not that the UI ledger migrated. */
+const falseLiveSqliteClaims = [
+  /the live store is[^\n]{0,50}(?:encrypted )?SQLite/i,
+  /the storage engine is now encrypted\s*`?SQLite/i,
+  /محرّك التخزين صار[^\n]{0,30}SQLite/,
+  /لم يبقَ المخزون كتلة JSON/,
+  /the store is no longer one JSON blob/i,
 ];
 
 /* الملفات النصية المفحوصة: كل src/ + ملفا الجذر (وi18n JSON داخل src أصلاً) */
@@ -242,8 +240,8 @@ function stripComments(text) {
     .replace(/(?<!:)\/\/[^\n]*/g, '');
 }
 
-/* 9 — the v3.5.0 encrypted-SQLite architecture is documented, not implied */
-check('SQLite architecture documented: expo-sqlite + WAL + no SQLCipher + column-level encryption', (problems) => {
+/* 9 — retain the SQLite architecture facts, with an explicit infrastructure scope. */
+check('SQLite infrastructure documented: expo-sqlite + WAL + no SQLCipher + column-level encryption', (problems) => {
   for (const label of ['SECURITY.md', 'PRIVACY_POLICY.md']) {
     const text = doc[label];
     if (!/expo-sqlite/i.test(text)) {
@@ -260,22 +258,33 @@ check('SQLite architecture documented: expo-sqlite + WAL + no SQLCipher + column
     if (!/(column|حقل)/i.test(text)) {
       problems.push(`${label} does not describe encryption at the column/field level`);
     }
+    if (!/(infrastructure|تهيئة|بنية تحتية)/i.test(text) || !/(schema|مخطط)/i.test(text) || !/(migration|هجرات|ترحيل)/i.test(text) || !/(envelope|مغلّف|المغلف)/i.test(text)) {
+      problems.push(`${label} must scope SQLite to infrastructure/schema, migrations and the key-envelope core`);
+    }
   }
 });
 
-/* 10 — once the SQLite schema exists, no doc may still call JSON/AsyncStorage the only store */
-check('no stale "JSON-only storage" claim once src/db/schema.ts exists', (problems) => {
-  // فحص ناعم ومقصود: قبل وجود المخطط لا شيء يُدّعى، وبعد وجوده تصبح العبارات القديمة خطأً.
-  if (!exists('src/db/schema.ts')) {
-    if (!/sqlite/i.test(doc['README.md'])) {
-      problems.push('src/db/schema.ts does not exist yet, but README.md does not mention SQLite either — one of the two must land');
-    }
-    return;
+/* 10 — check the actual ledger route, never infer activation from schema existence. */
+check('live ledger is store.tsx -> storage.ts -> encrypted AsyncStorage; SQLite is infrastructure', (problems) => {
+  const storeSource = stripComments(read('src/lib/store.tsx'));
+  const storageSource = stripComments(read('src/lib/storage.ts'));
+  if (!/import\s*\{[^}]*\bloadDB\b[^}]*\}\s*from\s*['"]\.\/storage['"]/.test(storeSource) || !/await\s+loadDB\(/.test(storeSource) || !/await\s+saveDB\(/.test(storeSource)) {
+    problems.push('cannot verify the live StoreProvider loadDB/saveDB route through ./storage; review the storage documentation');
+  }
+  if (!/AsyncStorage\.getItem\(activeKey\)/.test(storageSource) || !/const\s+payload\s*=\s*await\s+encryptText\(json\)/.test(storageSource) || !/await\s+AsyncStorage\.setItem\(dataKey,\s*payload\)/.test(storageSource)) {
+    problems.push('cannot verify encrypted payload persistence in storage.ts; review the storage documentation');
   }
   for (const label of ['README.md', 'SECURITY.md', 'PRIVACY_POLICY.md']) {
-    for (const pattern of staleJsonOnlyClaims) {
+    const text = doc[label];
+    for (const needle of ['store.tsx', 'storage.ts', 'AsyncStorage']) {
+      if (!text.includes(needle)) problems.push(`${label} does not state the live ledger route (${needle})`);
+    }
+    if (!/(encrypted payload|حمولة مشفّرة|حمولة مشفرة)/i.test(text) || !/(not the live ledger|ليست الدفتر الحي)/i.test(text)) {
+      problems.push(`${label} must distinguish the encrypted payload of the live ledger from SQLite infrastructure`);
+    }
+    for (const pattern of falseLiveSqliteClaims) {
       if (pattern.test(doc[label])) {
-        problems.push(`${label} still claims JSON/AsyncStorage is the only storage engine (matched ${pattern})`);
+        problems.push(`${label} incorrectly claims SQLite is the live ledger (matched ${pattern})`);
       }
     }
   }

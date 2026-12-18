@@ -1,5 +1,15 @@
 # Changelog
 
+## [4.2.4] — 2026-12-19 · versionCode 26 · local checks passed, ready for preview, unpublished
+
+- نسخة محلية اجتازت الفحوص وأصبحت جاهزة للمعاينة، غير منشورة. يبقى الإصدار المنشور المعتمد `4.2.3` / `25` وروابط تنزيله كما هي.
+- تصحيح وصف التخزين: الدفتر الحي يمر عبر `store.tsx` ثم `storage.ts` إلى حمولة مشفّرة في `AsyncStorage`؛ أما `SQLite` فهي بنية تحتية للتهيئة والمخطط والهجرات ومغلف المفاتيح، وليست الدفتر الحي.
+- تصحيح بوابة المستخدم لتغلق عند تعذّر التهيئة أو الفحص، مع حالات خطأ ومهلة انتظار وإعادة محاولة واضحة، دون فتح واجهة غير محققة.
+- تجهيز التدقيق الساكن وفحص الترويسات وربطهما بالتحقق المحلي.
+- The user gate fails closed on initialization/probe errors and timeouts, with explicit error and retry states. Lint configuration and header checks are part of local validation.
+- Documentation now follows the live encrypted AsyncStorage payload route and scopes SQLite to infrastructure. Schema existence does not prove UI ledger migration or improved performance.
+- Local verification: 1,724 tests passed across 101 passing suites; 4 tests and 1 suite skipped, zero failures. Typecheck, lint, headers, i18n and docs gates passed.
+
 ## [4.2.3] — 2026-12-18 · versionCode 25
 
 - يُقاس الجزء المحجوب من كل نافذة بعد تقليص النظام لها، وتُمرّر التسمية والحقل معاً عند الانتقال بين الحقول.

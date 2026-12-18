@@ -144,7 +144,7 @@ describe('templates engine — encrypted per-space CRUD', () => {
     expect(await saveTemplate(input({ kind: 'transfer' as never }))).toBeNull();
     expect(await saveTemplate(input({ accountId: '' }))).toBeNull();
     expect(await saveTemplate(input({ name: 'x'.repeat(61) }))).toBeNull();
-    expect(await saveTemplate(input({ amountMinor: 10_000_000_000_000_001 }))).toBeNull();
+    expect(await saveTemplate(input({ amountMinor: Number.MAX_SAFE_INTEGER + 1 }))).toBeNull();
     await expect(listTemplates()).resolves.toEqual([]);
   });
 

@@ -14,6 +14,7 @@ import ForgotPinRecoveryScreen from './recovery/ForgotPinRecoveryScreen';
 import { applyRecoveredSpaceKeyAndPin, hasRecoveryKey } from '../security/recovery';
 import { getProfileScope } from '../lib/storage';
 import { notifyAppLocked, subscribePinChanged } from '../lib/lock-signal';
+import { probeUserGate, shouldKeepUserGateBootCover, type UserGateProbe } from '../lib/user-gate-probe';
 import {
   biometricFirst,
   checkBiometric,
@@ -84,7 +85,7 @@ const PAD_ROWS: readonly (readonly string[])[] = [
   ['', '0', BACKSPACE],
 ];
 
-/** أقصى انتظار لقراءة بوابة المستخدمين قبل الفتح الاحتياطي (فشل مفتوح) */
+/** Maximum gate read time before offering retry while keeping content covered. */
 const USER_GATE_TIMEOUT_MS = 2500;
 /** أقصى انتظار لقراءة قفل الجهاز (بصمة/رمز الشاشة) قبل تجاوز الطبقة الإضافية */
 const DEVICE_LOCK_TIMEOUT_MS = 2500;
@@ -267,9 +268,10 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   });
 
   /** هل انتهت قراءة شرط بوابة المستخدمين؟ (قبلها لا محتوى ولا قفل ولا بصمة) */
-  const [gateChecked, setGateChecked] = useState(false);
+  const [gateProbe, setGateProbe] = useState<UserGateProbe>({ status: 'pending' });
+  const gateChecked = gateProbe.status === 'resolved';
   /** هل البوابة مطلوبة الآن؟ (مستخدمان فأكثر + علم/لا جلسة) */
-  const [gateNeeded, setGateNeeded] = useState(false);
+  const gateNeeded = gateProbe.status === 'resolved' && gateProbe.required;
   /**
    * 🔒 هل ما زال قفل الجهاز مطلوباً قبل عرض أسماء المستخدمين؟
    * true = شاشة قفل الجهاز وحدها معروضة، ولا تُركّب `UserGate` إطلاقاً (فلا اسم يُكشف).
@@ -298,6 +300,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   /** عملية اختيار مستخدم جارية — نقرة واحدة فقط */
   const [gateBusy, setGateBusy] = useState(false);
   const gateBusyRef = useRef(false);
+  /** إعادة قراءة قرار البوابة دون تكرار تسجيل الإقلاع أو كشف المحتوى. */
+  const gateRetryRef = useRef<(() => void) | null>(null);
+  const gateReadGeneration = useRef(0);
   /** نسخة مرجعية من `gateNeeded` لمستمع AppState (لا يُعاد إنشاؤه عند كل تغيير) */
   const gateNeededRef = useRef(false);
 
@@ -439,27 +444,24 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     if (isSessionUnlocked()) trace('REMOUNT');
 
     let alive = true;
-    void (async () => {
-      // ٥) قراءة حالة الإقلاع: فتح مستمر بعد إعادة تشغيل JS، أو حلقة إقلاع
-      const boot = await registerBoot().catch(() => null);
-      if (!alive || !mountedRef.current) return;
-      // حلقة إقلاع مرصودة: يبقى التشغيل التلقائي موقوفاً حتى لو ظهرت بوابة المستخدمين
-      if (boot?.bootLoop) setManualOnly(true);
-
+    const checkGate = async (boot: Awaited<ReturnType<typeof registerBoot>> | null) => {
+      const generation = ++gateReadGeneration.current;
+      const current = () => alive && mountedRef.current && generation === gateReadGeneration.current;
+      setGateProbe({ status: 'pending' });
       // 👥 بوابة المستخدمين أولاً: مع مستخدمين اثنين فأكثر لا يُستأنف أي فتح سابق.
-      // المهلة ضمانة فشل مفتوح: تخزين معلّق لا يحوّل شاشة البداية إلى تعليق.
-      const needGate = await withTimeout(
-        isUserGateRequired().catch(() => false),
-        USER_GATE_TIMEOUT_MS,
-        false
-      );
-      if (!alive || !mountedRef.current) return;
+      const decision = await probeUserGate(isUserGateRequired, USER_GATE_TIMEOUT_MS);
+      if (!current()) return;
+      if (decision.status !== 'resolved') {
+        setGateProbe(decision);
+        return;
+      }
+      const needGate = decision.required;
 
       // 🔒 قراءة قفل الجهاز قبل أي قرار: الأسماء لا تُعرض على جهاز مقفول.
       // مهلة قصيرة كحال البوابة: تعليق استدعاء النظام لا يحوّل شاشة البداية إلى غطاء دائم
       // (فشل مفتوح = تظهر البوابة بلا طبقة إضافية، ولا يُحبس المستخدم أبداً).
       const deviceLock = await withTimeout(readDeviceLock(), DEVICE_LOCK_TIMEOUT_MS, null);
-      if (!alive || !mountedRef.current) return;
+      if (!current()) return;
       if (deviceLock) {
         labelRef.current = deviceLock.label;
         setLabel(deviceLock.label);
@@ -469,7 +471,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         setBioProbed(true);
       }
 
-      setGateChecked(true);
+      setGateProbe(decision);
       if (needGate) {
         // لا استئناف فتح ولا بصمة تلقائية قبل اختيار المستخدم
         trace('USER_GATE');
@@ -485,7 +487,6 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         } else {
           setDeviceGatePending(false);
         }
-        setGateNeeded(true);
         setLocked(true);
         setBootChecked(true);
         return;
@@ -501,7 +502,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
          * أما الفتح برمز PIN فلا يُستأنف أبداً: الإقلاع البارد يعيد شاشة القفل دائماً.
          */
         const active = await getActiveUser().catch(() => null);
-        if (!alive || !mountedRef.current) return;
+        if (!current()) return;
         if (appActiveRef.current && boot.ownerId && boot.ownerId === active?.id && shouldRestoreUnlockOnColdStart(boot)) {
           markSessionUnlocked(boot.ownerId);
           trace('UNLOCK_RESTORED');
@@ -518,10 +519,24 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         setLocked(true);
       }
       setBootChecked(true);
+    };
+    // Retrying only rechecks the gate; it never registers another boot or restores
+    // an old persisted unlock after logout. The newest read owns the decision.
+    gateRetryRef.current = () => { void checkGate(null); };
+    const initialGeneration = gateReadGeneration.current;
+    void (async () => {
+      const boot = await registerBoot().catch(() => null);
+      if (!alive || !mountedRef.current || initialGeneration !== gateReadGeneration.current) return;
+      if (boot?.bootLoop) setManualOnly(true);
+      await checkGate(boot);
     })();
 
     return () => {
       alive = false;
+      // Invalidate the latest request, including one started after this effect.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      gateReadGeneration.current++;
+      gateRetryRef.current = null;
       mountedRef.current = false;
       // خصوصية: عند تفكيك البوابة لا يبقى في الشجرة أي رقم مُدخل (الحالة تُفقد
       // مع المكوّن أصلاً، والمسح هنا تصريح بالنيّة لا أكثر — بلا أي خطر).
@@ -547,35 +562,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       // تسجيل الخروج يُغلق شاشة الاسترداد: مساحة أخرى = مفتاح طوارئ آخر
       setRecoveryOpen(false);
       setLocked(true);
-      setGateChecked(true);
-      // مع مستخدم واحد لا بوابة: يبقى القفل العادي فقط.
-      // ومع مستخدمين: يبقى الترتيب نفسه — قفل الجهاز قبل كشف الأسماء إن كان الجهاز مقفولاً.
-      // البوابة تُطلب فوراً، لكن الغطاء المعتم يبقى حتى تنتهي قراءة قفل الجهاز:
-      // لا اسم يُركَّب ولو للحظة قبل القرار.
-      void (async () => {
-        const needed = await isUserGateRequired().catch(() => false);
-        if (!mountedRef.current) return;
-        if (!needed) {
-          setGateNeeded(false);
-          setDeviceGatePending(false);
-          setDeviceGateChecking(false);
-          return;
-        }
-        setDeviceGateChecking(true);
-        const deviceLock = await withTimeout(readDeviceLock(), DEVICE_LOCK_TIMEOUT_MS, null);
-        if (!mountedRef.current) return;
-        if (deviceLock && bioReadyRef.current) {
-          // جلسة فتح سابقة أُنهيت للتو (تسجيل خروج): محاولة تلقائية واحدة مسموحة
-          autoTriggeredRef.current = false;
-          armAutoAttempt();
-          trace('DEVICE_GATE');
-          setDeviceGatePending(true);
-        } else {
-          setDeviceGatePending(false);
-        }
-        setDeviceGateChecking(false);
-        setGateNeeded(true);
-      })();
+      setGateProbe({ status: 'pending' });
+      gateRetryRef.current?.();
     });
     return () => {
       unsubscribe();
@@ -910,7 +898,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         await clearUserGate();
         const profileLocked = await getProfileLockEnabled(profileId);
         if (!mountedRef.current) return;
-        setGateNeeded(false);
+        setGateProbe({ status: 'resolved', required: false });
         if (!profileLocked) {
           // المساحة غير محمية: دخول مباشر بلا نافذة تحقق
           setLocked(false);
@@ -942,7 +930,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
           trace('USER_GATE_RETRY');
           clearUserSession();
           setLocked(true);
-          setGateNeeded(true);
+          setGateProbe({ status: 'resolved', required: true });
         }
         throw Error('profile-unavailable');
       } finally {
@@ -1159,7 +1147,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   const lockCardVisible = deviceGate || (enabled && locked && !showGate && !gateCounterCover);
   const showLock = !recoveryOpen && lockCardVisible;
   /** قبل معرفة شرط البوابة (أو أثناء قراءة قفل الجهاز): غطاء معتم قصير فلا يظهر محتوى أحد */
-  const showBootCover = !ready || !bootReady || !bootChecked || !gateChecked || gateCounterCover;
+  const showBootCover = !ready || !bootReady || !bootChecked || shouldKeepUserGateBootCover(gateProbe) || gateCounterCover;
   /** هل يغطي أي غطاء ملء الشاشة محتوى التطبيق الآن؟ (يُخفي شريط التراجع بلا تفكيكه) */
   const appCovered = showGate || showBootCover || lockCardVisible || recoveryOpen;
 
@@ -1310,6 +1298,17 @@ export function LockGate({ children }: { children: React.ReactNode }) {
           }}
         >
           <BrandLogo size={64} />
+          {gateProbe.status === 'unavailable' ? (
+            <View style={{ padding: 24, gap: 12, maxWidth: 440 }}>
+              <Text accessibilityRole="alert" style={[layout.textStyle, { color: theme.text, textAlign: 'center' }]}>
+                {t('lock.gateReadFailed')}
+              </Text>
+              <Btn label={t('lock.gateRetry')} onPress={() => {
+                setGateProbe({ status: 'pending' });
+                gateRetryRef.current?.();
+              }} />
+            </View>
+          ) : null}
         </View>
       ) : null}
 

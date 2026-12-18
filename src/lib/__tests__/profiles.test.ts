@@ -15,6 +15,12 @@ import {
   profileDataKey,
   PROFILES_KEY,
   ACTIVE_PROFILE_KEY,
+  createUser,
+  createSpace,
+  signInUser,
+  isUserGateRequired,
+  USERS_KEY,
+  USER_GATE_KEY,
 } from '../profiles';
 
 beforeEach(async () => {
@@ -156,5 +162,47 @@ describe('multi-profile isolation', () => {
     const raw = await AsyncStorage.getItem(PROFILES_KEY);
     expect(raw).toBeTruthy();
     expect(await AsyncStorage.getItem(ACTIVE_PROFILE_KEY)).toBeNull();
+  });
+});
+
+describe('user gate storage failures', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('does not turn a failed user-index read into a not-required decision', async () => {
+    await createUser('One');
+    await createUser('Two');
+    jest.spyOn(AsyncStorage, 'getItem').mockRejectedValue(new Error('storage unavailable'));
+
+    await expect(isUserGateRequired()).rejects.toThrow('storage unavailable');
+  });
+
+  it('does not turn a malformed user index into a not-required decision', async () => {
+    await AsyncStorage.setItem(USERS_KEY, '{broken');
+
+    await expect(isUserGateRequired()).rejects.toThrow();
+  });
+
+  it('rejects an empty string instead of treating it as an absent user index', async () => {
+    await AsyncStorage.setItem(USERS_KEY, '');
+    await expect(isUserGateRequired()).rejects.toThrow();
+  });
+
+  it('rejects duplicate identities in the strict user-gate index read', async () => {
+    const user = { id: 'u-duplicate', name: 'One', createdAt: '2026-12-19' };
+    await AsyncStorage.setItem(USERS_KEY, JSON.stringify([user, user]));
+    await expect(isUserGateRequired()).rejects.toThrow('users-index-invalid');
+  });
+
+  it('propagates a failed gate-flag read even when a user session exists', async () => {
+    const user = await createUser('One');
+    await createUser('Two');
+    await createSpace('Wallet', user.id);
+    await signInUser(user.id);
+    const original = AsyncStorage.getItem.bind(AsyncStorage);
+    jest.spyOn(AsyncStorage, 'getItem').mockImplementation(async key => {
+      if (key === USER_GATE_KEY) throw Error('gate flag unavailable');
+      return original(key);
+    });
+    await expect(isUserGateRequired()).rejects.toThrow('gate flag unavailable');
   });
 });

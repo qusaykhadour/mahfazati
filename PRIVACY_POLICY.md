@@ -1,8 +1,8 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Version:** 4.2.3 (`versionCode` 25)
-**تاريخ السريان · Effective date:** 2026-12-18
+**الإصدار المحلي · Local version:** 4.2.4 (`versionCode` 26) — اجتازت الفحوص المحلية وغير منشور / local checks passed, ready for preview, unpublished. الإصدار المنشور المعتمد / approved published release: 4.2.3 (`versionCode` 25).
+**تاريخ مراجعة التوضيح المحلي · Local clarification review:** 2026-12-19 (لا يعلن نشر إصدار جديد / no new release publication).
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
 > هذه الوثيقة هي النصّ الرسمي المعتمد لسياسة الخصوصية في صفحة Google Play. النسخة العربية والإنجليزية متطابقتان في المعنى، وأي تعارض يُحسم بالنصّ العربي.
@@ -36,7 +36,7 @@
 
 - **محلياً على جهازك فقط** — داخل مساحة التطبيق الخاصة والمعزولة عن بقية التطبيقات.
 - **مشفّرة بالكامل** بمعيار **AES-256** (وضع CTR مع مصادقة HMAC-SHA256) قبل الكتابة على القرص؛ لا تُكتب أي بيانات مالية بصيغة مقروءة أبداً.
-- **قاعدة البيانات في 3.5.0**: ملف `SQLite` واحد داخل **صندوق التطبيق الخاص (app sandbox)**، مبني على **`expo-sqlite` القياسي** بوضع `WAL` ومفاتيح أجنبية مفعّلة. التشفير **على مستوى الحقل (column-level)**: كل مبلغ واسم وملاحظة تُشفَّر وحدها `AES-256-CTR` مع `HMAC-SHA256` لكل حقل، وبصمة `row_mac` لكل صف تكتشف أي تلاعب.
+- **الدفتر الحي**: `store.tsx` → `storage.ts` يحفظ حمولة مشفّرة في `AsyncStorage` داخل صندوق التطبيق الخاص. أما `expo-sqlite` و`WAL` وتشفير الحقول فهي بنية تهيئة ومخطط وهجرات ونواة المغلف؛ ليست الدفتر الحي. وجود المخطط لا يعني انتقال سجلات الواجهة إلى SQLite.
 - **لا نستخدم SQLCipher إطلاقاً**، ولا نضيف أي مكتبة تشفير أو قاعدة بيانات أصلية جديدة: التشفير كله داخل التطبيق بمكتبات إكسبو المعتمدة.
 - **ما لا يتغيّر بهذا:** البيانات **لا تُرفع إلى أي مكان**، ولا مزامنة سحابية، ولا خادم يستقبل الملف. ملف القاعدة يبقى على جهازك، والمفاتيح (`…sqlite.enc` / `…sqlite.mac` / `…sqlite.keyid`) **لا تغادر `SecureStore`** ولا تُرسل إلينا.
 - **المفتاح محفوظ داخل Android Keystore** في الجهاز، ولا يخرج منه ولا يُرسَل إلينا.
@@ -178,12 +178,12 @@ profileId / profileName / exportedAt
 
 هذا الإصدار **لا يجمع أي بيانات جديدة**، ولا يضيف أي SDK، ولا يوسّع أي صلاحية على الجهاز، ولا نطاق شبكة جديداً:
 
-- **محرّك التخزين صار `SQLite` مشفّراً**: ملف واحد داخل صندوق التطبيق الخاص على **`expo-sqlite` القياسي**، بوضع `WAL` ومفاتيح أجنبية مفعّلة.
-- **التشفير على مستوى الحقل**: كل قيمة حسّاسة (مبلغ، اسم، ملاحظة) تُشفَّر وحدها `AES-256-CTR` مع `HMAC-SHA256`، وبصمة `row_mac` لكل صف.
+- **بنية SQLite المضافة**: تهيئة ومخطط ومستودعات وهجرات على **`expo-sqlite` القياسي** بوضع `WAL`، دون تحويل مسار دفتر الواجهة.
+- **عقد مستودعات SQLite**: تتضمن تشفير الحقول `AES-256-CTR` مع `HMAC-SHA256` وبصمة `row_mac` لكل صف. هذا وصف للبنية، بينما حمولة الدفتر الحي المشفّرة تبقى في AsyncStorage.
 - **لا SQLCipher ولا مكتبات أصلية جديدة**: لا شيء يضاف إلى الحزمة، وتبقى الحزمة على `arm64-v8a` ومتوافقة مع صفحات الذاكرة 16 كيلوبايت.
 - **المفاتيح في `SecureStore`**: `mahfazati.profile.<spaceId>.sqlite.enc.v1` و`.mac.v1` و`.keyid.v1` — لا تُكتب داخل قاعدة البيانات ولا في أي ملف، ولا تغادر الجهاز.
-- **الترحيل غير مدمّر**: JSON القديم يبقى **للقراءة فقط** في 3.5.0، والتحقق يتم بـ`BigInt` على الأرصدة وعدد الصفوف، وأي فشل أو انقطاع يعيدك إلى المخزون القديم سليماً.
-- **مقايضة معلنة**: عمود `amount_sort_minor` يحمل قيمة رقمية قابلة للفرز، محمية بـ`row_mac` (تعديلها يُكتشف ويُرفض)، لأنه يجعل التقارير ممكنة بلا فكّ كل الصفوف.
+- **نواة الترحيل**: تتضمن التحقق بـ`BigInt` من الأرصدة وعدد الصفوف دون حذف المصدر. الواجهة ما زالت تقرأ وتكتب الحمولة المشفّرة في AsyncStorage؛ لا ادعاء بترحيل تلقائي للدفتر.
+- **مقايضة معلنة**: عمود `amount_sort_minor` يحمل قيمة رقمية قابلة للفرز، محمية بـ`row_mac` (تعديلها يُكتشف ويُرفض)، ضمن عقد مستودعات SQLite فقط؛ لا يثبت ذلك أداء تقارير الواجهة الحالية.
 - **الشبكة كما هي حرفياً**: نطاقان اختياريان فقط — `sp-today.com` لقراءة صفحة أسعار عامة بطلب `GET` بلا كوكي ولا معرّف ولا بيانات مستخدم، و`api.github.com` لفحص تحديث اختياري **يمكن تعطيله من الإعدادات** ولا ينزّل أو يثبّت أي `APK`. ما عدا ذلك محلي بالكامل.
 - **المسح الشامل صار متحقَّقاً**: يعدّ كل مفاتيح التطبيق، يحذفها، ثم يعيد القراءة **ويتأكد أن شيئاً لم يبقَ**، وإن بقي مفتاح يُبلَّغ عن الفشل بدل إعلان نجاح كاذب.
 - الإصدار المعلن في `app.json` و`package.json`: **3.5.0**، و`versionCode` **8**.
@@ -344,7 +344,7 @@ The app does not collect or transmit off your device — directly or on your beh
 
 - **Locally on your device only**, inside the app's private, sandboxed storage.
 - **Fully encrypted** with **AES-256** (CTR mode with HMAC-SHA256 authentication) before anything is written to disk; financial data is never stored in readable form.
-- **The database in 3.5.0**: a single `SQLite` file inside the **private app sandbox**, built on **standard `expo-sqlite`** with `WAL` journaling and foreign keys enabled. Encryption is **column-level**: every amount, name and note is sealed on its own with `AES-256-CTR` + `HMAC-SHA256`, and a per-row `row_mac` detects tampering.
+- **Live ledger**: `store.tsx` → `storage.ts` persists an encrypted payload in `AsyncStorage` inside the private app sandbox. Standard `expo-sqlite`, `WAL` and column-level encryption belong to initialization/schema, migrations and key-envelope infrastructure; SQLite is not the live ledger. Schema existence does not establish migration of UI records.
 - **SQLCipher is not used at all**, and no new native database or crypto library is added: all encryption happens inside the app with Expo's own modules.
 - **What does not change:** nothing is uploaded anywhere, there is no cloud sync, and no server ever receives the file. The database file stays on your device, and its keys (`…sqlite.enc` / `…sqlite.mac` / `…sqlite.keyid`) **never leave `SecureStore`** and are never sent to us.
 - **The key is held in the device's Android Keystore**, never exported and never sent to us.
@@ -484,12 +484,12 @@ This release **collects no new data**, adds no SDK and widens no permission:
 
 This release **collects no new data**, adds no SDK, widens no permission and adds no network scope:
 
-- **The storage engine is now encrypted `SQLite`**: one file inside the private app sandbox, on **standard `expo-sqlite`**, with `WAL` journaling and foreign keys enabled.
-- **Column-level encryption**: every sensitive value (amount, name, note) is sealed on its own with `AES-256-CTR` + `HMAC-SHA256`, plus a per-row `row_mac`.
+- **SQLite infrastructure was added**: initialization, schema, repositories and migrations on **standard `expo-sqlite`**, with `WAL` journaling. This did not switch the UI-ledger persistence route.
+- **SQLite repository contract**: field-level `AES-256-CTR` + `HMAC-SHA256` and a per-row `row_mac`. These describe the infrastructure; the live ledger remains an encrypted AsyncStorage payload.
 - **No SQLCipher and no new native libraries**: nothing is added to the bundle, which stays on `arm64-v8a` and compatible with 16 KB memory pages.
 - **Keys live in `SecureStore`**: `mahfazati.profile.<spaceId>.sqlite.enc.v1`, `.mac.v1` and `.keyid.v1` — never written into the database or any file, and never leaving the device.
-- **Non-destructive migration**: the old JSON stays **read-only** in 3.5.0, balances and row counts are verified with `BigInt`, and any failure or interruption returns you to the intact legacy store.
-- **A disclosed trade-off**: `amount_sort_minor` holds a sortable numeric value protected by `row_mac` (edits are detected and rejected), which is what keeps reports fast without decrypting every row.
+- **Migration core**: verifies balances and row counts with `BigInt` while retaining the source. The UI continues to read and write its encrypted AsyncStorage payload; no automatic ledger migration is claimed.
+- **A disclosed trade-off**: `amount_sort_minor` holds a sortable numeric value protected by `row_mac` (edits are detected and rejected), as a SQLite repository contract only; it does not establish performance of the current UI reports.
 - **Networking is unchanged, literally**: exactly two optional scopes — `sp-today.com` for a public rate page via a `GET` with no cookie, no identifier and no user data, and `api.github.com` for an optional update check that **can be disabled in Settings** and never downloads or installs an APK. Everything else is local-only.
 - **The full wipe is now verified**: it enumerates every app key, deletes them, re-reads the list and **asserts nothing remains** — a surviving key reports a failure instead of a false "erased" screen.
 - Declared version in `app.json` and `package.json`: **3.5.0**, `versionCode` **8**.
@@ -634,7 +634,7 @@ This is a **systemic-fixes release**: no new permission, no new network scope, n
 | Data collected: financial info, photos, personal info, location, contacts… | **None** · لا شيء |
 | Data shared with third parties | **None** · لا شيء |
 | Advertising or tracking | **None** · لا شيء |
-| Security practices | AES-256 local encryption · encrypted `SQLite` on standard `expo-sqlite` (`WAL`, column-level AES-256-CTR + HMAC-SHA256 and a per-row MAC, **no SQLCipher**) · Android Keystore · PIN stored as PBKDF2 hash only (100,000 rounds) · `.mfz` key from a separate passphrase (PBKDF2, 150,000 iterations) · `allowBackup=false` · screenshot blocking · no cloud sync |
+| Security practices | Live ledger: encrypted AsyncStorage payload via `store.tsx` → `storage.ts` (AES-256-CTR + HMAC-SHA256). SQLite initialization/schema, migrations and envelope core use `expo-sqlite`/`WAL`; repository field/row protection is infrastructure, **not the live ledger**, **no SQLCipher** · Android Keystore · PIN hash only (100,000 rounds) · `.mfz` passphrase key (PBKDF2, 150,000 iterations) · `allowBackup=false` · screenshot blocking · no cloud sync |
 
 ### Data types the app touches on-device (never collected) · أنواع البيانات التي يلمسها التطبيق محلياً (ولا يجمعها)
 
@@ -642,7 +642,8 @@ This is a **systemic-fixes release**: no new permission, no new network scope, n
 |---|---|---|
 | Accounts, transactions, debts, budgets, savings | Encrypted private app storage (AES-256 + HMAC) · تخزين التطبيق الخاص المشفّر | **No** · لا |
 | Receipt images | Encrypted private app storage · تخزين التطبيق الخاص المشفّر | **No** · لا |
-| Encrypted `SQLite` database file (3.5.0) | Private app sandbox, `WAL` mode · صندوق التطبيق الخاص | **No** · لا |
+| Live ledger encrypted payload | AsyncStorage in the private app sandbox · حمولة الدفتر المشفّرة في تخزين التطبيق الخاص | **No** · لا |
+| SQLite infrastructure: schema/migrations/envelope | Private app sandbox, `WAL`; not the live ledger · بنية SQLite وليست الدفتر الحي | **No** · لا |
 | Unlock PIN | PBKDF2 hash only, in Keystore-backed SecureStore · تجزئة فقط في SecureStore | **No** · لا |
 | `.mfz` backups | The `Mahfazati` folder / wherever you save or share them · مجلد «محفظتي» أو حيث تحفظها | Only where **you** put it · حيث تضعها أنت فقط |
 | Exported PDFs | `Mahfazati` folder / share target · مجلد «محفظتي» أو وجهة المشاركة | Only where **you** send it · حيث ترسلها أنت فقط |
