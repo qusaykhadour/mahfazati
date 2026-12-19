@@ -13,6 +13,8 @@
 **الحبر واليشم · Ink & Jade**
 Offline-first personal finance for Android · Local AES-256 encryption
 
+### [الموقع الرسمي والمعاينة الكاملة · Official Website](https://github.io)
+
 **[جرّب محفظتي الآن](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar) · [Try the live demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en)**
 
 تجوّل في محفظة تجريبية قبل التنزيل. لا تحتاج إلى تسجيل أو بيانات مالية حقيقية.
