@@ -985,6 +985,18 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       // يمسح الأرقام المُدخلة فوراً — يحدث هذا قبل قرار القفل، وفي كل الحالات،
       // فلا يبقى رمز جزئي في الذاكرة أثناء غياب المستخدم.
       if (state !== 'active') setPin('');
+      if (state === 'active') {
+        // إعادة فحص توفر البصمة عند العودة للواجهة (Redmi Pad 2 / أجهزة بصمة ضعيفة)
+        void checkBiometric().then((status) => {
+          if (mountedRef.current) {
+            setBioAvailable(status.available);
+            setBioEnrolled(status.enrolled);
+            setBioProbed(true);
+            labelRef.current = status.label;
+            setLabel(status.label);
+          }
+        });
+      }
       const decision = decideAppStateEvent({
         state,
         now: Date.now(),
@@ -1111,7 +1123,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     if (gateNeeded) return;
     if (!locked) return;
     // الرمز أولاً: متى كان هناك رمز (أو لم تُقرأ حالته بعد) لا نافذة بصمة تلقائية
-    if (pinSet !== true || !lockAvailability.biometricOffered || !bioReady || checking || failedOnce) return;
+    if (pinSet !== true || !lockAvailability.biometricOffered || !bioReady || checking) return;
     if (manualOnly || stormTripped) {
       // حالة طوارئ: الزر اليدوي فقط، بلا أي نافذة بصمة تلقائية
       return;
@@ -1475,7 +1487,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                 style={{ alignSelf: 'stretch' }}
               />
 
-              {lockAvailability.biometricOffered && !failedOnce ? (
+              {lockAvailability.biometricOffered ? (
                     <Btn label={t('lock.pinUseBiometric', { label })}
                   icon="fingerprint"
                   variant="soft"

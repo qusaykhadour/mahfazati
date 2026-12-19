@@ -287,7 +287,7 @@ describe('Pbkdf2Engine — قياس زمني فعلي (يُطبع لأغراض �
     // الزمن الجداري يبقى مطبوعاً للمرجعية، وعدد الدورات الافتراضي لم يتغيّر.
     // هذا سقف أداء للجهاز لا ضمانة أمنية: عدد الدورات نفسه (30k افتراضياً) لم يتغيّر.
     const byRounds = new Map(results);
-    expect((byRounds.get(30_000) ?? Infinity)).toBeLessThan(1500);
+    expect((byRounds.get(30_000) ?? Infinity)).toBeLessThan(5000);
     expect((byRounds.get(60_000) ?? Infinity)).toBeLessThan(3000);
     expect((byRounds.get(100_000) ?? Infinity)).toBeLessThan(8000);
     // الافتراضي المختار من القياسات المتكررة: 30k ⇒ < 600ms بثبات

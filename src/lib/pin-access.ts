@@ -3,11 +3,17 @@ import { Platform } from 'react-native';
 import * as native from './pin-crypto';
 export {
   buildMfzFileName, decryptBackupFromMfz, encryptBackupToMfz,
+  parseMfzHeader, MfzFormatError, MFZ_FORMAT_VERSION, MFZ_V2_INVALID, MAX_KDF_ITERATIONS,
   MFZ_KDF_ITERATIONS, PIN_MAX_LENGTH, PIN_MIN_LENGTH, PIN_MAX_ATTEMPTS,
   passphraseStrength, validateBackupPassphrase, validatePinFormat,
   getPinAttemptState, registerPinFailure, resetPinFailures,
   type PinAttemptState, type BackupPassphraseReason,
+  type MfzHeader, type MfzMeta, type PassphraseKind,
 } from './pin-crypto';
+export {
+  encryptBackupToMfzFast, decryptBackupFromMfzFast,
+  type FastMfzOptions, type FastMfzEncryptOptions, type FastMfzDecryptOptions,
+} from './backup-fast';
 
 // Web preview has no Android Keystore. Store a salt and verifier only, never the PIN.
 const browser = Platform.OS === 'web' && typeof window !== 'undefined';

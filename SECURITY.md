@@ -1,7 +1,7 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Local version · الإصدار المحلي:** 4.2.4 (`versionCode` 26) — local checks passed / اجتازت الفحوص المحلية، جاهزة للمعاينة وغير منشورة. Published approved release / الإصدار المنشور المعتمد: 4.2.3 (`versionCode` 25).
+**Local version · الإصدار المحلي:** 4.3.0 (`versionCode` 27) — local checks passed / اجتازت الفحوص المحلية، جاهزة للمعاينة وغير منشورة. Published approved release / الإصدار المنشور المعتمد: 4.2.3 (`versionCode` 25).
 **Contact · التواصل:** qusay.khadoor@gmail.com
 **Last updated · آخر تحديث:** 2026-12-19
 
@@ -25,7 +25,7 @@ Mahfazati is a **local-first** app. There is no backend, no user account, and no
 | **Least privilege** | Runtime permissions are limited to biometrics and notifications. Camera, microphone, external storage and overlay-window permissions are **removed at build time** via `blockedPermissions` (`tools:node="remove"`). `MANAGE_EXTERNAL_STORAGE` is not requested at all. |
 | **Narrow storage access** | The only writable folder outside the sandbox is the user-chosen `Mahfazati` folder, granted once through **Android's StorageAccessFramework (SAF)** and accessed through `content://` URIs. No broad storage permission exists. |
 | **App-door lock** | Optional dual lock with a six-digit PIN for new setup (existing 4–6 digit PINs remain valid) stored **only as a PBKDF2-HMAC-SHA256 hash** (100,000 rounds, random 16-byte salt) in Keystore-backed `SecureStore`, plus optional biometric unlock, with a **SecureStore attempt counter and an escalating lockout** (5 failures → 30 s → 2 min → 10 min). |
-| **Portable encrypted backups** | `.mfz` files: AES-256-CTR + HMAC-SHA256 under a key derived from a **backup passphrase separate from the app PIN** (PBKDF2, 150,000 iterations in new files), with a self-describing `formatVersion: 2` header. |
+| **Portable encrypted backups** | `.mfz` files: AES-256-CTR + HMAC-SHA256. Since `v4.3.0` the default key is derived from the **app PIN after a real `verifyPin` check** (PBKDF2-HMAC-SHA256, 150,000 iterations in new files), with an explicit option to use an independent backup passphrase instead; self-describing `formatVersion: 2` header. |
 | **Exactly two optional HTTPS scopes** | Offline by design, and nothing else ever opens a socket. **Scope 1:** `GET https://sp-today.com/` — the public exchange-rate page, sent with a fixed `User-Agent` and `Accept` header only, **no credentials, no cookies, no identifiers, no user data**; the response is capped at 2 MB and must declare an HTML content type. **Scope 2:** `GET https://api.github.com/repos/qusaykhadour/mahfazati/releases` — the optional update check, same header discipline (no token, no account), and it **can be disabled in Settings**, after which no request is made at all. Everything else the app does is local-only. Precise wording in section 12. |
 | **Launcher shortcuts (since 3.6.0)** | Four Android App Shortcuts exist (expense · income · transfer · search). Each one is **only a deep link** into an in-app route: **no amount, no note and no save command in the link**, **no permission requested**, no background work, no new network scope. `LockGate` still gates every destination, and the pending route is kept **in RAM only** (never `AsyncStorage`, never `SecureStore`) and consumed **once**. Precise wording in section 14. |
 
@@ -113,19 +113,18 @@ Why the header is not secret: it is exactly what makes the file restorable **aft
 - A restore takes a **safety backup of the current database first**, then replaces it — a wrong or stale file can be rolled back.
 - Restored files never bypass the app's encryption: the plaintext database is re-sealed with the device Keystore key immediately.
 
-### 2.4 Backup passphrase, separate from the app PIN · عبارة مرور النسخ منفصلة عن رمز التطبيق
+### 2.4 Backup PIN / passphrase policy · سياسة رمز النسخ وعبارة المرور
 
-Since `3.4.0` the `.mfz` key derives from a **backup passphrase**, not from the app PIN:
+Since `v4.3.0` the `.mfz` backup defaults to the **app PIN** when a PIN is set; the backup screen verifies it with `verifyPin` before encrypting. An independent backup passphrase remains available as an explicit option.
 
 | Rule | Detail |
 |---|---|
-| Minimum | **At least 8 characters**, letters **and** digits; symbols are recommended |
+| Default (with an app PIN set) | The `.mfz` key derives from the app PIN after a real `verifyPin` check; changing the lock PIN later does not re-encrypt old `.mfz` files — keep the old PIN to open them or export a new backup |
+| Independent passphrase option | **At least 8 characters**, letters **and** digits; symbols are recommended; can be chosen instead of the app PIN at export |
 | Why | A 4–6 digit PIN has at most 10⁶ values and is guessable offline against a stolen `.mfz`. A passphrase with letters and digits raises the search space by orders of magnitude |
-| Using the app PIN instead | **Explicit opt-in only.** The backup screen shows a warning that a short numeric PIN is offline-guessable, and the choice requires a second confirmation |
-| Storage | The passphrase is never stored, never logged, never transmitted; only the derived key exists while the operation runs |
+| Honest limit | The numeric PIN is convenient, not strong against an offline attacker; a strong independent passphrase, strong screen lock and safe file custody are recommended |
+| Storage | The PIN/passphrase is never stored, never logged, never transmitted; only the derived key exists while the operation runs |
 | Recovery | Still none — no server, no escrow, no "forgot passphrase" path |
-
-The warning is not decorative: it is what keeps the convenient path available without pretending it is as strong as the safe one.
 
 ---
 
@@ -189,7 +188,7 @@ The warning is not decorative: it is what keeps the convenient path available wi
 
 | Version | Supported |
 |---|---|
-| 4.2.x | 4.2.3 is the approved published release. Local 4.2.4 / build 26 is locally verified, ready for preview and not published. V1/V2/V3 signing and package verification remain required. |
+| 4.3.x | 4.2.3 is the approved published release. Local 4.3.0 / build 27 is locally verified, ready for preview and not published. V1/V2/V3 signing and package verification remain required. |
 | 4.1.x | Previous release line. Upgrade to 4.2.2. |
 | 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
 | 3.8.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
@@ -258,7 +257,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Fail-closed writes: no plaintext fallback path exists in the codebase.
 - The PIN is stored **only** as PBKDF2-HMAC-SHA256 (**100,000 rounds**) with a random per-record salt; verification is constant-time; **5 failures trigger an escalating lockout** (30 s → 2 min → 10 min) whose counter lives in SecureStore; a legacy 4,000-round record is upgraded transparently; a failed SecureStore write degrades to "no PIN set" instead of crashing or corrupting data.
 - `.mfz` import validates the whole header before touching the ciphertext, caps the declared iteration count (1,000,000) and reports the same error for a wrong passphrase and a tampered file. **New files use 150,000 iterations** (`formatVersion: 2`); 12,000-iteration files from 3.2.x / 3.3.0 restore unchanged.
-- The backup passphrase is **separate from the app PIN** (≥ 8 characters, letters + digits, symbols recommended); deriving a backup key from the app PIN is an explicit opt-in behind a warning.
+- Since `v4.3.0` the `.mfz` backup defaults to the **app PIN** (verified with `verifyPin` before encryption); an independent passphrase (≥ 8 characters, letters + digits, symbols recommended) remains an explicit option.
 - A plaintext PDF/CSV export in hidden-amounts mode requires **PIN or biometric proof** before it is produced, and the amounts stay masked throughout the confirmation.
 - Exchange-rate reads are bounded: **2 MB response cap**, `Content-Type` check, **anomalous-jump rejection**, and a fallback to the **last valid price** — a bad response can never empty the rate history.
 - The optional update check reads only the public GitHub Releases API, can be disabled in Settings, and **never downloads or installs an APK** — it opens the official release page in the browser.
@@ -291,7 +290,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - **إضافات 3.8.0 (كلها محلية وصفر صلاحيات جديدة)**: (١) **مغلّف مفاتيح اختياري صريح** (تفعّل دعم `keyEnvelopeV1` في الإصدار ٤.٢.٠ دون ترحيل تلقائي) يلفّ مفاتيح قاعدة `SQLite` بمفتاح مشتق من الرمز + مفتاح جهاز في `SecureStore` عبر `HKDF`، والتغليف `AES-256-CTR` + `HMAC-SHA256` — والمفاتيح الأصلية لا تُستبدل أبداً فيبقى التراجع ممكناً، ولا اعتماد على البصمة في أي مسار. (٢) **قواعد استخراج بيانات** (`plugins/withDataExtractionRules.js`) تستثني صراحةً كل نطاقات التطبيق من النسخ السحابي ومن النقل بالكابل على أندرويد 12 فأحدث — صفر بيانات تُنسخ أو تُنقل، و`allowBackup=false` يبقى الحاجز الأول. (٣) **كاتب نسخ ذرّي عبر `SAF`** لا يستبدل نسخة قديمة إلا بعد كتابة جديدة والتحقق منها (ترويسة + `HMAC`)، ومفتاح النسخة يُقرأ من خزانة الجلسة ويربط بحقبة الفتح ويُمحى فوراً عند القفل. (٤) **تذكير نسخ حتمي محلي** بتراجع ٣ ← ٧ ← ١٤ يوماً لا يظهر إذا كان المجلد غير قابل للكتابة. (٥) **كاش جلسة ذاكري** يُفرغ مزامنةً عند القفل والخلفية وتبديل المساحة — لا سرّ مفكوك التشفير يبقى بعد القفل. (٦) **منسّق أسعار متعدد المصادر** بإجماع وسيط وحساب `BigInt` فقط، وحارس إعادة تقييم **لا يطبق شيئاً تلقائياً** — التأكيد صريح منك. (٧) **مساعد إحصائي محلي 100%** بلا إنترنت ولا رفع ولا خدمة خارجية، حتمي بايت-بايت مع دليل `txIds` لكل نتيجة. التفاصيل في القسم ١٠.٨.
 - **إصدار 3.9.0 (`versionCode` 15) — مفتاح الاسترداد الطوارئ يعمل، بلا أي صلاحية أو شبكة جديدة**: المفتاح المطبوع **٤٠ محرفاً** `Base32 Crockford` في **٨ مجموعات × ٥** (٤ بيانات + ١ تدقيق `mod-37` مربوط برقم المجموعة)، مع تطبيع تلقائي للأرقام العربية-الهندية والفارسية ومحارف الاتجاه، ورفض `U` دائماً برقم المجموعة. الفتحة تُختم `MFZREC01` بـ`PBKDF2-HMAC-SHA256` (‏**100,000 دورة**) ← `HKDF-SHA256` ← `AES-256-CTR` + `HMAC-SHA256`، والـ`keyId` مشتق **قبل** `MAC`، والفتحة **مستقلة عن `K_dev`** فتعمل على جهاز بديل. التخزين **ذرّي** في `SecureStore` ولا يمرّ عبر قاعدة البيانات المشفّرة، والتوليد والتدوير والإبطال خلف **بوابة `PIN` فقط** بلا بصمة، والتدوير يميت الورق القديم فوراً. لا كاميرا ولا `QR` (مؤجَّل إلى `v4.0`). الملفات المجمّدة الثلاثة **لم تُمسّ**. التفاصيل في القسم ١٠.١٠.
 - **إصدار 3.8.1 (`versionCode` 14) — ضبط وإثبات بلا أي تغيير أمني**: صفر تغيير في أي مسار تشفير أو صلاحية أو صيغة تخزين. ما تغيّر هو ما يراه المستخدم ويلامسه: بطاقة الرصيد في **الوضع الفاتح وحده** بهوية الذهب الطارئ (تدرّج `#EBF3EF ← #E3ECE6 ← #F7F1E1` وإطار `#C9A449` وتباين **AAA** حسب WCAG) مع بقاء اللوحة الداكنة `Royal Emerald` مطابقة تماماً، وإصلاحات اللوحي على `1280×800`، و**48dp** حداً أدنى لأهداف اللمس في `Chip` و`Segmented`. وأُضيفت المواصفة المجمّدة **`docs/09-recovery-key.md`** (مفتاح الاسترداد الطوارئ، الهدف `3.9.0`) — **توثيق فقط بلا كود**: ‏160 بت تُطبع بـ`Base32 Crockford` في ٨ مجموعات × ٥ أحرف مع رقم تحقّق mod-37 وتطبيع تلقائي للأرقام العربية-الهندية عند الإدخال، ولفّ **نفس `KeyRing` (‏64 بايت)** في **فتحة استرداد مستقلة** عبر `PBKDF2-HMAC-SHA256` (‏100,000 دورة) + `HKDF-SHA256` **غير مربوطة بـ`K_dev`**. الملفات المجمّدة (`src/lib/crypt.ts` و`src/lib/pin-crypto.ts` و`src/db/sqlite-crypto.ts`) **لم تُمسّ**. حدّها الصادق: المفتاح المطبوع **سرّ مادي على الورق** — من يقرأه يستطيع محاولة الفك، فتبقى حماية الورقة وحدها هي الحماية. التفاصيل في القسم ١٠.٩. **أما جولة التحقّق السحابي فلم تكتمل** (انظر البند الإنجليزي أدناه): لم تُفحص إلا شخصيات عربية على المحاكيات وتقرير واحد كامل، والحزمة المفحوصة كانت `3.8.0` لا هذا الإصدار — فلا يُفهم من هذا السطر أي ادّعاء بتغطية كاملة.
-- **نسخ `.mfz`**: حاوية JSON **نصية الترويسة**، باطنها مشفّر AES-256-CTR + HMAC-SHA256 بمفتاح مشتق من **عبارة مرور للنسخ منفصلة عن رمز التطبيق** (`PBKDF2-HMAC-SHA256`، **150,000 دورة** في الملفات الجديدة، `formatVersion: 2` و`kdfIterations` داخل الترويسة)، والملح والـ IV وعدد الدورات داخل الملف حتى يُفكّ على أي هاتف وبعد تغيير رمزك؛ وملفات 3.2.x / 3.3.0 بـ12000 دورة تُفتح كما هي. **الحدّ الصادق**: رمز أو عبارة مرور قصيرة قابلة للتخمين بلا إنترنت لمن يسرق الملف — لا خادم ولا استعادة مفاتيح ولا استرجاع من المطوّر، والحماية الحقيقية عبارة مرور قوية (٨ أحرف على الأقل، حروف وأرقام) وقفل شاشة قوي وملف محفوظ في مكان خاص.
+- **نسخ `.mfz`**: حاوية JSON **نصية الترويسة**، باطنها مشفّر AES-256-CTR + HMAC-SHA256. **ابتداءً من `v4.3.0` يكون الافتراضي هو رمز التطبيق (`PIN`)** بعد تحقق `verifyPin` الحقيقي قبل التشفير، مع بقاء **عبارة مرور مستقلة خياراً صريحاً**؛ المفتاح مشتق عبر `PBKDF2-HMAC-SHA256`، **150,000 دورة** في الملفات الجديدة، `formatVersion: 2` و`kdfIterations` داخل الترويسة، والملح والـ IV وعدد الدورات داخل الملف حتى يُفكّ على أي هاتف برمزه؛ **تغيير رمز القفل لاحقاً لا يعيد تشفير نسخ `.mfz` القديمة** — احتفظ بالرمز السابق لفتحها أو أنشئ نسخة جديدة. ملفات 3.2.x / 3.3.0 بـ12000 دورة تُفتح كما هي. **الحدّ الصادق**: رمز أو عبارة مرور قصيرة قابلة للتخمين بلا إنترنت لمن يسرق الملف — لا خادم ولا استعادة مفاتيح ولا استرجاع من المطوّر، والحماية الحقيقية عبارة مرور قوية (٨ أحرف على الأقل، حروف وأرقام) وقفل شاشة قوي وملف محفوظ في مكان خاص.
 - **مجلد «محفظتي»**: يُمنح مرة واحدة عبر **SAF**، ويُحفظ معرّف الشجرة وحده. **لا وجود لـ`MANAGE_EXTERNAL_STORAGE`**، وصلاحيتا التخزين القديمتان محجوبتان وقت البناء، والـ SAF لا يحتاج أي صلاحية في المانيفست. قاعدة البيانات تبقى مشفّرة في تخزين التطبيق الخاص ولا تُكتب في المجلد.
 - **بطاقة الاسترجاع**: نسخة ثانية مشفّرة من قاعدة البيانات، مفتاحها مشتق داخل التطبيق من بذرة محلية (لا من الـ Keystore) لإنقاذ البيانات إذا ضاع مفتاح الـ Keystore على أجهزة شاومي. تفاصيلها وحدود حمايتها في القسم ٣ — هي تحمي من ضياع المفتاح لا من اختراق الجهاز.
 - **تصدير PDF**: يُولَّد محلياً بـ`expo-print`؛ ولو كان وضع إخفاء المبالغ مفعّلاً فلا يُصدر التطبيق أرقاماً حقيقية في PDF أو CSV بلا **إثبات بالرمز أو البصمة** أولاً، والمبالغ تبقى مخفية في شاشة التأكيد والمعاينة؛ وإن رفضت أو فشل التحقق فلا يُصدَّر شيء ولا يُكتب ملف مؤقت. النسخة المؤقتة تُحذف فوراً بعد المشاركة، والتصدير محدود بـ٣٠٠ حركة. ملف الـ PDF **غير مشفّر**: من يملكه يقرأ كل الأرقام. كل الحارس وطبقة الخصوصية يعملان **على الجهاز فقط**.
@@ -306,7 +305,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (local 4.2.4 / محلي قيد التحقق)
+## 10. Security standard · معيار الأمان (local 4.3.0 / محلي قيد التحقق)
 
 ### 10.17 v4.2.2 · Release APK signing and package verification
 
@@ -349,8 +348,8 @@ The following descriptions are version-specific. The figures are asserted by `np
 
 ### 10.2 Backup passphrase policy · سياسة عبارة مرور النسخ
 
-- The `.mfz` key derives from a **backup passphrase** separate from the app PIN: **at least 8 characters, letters and digits, symbols recommended**.
-- Reusing the app PIN is an **explicit opt-in behind a warning** — a 4–6 digit PIN is offline-guessable by whoever holds the file.
+- Since `v4.3.0` the `.mfz` backup defaults to the **app PIN** after a real `verifyPin` check; an **independent backup passphrase** (at least 8 characters, letters and digits, symbols recommended) remains an explicit option.
+- A 4–6 digit PIN is offline-guessable by whoever holds the file; a strong independent passphrase is recommended. Changing the PIN does not re-encrypt old `.mfz` files — keep the old PIN to open them or create a new backup.
 - No server, no key escrow, no recovery: losing the passphrase loses the file.
 
 ### 10.3 Attempt counter and escalating lockout · العدّاد والقفل التصاعدي
@@ -460,7 +459,7 @@ The following descriptions are version-specific. The figures are asserted by `np
 
 ## 11. SQLite infrastructure and the live ledger · بنية SQLite والدفتر الحي
 
-**الحالة المحلية في 4.2.4:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
+**الحالة المحلية في 4.3.0:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
 
 الأقسام 11.1–11.6 التالية تصف عقود **نواة SQLite** عند استدعائها، وخطة ترحيلها؛ ولا تصف محرك الحفظ الحالي للواجهة. The UI ledger still uses the encrypted AsyncStorage payload; the following column/row and migration details apply to SQLite infrastructure only.
 

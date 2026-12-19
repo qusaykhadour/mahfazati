@@ -55,7 +55,7 @@
       <path d="M-4.5,0.5 L-1,4 L5,-4"/>
     </g>
     <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#F0F5F9" textLength="141" lengthAdjust="spacingAndGlyphs">1,724 Passing Tests</text>
-    <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10.5" fill="#ADBDCC">CI Verified · v4.2.4</text>
+    <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10.5" fill="#ADBDCC">CI Verified · v4.3.0</text>
     <path d="M20,72 H191" stroke="#80D6C6" stroke-opacity="0.12"/>
     <text x="20" y="92" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="10.5" fill="#ADBDCC">١٠١ مجموعة اختبار على كل دفعة</text>
   </g>

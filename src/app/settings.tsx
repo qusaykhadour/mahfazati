@@ -49,15 +49,17 @@ import { requestConfirm } from '../lib/confirm-queue';
 import { preservePrivacySettings } from '../lib/privacy-settings';
 import {
   buildMfzFileName,
-  decryptBackupFromMfz,
-  encryptBackupToMfz,
+  decryptBackupFromMfzFast,
+  encryptBackupToMfzFast,
   hasPinSet,
   MFZ_KDF_ITERATIONS,
+  parseMfzHeader,
   PIN_MAX_LENGTH,
   PIN_MIN_LENGTH,
   passphraseStrength,
   validateBackupPassphrase,
   validatePinFormat,
+  verifyPin,
   type BackupPassphraseReason,
 } from '../lib/pin-access';
 import {
@@ -129,7 +131,7 @@ const EDITABLE: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
  * الشاشة فارغة. كل محتوى مجموعة يُركَّب عند فتحها فقط (لا تصيير خفيّ لبقية
  * المجموعات)، والحالة في الشاشة نفسها — لا مخزون ولا حفظ مطلوب.
  */
-type SettingsGroup = 'appearance' | 'security' | 'currencies' | 'backup' | 'about';
+type SettingsGroup = 'appearance' | 'security' | 'currencies' | 'categories' | 'backup' | 'about';
 
 function formatDate(iso?: string, t?: (k: string) => string): string {
   if (!iso) return t ? t('settings.noRate') : '';
@@ -594,6 +596,7 @@ export default function SettingsScreen() {
     available: false,
     enrolled: false,
     label: t('lock.fingerprint'),
+    level: 'NONE',
   });
   const [securityMsg, setSecurityMsg] = useState('');
   /**
@@ -880,26 +883,27 @@ export default function SettingsScreen() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [lastBackup, setLastBackup] = useState<{ text: string; name: string } | null>(null);
   /**
-   * «استخدام رمز التطبيق على مسؤوليتي»: خيار صريح لمسار التوافق القديم.
-   * الافتراضي `false` — أي كلمة مرور نسخة مستقلة عن رمز فتح التطبيق.
+   * «استخدام رمز التطبيق»: عند وجود رمز تطبيق مضبوط يكون الافتراضي هو رمزه،
+   * مع بقاء خيار كلمة مرور النسخة المستقلة متاحاً دائماً.
    */
   const [useAppLockPin, setUseAppLockPin] = useState(false);
 
-  const startBackup = (intent: 'save' | 'share') => {
+  const startBackup = async (intent: 'save' | 'share') => {
+    // عند وجود رمز تطبيق مضبوط يكون الافتراضي هو رمزه، مع بقاء خيار كلمة المرور المستقلة متاحاً
+    const hasAppPin = await hasPinSet().catch(() => pinSet === true);
     setPinPanel(intent);
     setBackupPin('');
     setPinError('');
     setBackupMsg('');
-    // الافتراضي الآمن في كل مرة: كلمة مرور نسخة مستقلة، لا رمز التطبيق
-    setUseAppLockPin(false);
+    setUseAppLockPin(hasAppPin === true);
   };
 
   /**
    * المسار الموحّد: حزمة المستخدم النشط (كل مساحاته) ← تشفير بكلمة مرور النسخة ←
    * إمّا حفظ صامت (داخلي + خارجي) أو مشاركة عبر نافذة النظام عند الطلب فقط.
    *
-   * الافتراضي: كلمة مرور مستقلة عن رمز التطبيق (٨ محارف فأكثر). مسار «رمز التطبيق»
-   * يبقى متاحاً لمن يريده، لكنه خيار صريح لا يُفعَّل تلقائياً — ولذلك تحذير ظاهر في اللوحة.
+   * عند وجود رمز تطبيق مضبوط يكون الافتراضي هو رمزه (بعد التحقق منه فعلياً)، مع
+   * بقاء خيار كلمة مرور مستقلة (٨ محارف فأكثر) متاحاً لمن يريده.
    */
   const runBackup = async () => {
     if (backupBusy) return;
@@ -924,12 +928,24 @@ export default function SettingsScreen() {
     setPinError('');
     setBackupMsg('');
     try {
+      if (useAppLockPin) {
+        let verified = false;
+        try {
+          verified = await verifyPin(secret);
+        } catch {
+          verified = false;
+        }
+        if (!verified) {
+          setPinError(t('security.pin.wrong'));
+          return;
+        }
+      }
       const bundle = await exportUserBundle();
       if (!bundle) {
         setBackupMsg(t('backup2.failed'));
         return;
       }
-      const text = await encryptBackupToMfz(
+      const text = await encryptBackupToMfzFast(
         JSON.stringify(bundle),
         secret,
         {
@@ -973,15 +989,19 @@ export default function SettingsScreen() {
       setBackupMsg(ok ? t('backup.shared') : t('backup.exportFailed'));
       return;
     }
-    startBackup('share');
+    await startBackup('share');
   };
 
   // الاسترجاع: النسخة المختارة + رمزها — كل النموذج يعيش داخل نافذة منبثقة
   const [pendingRestore, setPendingRestore] = useState<FolderEntry | null>(null);
   const [restorePin, setRestorePin] = useState('');
   const [restoreBusy, setRestoreBusy] = useState(false);
+  const [applyRestoreBusy, setApplyRestoreBusy] = useState(false);
+  const [internalRestoreBusy, setInternalRestoreBusy] = useState(false);
+  const [externalPickBusy, setExternalPickBusy] = useState(false);
   const [restoreMsg, setRestoreMsg] = useState('');
   const [restoreModalOpen, setRestoreModalOpen] = useState(false);
+  const restoreActive = restoreBusy || applyRestoreBusy || internalRestoreBusy || externalPickBusy;
 
   /**
    * نافذة الاسترجاع الوحيدة: تُفتح فارغة من زر «استرجاع نسخة»، أو مباشرة على
@@ -989,6 +1009,7 @@ export default function SettingsScreen() {
    * (كان هنا مسارَان متكرران — دُمجا في دالة واحدة بلا تغيير في السلوك.)
    */
   const openRestoreModal = (entry?: FolderEntry) => {
+    if (restoreActive) return;
     if (entry) setPendingRestore(entry);
     setRestoreMsg('');
     setRestorePin('');
@@ -996,7 +1017,8 @@ export default function SettingsScreen() {
   };
 
   const applyRestore = async (bundle: UserBundle, name: string) => {
-    setRestoreBusy(true);
+    if (applyRestoreBusy) return;
+    setApplyRestoreBusy(true);
     try {
       const result = await importUserBundle(bundle);
       if (!result.firstSpaceId || result.spaces !== bundle.spaces.length) throw Error('restore-incomplete');
@@ -1006,30 +1028,43 @@ export default function SettingsScreen() {
       setRestoreModalOpen(false);
       setBackupMsg(t('folder.restored', { name }));
       await refreshFolderList();
-    } catch {
-      setRestoreMsg(t('folder.restoreFailed'));
     } finally {
-      setRestoreBusy(false);
+      setApplyRestoreBusy(false);
     }
   };
 
   const runRestore = async () => {
-    if (restoreBusy || !pendingRestore) return;
-    if (!validatePinFormat(restorePin)) {
-      setRestoreMsg(t('security.pin.invalid'));
-      return;
-    }
+    if (restoreActive || !pendingRestore) return;
+    const entry = pendingRestore;
     setRestoreBusy(true);
     setRestoreMsg('');
     try {
-      const text = await readAnyText(pendingRestore.uri);
+      const text = await readAnyText(entry.uri);
       if (!text) {
         setRestoreMsg(t('folder.restoreFailed'));
         return;
       }
+      // البوابة تعتمد على نوع العبارة المعلن في الترويسة، لا على شكل الرمز وحده
+      const header = parseMfzHeader(text);
+      if (!header) {
+        setRestoreMsg(t('folder.restoreFailed'));
+        return;
+      }
+      const secret = restorePin;
+      const kind = header.passphraseKind;
+      const secretValid =
+        kind === 'app-pin'
+          ? validatePinFormat(secret)
+          : kind === 'strong'
+            ? secret.trim().length > 0
+            : validatePinFormat(secret) || secret.trim().length > 0;
+      if (!secretValid) {
+        setRestoreMsg(t('security.pin.invalid'));
+        return;
+      }
       let decrypted: { dbJson: string };
       try {
-        decrypted = await decryptBackupFromMfz(text, restorePin);
+        decrypted = await decryptBackupFromMfzFast(text, secret);
       } catch (error) {
         setRestoreMsg(
           error instanceof Error && error.message === 'mfz-wrong-pin'
@@ -1043,18 +1078,18 @@ export default function SettingsScreen() {
         setRestoreMsg(t('folder.restoreFailed'));
         return;
       }
-      const name = pendingRestore.name;
+      const name = entry.name;
       // 🪟 v3.9.1: تأكيد استعادة نسخة كاملة — زر تحذيري في نافذة التطبيق
-      void requestConfirm({
+      const ok = await requestConfirm({
         title: t('backup2.restoreTitle'),
         message: t('folder.restoreConfirm'),
         confirmLabel: t('common.confirm'),
         cancelLabel: t('common.cancel'),
         danger: true,
         icon: '♻️',
-      }).then((ok) => {
-        if (ok) void applyRestore(bundle, name);
       });
+      if (!ok) return;
+      await applyRestore(bundle, name);
     } catch {
       setRestoreMsg(t('folder.restoreFailed'));
     } finally {
@@ -1064,8 +1099,9 @@ export default function SettingsScreen() {
 
   /** استرجاع من ملف .mfz خارجي عبر منتقي النظام */
   const pickExternalBackup = async () => {
+    if (restoreActive) return;
     setRestoreMsg('');
-    setFolderBusy(true);
+    setExternalPickBusy(true);
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const picker = require('expo-document-picker') as typeof import('expo-document-picker');
@@ -1079,7 +1115,7 @@ export default function SettingsScreen() {
     } catch {
       setRestoreMsg(t('folder.restoreFailed'));
     } finally {
-      setFolderBusy(false);
+      setExternalPickBusy(false);
     }
   };
 
@@ -1088,7 +1124,9 @@ export default function SettingsScreen() {
    * من الوضع الحالي قبل الاستبدال، مع حارس الخصوصية.
    */
   const legacyImport = async () => {
+    if (restoreActive) return;
     setBackupMsg('');
+    setInternalRestoreBusy(true);
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const picker = require('expo-document-picker') as typeof import('expo-document-picker');
@@ -1104,37 +1142,65 @@ export default function SettingsScreen() {
 
       // التحقق قبل أي كتابة — يرمي خطأً عند ملف غير صالح
       const parsed = parseImportedDB(text);
-      await saveRestoreSnapshot(db);
+      const snapshotSaved = await saveRestoreSnapshot(db);
+      if (!snapshotSaved) {
+        setBackupMsg(t('backup.importFailed', { msg: 'فشل حفظ لقطة الأمان قبل الاسترجاع' }));
+        return;
+      }
       // حارس الخصوصية: ملف مستورد لا يُطفئ القفل ولا يُظهر المبالغ المخفية
       replaceDB({
         ...parsed,
         settings: preservePrivacySettings(db.settings, parsed.settings),
       });
       loadBackups().then(setBackups);
-      loadRestoreSnapshot().then((snap) => setPreRestore(snap));
+      if (snapshotSaved) {
+        const snap = await loadRestoreSnapshot();
+        setPreRestore(snap);
+      } else {
+        setPreRestore(null);
+      }
       setBackupMsg(t('backup.imported'));
     } catch (error) {
       const message = error instanceof Error ? error.message : t('backup.invalidFile');
       setBackupMsg(t('backup.importFailed', { msg: message }));
+    } finally {
+      setInternalRestoreBusy(false);
     }
   };
 
   const restoreBackup = async (target: StoredBackup) => {
-    // نسخة أمان من الوضع الحالي قبل الاستبدال — تسمح بالتراجع
-    await saveRestoreSnapshot(db);
-    // حارس الخصوصية: نسخة قديمة لا تُطفئ القفل ولا تُظهر المبالغ المخفية
-    replaceDB({
-      ...target.data,
-      settings: preservePrivacySettings(db.settings, target.data.settings),
-    });
-    loadBackups().then(setBackups);
-    setRestoreArmed(null);
-    setBackupMsg(t('backup.restored', { target: backupLabel(target) }));
-    loadRestoreSnapshot().then((snap) => setPreRestore(snap));
+    if (restoreActive) return;
+    setInternalRestoreBusy(true);
+    try {
+      // نسخة أمان من الوضع الحالي قبل الاستبدال — تسمح بالتراجع
+      const snapshotSaved = await saveRestoreSnapshot(db);
+      if (!snapshotSaved) {
+        setBackupMsg(t('backup2.failed', { msg: 'فشل حفظ لقطة الأمان قبل الاسترجاع' }));
+        return;
+      }
+      // حارس الخصوصية: نسخة قديمة لا تُطفئ القفل ولا تُظهر المبالغ المخفية
+      replaceDB({
+        ...target.data,
+        settings: preservePrivacySettings(db.settings, target.data.settings),
+      });
+      loadBackups().then(setBackups);
+      setRestoreArmed(null);
+      setBackupMsg(t('backup.restored', { target: backupLabel(target) }));
+      if (snapshotSaved) {
+        const snap = await loadRestoreSnapshot();
+        setPreRestore(snap);
+      } else {
+        setPreRestore(null);
+      }
+    } catch {
+      setBackupMsg(t('backup2.failed'));
+    } finally {
+      setInternalRestoreBusy(false);
+    }
   };
 
   const undoRestore = () => {
-    if (!preRestore) return;
+    if (!preRestore || restoreActive) return;
     // حارس الخصوصية: التراجع أيضاً لا يُطفئ القفل ولا يُظهر المبالغ المخفية
     replaceDB({
       ...preRestore.data,
@@ -2110,13 +2176,13 @@ export default function SettingsScreen() {
           </SettingsGroupCard>
 
           <SettingsGroupCard
-            icon="archive"
-            title={t('settings.group.backup')}
-            summary={t('settings.group.backupSummary')}
-            expanded={settingsGroup === 'backup'}
-            onPress={() => toggleGroup('backup')}
+            icon="list"
+            title={t('settings.group.categories')}
+            summary={t('settings.group.categoriesSummary')}
+            expanded={settingsGroup === 'categories'}
+            onPress={() => toggleGroup('categories')}
           >
-          {settingsGroup === 'backup' ? (
+          {settingsGroup === 'categories' ? (
             <>
           <SectionTitle>{t('cats.title')}</SectionTitle>
           <Card form style={{ gap: 10 }}>
@@ -2179,7 +2245,19 @@ export default function SettingsScreen() {
               </>
             ) : null}
           </Card>
+            </>
+          ) : null}
+          </SettingsGroupCard>
 
+          <SettingsGroupCard
+            icon="archive"
+            title={t('settings.group.backup')}
+            summary={t('settings.group.backupSummary')}
+            expanded={settingsGroup === 'backup'}
+            onPress={() => toggleGroup('backup')}
+          >
+          {settingsGroup === 'backup' ? (
+            <>
           <SectionTitle>{t('backup2.title')}</SectionTitle>
           <Card form style={{ gap: 10 }}>
             <View style={[rowStyle,{alignItems:'center',gap:10}]}>
@@ -2229,14 +2307,14 @@ export default function SettingsScreen() {
             <Btn
               label={t('backup2.now')}
               icon="lock-keyhole"
-              disabled={backupBusy || restoreBusy}
-              onPress={() => startBackup('save')}
+              disabled={backupBusy || restoreActive}
+              onPress={() => void startBackup('save')}
             />
             <Btn
               label={t('backup2.share')}
               icon="share2"
               variant="soft"
-              disabled={backupBusy || restoreBusy}
+              disabled={backupBusy || restoreActive}
               onPress={() => void shareLastOrStart()}
             />
 
@@ -2370,9 +2448,7 @@ export default function SettingsScreen() {
                 return (
                   <Pressable
                     key={entry.uri}
-                    onPress={() => {
-                      if (!restoreBusy) openRestoreModal(entry);
-                    }}
+
                     style={{
                       paddingVertical: 6,
                       paddingHorizontal: 8,
@@ -2400,7 +2476,7 @@ export default function SettingsScreen() {
               label={t('backup2.refresh')}
               variant="ghost"
               small
-              disabled={folderBusy || restoreBusy}
+              disabled={folderBusy || restoreActive}
               onPress={() => {
                 setFolderMsg('');
                 void refreshFolderList();
@@ -2418,7 +2494,7 @@ export default function SettingsScreen() {
               label={t('backup2.restoreTitle')}
               icon="import"
               variant="soft"
-              disabled={restoreBusy || folderBusy}
+              disabled={restoreActive || folderBusy}
               onPress={() => openRestoreModal()}
             />
             {restoreMsg ? (
@@ -2447,7 +2523,7 @@ export default function SettingsScreen() {
                   {restoreArmed === item.day ? (
                     <View style={{ ...rowStyle, gap: 6 }}>
                       <Text
-                        onPress={() => restoreBackup(item)}
+                        onPress={() => void restoreBackup(item)}
                         style={{ color: theme.expense, fontWeight: '900', fontSize: 11.5 }}
                       >
                         {t('backups.confirmRestore')}
@@ -2461,7 +2537,9 @@ export default function SettingsScreen() {
                     </View>
                   ) : (
                     <Text
-                      onPress={() => setRestoreArmed(item.day)}
+                      onPress={() => {
+                        if (!restoreActive) setRestoreArmed(item.day);
+                      }}
                       style={{ color: theme.primary, fontWeight: '800', fontSize: 11.5 }}
                     >
                       {t('backups.restore')}
@@ -2782,7 +2860,7 @@ export default function SettingsScreen() {
           <KeyboardAwareModal
             visible={restoreModalOpen}
             onClose={() => {
-              if (restoreBusy) return;
+              if (restoreActive) return;
               setRestoreModalOpen(false);
             }}
             title={t('backup2.restoreTitle')}
@@ -2791,14 +2869,14 @@ export default function SettingsScreen() {
                 <Btn
                   label={restoreBusy ? t('settings.workingDecrypt') : t('backups.restore')}
                   style={{ flex: 1 }}
-                  disabled={restoreBusy || !pendingRestore}
+                  disabled={restoreActive || !pendingRestore}
                   onPress={() => void runRestore()}
                 />
                 <Btn
                   label={t('common.close')}
                   variant="soft"
                   style={{ flex: 1 }}
-                  disabled={restoreBusy}
+                  disabled={restoreActive}
                   onPress={() => setRestoreModalOpen(false)}
                 />
               </View>
@@ -2830,7 +2908,7 @@ export default function SettingsScreen() {
             <Btn
               label={t('folder.importExternal')}
               variant="soft"
-              disabled={restoreBusy || folderBusy}
+              disabled={restoreActive || folderBusy}
               onPress={() => void pickExternalBackup()}
             />
             {restoreBusy ? (

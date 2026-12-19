@@ -270,8 +270,8 @@ describe('الإعدادات — أكورديون داخلي حقيقي', () => 
 
   it('خمس بطاقات أكورديون كلها مغلقة افتراضياً', () => {
     expect(settings.includes('useState<SettingsGroup | null>(null)')).toBe(true);
-    expect(settings.split('<SettingsGroupCard').length - 1).toBe(5);
-    for (const group of ['appearance', 'security', 'currencies', 'backup', 'about']) {
+    expect(settings.split('<SettingsGroupCard').length - 1).toBe(6);
+    for (const group of ['appearance', 'security', 'currencies', 'categories', 'backup', 'about']) {
       expect(settings.includes(`expanded={settingsGroup === '${group}'}`)).toBe(true);
       expect(settings.includes(`toggleGroup('${group}')`)).toBe(true);
     }

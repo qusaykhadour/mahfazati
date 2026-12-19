@@ -768,3 +768,21 @@
 | البناء | مهمة `apk` في `.github/workflows/ci.yml` تعيد بناء `assembleRelease` بعد رقعة التوقيع بدل الاكتفاء بحزمة الاختبار الموقّعة بمفتاح debug |
 | الوثائق والرسوم | مسح نص كل ملفات `SVG` في `docs/assets/` و`assets/` وبوابة `scripts/verify-docs-sync.cjs` ترفض أي إصدار أو عدد اختبارات قديم وتتأكد من تطابق النسخ المشتركة |
 | النطاق | لا تغيير في ملفات التشفير الثلاثة المجمّدة ولا في التبويبات الخمسة؛ اعتمد المالك النشر على الفرع الرئيسي والوسم `v4.2.2` بعد الفحوص المحلية. يشترط نشر الحزمة وجود بيانات توقيع الإصدار وتطابق الوسم ونجاح فحص الحزمة |
+
+---
+
+## 2026-12-19 · 4.3.0 (versionCode 27)
+
+بموجب طلب المالك الصريح يُطلق الإصدار الرسمي `v4.3.0` / `versionCode 27` بعد الفحوص المحلية الست، مع الحفاظ التام على هوية «الحبر واليشم · Ink & Jade»، وملفات التشفير الثلاثة المجمّدة (`src/lib/crypt.ts` · `src/lib/pin-crypto.ts` · `src/db/sqlite-crypto.ts`)، وشريط التبويبات الخمس الأصلية.
+
+| البند | القرار |
+|---|---|
+| الترقيم | `expo.version` = `4.3.0` و`android.versionCode` = `27` في `app.json`، و`version` = `4.3.0` في `package.json`؛ بوابة الوثائق تثبّت `27` |
+| النسخ السريع | `src/lib/backup-fast.ts` يكافئ `pin-crypto.ts` بايت-ببايت (150,000 دورة `PBKDF2-HMAC-SHA256`، `formatVersion 2`، فصل `:enc`/`:mac`، HMAC قبل الفك) مع الإلغاء ومهلة أمان 15 ثانية |
+| ربط PIN | النسخ الاحتياطي `.mfz` يُشفّر افتراضياً برمز `PIN` التطبيق بعد تحقق `verifyPin` الحقيقي، مع بقاء خيار عبارة المرور المستقلة متاحاً |
+| إحكام الاسترجاع | `restoreBackup` و`legacyImport` يتوقفان فوراً (`return`) إذا أعادت `saveRestoreSnapshot(db)` القيمة `false` قبل `replaceDB`، وعزل لقطات الجلسة عبر `isSessionSnapshotName` |
+| البصمة الذكية | `checkBiometric` يميّز `NONE/SECRET/BIOMETRIC_WEAK/BIOMETRIC_STRONG`، و`biometricFirst` يسمح بـ`disableDeviceFallback: false` عند `BIOMETRIC_WEAK`، وإعادة الفحص عند عودة التطبيق للواجهة |
+| زر البصمة | إزالة `!failedOnce` من شرط عرض الزر وإبقاؤه متاحاً لإعادة المحاولة ما دام `lockAvailability.biometricOffered` محققاً |
+| مزامنة المغلّف | عند نجاح تغيير `PIN` واستحقاق الحالة (`keyEnvelopeV1` + `S3_COMMITTED`) يُستدعى `changePinMigration` لمنع انحراف المفاتيح، مع تنبيه واضح أن نسخ `.mfz` القديمة تبقى محمية بالرمز السابق |
+| لوحة الإعدادات | بطاقة مستقلة `settings.group.categories` («التصنيفات والأقسام» / «Categories & Sections») عبر `SettingsGroupCard` بنفس الظلال والألوان، وإزالة زر الاسترجاع المكرر من قائمة الملفات مع بقاء الزر الموحّد `backup2.restoreTitle` |
+| التحقق | البوابات الست تنجح بالرمز `0` و`check:docs` يطبع `16/16 (version 4.3.0, versionCode 27)`؛ ثم `git add -A` و`commit` و`push origin main` والوسم `v4.3.0` دون مراقبة GitHub Actions |

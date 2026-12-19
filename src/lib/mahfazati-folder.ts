@@ -515,8 +515,21 @@ export async function saveBackupQuiet(
 }
 
 /**
+ * لقطات `serializeSnapshot` (مفاتيح جلسة الجلسة المشتقة) تُكتب بالاسم
+ * `mahfazati-<slug>-YYYYMMDD-HHmm-seq.mfz`؛ لا يمكن فكّها بعبارة المستخدم،
+ * فلا يجوز عرضها ضمن النسخ القابلة للاسترجاع.
+ */
+const SESSION_SNAPSHOT_NAME_RE = /^mahfazati-([A-Za-z0-9-]+)-(\d{8})-(\d{4})-(\d{3})\.mfz$/;
+
+/** هل الاسم لقطة جلسة غير قابلة للاسترجاع بعبارة المستخدم؟ */
+export function isSessionSnapshotName(name: string): boolean {
+  return typeof name === 'string' && SESSION_SNAPSHOT_NAME_RE.test(name);
+}
+
+/**
  * كل النسخ الاحتياطية (‎.mfz) من المجلدين: الداخلي أولاً (file://) ثم الخارجي
  * (content://)، بلا تكرار بالاسم — الداخلية تُعتبر النسخة الحاكمة عند التطابق.
+ * تُستبعد لقطات الجلسة غير القابلة للاسترجاع من القائمة.
  */
 export async function listAllBackups(): Promise<FolderEntry[]> {
   const collected: Array<{ entry: FolderEntry; mtime: number }> = [];
@@ -528,7 +541,7 @@ export async function listAllBackups(): Promise<FolderEntry[]> {
       const names = await prepared.legacy.readDirectoryAsync(prepared.dir);
       for (const rawName of Array.isArray(names) ? names : []) {
         const name = decodeSafName(String(rawName));
-        if (!name || !isBackupName(name) || seen.has(name)) continue;
+        if (!name || !isBackupName(name) || isSessionSnapshotName(name) || seen.has(name)) continue;
         seen.add(name);
         const uri = `${prepared.dir}${name}`;
         collected.push({ entry: { name, uri }, mtime: await mtimeOf(prepared.legacy, uri) });
@@ -541,7 +554,9 @@ export async function listAllBackups(): Promise<FolderEntry[]> {
   try {
     const external = await listBackups();
     for (const entry of external) {
-      if (!entry || !isBackupName(entry.name) || seen.has(entry.name)) continue;
+      if (!entry || !isBackupName(entry.name) || isSessionSnapshotName(entry.name) || seen.has(entry.name)) {
+        continue;
+      }
       seen.add(entry.name);
       collected.push({ entry, mtime: await mtimeOf(legacyModule(), entry.uri) });
     }

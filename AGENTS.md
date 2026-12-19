@@ -2,7 +2,7 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 
 ## Current state
 
-- Local `4.2.4`, `versionCode 26` is authorized for preparation and locally verified, ready for preview, unpublished (`app.json` is the single source of truth). Approved published release: `4.2.3` / 25. Tagged builds require release credentials, V1/V2 verification and an APK manifest before publication. Publication requires explicit approval.
+- Local `4.3.0`, `versionCode 27` is authorized for preparation and locally verified, ready for preview, unpublished (`app.json` is the single source of truth). Approved published release: `4.2.3` / 25. Tagged builds require release credentials, V1/V2 verification and an APK manifest before publication. Publication requires explicit approval.
 - `v4.1.0` ships the **Ink & Jade** identity across 22 screens and 52 modal/sheet surfaces: local Plex/Inter/Mono fonts, Lucide vector icons, one window-layer owner (`src/lib/modal-layers.ts`), largest-remainder percentages, and a decorative-SVG fix that keeps the web console clean (`accessible={Platform.OS === 'web' ? undefined : false}`). `v4.0.0` added the five-tab navigation, normalized Arabic search, `Inline Accordion` settings, the durable 30-minute rate-refresh lock and atomic space deletion; `v3.9.2` added the strict auto-lock.
 - Offline-first personal finance app (`com.mahfazati.app`): expo-router, TypeScript, Hermes. Live UI ledger: `store.tsx` → `storage.ts` → encrypted AsyncStorage payload. `expo-sqlite` + WAL supplies initialization/schema, migrations and key-envelope infrastructure (field-level repositories, no SQLCipher), not the live ledger.
 - RTL/LTR comes from the app language only (`src/lib/rtl.ts`); never call `I18nManager.forceRTL`.

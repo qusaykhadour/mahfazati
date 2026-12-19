@@ -39,6 +39,9 @@ import {
   validatePinFormat,
 } from '../lib/pin-access';
 import { NEW_PIN_MIN_LENGTH, normalizeDigits } from '../security/pin/normalizePin';
+import { flags } from '../core/flags';
+import { changePinMigration, getDefaultEnvelopeStateStore } from '../security/migration/envelopeMigration';
+import { getProfileScope } from '../lib/storage';
 import { borderWidth, radius, spacing, touch } from '../theme/design-tokens';
 
 /** نوع العملية التي تُنفَّذ في النافذة */
@@ -130,6 +133,17 @@ export function PINSetupModal({
         if (!ok) {
           setMessage(t('security.pin.wrong'));
           return;
+        }
+        // مزامنة تغيير رمز الدخول مع مغلف المفاتيح (KeyEnvelope) إن كان مفعّلاً والمساحة في الحالة S3_COMMITTED
+        if (flags.keyEnvelopeV1) {
+          const scope = getProfileScope();
+          if (scope) {
+            const store = getDefaultEnvelopeStateStore();
+            const row = await store.get(scope);
+            if (row?.state === 'S3_COMMITTED') {
+              await changePinMigration(store, scope, current, next);
+            }
+          }
         }
       } else {
         const ok = await removeVerifiedPin(current);

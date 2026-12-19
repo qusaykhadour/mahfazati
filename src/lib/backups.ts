@@ -75,13 +75,18 @@ export async function clearBackups(): Promise<void> {
   }
 }
 
-/** نسخة أمان من البيانات الحالية قبل أي استرجاع — تُستعمل للتراجع عن الاسترجاع */
-export async function saveRestoreSnapshot(db: DB): Promise<void> {
+/**
+ * نسخة أمان من البيانات الحالية قبل أي استرجاع — تُستعمل للتراجع عن الاسترجاع.
+ * تعيد true فقط عند نجاح الكتابة فعلاً، كي لا تعرض الشاشة «نسخة أمان» أو التراجع
+ * عن استرجاع لم تُحفظ نسخته.
+ */
+export async function saveRestoreSnapshot(db: DB): Promise<boolean> {
   try {
     const entry: StoredBackup = { day: 'pre-restore', createdAt: new Date().toISOString(), data: db };
     await writeBackupsEntry(scopedKey(SNAPSHOT_KEY), entry);
+    return true;
   } catch {
-    // تجاهل
+    return false;
   }
 }
 

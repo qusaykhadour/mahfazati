@@ -89,9 +89,9 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
 });
 
 /* 3 — versionCode 26 is configured and documented outside the changelog */
-check('android.versionCode is 26 and a non-CHANGELOG doc states it', (problems) => {
-  if (versionCode !== 26) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 26`);
-  const mention = /versionCode[^0-9]{0,12}26\b/;
+check('android.versionCode is 27 and a non-CHANGELOG doc states it', (problems) => {
+  if (versionCode !== 27) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 27`);
+  const mention = /versionCode[^0-9]{0,12}27\b/;
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
     problems.push('neither SECURITY.md nor README.md states `versionCode` 26');
   }

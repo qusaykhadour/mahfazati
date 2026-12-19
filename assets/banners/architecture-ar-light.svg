@@ -6,7 +6,7 @@
   </defs>
   <rect width="1200" height="520" rx="22" fill="#F5F7F9"/>
   <g font-family="IBM Plex Sans Arabic, Segoe UI, Tahoma, Arial, sans-serif">
-  <text x="1160" y="42" direction="rtl" text-anchor="start" font-size="16" font-weight="700" fill="#09675E">الحبر واليشم · محفظتي ٤.٢.٤</text>
+  <text x="1160" y="42" direction="rtl" text-anchor="start" font-size="16" font-weight="700" fill="#09675E">الحبر واليشم · محفظتي ٤.٣.٠</text>
   <text x="1160" y="89" direction="rtl" text-anchor="start" font-size="36" font-weight="700" fill="#122235">طبقات الحماية على الجهاز</text>
   <text x="1160" y="123" direction="rtl" text-anchor="start" font-size="18" font-weight="400" fill="#4E6173">تبقى مفاتيحك وسجلاتك المالية على جهازك دون الحاجة إلى حساب على خادم.</text>
   <g transform="translate(860 151)">
@@ -44,6 +44,6 @@
   <text x="1160" y="395" direction="rtl" text-anchor="start" font-size="18" font-weight="400" fill="#4E6173">يساعدك المفتاح المطبوع على استعادة الوصول إلى مفاتيح التشفير.</text>
   <text x="1160" y="430" direction="rtl" text-anchor="start" font-size="18" font-weight="400" fill="#4E6173">لا يحتوي على سجلاتك المالية، لذا احتفظ أيضًا بنسخة احتياطية مشفّرة.</text>
   <path d="M40 473H1160" stroke="#DCE4EA"/>
-  <text x="1160" y="502" direction="rtl" text-anchor="start" font-size="14" font-weight="400" fill="#4E6173">حقوق النشر © ٢٠٢٦ قصي خضور. جميع الحقوق محفوظة.</text>
+  <text x="1160" y="502" direction="rtl" text-anchor="start" font-size="14" font-weight="400" fill="#4E6173">حقوق النشر © ٢٠٢٧ قصي خضور. جميع الحقوق محفوظة.</text>
   </g>
 </svg>

@@ -277,9 +277,9 @@ describe('registration in app.json', () => {
     const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
 
     expect(appJson.expo.android.allowBackup).toBe(false);
-    // Local 4.2.4 / 26 is prepared, unpublished; check:docs verifies numbering.
-    expect(appJson.expo.version).toBe('4.2.4');
-    expect(appJson.expo.android.versionCode).toBe(26);
+    // Official 4.3.0 / 27 release; check:docs verifies numbering.
+    expect(appJson.expo.version).toBe('4.3.0');
+    expect(appJson.expo.android.versionCode).toBe(27);
   });
 });
 

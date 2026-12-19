@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار المحلي · Local version:** 4.2.4 (`versionCode` 26) — اجتازت الفحوص المحلية وغير منشور / local checks passed, ready for preview, unpublished. الإصدار المنشور المعتمد / approved published release: 4.2.3 (`versionCode` 25).
+**الإصدار المحلي · Local version:** 4.3.0 (`versionCode` 27) — اجتازت الفحوص المحلية وغير منشور / local checks passed, ready for preview, unpublished. الإصدار المنشور المعتمد / approved published release: 4.2.3 (`versionCode` 25).
 **تاريخ مراجعة التوضيح المحلي · Local clarification review:** 2026-12-19 (لا يعلن نشر إصدار جديد / no new release publication).
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -78,7 +78,7 @@ data:          الحمولة: AES-256-CTR ثم HMAC-SHA256 (encrypt-then-MAC)
 profileId / profileName / exportedAt
 ```
 
-- **المفتاح مشتق من عبارة مرور النسخ، لا من رمز التطبيق**: `PBKDF2-HMAC-SHA256(عبارة المرور، الملح، 150000 دورة، ٣٢ بايت)`. عبارة المرور **منفصلة عن رمز التطبيق** منذ 3.4.0: **٨ أحرف على الأقل، حروف وأرقام**، ويُستحسن إضافة رموز. استخدام رمز التطبيق للنسخة **اختياري صراحةً** ويظهر معه تحذير أن رمزاً قصيراً يمكن تخمينه بلا إنترنت. عدد الدورات أعلى بكثير من دورات سجل الرمز لأن هذا الملف يخرج من الجهاز، والملفات القديمة بـ12000 دورة تُفتح كما هي.
+- **المفتاح مشتق من رمز التطبيق أو عبارة مرور النسخة**: منذ `v4.3.0` تُشفّر النسخ `.mfz` **افتراضياً برمز التطبيق (`PIN`)** بعد التحقق منه فعلياً عبر `verifyPin` قبل التشفير. وتبقى **عبارة المرور المستقلة خياراً صريحاً** (٨ أحرف على الأقل، حروف وأرقام، ويُستحسن رموز). الاشتقاق عبر `PBKDF2-HMAC-SHA256(الرمز أو العبارة، الملح، 150000 دورة، ٣٢ بايت)`. **تنبيه صادق**: رمز ٤–٦ أرقام يمكن تخمينه بلا إنترنت لمن يسرق الملف، لذا يُنصح بعبارة مرور مستقلة قوية. **تغيير رمز القفل لا يعيد تشفير النسخ القديمة**: احتفظ بالرمز السابق لفتحها أو أنشئ نسخة جديدة. عدد الدورات أعلى بكثير من دورات سجل الرمز لأن هذا الملف يخرج من الجهاز، والملفات القديمة بـ12000 دورة تُفتح كما هي.
 - **الترويسة ليست سرّاً، عن قصد**: وجود الملح والدورات والـ IV داخل الملف هو ما يجعله **يفكّ بعد تغيير الرمز، وعلى هاتف آخر**، بلا حاجة إلى أي خادم أو سجل خارجي.
 - **المصادقة قبل الفكّ**: أي تعديل بايت واحد في الملف يُفشل المقارنة، والمقارنة **بزمن ثابت**. والرمز الخاطئ والملف المعبوث يعطيان **الرسالة نفسها** حتى لا ينتفع أحد بالمقارنة.
 - **سقف الدورات**: ترويسة بعدد دورات ضخم تُرفَض (سقف مليون دورة) لمنع تعطيل التطبيق بملف مصنوع.
@@ -386,12 +386,12 @@ data:          payload: AES-256-CTR, then HMAC-SHA256 (encrypt-then-MAC)
 profileId / profileName / exportedAt
 ```
 
-- **The key is derived from the backup passphrase, not the app PIN**: `PBKDF2-HMAC-SHA256(passphrase, salt, 150000 rounds, 32 bytes)`. Since 3.4.0 the passphrase is **separate from the app PIN**: **at least 8 characters, letters and digits**, symbols recommended. Reusing the app PIN is an **explicit opt-in shown with a warning** that a short numeric PIN is offline-guessable. The iteration count is far higher than the PIN record's because this file leaves the device, and older 12,000-iteration files still open.
+- **The key is derived from the app PIN or a backup passphrase**: since `v4.3.0` `.mfz` backups default to the **app PIN**, verified with `verifyPin` before encryption. An **independent passphrase** (at least 8 characters, letters and digits, symbols recommended) remains an explicit option. Derivation uses `PBKDF2-HMAC-SHA256(PIN or passphrase, salt, 150000 rounds, 32 bytes)`. **Honest warning**: a 4–6 digit PIN is offline-guessable by whoever holds the file, so a strong independent passphrase is recommended. **Changing the lock PIN does not re-encrypt old backups**: keep the previous PIN to open them or create a new backup. The iteration count is far higher than the PIN record's because this file leaves the device, and older 12,000-iteration files still open.
 - **The header is not secret, by design**: carrying the salt, round count and IV inside the file is exactly what lets it restore **after a PIN change and on another phone**, with no server and no external key registry.
 - **Authenticated before decryption**: changing a single byte breaks the comparison, and the comparison is **constant-time**. A wrong PIN and a tampered file return the **same error**, so nothing can be learned from the difference.
 - **Round cap**: a crafted header claiming a huge round count is rejected (1,000,000 cap) to prevent a denial-of-service file.
 
-**The honest limit of this design:** a 4–6 digit PIN means only **10,000 to 1,000,000 possibilities**. Anyone who steals the file can try them **offline and without limits**, and 150,000 iterations raise the cost per guess but **do not make a short PIN strong** — a single machine with a GPU may exhaust a 6-digit PIN space in hours, not years. That is exactly why 3.4.0 moves the default to a **backup passphrase** of at least 8 characters with letters and digits:
+**The honest limit of this design:** a 4–6 digit PIN means only **10,000 to 1,000,000 possibilities**. Anyone who steals the file can try them **offline and without limits**, and 150,000 iterations raise the cost per guess but **do not make a short PIN strong** — a single machine with a GPU may exhaust a 6-digit PIN space in hours, not years. Version 3.4.0 moved the default to a **backup passphrase** of at least 8 characters with letters and digits; since `v4.3.0` the **app PIN is the default again** for convenience, while the independent passphrase remains an explicit, recommended option:
 
 - **No server, no key escrow, no developer recovery.** Lose the PIN and the file is unreadable; no one — including us — can open it.
 - Practical advice: keep a **strong device screen lock**, never send an `.mfz` over chat or email to a channel you do not trust, and store it somewhere private. The file protects you from casual observers, not from an adversary who holds the file and patience.
@@ -634,7 +634,7 @@ This is a **systemic-fixes release**: no new permission, no new network scope, n
 | Data collected: financial info, photos, personal info, location, contacts… | **None** · لا شيء |
 | Data shared with third parties | **None** · لا شيء |
 | Advertising or tracking | **None** · لا شيء |
-| Security practices | Live ledger: encrypted AsyncStorage payload via `store.tsx` → `storage.ts` (AES-256-CTR + HMAC-SHA256). SQLite initialization/schema, migrations and envelope core use `expo-sqlite`/`WAL`; repository field/row protection is infrastructure, **not the live ledger**, **no SQLCipher** · Android Keystore · PIN hash only (100,000 rounds) · `.mfz` passphrase key (PBKDF2, 150,000 iterations) · `allowBackup=false` · screenshot blocking · no cloud sync |
+| Security practices | Live ledger: encrypted AsyncStorage payload via `store.tsx` → `storage.ts` (AES-256-CTR + HMAC-SHA256). SQLite initialization/schema, migrations and envelope core use `expo-sqlite`/`WAL`; repository field/row protection is infrastructure, **not the live ledger**, **no SQLCipher** · Android Keystore · PIN hash only (100,000 rounds) · `.mfz` key: app PIN by default (verified) or optional independent passphrase (PBKDF2, 150,000 iterations) · `allowBackup=false` · screenshot blocking · no cloud sync |
 
 ### Data types the app touches on-device (never collected) · أنواع البيانات التي يلمسها التطبيق محلياً (ولا يجمعها)
 
@@ -657,7 +657,7 @@ This is a **systemic-fixes release**: no new permission, no new network scope, n
 | Key in Android Keystore · المفتاح في Keystore | ✅ Always on |
 | Dual lock: 4–6 digit PIN (PBKDF2, 100,000 rounds) + biometric · قفل مزدوج | ✅ Optional — user enables |
 | Escalating lockout after 5 wrong PINs (30 s → 2 min → 10 min) · قفل تصاعدي | ✅ Built in |
-| Backup passphrase separate from the app PIN (≥ 8 characters, letters + digits) · عبارة مرور مستقلة للنسخ | ✅ Default — PIN reuse is an opt-in with a warning |
+| `.mfz` backup key: app PIN by default with optional independent passphrase (≥ 8 characters, letters + digits) · رمز النسخة الافتراضي رمز التطبيق مع عبارة مرور مستقلة اختيارية | ✅ Since v4.3.0 — PIN verified with `verifyPin`; independent passphrase remains an option |
 | `.mfz` key derivation (PBKDF2, 150,000 iterations, `formatVersion: 2`) · اشتقاق مفتاح النسخة | ✅ Default for new files · legacy 12,000 still readable |
 | PIN never stored, logged or transmitted · الرمز لا يُخزَّن ولا يُسجَّل | ✅ Enforced |
 | Screenshot / recents blocking (FLAG_SECURE) · منع اللقطات | ✅ Injected at build |
