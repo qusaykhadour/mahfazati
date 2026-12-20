@@ -1,5 +1,5 @@
 import type { Account, DB, Tx } from './types';
-import { accountBalance, txSypMinor } from './selectors';
+import { accountBalance, accountSummaries, txSypMinor } from './selectors';
 import { addMinor } from './money';
 
 /**
@@ -299,6 +299,13 @@ export function runIntegrityCheck(db: DB): IntegrityReport {
     }
   }
 
+  // Preserve per-account diagnostics on corrupt or overflowing input.
+  let summaries: ReturnType<typeof accountSummaries> | undefined;
+  try {
+    summaries = accountSummaries([...byId.values()].filter(a => !a.archived), txs);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+  }
   let accountsChecked = 0;
   for (const account of byId.values()) {
     if (account.archived) continue;
@@ -306,7 +313,7 @@ export function runIntegrityCheck(db: DB): IntegrityReport {
     const expected = recomputed.get(account.id) ?? 0;
     let actual: number;
     try {
-      actual = accountBalance(db, account.id);
+      actual = summaries?.get(account.id)?.balance ?? accountBalance(db, account.id);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
       push(`account.${account.id}.balance: mismatch (unsafe minor-unit value, recomputed=${expected})`);

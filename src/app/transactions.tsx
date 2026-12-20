@@ -4,7 +4,8 @@ import { TransactionDetails, useTransactionSelection } from '../components/Trans
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { AppIcon, resolveAppIconName } from '../components/AppIcon';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { Text } from '../components/AppText';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -26,6 +27,7 @@ import {
   MasterDetailPlaceholder,
   MasterDetailView,
   PaneScroll,
+  usePaneLayout,
   ResponsiveNavigation,
   useResponsiveLayout,
 } from '../components/ResponsiveNavigation';
@@ -53,7 +55,7 @@ import {
   type TxKindFilter,
   type TxRange,
 } from '../lib/tx-filter';
-import { groupTxsByDay } from '../lib/tx-groups';
+import { groupTxsByDay, txRenderBlocks, INITIAL_TX_BLOCKS } from '../lib/tx-groups';
 import { subscribeAppLocked } from '../lib/lock-signal';
 import { paginateTxs } from '../lib/analytics';
 import type { Currency, DB, Tx } from '../lib/types';
@@ -293,6 +295,7 @@ export default function TransactionsScreen() {
   const { t, locale, currencyLabel } = useI18n();
   const { db } = useStore();
   const { isMasterDetail } = useResponsiveLayout();
+  const pane = usePaneLayout();
 
   const [filter, setFilter] = useState<TxFilter>(EMPTY_FILTER);
   const [showFilters, setShowFilters] = useState(false);
@@ -334,7 +337,7 @@ export default function TransactionsScreen() {
   /** نافذة العرض: نتائج التصفية مقصوصة على limit — مصدر واحد للحقيقة للتجميع والعدّ */
   const page = useMemo(() => paginateTxs(results, 0, limit), [results, limit]);
   /** 🗓️ مجموعات يومية بعناوين «حركات اليوم / الأمس / التاريخ» — الأحدث أولاً */
-  const groups = useMemo(() => groupTxsByDay(page.items, locale), [page.items, locale]);
+  const blocks = useMemo(() => txRenderBlocks(groupTxsByDay(page.items, locale)), [page.items, locale]);
   const active = activeFilterCount(filter);
   /**
    * 🔷 Phase 4B-8 — هل هناك فلتر فعلي مُطبَّق الآن؟
@@ -683,28 +686,37 @@ export default function TransactionsScreen() {
     </>
   );
 
-  /** القائمة نفسها — تُستخدم بلا تغيير في الهاتف وعمود القائمة على اللوحي */
   const list = (
-    <>
-      {groups.length === 0 ? (
-        <Card style={{ gap: 10 }}>
-          <Empty emoji="search" text={db.txs.length ? t('txList.empty') : t('txList.newWallet')}
-            hint={db.txs.length ? t('txList.emptyHint') : t('txList.firstTx')} />
-          {/*
-            🔷 4A-4: الحالة الفارغة لا تترك المستخدم بلا مخرج — زر زمردي واحد
-            `＋ تسجيل أول حركة` يفتح نموذج الحركة، بدل شريط «0 من 0» وزر «تحديد».
-          */}
-          <Btn
-            label={db.txs.length ? t('txList.clear') : t('txList.firstTx')}
-            icon={db.txs.length ? 'refresh' : 'plus'}
-            variant="emerald"
-            onPress={db.txs.length ? clearFilters : () => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })}
-          />
-        </Card>
-      ) : (
-        groups.map((group) => (
-          <View key={group.day} style={{ gap: 6 }}>
-            <Text
+    <View style={pane.frame}>
+      <FlatList
+        keyboardShouldPersistTaps="handled"
+        renderScrollComponent={props => <KeyboardScrollView {...props} bottomOverlay={pane.bottomOverlay} />}
+        contentContainerStyle={pane.content}
+        showsVerticalScrollIndicator={false}
+        data={blocks}
+        initialNumToRender={INITIAL_TX_BLOCKS}
+        maxToRenderPerBatch={INITIAL_TX_BLOCKS}
+        windowSize={5}
+        ListHeaderComponent={<View style={{ gap: 18 }}>{header}{controls}</View>}
+        ListEmptyComponent={
+          <Card style={{ gap: 10, marginTop: 18 }}>
+            <Empty emoji="search" text={db.txs.length ? t('txList.empty') : t('txList.newWallet')}
+              hint={db.txs.length ? t('txList.emptyHint') : t('txList.firstTx')} />
+            {/*
+              🔷 4A-4: الحالة الفارغة لا تترك المستخدم بلا مخرج — زر زمردي واحد
+              `＋ تسجيل أول حركة` يفتح نموذج الحركة، بدل شريط «0 من 0» وزر «تحديد».
+            */}
+            <Btn
+              label={db.txs.length ? t('txList.clear') : t('txList.firstTx')}
+              icon={db.txs.length ? 'refresh' : 'plus'}
+              variant="emerald"
+              onPress={db.txs.length ? clearFilters : () => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })}
+            />
+          </Card>
+        }
+        renderItem={({ item: group }) => (
+          <View style={{ gap: 6, marginTop: group.first ? 18 : 0 }}>
+            {group.first && <Text
               style={{
                 color: theme.muted,
                 fontSize: 11.5,
@@ -715,36 +727,38 @@ export default function TransactionsScreen() {
               }}
             >
               {group.label}
-            </Text>
-            <Card style={{ paddingVertical: 0, paddingHorizontal: 14 }}>
-            {group.txs.map((tx, index) => (
-              <View key={tx.id}>
-                {index > 0 ? <Divider /> : null}
-                <TxRow
-                  tx={tx}
-                  selectMode={selectMode}
-                  selected={selected.includes(tx.id)}
-                  highlighted={isMasterDetail && selectedId === tx.id}
-                  onLongPress={() => enterSelect(tx.id)}
-                  onPress={() => pressTx(tx.id)}
-                />
-              </View>
-            ))}
+            </Text>}
+            <Card style={[
+              { paddingVertical: 0, paddingHorizontal: 14 },
+              !group.first && { borderTopWidth: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+              !group.last && { borderBottomWidth: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+            ]}>
+              {group.txs.map((tx, index) => (
+                <View key={tx.id}>
+                  {index > 0 || !group.first ? <Divider /> : null}
+                  <TxRow
+                    tx={tx}
+                    selectMode={selectMode}
+                    selected={selected.includes(tx.id)}
+                    highlighted={isMasterDetail && selectedId === tx.id}
+                    onLongPress={() => enterSelect(tx.id)}
+                    onPress={() => pressTx(tx.id)}
+                  />
+                </View>
+              ))}
             </Card>
           </View>
-        ))
-      )}
-
-      {/* زر التحميل التدريجي: يظهر فقط إذا بقي في التصفية أكثر من المعروض */}
-      {page.hasMore ? (
-        <Btn
-          label={t('tx.loadMore')}
-          icon="⌄"
-          variant="soft"
-          onPress={() => setLimit((current) => current + PAGE_SIZE)}
-        />
-      ) : null}
-    </>
+        )}
+        ListFooterComponent={page.hasMore ? (
+          <Btn style={{ marginTop: 18 }}
+            label={t('tx.loadMore')}
+            icon="⌄"
+            variant="soft"
+            onPress={() => setLimit((current) => current + PAGE_SIZE)}
+          />
+        ) : undefined}
+      />
+    </View>
   );
 
   // Keep filters, list position and preview mounted when the split changes.
@@ -761,7 +775,7 @@ export default function TransactionsScreen() {
     return (
       <ResponsiveNavigation>
         <MasterDetailView
-          master={<PaneScroll>{header}{controls}{list}</PaneScroll>}
+          master={list}
           detail={<PaneScroll contentStyle={{ justifyContent: 'flex-start' }}>{isMasterDetail ? detail : null}</PaneScroll>}
         />
         {!isMasterDetail && selectedTx && <TransactionDetails id={selectedTx.id} onClose={() => setSelectedId(null)} />}

@@ -16,7 +16,7 @@ import { AppKeyboardContainer } from './AppKeyboardContainer';
 import { AppIcon, resolveAppIconName, type AppIconName } from './AppIcon';
 import { Text, TextInput } from './AppText';
 import { useI18n } from '../lib/i18n';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useScreenInsets } from './useScreenInsets';
 import { useStore } from '../lib/store';
 import { themeOf, type Theme } from '../lib/theme';
 import { countTextParts, moneyTextParts } from '../lib/money';
@@ -203,7 +203,7 @@ export function Screen({
   footer?: React.ReactNode;
 }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   // سقف المحتوى على التابلت: 0 على الهاتف تعني «بلا سقف» فلا يتغيّر شيء هناك
   const { width } = useWindowDimensions();
   const contentCap = getContentMaxWidth(width);

@@ -186,16 +186,18 @@ export interface BudgetRow {
 /** صفوف الموازنات لشهر ما — spent يُجمَّع للعملة الأساس (ليرة) حسب سعر السوق المختار */
 export function budgetRows(db: DB, month = todayMonthKey()): BudgetRow[] {
   const rows: BudgetRow[] = [];
-  for (const budget of db.budgets) {
-    if (budget.month !== month) continue;
-    let spentMinor = 0;
-    for (const tx of db.txs) {
-      if (tx.kind !== 'expense' || monthKey(tx.date) !== month) continue;
-      // واعٍ للتقسيم: نصيب التصنيف فقط من كل حركة (بلا احتساب مزدوج للمبلغ كله)
-      for (const share of txCategoryShares(tx, db.settings)) {
-        if (share.categoryId === budget.categoryId) spentMinor = addMinor(spentMinor, share.sypMinor);
-      }
+  const budgets = db.budgets.filter(budget => budget.month === month);
+  if (!budgets.length) return rows;
+  const spent = new Map(budgets.map(budget => [budget.categoryId, 0]));
+  for (const tx of db.txs) {
+    if (tx.kind !== 'expense' || monthKey(tx.date) !== month) continue;
+    for (const share of txCategoryShares(tx, db.settings)) {
+      const current = spent.get(share.categoryId);
+      if (current !== undefined) spent.set(share.categoryId, addMinor(current, share.sypMinor));
     }
+  }
+  for (const budget of budgets) {
+    const spentMinor = spent.get(budget.categoryId)!;
     const ratio = budget.capMinor > 0 ? spentMinor / budget.capMinor : spentMinor > 0 ? 1 : 0;
     const remainingMinor = Math.max(0, budget.capMinor - spentMinor);
     const overMinor = Math.max(0, spentMinor - budget.capMinor);
@@ -217,25 +219,37 @@ export function categoryById(db: DB, id?: string): Category | undefined {
   return linkedCategory(id) ?? db.categories.find((c) => c.id === id);
 }
 
-/** رصيد الحساب: افتتاحي + دخل − مصروف + التحويلات */
-export function accountBalance(db: DB, accountId: string): number {
-  let balance = accountById(db, accountId)?.opening ?? 0;
-  for (const tx of db.txs) {
-    if (tx.affectsBalance === false) continue;
-    if (tx.kind === 'income' && tx.accountId === accountId) balance = addMinor(balance, tx.amount);
-    else if (tx.kind === 'expense' && tx.accountId === accountId) balance = addMinor(balance, -tx.amount);
-    else if (tx.kind === 'transfer') {
-      if (tx.accountId === accountId) balance = addMinor(balance, -tx.amount);
-      if (tx.toAccountId === accountId) balance = addMinor(balance, tx.toAmount ?? 0);
-    }
+/** One ordered pass, including both legs of transfers. Keep counts independent of balance effects. */
+export function accountSummaries(accounts: readonly Pick<Account, 'id' | 'opening'>[], txs: readonly Tx[]) {
+  const summaries = new Map<string, { balance: number; count: number }>();
+  for (const a of accounts) {
+    if (!summaries.has(a.id)) summaries.set(a.id, { balance: safeMinor(a.opening), count: 0 });
   }
-  return safeMinor(balance);
+  for (const tx of txs) {
+    const source = summaries.get(tx.accountId);
+    const target = tx.toAccountId === undefined ? undefined : summaries.get(tx.toAccountId);
+    if (source) source.count++;
+    if (target && target !== source) target.count++;
+    if (tx.affectsBalance === false) continue;
+    if (source && tx.kind === 'income') source.balance = addMinor(source.balance, tx.amount);
+    if (source && (tx.kind === 'expense' || tx.kind === 'transfer')) {
+      source.balance = addMinor(source.balance, -tx.amount);
+    }
+    if (target && tx.kind === 'transfer') target.balance = addMinor(target.balance, tx.toAmount ?? 0);
+  }
+  return summaries;
+}
+
+export function accountBalance(db: DB, accountId: string): number {
+  const account = accountById(db, accountId) ?? { id: accountId, opening: 0 };
+  return accountSummaries([account], db.txs).get(accountId)!.balance;
 }
 
 /** مجموع كل الحسابات محوّلاً إلى عملة واحدة (بالسوق المعتد) */
-export function sumAccountsIn(db: DB, currency: Currency): number {
+export function sumAccountsIn(db: DB, currency: Currency,
+  summaries = accountSummaries(db.accounts.filter(a => !a.archived), db.txs)): number {
   const syp = db.accounts.reduce(
-    (sum, a) => addMinor(sum, a.archived ? 0 : toSypMinor(accountBalance(db, a.id), a.currency, db.settings)),
+    (sum, a) => addMinor(sum, a.archived ? 0 : toSypMinor(summaries.get(a.id)!.balance, a.currency, db.settings)),
     0
   );
   return fromSypMinor(syp, currency, db.settings);

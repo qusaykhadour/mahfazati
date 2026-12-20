@@ -21,7 +21,7 @@
  */
 import type { Account, DB, Debt, Settings, Tx } from './types';
 import { addMinor, toSypMinor, snapshotRate } from './money';
-import { accountBalance, todayISO } from './selectors';
+import { sumAccountsIn, todayISO } from './selectors';
 import { getActiveUser, spacesOfUser, type ProfileMeta } from './profiles';
 import { readSpaceDBSnapshot, writeSpaceDB, commitPaymentSpaces, getProfileScope } from './storage';
 import { assertLedgerWritable, withLedgerWrite } from './ledger-commit';
@@ -75,12 +75,7 @@ export interface UserWealthSummary {
 
 /** رصيد مساحة واحدة بالليرة: كل حساباتها غير المؤرشفة، كل عملة بسعرها */
 export function spaceBalanceSyp(db: DB): number {
-  let total = 0;
-  for (const account of db.accounts) {
-    if (account.archived) continue;
-    total = addMinor(total, toSypMinor(accountBalance(db, account.id), account.currency, db.settings));
-  }
-  return total;
+  return sumAccountsIn(db, 'SYP');
 }
 
 /** يجمع ديون كل المساحات في قائمة واحدة مع نسبة كل دين لمساحته */

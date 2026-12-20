@@ -1,4 +1,5 @@
 import * as controls from '../../components/ui';
+import { screenTopInset } from '../../components/useScreenInsets';
 import { setRateFetchImpl } from '../rates';
 import { UndoProvider } from '../../context/UndoContext';
 import React from 'react';
@@ -38,6 +39,11 @@ import { SplashIntro } from '../../components/SplashIntro';
 const mockUpdateSettings = jest.fn();
 let mockPanel: string | undefined;
 let mockWidth = 390;
+let mockTop = 0;
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('../../__mocks__/safe-area-context'),
+  useSafeAreaInsets: () => ({ top: mockTop, left: 0, right: 0, bottom: 0 }),
+}));
 let mockLocale: 'ar'|'en' = 'ar';
 let mockTheme = themes.light;
 let mockDb: ReturnType<typeof defaultDB>;
@@ -187,4 +193,32 @@ it('invokes the settings refresh button and preserves all prices on a later outa
     await press!();
     expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
   } finally { mockPanel=undefined; setRateFetchImpl(null); spy.mockRestore(); }
+});
+
+test('Android tablet status bar and top inset are not added twice', () => {
+  expect(screenTopInset(0, 800, 0)).toBe(32);
+  expect(screenTopInset(0, 800, 42)).toBe(50);
+  expect(screenTopInset(48, 1280, 36)).toBe(56);
+  expect(screenTopInset(30, 390, 40)).toBe(30);
+  expect(screenTopInset(36, 800)).toBe(36);
+});
+
+describe.each([800, 1280])('tablet header at %i', width => {
+  test.each(['ar','en'] as const)('settings and panes respect the top inset in %s', locale => {
+    mockWidth = width;
+    mockLocale = locale;
+    setTranslateLocale(locale);
+    mockTop = 47;
+    try {
+      seed(false, false);
+      const html = renderToString(<Settings />);
+      expect(html).toContain(t('settings.title'));
+      // Rail and screen are siblings. The content has a single inset outside its scroller.
+      expect(html.match(/padding-top:47px/g)).toHaveLength(2);
+      for (const Pane of [Accounts, Transactions, Debts]) {
+        const pane = renderToString(<Pane />);
+        expect(pane.match(/padding-top:47px/g)?.length).toBeGreaterThanOrEqual(2);
+      }
+    } finally { mockTop = 0; }
+  });
 });

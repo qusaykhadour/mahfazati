@@ -56,3 +56,20 @@ export function groupTxsByDay(txs: Tx[], locale: 'ar' | 'en' = 'ar', now: Date =
       }),
     }));
 }
+
+// A single day may contain the entire ledger. Bound the work of one virtual cell.
+export const TX_BLOCK_ROWS = 10;
+export const INITIAL_TX_BLOCKS = 5;
+
+export function txRenderBlocks(groups: TxDayGroup[]) {
+  return groups.flatMap(group => {
+    const count = Math.ceil(group.txs.length / TX_BLOCK_ROWS);
+    return Array.from({ length: count }, (_, i) => ({
+      key: group.day + ':' + i,
+      label: group.label,
+      first: i === 0,
+      last: i === count - 1,
+      txs: count === 1 ? group.txs : group.txs.slice(i * TX_BLOCK_ROWS, (i + 1) * TX_BLOCK_ROWS),
+    }));
+  });
+}

@@ -1,6 +1,6 @@
 import type { DB } from './types';
 import { addMinor, toSypMinor } from './money';
-import { accountBalance } from './selectors';
+import { accountSummaries } from './selectors';
 
 export interface ExposureRow {
   currency: DB['accounts'][number]['currency'];
@@ -16,9 +16,10 @@ export interface ExposureRow {
  */
 export function currencyExposure(db: DB): { rows: ExposureRow[]; totalSypMinor: number } {
   const totals = new Map<string, number>();
-  for (const a of db.accounts) {
-    if (a.archived) continue;
-    totals.set(a.currency, addMinor(totals.get(a.currency) ?? 0, accountBalance(db, a.id)));
+  const active = db.accounts.filter(a => !a.archived);
+  const summaries = accountSummaries(active, db.txs);
+  for (const a of active) {
+    totals.set(a.currency, addMinor(totals.get(a.currency) ?? 0, summaries.get(a.id)!.balance));
   }
   const totalSypMinor = [...totals.entries()].reduce(
     (sum, [cur, minor]) => addMinor(sum, toSypMinor(minor, cur as never, db.settings)),
@@ -36,9 +37,9 @@ export function currencyExposure(db: DB): { rows: ExposureRow[]; totalSypMinor: 
 
 /** أثر تغيّر سعر عملة على صافي الثروة: كم تتغير الليرة لو تحرك السعر 10%؟ */
 export function fxSensitivity(db: DB, currency: string, pct = 0.1): { up: number; down: number } {
-  const minor = db.accounts
-    .filter((a) => !a.archived && a.currency === currency)
-    .reduce((s, a) => addMinor(s, accountBalance(db, a.id)), 0);
+  const active = db.accounts.filter(a => !a.archived && a.currency === currency);
+  const summaries = accountSummaries(active, db.txs);
+  const minor = active.reduce((s, a) => addMinor(s, summaries.get(a.id)!.balance), 0);
   const base = toSypMinor(minor, currency as never, db.settings);
   return { up: Math.round(base * pct), down: -Math.round(base * pct) };
 }

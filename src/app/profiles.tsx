@@ -5,7 +5,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, useWindowDimensions, View } from 'react-native';
 import { Text } from '../components/AppText';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useScreenInsets } from '../components/useScreenInsets';
 import { useStore } from '../lib/store';
 import { Btn, Card, Field, IconTile, useAppLayout, useTheme } from '../components/ui';
 import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
@@ -40,7 +40,7 @@ import {
  */
 function Shell({ children }: { children: React.ReactNode }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const { width } = useWindowDimensions();
   const contentMaxWidth = getContentMaxWidth(width);
   return (

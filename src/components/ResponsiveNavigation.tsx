@@ -5,7 +5,7 @@ import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Text } from './AppText';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useScreenInsets } from './useScreenInsets';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { BrandLogo } from './BrandLogo';
@@ -183,7 +183,7 @@ export function NavigationRail() {
   const router = useRouter();
   const pathname = usePathname();
   const lockNow = React.useContext(LockAction);
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const theme = useStore().theme;
   const { t } = useI18n();
   const layout = useAppLayout();
@@ -355,10 +355,23 @@ export function MasterDetailView({
   );
 }
 
-/**
- * تمرير عمود واحد في وضع اللوحي (بدل `Screen` التي تحمل هامش الشريط السفلي).
- * الهامش العلوي يحترم `insets.top` مثل بقية الشاشات.
- */
+/** Reserve top space outside scrolling content so it cannot scroll under the status bar. */
+export function usePaneLayout() {
+  const theme = useStore().theme;
+  const layout = useAppLayout();
+  const insets = useScreenInsets();
+  const { isMasterDetail, isRail } = useResponsiveLayout();
+  return {
+    bottomOverlay: isRail ? 0 : phoneTabOverlay(insets.bottom),
+    frame: { flex: 1, backgroundColor: theme.bg, paddingTop: insets.top },
+    content: {
+      direction: layout.dir,
+      paddingHorizontal: isMasterDetail ? 0 : isRail ? spacing[6] : spacing[5],
+      paddingBottom: isRail ? Math.max(insets.bottom, spacing[4]) + spacing[6] : screenBottomPadding(insets.bottom),
+    },
+  };
+}
+
 export function PaneScroll({
   children,
   style,
@@ -368,29 +381,18 @@ export function PaneScroll({
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
 }) {
-  const theme = useStore().theme;
-  const layout = useAppLayout();
-  const insets = useSafeAreaInsets();
-  const { isMasterDetail, isRail } = useResponsiveLayout();
+  const pane = usePaneLayout();
   return (
-    <KeyboardScrollView
-      bottomOverlay={isRail ? 0 : phoneTabOverlay(insets.bottom)}
-      style={[{ flex: 1, backgroundColor: theme.bg }, style]}
-      contentContainerStyle={[
-        {
-          direction: layout.dir,
-          paddingHorizontal: isMasterDetail ? 0 : isRail ? spacing[6] : spacing[5],
-          paddingTop: insets.top,
-          paddingBottom: isRail ? Math.max(insets.bottom, spacing[4]) + spacing[6] : screenBottomPadding(insets.bottom),
-          gap: 18,
-        },
-        contentStyle,
-      ]}
-      showsVerticalScrollIndicator={false}
-
-    >
-      {children}
-    </KeyboardScrollView>
+    <View style={pane.frame}>
+      <KeyboardScrollView
+        bottomOverlay={pane.bottomOverlay}
+        style={[{ flex: 1 }, style]}
+        contentContainerStyle={[pane.content, { gap: 18 }, contentStyle]}
+        showsVerticalScrollIndicator={false}
+      >
+        {children}
+      </KeyboardScrollView>
+    </View>
   );
 }
 

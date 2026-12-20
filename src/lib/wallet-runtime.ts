@@ -1,7 +1,7 @@
 import type { CacheReader, CachedRecord, Hex, UnixMs } from '../core/contracts';
 import { current } from '../core/epoch';
 import { getCacheReader } from '../core/seams/cacheReader';
-import { getActiveSpaceId, switchActiveSpace } from '../cache/sessionRecordCache';
+import { SESSION_CACHE_MAX_ENTRIES, getActiveSpaceId, switchActiveSpace } from '../cache/sessionRecordCache';
 import { setInsightsCacheReader } from '../insights/engine/financialStatsEngine';
 import { setRateHistorySpace } from './rates';
 import { decimalRatio, minorFactor, rateQuote } from './money';
@@ -82,6 +82,10 @@ export async function snapshotPayload(ids:string[]):Promise<string> {
 }
 
 export function searchIndex(db:DB) {
+  // A full scan larger than the LRU evicts its own next hits on every keystroke.
+  if (db.txs.length > SESSION_CACHE_MAX_ENTRIES) {
+    return (_tx: DB['txs'][number], _numeric: boolean, build: () => string) => build();
+  }
   return (tx:DB['txs'][number], numeric:boolean, build:()=>string):string => {
     const space = getProfileScope();
     if (!space || wallet?.db !== db || wallet.space !== space || getActiveSpaceId() !== space) return build();

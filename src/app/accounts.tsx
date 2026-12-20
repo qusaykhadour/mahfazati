@@ -32,8 +32,8 @@ import {
   ResponsiveNavigation,
   useResponsiveLayout,
 } from '../components/ResponsiveNavigation';
-import { countLabel, moneyText, currencyShortOf, currencySymbolOf } from '../lib/money';
-import { accountBalance, sumAccountsIn } from '../lib/selectors';
+import { fromSypMinor, countLabel, moneyText, currencyShortOf, currencySymbolOf } from '../lib/money';
+import { accountSummaries, sumAccountsIn } from '../lib/selectors';
 import {
   appendAudit,
   archiveAccount,
@@ -44,7 +44,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { SavingsSection } from '../components/SavingsSection';
-import type { Account } from '../lib/types';
+import type { Account, Tx } from '../lib/types';
 
 const KIND_LABEL: Record<string, string> = {
   cash: 'accounts.kind.cash',
@@ -138,8 +138,9 @@ export default function AccountsScreen() {
   const accountLabel = (account: Account): string =>
     shownName(account.id, account.name, locale);
   const hide = db.settings.hideAmounts === true;
-  const totalSyp = sumAccountsIn(db, 'SYP');
-  const totalUsd = sumAccountsIn(db, 'USD');
+  const summaries = React.useMemo(() => accountSummaries(db.accounts, db.txs), [db.accounts, db.txs]);
+  const totalSyp = sumAccountsIn(db, 'SYP', summaries);
+  const totalUsd = fromSypMinor(totalSyp, 'USD', db.settings);
   const activeAccounts = db.accounts.filter((account) => !account.archived);
   const archivedAccounts = db.accounts.filter((account) => account.archived === true);
 
@@ -181,6 +182,19 @@ export default function AccountsScreen() {
   const selectedAccount = selectedId
     ? activeAccounts.find((account) => account.id === selectedId) ?? null
     : isMasterDetail ? activeAccounts[0] ?? null : null;
+  const currentId = selectedAccount?.id;
+  const recent = React.useMemo(() => {
+    const top: Tx[] = [];
+    if (!currentId) return top;
+    for (const tx of db.txs) {
+      if (tx.accountId !== currentId && tx.toAccountId !== currentId) continue;
+      const at = top.findIndex(item => tx.date.localeCompare(item.date) > 0);
+      if (at >= 0) top.splice(at, 0, tx);
+      else if (top.length < 5) top.push(tx);
+      if (top.length > 5) top.pop();
+    }
+    return top;
+  }, [db.txs, currentId]);
 
   const openMerge = (accountId: string) => {
     setMergeNotice(null);
@@ -244,8 +258,7 @@ export default function AccountsScreen() {
   };
 
   const accountCard = (account: Account) => {
-    const balance = accountBalance(db, account.id);
-    const txs = db.txs.filter(tx => tx.accountId === account.id || tx.toAccountId === account.id).length;
+    const { balance, count: txs } = summaries.get(account.id)!;
     const menuOpen = menuFor === account.id;
     const highlighted = isMasterDetail && selectedAccount?.id === account.id;
     return (
@@ -361,18 +374,17 @@ export default function AccountsScreen() {
   );
 
   const accountDetail = (account: Account) => {
-    const related = db.txs.filter(tx => tx.accountId === account.id || tx.toAccountId === account.id)
-      .sort((a,b) => b.date.localeCompare(a.date));
+    const { balance, count } = summaries.get(account.id)!;
     return (
       <View style={{ gap: 14 }}>
         <SectionTitle right={<Tag label={account.currency} color={theme.primary} bg={theme.primarySoft} />}>
           {accountLabel(account)}
         </SectionTitle>
-        <MoneyText amount={accountBalance(db, account.id)} currency={account.currency} hidden={hide} fitNumber
+        <MoneyText amount={balance} currency={account.currency} hidden={hide} fitNumber
           textStyle={{ fontSize: 25, fontWeight: '600' }} />
         <Text style={[textStyle, { color: theme.muted, fontSize: 13 }]}>
           {t(KIND_LABEL[account.kind])} · {currencyLabel(account.currency)}
-          {!hide && ' · ' + t('accounts.txs', { n: related.length })}
+          {!hide && ' · ' + t('accounts.txs', { n: count })}
         </Text>
         {!hide && <Text style={[textStyle, { color: theme.muted, fontSize: 13 }]}>
           {t('accounts.form.opening', { sym: currencySymbolOf(account.currency) })} · {moneyText(account.opening, account.currency)}
@@ -392,7 +404,7 @@ export default function AccountsScreen() {
         <Btn label={t('accounts.merge')} icon="merge" variant="soft" onPress={() => openMerge(account.id)} />
         <Btn label={t('accounts.form.delete')} icon="trash2" variant="ghost" onPress={() => setConfirmRemoval(true)} />
         <SectionTitle>{t('home.recentTxs')}</SectionTitle>
-        {related.slice(0, 5).map(tx => {
+        {recent.map(tx => {
           const category = db.categories.find(c => c.id === tx.categoryId);
           const title = category ? shownName(category.id, category.name, locale) : t('home.kind.' + tx.kind);
           return (
@@ -529,7 +541,7 @@ export default function AccountsScreen() {
                     {accountLabel(account)}
                   </Text>
                   <MoneyText
-                    amount={accountBalance(db, account.id)}
+                    amount={summaries.get(account.id)!.balance}
                     currency={account.currency}
                     hidden={hide}
                     color={theme.muted}
@@ -592,7 +604,7 @@ export default function AccountsScreen() {
           <KeyboardAwareModal visible presentation="dialog" title={t('accounts.form.delete')} onClose={() => setConfirmRemoval(false)}>
             <Text style={[textStyle, { color: theme.text }]}>{accountLabel(selectedAccount)}</Text>
             <Text style={[textStyle, { color: theme.muted }]}>
-              {t(db.txs.some(tx => tx.accountId === selectedAccount.id || tx.toAccountId === selectedAccount.id)
+              {t(summaries.get(selectedAccount.id)!.count > 0
                 ? 'accounts.form.deleteWithTxs' : 'accounts.form.delete')}
             </Text>
             <Btn label={t('accounts.form.confirmDelete')} variant="danger" onPress={() => {

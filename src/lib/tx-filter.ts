@@ -101,20 +101,12 @@ export function normalizeSearch(input: string): string {
     .toLowerCase();
 }
 
-/** اسم تصنيف من المعرّف (بلا انفجار إن كان مفقوداً أو غير معروف) */
-function categoryNameOf(ctx: FilterContext, id?: string): string {
-  if (!id) return '';
-  const list = Array.isArray(ctx?.categories) ? ctx.categories : [];
-  const category = list.find((c) => c.id === id);
-  return category?.name ?? '';
-}
-
-/** اسم حساب من المعرّف (بلا انفجار إن كان مفقوداً أو غير معروف) */
-function accountNameOf(ctx: FilterContext, id?: string): string {
-  if (!id) return '';
-  const list = Array.isArray(ctx?.accounts) ? ctx.accounts : [];
-  const account = list.find((a) => a.id === id);
-  return account?.name ?? '';
+function nameIndex(rows: readonly { id: string; name: string }[]) {
+  const names = new Map<string, string>();
+  if (Array.isArray(rows)) {
+    for (const row of rows) if (row.id && !names.has(row.id)) names.set(row.id, row.name);
+  }
+  return names;
 }
 
 /**
@@ -190,28 +182,28 @@ function amountDigits(tx: Tx): string {
 }
 
 /** هل تطابق حركة واحدة النص الحر؟ (كل كلمة في النص مطلوبة — AND) */
-export function matchesText(tx: Tx, needle: string, ctx: FilterContext): boolean {
-  const normalizedNeedle = normalizeSearch(needle ?? '');
-  if (!normalizedNeedle) return true;
-  const tokens = normalizedNeedle.split(' ').filter(Boolean);
-  if (tokens.length === 0) return true;
-  // كومة واحدة: الملاحظة + اسم التصنيف + اسم الحساب (والمستقبل في التحويلات)
-  const wantsAmount = ctx?.hideAmounts !== true && /[0-9]/.test(normalizedNeedle);
-  const build = () => {
-  const parts: string[] = [];
-  if (tx?.note) parts.push(tx.note);
-  parts.push(categoryNameOf(ctx, tx?.categoryId));
-  parts.push(accountNameOf(ctx, tx?.accountId));
-  parts.push(accountNameOf(ctx, tx?.toAccountId));
-  // التاريخ (YYYY-MM-DD) جزء من كومة البحث: «2026-12» يجد حركات كانون الأول
-  if (typeof tx?.date === 'string' && tx.date.length >= 10) parts.push(tx.date.slice(0, 10));
-  // 👁️ المبلغ داخل كومة البحث فقط عندما لا تكون المبالغ مخفية وعندما يكتب
-  // المستخدم رقماً فعلاً — فلا «بحث» يكشف مبلغاً مخفياً ولا ضجيج بلا سبب.
-  if (wantsAmount) parts.push(amountDigits(tx));
-  return normalizeSearch(parts.filter(Boolean).join(' '));
+function compileSearch(needle: string, ctx: FilterContext) {
+  const normalized = normalizeSearch(needle);
+  if (!normalized) return undefined;
+  const tokens = normalized.split(' ');
+  const wantsAmount = ctx.hideAmounts !== true && /[0-9]/.test(normalized);
+  const categories = nameIndex(ctx.categories);
+  const accounts = nameIndex(ctx.accounts);
+  return (tx: Tx) => {
+    const build = () => {
+      const parts = [tx?.note, categories.get(tx?.categoryId ?? ''),
+        accounts.get(tx?.accountId), accounts.get(tx?.toAccountId ?? '')];
+      if (typeof tx?.date === 'string' && tx.date.length >= 10) parts.push(tx.date.slice(0, 10));
+      if (wantsAmount) parts.push(amountDigits(tx));
+      return normalizeSearch(parts.filter(Boolean).join(' '));
+    };
+    const haystack = ctx.searchText ? ctx.searchText(tx, wantsAmount, build) : build();
+    return tokens.every(token => tokenFound(token, haystack));
   };
-  const haystack = ctx.searchText ? ctx.searchText(tx,wantsAmount,build) : build();
-  return tokens.every((token) => tokenFound(token, haystack));
+}
+
+export function matchesText(tx: Tx, needle: string, ctx: FilterContext): boolean {
+  return compileSearch(needle, ctx)?.(tx) ?? true;
 }
 
 /** يوم الحركة كنص YYYY-MM-DD للمقارنة النصية الشاملة */
@@ -232,7 +224,7 @@ export function filterTxs(
 ): Tx[] {
   const source = Array.isArray(txs) ? txs : [];
   const f = filter ?? EMPTY_FILTER;
-  const text = isSet(f.text) ? (f.text as string) : '';
+  const match = compileSearch(f.text ?? '', ctx);
   const bounds = rangeBounds(f.range, now);
   // التقاطع: النطاق الجاهز و«من/إلى» اليدويان يضيّقان معاً (لا يوسّع أحدهما الآخر)
   const from = laterDay(isSet(f.from) ? (f.from as string).slice(0, 10) : '', bounds.from);
@@ -257,7 +249,7 @@ export function filterTxs(
       if (from && day < from) return false;
       if (to && day > to) return false;
     }
-    if (text && !matchesText(tx, text, ctx)) return false;
+    if (match && !match(tx)) return false;
     return true;
   });
 
