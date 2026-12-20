@@ -1,3 +1,4 @@
+import { hasAccountPayments } from '../lib/payment-integrity';
 import { TransactionDetails, useTransactionSelection } from '../components/TransactionDetails';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { subscribeAppLocked } from '../lib/lock-signal';
@@ -401,8 +402,11 @@ export default function AccountsScreen() {
               replaceDB(archiveAccount(db, account.id));
             }} />
         </View>
-        <Btn label={t('accounts.merge')} icon="merge" variant="soft" onPress={() => openMerge(account.id)} />
-        <Btn label={t('accounts.form.delete')} icon="trash2" variant="ghost" onPress={() => setConfirmRemoval(true)} />
+        {hasAccountPayments(db, account.id) ?
+          <Text style={[textStyle, { color: theme.muted }]}>{t('accounts.paymentProtected')}</Text> : <>
+            <Btn label={t('accounts.merge')} icon="merge" variant="soft" onPress={() => openMerge(account.id)} />
+            <Btn label={t('accounts.form.delete')} icon="trash2" variant="ghost" onPress={() => setConfirmRemoval(true)} />
+          </>}
         <SectionTitle>{t('home.recentTxs')}</SectionTitle>
         {recent.map(tx => {
           const category = db.categories.find(c => c.id === tx.categoryId);
@@ -600,7 +604,7 @@ export default function AccountsScreen() {
             {accountDetail(selectedAccount)}
           </KeyboardAwareModal>
         ) : null}
-        {selectedAccount && confirmRemoval ? (
+        {selectedAccount && confirmRemoval && !hasAccountPayments(db, selectedAccount.id) ? (
           <KeyboardAwareModal visible presentation="dialog" title={t('accounts.form.delete')} onClose={() => setConfirmRemoval(false)}>
             <Text style={[textStyle, { color: theme.text }]}>{accountLabel(selectedAccount)}</Text>
             <Text style={[textStyle, { color: theme.muted }]}>

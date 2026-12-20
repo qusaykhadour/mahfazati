@@ -1,3 +1,4 @@
+import { preservesPayments } from '../lib/payment-integrity';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { localizeLegacyName } from '../lib/default-names';
 import { notifyPinChanged, subscribeAppLocked } from '../lib/lock-signal';
@@ -1178,6 +1179,10 @@ export default function SettingsScreen() {
       const file = new fileSystem.File(picked.assets[0].uri);
       if (!validBackupSize(file.size, MAX_BACKUP_BYTES)) throw Error('backup-size');
       const parsed = parseExternalLedger(await file.text());
+      if (!preservesPayments(db, parsed)) {
+        setBackupMsg(t('backup.paymentConflict'));
+        return;
+      }
       const snapshotSaved = await saveRestoreSnapshot(db);
       if (!snapshotSaved) {
         setBackupMsg(t('backup.snapshotFailed'));
@@ -1203,6 +1208,10 @@ export default function SettingsScreen() {
     setInternalRestoreBusy(true);
     try {
       // نسخة أمان من الوضع الحالي قبل الاستبدال — تسمح بالتراجع
+      if (!preservesPayments(db, target.data)) {
+        setBackupMsg(t('backup.paymentConflict'));
+        return;
+      }
       const snapshotSaved = await saveRestoreSnapshot(db);
       if (!snapshotSaved) {
         setBackupMsg(t('backup.snapshotFailed'));
@@ -1227,6 +1236,10 @@ export default function SettingsScreen() {
   const undoRestore = () => {
     if (!preRestore || restoreActive) return;
     // حارس الخصوصية: التراجع أيضاً لا يُطفئ القفل ولا يُظهر المبالغ المخفية
+    if (!preservesPayments(db, preRestore.data)) {
+      setBackupMsg(t('backup.paymentConflict'));
+      return;
+    }
     replaceDB({
       ...preRestore.data,
       settings: preservePrivacySettings(db.settings, preRestore.data.settings),

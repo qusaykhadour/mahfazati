@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { hasAccountPayments } from './payment-integrity';
 import { decryptText, encryptText, isEncryptedPayload } from './guarded-crypt';
 import { MAX_AMOUNT_MINOR } from './storage';
 import type { DB, Tx } from './types';
@@ -34,7 +35,7 @@ export type MergeResult =
   | { ok: true; db: DB; movedTxs: number; audit: MergeAudit }
   | {
       ok: false;
-      reason: 'same-account' | 'missing-account' | 'currency-mismatch';
+      reason: 'same-account' | 'missing-account' | 'currency-mismatch' | 'linked-payment';
     };
 
 /* ============================ حساب صحيح مُحصَّن ============================ */
@@ -85,6 +86,7 @@ export function mergeAccounts(
   const target = db.accounts.find((account) => account.id === targetAccountId);
   if (!source || !target) return { ok: false, reason: 'missing-account' };
   if (source.currency !== target.currency) return { ok: false, reason: 'currency-mismatch' };
+  if (hasAccountPayments(db, sourceAccountId)) return { ok: false, reason: 'linked-payment' };
 
   const collapsedIds=new Set(db.txs.filter(t=>t.kind==='transfer' &&
     ((t.accountId===sourceAccountId && t.toAccountId===targetAccountId) ||

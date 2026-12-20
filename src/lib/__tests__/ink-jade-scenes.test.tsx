@@ -222,3 +222,20 @@ describe.each([800, 1280])('tablet header at %i', width => {
     } finally { mockTop = 0; }
   });
 });
+
+test.each(['ar', 'en'] as const)('payment details and direct edit route are protected in %s', locale => {
+  mockWidth = 800;
+  mockLocale = locale;
+  setTranslateLocale(locale);
+  seed(false, false);
+  const tx = mockDb.txs[0];
+  tx.paymentDebtId = 'debt';
+  for (const html of [
+    renderToString(<TransactionDetails id={tx.id} onClose={() => {}} inline />),
+    renderToString(<TxForm initial={tx} />),
+  ]) {
+    expect(html.includes(t('tx.paymentProtected'))).toBe(true);
+    expect(html.includes(t('tx.editTitle'))).toBe(false);
+    expect(html.includes(t('tx.delete'))).toBe(false);
+  }
+});

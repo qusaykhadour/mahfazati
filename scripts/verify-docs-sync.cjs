@@ -51,9 +51,9 @@ const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
 /* exact final `npm test` figures — update together with README/CHANGELOG/assets */
-const EXPECTED_TESTS = 1771;
-const EXPECTED_SUITES = 107;
-const EXPECTED_SKIPPED = 4;
+const EXPECTED_TESTS = 1806;
+const EXPECTED_SUITES = 113;
+const EXPECTED_SKIPPED = 0;
 const RELEASE_DATE_EN = 'December 20, 2026';
 const RELEASE_DATE_AR = '٢٠ ديسمبر ٢٠٢٦';
 const exportSource = read('src/lib/export.ts');
@@ -79,8 +79,8 @@ const pinIterations = resolveIteration(['PIN_KDF_ROUNDS', 'PIN_KDF_ITERATIONS', 
 /* 1 — version sync between app.json and package.json */
 check('app.json expo.version equals package.json version', (problems) => {
   const lock = JSON.parse(read('package-lock.json'));
-  if (version !== '4.3.2' || lock.version !== version || lock.packages?.['']?.version !== version) {
-    problems.push('app.json and both root package-lock versions must match 4.3.2');
+  if (version !== '4.4.0' || lock.version !== version || lock.packages?.['']?.version !== version) {
+    problems.push('app.json and both root package-lock versions must match 4.4.0');
   }
   if (pkg.version !== version) {
     problems.push(`package.json version is "${pkg.version}" but app.json expo.version is "${version}"`);
@@ -96,7 +96,7 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
 
 /* 3 — the configured versionCode is documented outside the changelog */
 check(`android.versionCode is ${versionCode} and a non-CHANGELOG doc states it`, (problems) => {
-  if (versionCode !== 29) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 29`);
+  if (versionCode !== 30) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 30`);
   const mention = new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i');
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
     problems.push(`neither SECURITY.md nor README.md states \`versionCode\` ${versionCode}`);
@@ -106,13 +106,24 @@ check(`android.versionCode is ${versionCode} and a non-CHANGELOG doc states it`,
 /* 3b — the public site and agent instructions carry the release identity/date */
 check('docs/index.html and AGENTS.md match the release version, versionCode and date', (problems) => {
   const site = read('docs/index.html');
+  const demo = read('docs/demo.html');
+  if (!demo.includes(`name="application-version" content="${version} (${versionCode})"`) ||
+      !squashNumbers(demo).includes(`versionCode ${versionCode} · Release candidate · Tests: ${EXPECTED_TESTS} tests passed, ${EXPECTED_SKIPPED} skipped`)) {
+    problems.push('docs/demo.html release metadata or test results are stale');
+  }
+  const lab = read('docs/01-workplan.md').split('### F4')[1]?.split('\n## ')[0] ?? '';
+  for (const token of ['qusaykhadour/mahfazati-qa-agents', 'mahfazati-qa-x86_64.apk',
+    'Redmi Pad 2', '1280x800', '800x1280', '390x844', version, `versionCode ${versionCode}`,
+    `${EXPECTED_TESTS} tests passed across ${EXPECTED_SUITES} suites, ${EXPECTED_SKIPPED} skipped`]) {
+    if (!squashNumbers(lab).includes(token)) problems.push(`F4 contract missing ${token}`);
+  }
   const agents = read('AGENTS.md');
   for (const [label, text] of [['docs/index.html', site], ['AGENTS.md', agents]]) {
     if (!text.includes(version)) problems.push(`${label} does not mention the version "${version}"`);
     if (!new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i').test(text)) {
       problems.push(`${label} does not mention versionCode ${versionCode}`);
     }
-    if (/\b4\.3\.[01]\b/.test(text) || /versionCode[^0-9]{0,12}2[78]\b/i.test(text)) {
+    if (/\b4\.3\.[012]\b/.test(text) || /versionCode[^0-9]{0,12}2[789]\b/i.test(text)) {
       problems.push(`${label} still contains a previous release identity`);
     }
   }
@@ -134,22 +145,23 @@ check('release candidate status, date and test totals agree across current docum
     'docs/index.html': read('docs/index.html'),
     'AGENTS.md': read('AGENTS.md'),
     'PROJECT_HANDOVER.md': read('PROJECT_HANDOVER.md').split('## 15.')[0].slice(0, 500),
-    'docs/01-workplan.md': read('docs/01-workplan.md').split('## 4.3.1')[0],
+    'docs/01-workplan.md': read('docs/01-workplan.md').split('## 4.3.2')[0],
     'docs/03-decisions.md': read('docs/03-decisions.md').split(/(?=^## 20\d\d-\d\d-\d\d)/m).at(-1),
   };
   for (const [label, raw] of Object.entries(sources)) {
     const text = squashNumbers(raw);
-    if (!text.includes(version) || !/versionCode\D{0,12}29\b/i.test(text) ||
+    if (!text.includes(version) || !/versionCode\D{0,12}30\b/i.test(text) ||
         !/Release candidate|مرشّح للإصدار/i.test(text)) {
-      problems.push(`${label} must identify the 4.3.2 / 29 release candidate`);
+      problems.push(`${label} must identify the 4.4.0 / 30 release candidate`);
     }
     if (!text.includes(RELEASE_DATE_EN) && !text.includes('2026-12-20')) {
       problems.push(`${label} has no current release date`);
     }
-    if (/unpublished|ready for preview|Download available (upon|once)|يتاح التنزيل عند نشر|غير منشور|(?:4\.3\.2|٤\.٣\.٢)[^\n]{0,60}(?:official release|has been published|تم نشره)/i.test(text)) {
+    if (/unpublished|ready for preview|Download available (upon|once)|يتاح التنزيل عند نشر|غير منشور|(?:4\.4\.0|٤\.٤\.٠)[^\n]{0,60}(?:official release|has been published|تم نشره)/i.test(text)) {
       problems.push(`${label} has contradictory release status`);
     }
-    if (['README.md', 'CHANGELOG.md', 'docs/index.html', 'SECURITY.md'].includes(label)) {
+    if (['README.md', 'CHANGELOG.md', 'docs/index.html', 'SECURITY.md', 'PRIVACY_POLICY.md',
+      'AGENTS.md', 'docs/01-workplan.md', 'docs/03-decisions.md'].includes(label)) {
       if (!text.includes(`${EXPECTED_TESTS} tests passed`) || !text.includes(`${EXPECTED_SKIPPED} skipped`) &&
           !text.includes(`${EXPECTED_SKIPPED} tests skipped`)) problems.push(`${label} test results are stale`);
       if (label !== 'docs/index.html' && !text.includes(`${EXPECTED_SUITES} suites`)) {

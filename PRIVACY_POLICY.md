@@ -1,9 +1,13 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**مرشّح للإصدار · Release candidate** · v4.3.2 · versionCode 29
+**مرشّح للإصدار · Release candidate** · v4.4.0 · versionCode 30
 **آخر تحديث · Last updated** · 20 ديسمبر 2026 · December 20, 2026
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
+
+**٤٫٤٫٠** يحتفظ التطبيق على الجهاز بسجل تراجع مشفّر أثناء حفظ الدفعات واستعادة المساحات. يستخدمه بعد الانقطاع لاسترداد الحالة السابقة أو إكمال التنظيف. تبقى فهارس البحث في ذاكرة الجلسة. لا تضيف هذه التغييرات جهة استقبال أو صلاحية جديدة.
+
+**4.4.0** keeps an encrypted rollback journal on the device during linked payments and workspace restores. After an interruption the app uses it to restore prior data or finish cleanup. Search indexes stay in session memory. These changes add no recipient or permission.
 
 > هذه الوثيقة هي النصّ الرسمي المعتمد لسياسة الخصوصية في صفحة Google Play. النسخة العربية والإنجليزية متطابقتان في المعنى، وأي تعارض يُحسم بالنصّ العربي.
 > حزمة نشر المتجر — نص الصفحة وإجابات «أمان البيانات» ونموذج الاستئناف — موجودة في `docs/play-store/`، وهي ملخّص لهذه السياسة لا مصدر يوسّعها.
@@ -709,4 +713,4 @@ Android releases enable V1 (JAR), V2 and V3 signing and require verification bef
 
 The layout uses local field and window coordinates. It does not record or transmit typed text.
 
-[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,707 tests passed · 4 skipped.
+[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,806 tests passed · 113 suites · 0 skipped.

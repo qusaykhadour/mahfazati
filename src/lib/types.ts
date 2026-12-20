@@ -152,6 +152,8 @@ export interface Debt {
   amount: number;
   /** المسدَّد بأصغر وحدة */
   paid: number;
+  /** The payment account may belong to another workspace. */
+  hasLinkedPayments?: boolean;
   currency: Currency;
   note?: string;
   date: string;

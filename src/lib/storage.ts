@@ -2,6 +2,7 @@ import { isLinkedRole, restoreTransferGroups } from './transfer-group';
 import { bump } from '../core/epoch';
 import { KeyReadError } from './key-read-guard';
 import {
+  assertStandaloneWrite,
   assertLedgerWritable, commitRecords, isLedgerLocked, lockLedger, markLedgerVerified, withLedgerWrite,
 } from './ledger-commit';
 import { Platform } from 'react-native';
@@ -353,7 +354,7 @@ function sanitizeTx(raw: unknown): Tx | null {
   const note = t.note == null ? undefined : boundedString(t.note, 1, 300);
   const categoryId = t.categoryId == null ? undefined : boundedString(t.categoryId, 1, 64);
   const tx: Tx = { id, kind, amount, currency: t.currency, accountId, date };
-  if (id.startsWith('payment-')) {
+  if (id.startsWith('payment-') || t.paymentDebtId || t.paymentSpaceId) {
     tx.paymentDebtId = boundedString(t.paymentDebtId, 1, 64) ?? undefined;
     tx.paymentSpaceId = boundedString(t.paymentSpaceId, 1, 64) ?? undefined;
   }
@@ -412,6 +413,7 @@ function sanitizeDebt(raw: unknown): Debt | null {
   if (!isValidCurrency(d.currency)) return null;
   if (paid > amount) return null;
   const debt: Debt = { id, direction, person, amount, paid, currency: d.currency, date };
+  if (d.hasLinkedPayments === true) debt.hasLinkedPayments = true;
   const note = d.note == null ? undefined : boundedString(d.note, 1, 300);
   if (note) debt.note = note;
   if (typeof d.archived === 'boolean') debt.archived = d.archived;
@@ -870,6 +872,15 @@ async function persistDB(db: DB): Promise<void> {
   const dataKey = activeKey;
   const profileId = activeProfileId;
   const recoveryKey = getRecoveryStorageKey();
+  // A queued autosave can predate a payment committed from another screen.
+  const raw = await AsyncStorage.getItem(dataKey);
+  if (raw !== null) {
+    const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
+    const current = parseStoredLedger(text);
+    const joined = db.ledgerSources?.some(id => !current.ledgerSources?.includes(id));
+    assertStandaloneWrite(current, db, joined);
+  }
+  if (dataKey !== activeKey) throw Error('space-changed');
   const json = JSON.stringify(db);
   const payload = await encryptText(json);
   await AsyncStorage.setItem(dataKey, payload);
@@ -966,6 +977,9 @@ async function persistSpaceDB(spaceId: string, next: DB): Promise<void> {
   assertLedgerWritable(spaceId);
   if (typeof spaceId !== 'string' || !spaceId) throw new Error('space-id-missing');
   if (!await ownsSpace(spaceId)) throw Error('space-forbidden');
+  const current = await readSpaceDBSnapshot(spaceId);
+  if (!current.ok) throw Error('snapshot-unavailable');
+  assertStandaloneWrite(current.db, next);
   const initiatingSpace = getProfileScope();
   // نفس حارس المال قبل أي كتابة على أي مساحة
   assertDbMoneyMinor(next);

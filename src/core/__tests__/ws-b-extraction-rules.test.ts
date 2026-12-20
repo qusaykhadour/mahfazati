@@ -276,9 +276,11 @@ describe('registration in app.json', () => {
     const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
 
     expect(appJson.expo.android.allowBackup).toBe(false);
-    // 4.3.2 / 29 release candidate; check:docs verifies numbering.
-    expect(appJson.expo.version).toBe('4.3.2');
-    expect(appJson.expo.android.versionCode).toBe(29);
+    // 4.4.0 / 30 release candidate; check:docs verifies numbering.
+    expect(appJson.expo.version).toBe('4.4.0');
+    expect(appJson.expo.android.versionCode).toBe(30);
+    expect(appJson.expo.plugins).toContainEqual(['expo-build-properties',
+      expect.objectContaining({ android: expect.objectContaining({ targetSdkVersion: 36 }) })]);
   });
 });
 

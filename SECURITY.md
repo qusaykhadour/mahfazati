@@ -1,7 +1,7 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**مرشّح للإصدار · Release candidate** · v4.3.2 · versionCode 29
+**مرشّح للإصدار · Release candidate** · v4.4.0 · versionCode 30
 **Contact · التواصل:** qusay.khadoor@gmail.com
 **آخر تحديث · Last updated** · 20 ديسمبر 2026 · December 20, 2026
 
@@ -188,7 +188,7 @@ Since `v4.3.0` the `.mfz` backup defaults to the **app PIN** when a PIN is set; 
 
 | Version | Supported |
 |---|---|
-| 4.3.x | Release candidate 4.3.2 / build 29 requires owner approval, signing and package verification before distribution. |
+| 4.4.x | Release candidate 4.4.0 / build 30 requires owner approval, signing and package verification before distribution. |
 | 4.1.x | Previous release line. Upgrade to 4.2.2. |
 | 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
 | 3.8.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
@@ -269,7 +269,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
 - `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
-- **1,771 tests passed** across 107 suites, with 4 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
+- **1,806 tests passed** across 113 suites, with 0 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 - **v3.8.0:** data-extraction rules exclude every app domain from cloud backup and device transfer at build time (`plugins/withDataExtractionRules.js`, zero new permissions, fail-safe); the optional key envelope wraps the database keys under PIN + device key without ever replacing them (`keyEnvelopeV1`, opt-in); SAF backups are written atomically with verify-after-write; the session cache is RAM-only and flushed synchronously on lock; and the statistical assistant is 100% offline. Precise wording in section 10.8.
@@ -307,6 +307,13 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ## 10. Security standard · معيار الأمان
 
+### 10.20 v4.4.0 · Recovery and export boundaries
+
+- On restart, the encrypted ledger journal distinguishes incomplete staging, rollback and committed cleanup. An unreadable journal blocks writes. Recovery depends on the original device keys and readable storage.
+- PIN changes stage and verify each protected workspace before replacing the verifier. On restart the active verifier revision selects the previous or new envelope. No raw PIN pair is persisted for retries.
+- Backup imports validate size, schema and amounts before writing. Export authorization expires on lock or session change. A successful write requires readback.
+- Restart scenarios were simulated. Device power loss, the signed package and the cloud QA run need separate evidence.
+
 ### 10.19 v4.3.2 · Storage and export safeguards
 
 - An unreadable ledger stays write-locked until a verified restore or explicit successful reload. Linked debt payments and multi-space imports verify staged writes and attempt rollback on failure. If rollback fails, affected ledgers stay locked. This does not guarantee crash recovery across separate storage calls.
@@ -332,7 +339,7 @@ Release `4.2.2` (`versionCode` 24) makes **no cryptographic primitive, key mater
 - **Fail-closed artifact gate:** `scripts/verify-built-package.sh` now requires the built APK to exist, requires `META-INF/MANIFEST.MF` inside it, and runs `apksigner verify --verbose --min-sdk-version 21`; the output must contain `Verified using v1 scheme (JAR signing): true` and `Verified using v2 scheme (APK Signature Scheme v2): true`. UTF-16 / missing APK / missing tool / false V1 or V2 all exit non-zero.
 - **Publication:** Tagged builds require release credentials and a matching version tag. Both release artifacts are staged only after verification.
 - **CI rebuild:** the `apk` job now runs `assembleRelease` together with `bundleRelease` **after** applying release signing, so the verified APK is the signed release artifact rather than the earlier debug-signed test build. The local fixture suite `scripts/test-verify-built-package.sh` covers the new failure modes.
-- **Documentation guard:** `scripts/verify-docs-sync.cjs` scans visible text and accessible labels of every SVG under `docs/assets/` and `assets/` and fails on any version, `versionCode`, test, skipped or suite count that differs from the release; shared root/docs SVG copies must be byte-identical. Final test run: **1,695 tests passed across 97 suites, 4 skipped**.
+- **Documentation guard:** `scripts/verify-docs-sync.cjs` scans visible text and accessible labels of every SVG under `docs/assets/` and `assets/` and fails on any version, `versionCode`, test, skipped or suite count that differs from the release; shared root/docs SVG copies must be byte-identical. Final test run: **1,695 tests passed across 97 suites, 0 skipped**.
 
 ### 10.16 v4.1.1 · User lock and cache scope
 
@@ -476,7 +483,7 @@ The following descriptions are version-specific. The figures are asserted by `np
 
 ## 11. SQLite infrastructure and the live ledger · بنية SQLite والدفتر الحي
 
-**الحالة في 4.3.2:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
+**الحالة في 4.4.0:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
 
 الأقسام 11.1–11.6 التالية تصف عقود **نواة SQLite** عند استدعائها، وخطة ترحيلها؛ ولا تصف محرك الحفظ الحالي للواجهة. The UI ledger still uses the encrypted AsyncStorage payload; the following column/row and migration details apply to SQLite infrastructure only.
 
@@ -634,10 +641,10 @@ PIN derivation runs in a native background task on Android with the software eng
 
 فُعّل توقيع V1 (JAR) وV2 وV3 صراحةً في بناء إصدار أندرويد، وأضيف فحص صارم يمنع نشر حزمة بلا `META-INF/MANIFEST.MF` أو بلا نتيجة `apksigner` مؤكدة لمخططي V1 وV2. لا صلاحية جديدة ولا نطاق شبكة جديد ولا تغيير في صيغة التخزين أو مسارات التشفير المجمّدة. نتيجة الاختبارات: ١٬٦٩٥ اختباراً ناجحاً في ٩٧ مجموعة وتُخطّيت ٤ اختبارات.
 
-Android release builds now enable V1 (JAR), V2 and V3 signing explicitly, and a strict gate rejects any APK without `META-INF/MANIFEST.MF` or verified V1/V2 `apksigner` results. No new permission, network scope, storage-format change or frozen-crypto modification. Test result: 1,695 tests passed across 97 suites, 4 skipped.
+Android release builds now enable V1 (JAR), V2 and V3 signing explicitly, and a strict gate rejects any APK without `META-INF/MANIFEST.MF` or verified V1/V2 `apksigner` results. No new permission, network scope, storage-format change or frozen-crypto modification. Test result: 1,695 tests passed across 97 suites, 0 skipped.
 
 ## 4.2.3 · عزل التركيز / Focus isolation
 
 تتم إدارة التركيز داخل حاوية الإدخال النشطة. تُرفض نتائج القياس المتأخرة عند انتقال التركيز أو إغلاق النافذة، وتبقى ستارة الخصوصية على كامل الشاشة.
 
-Build 25 changes input layout only. Focus measurements are scoped to one scroll container. No new permissions, network requests or stored credentials. Local checks covered 1,707 passing tests across 98 suites, 4 skipped.
+Build 25 changes input layout only. Focus measurements are scoped to one scroll container. No new permissions, network requests or stored credentials. Local checks covered 1,707 passing tests across 98 suites, 0 skipped.

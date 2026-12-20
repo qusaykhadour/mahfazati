@@ -269,7 +269,7 @@ async function commitDebtPayment(req: DebtPaymentRequest): Promise<DebtPaymentRe
   };
   const rate = snapshotRate(target.db.settings, debt.currency);
   if (rate) tx.appliedRate = rate;
-  const updated = { ...source.db, debts: source.db.debts.map(d => d.id === debt.id ? { ...d, paid } : d) };
+  const updated = { ...source.db, debts: source.db.debts.map(d => d.id === debt.id ? { ...d, paid, hasLinkedPayments: true } : d) };
   const changes = new Map([[debtSpaceId, updated]]);
   // Account balances are derived from transactions, never incremented separately.
   changes.set(accountSpaceId, { ...(changes.get(accountSpaceId) ?? target.db), txs: [tx, ...target.db.txs] });

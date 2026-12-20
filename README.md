@@ -23,12 +23,12 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 [الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
 
-![v4.3.2](https://img.shields.io/badge/Version-v4.3.2-09675E?style=flat-square)
+![v4.4.0](https://img.shields.io/badge/Version-v4.4.0-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-1%2C771_passed-09675E?style=flat-square)
-![Build 29](https://img.shields.io/badge/Android-Build_29-103843?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-1%2C806_passed-09675E?style=flat-square)
+![Build 30](https://img.shields.io/badge/Android-Build_30-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
-![Android 16KB Ready](https://img.shields.io/badge/Android-16KB_Ready-103843?style=flat-square)
+![Android 16KB check](https://img.shields.io/badge/Android-16KB_Check-103843?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
 
 [العربية](#arabic) · [English](#english) · [الموقع الرسمي / Website](https://qusaykhadour.github.io/mahfazati/) · [تنزيل / Download](https://github.com/qusaykhadour/mahfazati/releases)
@@ -44,7 +44,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**مرشّح للإصدار 4.3.2 · versionCode 29.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**مرشّح للإصدار 4.4.0 · versionCode 30.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
@@ -58,15 +58,17 @@ Explore a sample wallet in your browser. No sign-up or installation.
 2. أنشئ حسابك الأول، ثم اضبط رمز الدخول إن رغبت.
 3. احفظ نسخة احتياطية مشفّرة ومفتاح الطوارئ في مكان آمن خارج الهاتف.
 
-حزمة المتجر متاحة في صفحة الإصدار أيضاً، لكنها ليست ملف تثبيت مباشر. تشير شارة **Android 16KB Ready** إلى تهيئة توافق صفحات الذاكرة الموثّقة؛ لا تعني اعتماداً من متجر أو ضماناً لكل جهاز.
+تتعلق شارة **Android 16KB Check** بفحوص محاذاة الحزمة في مسار البناء. يتطلب تأكيد توافق النسخة المرشّحة فحص الحزمة الموقّعة.
 
-### ما الذي يقدّمه الإصدار 4.3.2؟
+### ما الذي يقدّمه الإصدار 4.4.0؟
 
-| المجال | ما تغيّر في ٤.٣.٢ | الأثر |
+| المجال | ما تغيّر في ٤.٤.٠ | الأثر |
 |---|---|---|
-| الدفعات والاستعادة | التحقق من الكتابات المترابطة والتراجع عند الإخفاق | يبقى الدفتر محميّاً عند تعذّر القراءة |
-| الصرف | تحويل الإجمالي ثم توزيع أكبر البواقي | يطابق مجموع الحصص القيمة المحوّلة |
-| الحماية | تأكيد تثبيت المغلّف قبل التنظيف وفحص مهلة الرمز عند التصدير | يختار النظام الوسيلة الحيوية من بين الوسائل المدعومة والمسجّلة |
+| استرداد الدفتر | سجل تراجع مشفّر للدفعات واستعادة المساحات | يحدد التطبيق عند التشغيل كيف يعالج الكتابة المنقطعة |
+| تغيير الرمز | التحقق من مغلّفات المفاتيح قبل تبديل الرمز | يستأنف التطبيق التغيير في المساحات المحمية بعد الانقطاع |
+| التصدير | إبطال التفويض عند القفل وإعادة قراءة النسخ المحفوظة | يمنع مشاركة نسخة سابقة دون تحقق جديد |
+| الأداء | تجميع الأرصدة والموازنات بمرور واحد وتقييد عدد الصفوف المعروضة | اختبار ضغط على ١٠٠ ألف حركة عبر ١٠٠ حساب و٣٢ تصنيفاً |
+| الأجهزة اللوحية | حجز المساحة الآمنة أعلى الشاشة خارج التمرير | اختبار موضع العناوين باللغتين في الاتجاهين |
 | البناء | التحقق الإلزامي من البيان والمحاذاة | تعذّر التحقق يوقف الإصدار |
 | الحقول | يتحرك الحقل مع عنوانه عند التركيز | يمكنك مراجعة اسم الحقل وأنت تكتب |
 | الحفظ | تبقى أزرار الإجراء فوق لوحة المفاتيح | يستجيب الزر من الضغطة الأولى |
@@ -93,11 +95,11 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
-### ضوابط الأمان في الإصدار ٤.٣.٢
+### ضوابط الأمان في الإصدار ٤.٤.٠
 
-نتيجة الاختبارات للإصدار ٤.٣.٢: **١٬٧٧١ اختبارًا** في ١٠٧ مجموعة، وتُخطّيت ٤ اختبارات. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل.
+نتيجة الاختبارات للإصدار ٤.٤.٠: **١٬٨٠٦ اختبارًا** في ١١٣ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل.
 
-| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٣.٢ |
+| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٤.٠ |
 |---|---|---|
 | **سلامة الحزمة** | التحقق من التوقيع قبل التثبيت | تُفحص الحزمة المبنية بحثاً عن `META-INF/MANIFEST.MF` ونتيجة `apksigner` لمخططي V1 وV2 قبل الرفع. |
 | **توافق صفحات 16KB** | التحقق من الحزم قبل الرفع | يفحص CI كل ملف `APK` مبني بالأمر `zipalign -c -P 16 -v 4` إضافة إلى مقاطع `LOAD` للمكتبات الأصلية. |
@@ -159,7 +161,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Release candidate 4.3.2 · versionCode 29.** [Release notes and historical changelog](CHANGELOG.md).
+**Release candidate 4.4.0 · versionCode 30.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
@@ -173,15 +175,17 @@ Updated December 20, 2026.
 2. Create your first account and set an app PIN if desired.
 3. Keep an encrypted backup and your Emergency Recovery Key somewhere safe outside the phone.
 
-The release also contains the store bundle; it is not a directly installable APK. The **Android 16KB Ready** badge describes the documented page-size compatibility configuration, not store certification or a promise for every device.
+The **Android 16KB Check** badge refers to alignment checks in the build workflow. Confirmation for this candidate requires the signed package.
 
-### What is in 4.3.2?
+### What is in 4.4.0?
 
-| Area | What changed in 4.3.2 | Impact |
+| Area | What changed in 4.4.0 | Impact |
 |---|---|---|
-| Payments and restores | Verify related writes and roll back failures | Ledger read errors block edits |
-| Exchange rates | Convert once and allocate largest remainders | Shares sum to the converted total |
-| Security | Verify the envelope before cleanup and check export PIN cooldown | The OS selects the actual biometric method |
+| Ledger recovery | Journal linked payments and workspace restores locally | Restart can roll back interrupted writes or finish cleanup |
+| PIN changes | Verify staged key envelopes before switching the verifier | Resume across protected workspaces after interruption |
+| Exports | Cancel authorization on lock and read back saved backups | Sharing a previous backup requires fresh authorization |
+| Performance | Aggregate balances and budgets in one pass and bound rendered rows | Stress tested with 100,000 transactions, 100 accounts and 32 categories |
+| Tablets | Reserve status bar space outside the scroller | Checked headings in both languages and orientations |
 | Release checks | Require manifest and 16 KB alignment evidence | A missing check stops the release |
 | Fields | Scroll the label and input together | Keep the field name in view as you type |
 | Actions | Keep the active form’s controls above the keyboard | Save on the first tap |
@@ -210,11 +214,11 @@ The release also contains the store bundle; it is not a directly installable APK
 
 Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
-### Security controls in v4.3.2
+### Security controls in v4.4.0
 
-Test result for 4.3.2: **1,771 tests passed** across 107 suites, with 4 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints.
+Test result for 4.4.0: **1,806 tests passed** across 113 suites, with 0 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints.
 
-| Control | Banking practice | Mahfazati v4.3.2 |
+| Control | Banking practice | Mahfazati v4.4.0 |
 |---|---|---|
 | **Package integrity** | Verify signatures before installation | The built package is checked for `META-INF/MANIFEST.MF` and V1/V2 `apksigner` results before upload. |
 | **16 KB page alignment** | Verify packages before upload | CI runs `zipalign -c -P 16 -v 4` on every built `APK`, alongside the native-library `LOAD` segment check. |
@@ -240,7 +244,7 @@ This comparison describes common banking controls. Mahfazati records personal fi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.3.2 storage: store.tsx and storage.ts persist the live encrypted AsyncStorage payload; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
+  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.4.0 storage: store.tsx and storage.ts persist the live encrypted AsyncStorage payload; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
 </picture>
 
 ### Everyday use and documentation

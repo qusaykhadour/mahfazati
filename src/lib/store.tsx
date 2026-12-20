@@ -1,4 +1,5 @@
 import { accountMembers, groupKey, putMovement } from './transfer-group';
+import { hasAccountPayments, hasDebtPayments, isDebtPayment, preservesPayments } from './payment-integrity';
 import { isLedgerLocked, lockLedger } from './ledger-commit';
 import { hasPinSet } from './pin-access';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -193,7 +194,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const patch = (fn: (current: DB) => DB) => {
       // أي تعديل من المستخدم إجراء صريح — يُخوّل الكتابة حتى بعد إقلاع فاشل
       if (!inScope()) return;
-      setDb((current) => inScope() ? fn(current) : current);
+      setDb(current => {
+        if (!inScope()) return current;
+        const next = fn(current);
+        return preservesPayments(current, next) ? next : current;
+      });
     };
 
     const reloadActiveProfile = async () => {
@@ -340,6 +345,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       addTx: (input, explicitId) => {
         const id = explicitId ?? newId('tx');
+        if (isDebtPayment({ ...input, id })) throw Error('linked-debt-payment');
         // حارس صارم قبل أي كتابة: لا كسور ولا قيم خارج السقف تدخل المخزن.
         // النماذج تتحقق أصلاً بـparseAmount، فهذا الحارس خطّ دفاع أخير (يرمي RangeError).
         assertMoneyMinor(input.amount, `tx.amount:${id}`);
@@ -360,6 +366,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return id;
       },
       updateTx: (id, next) => {
+        if (isDebtPayment(next) || (next.id !== undefined && next.id !== id)) return;
         // نفس حارس `addTx`: التعديل لا يمرّر مبلغاً كسرياً أو خارج السقف
         if (next.amount !== undefined) assertMoneyMinor(next.amount, `tx.amount:${id}`);
         if (next.toAmount !== undefined) assertMoneyMinor(next.toAmount, `tx.toAmount:${id}`);
@@ -370,7 +377,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         patch((current) => {
             const tx=current.txs.find(row=>row.id===id);
-            if(!tx || tx.linkedTransferRole) return current;
+            if (!tx || tx.linkedTransferRole || isDebtPayment(tx)) return current;
             const merged: Tx = { ...tx, ...next };
             // تغيير العملة يبطل اللقطة القديمة — نلتقط سعراً جديداً
             if (next.currency && next.currency !== tx.currency) {
@@ -385,7 +392,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       removeTx: (id) => {
         const parent = db.txs.find(row=>row.id===id)?.transferGroupId ?? id;
         const victim = db.txs.find((tx) => tx.id === parent);
-        if (!victim || !inScope()) return;
+        if (!victim || !inScope() || isDebtPayment(victim)) return;
         pushUndo({
           label: victim.note ?? victim.kind,
           onFinalize: () => { if (victim.receipt) void removeReceiptFile(victim.receipt, ownerScope); },
@@ -407,7 +414,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         })),
       removeAccount: (id) => {
         const account = db.accounts.find(a => a.id === id);
-        if (!account || !inScope()) return;
+        if (!account || !inScope() || hasAccountPayments(db, id)) return;
         const related = accountMembers(db.txs,id);
         pushUndo({
           label: account.name,
@@ -435,7 +442,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         })),
       removeDebt: (id) => {
         const person = db.debts.find((d) => d.id === id)?.person ?? id;
-        if (!inScope()) return;
+        if (!inScope() || hasDebtPayments(db, id)) return;
         pushUndo({
           label: person,
           restore: () => patch(current => ({...current,
@@ -555,9 +562,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
 
       replaceDB: (next) => {
-        if (!inScope()) return;
+        if (!inScope() || !preservesPayments(db, next)) return;
         dismissUndo();
-        setDb({ ...next, version: 2 });
+        patch(() => ({ ...next, version: 2 }));
       },
 
       switchProfile,
@@ -567,7 +574,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       importFromText: (text) => {
         if (!inScope()) return;
         const imported = parseExternalLedger(text);
-        setDb(current => ({ ...imported, settings: preservePrivacySettings(current.settings, imported.settings) }));
+        patch(current => ({ ...imported, settings: preservePrivacySettings(current.settings, imported.settings) }));
       },
 
       resetAll: async () => {

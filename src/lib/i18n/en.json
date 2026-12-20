@@ -1335,6 +1335,10 @@
   "tx.commissionHint": "The commission is in the receiving currency. We deduct it from a rate-based quote. A manually entered receipt is already net.",
   "tx.commissionError": "Enter a non-negative commission using the currency’s precision.",
   "tx.linked": "Linked to transfer",
+  "backup.paymentConflict": "Debt payments differ in this copy. Your data is unchanged. Use a full backup containing all workspaces.",
+  "tx.paymentProtected": "This debt payment cannot be edited or deleted separately. Manage payments in Debts.",
+  "accounts.paymentProtected": "This account contains debt payments. You can archive it, but cannot delete or merge it.",
+  "debts.paymentProtected": "This debt has payments linked to an account. Record additional payments in Debts. You can archive the debt instead of deleting it.",
   "tx.deleteGroup": "This deletes the transfer and all linked exchange and commission entries.",
   "tx.fxPosted": "Net deposit to the receiving account {amt}"
 }

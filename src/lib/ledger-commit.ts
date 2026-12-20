@@ -1,6 +1,13 @@
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { finishJournal, prepareUndo, recoverJournal } from './ledger-journal';
+import { preservesPayments } from './payment-integrity';
+import type { DB } from './types';
+
+/** Run under the write lock against the latest committed ledger, not the UI snapshot. */
+export function assertStandaloneWrite(current: DB, next: DB, allowImportedRows = false) {
+  if (!preservesPayments(current, next, allowImportedRows)) throw Error('linked-debt-payment');
+}
 
 let tail: Promise<void> = Promise.resolve();
 const readOnlyLocked = new Set<string | null>();

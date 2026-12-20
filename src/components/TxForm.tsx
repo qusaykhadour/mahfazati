@@ -1,3 +1,4 @@
+import { isDebtPayment } from '../lib/payment-integrity';
 import { KeyboardActions } from './KeyboardScrollView';
 import { exchangeDifference } from '../lib/transfer-group';
 import { ChoiceSheet } from './ChoiceSheet';
@@ -81,6 +82,8 @@ export function TxForm({
   prefill?: Partial<Tx>;
 }) {
   const { db, addTx, updateTx, removeTx } = useStore();
+  const protectedPayment = isDebtPayment(initial) ||
+    (initial && isDebtPayment(db.txs.find(tx => tx.id === initial.id)));
   const { t, locale } = useI18n();
   const theme = useTheme();
   const { rowStyle, textStyle } = useAppLayout();
@@ -286,6 +289,7 @@ export function TxForm({
     }
   };
   const saveDraft = async () => {
+    if (protectedPayment) return;
     setError('');
     if (!account) {
       setError(t('tx.errNoAccount'));
@@ -423,6 +427,14 @@ export function TxForm({
     }
     return sharePdf(preview.html, preview.fileName);
   };
+
+  if (protectedPayment) return (
+    <Screen>
+      <BackBar title={t('tab.debts')} onBack={() => router.back()} />
+      <Card><Text style={[textStyle, { color: theme.text }]}>{t('tx.paymentProtected')}</Text></Card>
+      <Btn label={t('tab.debts')} onPress={() => router.replace('/debts')} />
+    </Screen>
+  );
 
   if (activeAccounts.length === 0) {
     return (

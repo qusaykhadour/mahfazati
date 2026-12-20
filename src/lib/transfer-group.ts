@@ -1,4 +1,5 @@
 import { assertMoneyMinor, snapshotRate } from './money';
+import { isDebtPayment } from './payment-integrity';
 import { t } from './i18n/translate';
 import type { Category, Settings, Tx } from './types';
 
@@ -91,7 +92,7 @@ export function restoreTransferGroups(rows:Tx[]):Tx[] {
 
 export function putMovement(txs:Tx[],parent:Tx,settings:Settings,insert=false):Tx[] {
   const index=insert?0:txs.findIndex(row=>row.id===parent.id);
-  if(index<0 || (!insert && txs[index].linkedTransferRole)) return txs;
+  if (index < 0 || isDebtPayment(parent) || (!insert && (txs[index].linkedTransferRole || isDebtPayment(txs[index])))) return txs;
   const previous=insert?[]:txs.filter(row=>groupKey(row)===parent.id);
   const rows=transferRows(parent,settings,previous);
   const kept=insert?txs:txs.filter(row=>groupKey(row)!==parent.id);

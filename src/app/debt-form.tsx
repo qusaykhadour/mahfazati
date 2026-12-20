@@ -1,3 +1,4 @@
+import { hasDebtPayments } from '../lib/payment-integrity';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { CurrencySheet } from '../components/ChoiceSheet';
 import React, { useState } from 'react';
@@ -20,6 +21,7 @@ export default function DebtFormScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; direction?: string }>();
   const existing = db.debts.find((d) => d.id === params.id);
+  const protectedDebt = existing && hasDebtPayments(db, existing.id);
 
   const [direction, setDirection] = useState<DebtDirection>(
     existing?.direction ?? (params.direction === 'owing' ? 'owing' : 'owed')
@@ -44,6 +46,10 @@ export default function DebtFormScreen() {
     }
     if (totalMinor <= 0) {
       setError(t('debts.form.errAmount'));
+      return;
+    }
+    if (protectedDebt && (paidMinor !== existing.paid || direction !== existing.direction || currency !== existing.currency)) {
+      setError(t('debts.paymentProtected'));
       return;
     }
     if (paidMinor > totalMinor) {
@@ -74,6 +80,9 @@ export default function DebtFormScreen() {
       <BackBar title={existing ? t('debts.form.editTitle') : t('debts.form.newTitle')} onBack={() => router.back()} />
 
       <Card form style={{ gap: 12 }}>
+        {protectedDebt ? <Text style={[textStyle, { color: theme.text }]}>
+          {t(direction === 'owed' ? 'debts.kindOwed' : 'debts.kindOwing')} · {currency}
+        </Text> : <>
         <Segmented
           value={direction}
           onChange={setDirection}
@@ -84,6 +93,7 @@ export default function DebtFormScreen() {
         />
         <Field label={t("debts.form.person")} value={person} onChangeText={setPerson} placeholder={t("debts.form.personPh")} />
         <CurrencySheet value={currency} onChange={setCurrency} />
+        </>}
         <Field
           label={t('debts.form.amount', { sym: CURRENCIES[currency].symbol })}
           value={amount}
@@ -94,11 +104,13 @@ export default function DebtFormScreen() {
         />
         <Field
           label={t('debts.form.paid', { sym: CURRENCIES[currency].symbol })}
+          editable={!protectedDebt}
           value={paid}
           onChangeText={setPaid}
           placeholder="0"
           keyboardType="decimal-pad"
         />
+        {protectedDebt && <Text style={[textStyle, { color: theme.muted }]}>{t('debts.paymentProtected')}</Text>}
         {/*
           🗓️ v3.9.1: موعد الاستحقاق من تقويم تفاعلي (يوم/شهر/سنة + شرائح سنوات
           سريعة 2026/2027/2028) بدل كتابة نصية. اختياري، وله زر «مسح».
@@ -149,7 +161,7 @@ export default function DebtFormScreen() {
         <Btn label={existing ? t('debts.form.save') : t('debts.form.add')} onPress={save} />
       </KeyboardActions>
 
-      {existing ? (
+      {existing && !protectedDebt ? (
         confirmDelete ? (
           <View style={{ ...rowStyle, gap: 8 }}>
             <Btn

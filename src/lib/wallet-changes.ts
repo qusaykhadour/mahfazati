@@ -1,8 +1,10 @@
+import { hasAccountPayments } from './payment-integrity';
 import { accountMembers } from './transfer-group';
 import type { DB, Tx } from './types';
 import { snapshotRate } from './money';
 
 export function withoutAccount(db: DB, id: string): DB {
+  if (hasAccountPayments(db, id)) return db;
   const related=accountMembers(db.txs,id);
   return {
     ...db,

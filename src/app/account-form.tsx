@@ -1,3 +1,4 @@
+import { hasAccountPayments } from '../lib/payment-integrity';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { CurrencySheet } from '../components/ChoiceSheet';
 import React, { useState } from 'react';
@@ -57,6 +58,7 @@ export default function AccountFormScreen() {
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const protectedAccount = existing && hasAccountPayments(db, existing.id);
   const usedByTxs = existing
     ? db.txs.some((tx) => tx.accountId === existing.id || tx.toAccountId === existing.id)
     : false;
@@ -150,7 +152,7 @@ export default function AccountFormScreen() {
       </KeyboardActions>
 
       {existing ? (
-        confirmDelete ? (
+        confirmDelete && !protectedAccount ? (
           <View style={{ ...rowStyle, gap: 8 }}>
             <Btn
               label={t("accounts.form.confirmDelete")}
@@ -165,11 +167,11 @@ export default function AccountFormScreen() {
           </View>
         ) : (
           <>
-            <Btn
+            {protectedAccount ? <Text style={[textStyle, { color: theme.muted }]}>{t('accounts.paymentProtected')}</Text> : <Btn
               label={usedByTxs ? t('accounts.form.deleteWithTxs') : t('accounts.form.delete')}
               variant="ghost"
               onPress={() => setConfirmDelete(true)}
-            />
+            />}
             {usedByTxs ? (
               <Btn
                 label={existing.archived ? t('accounts.unarchive') : t('accounts.archive')}

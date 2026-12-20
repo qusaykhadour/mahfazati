@@ -1,3 +1,4 @@
+import { isDebtPayment } from '../lib/payment-integrity';
 import React, { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -57,6 +58,7 @@ function Entry({ tx, inline, onClose }: { tx: Tx; inline: boolean; onClose: () =
   const stamp = Number.isFinite(date.getTime()) ? date.toLocaleString(locale, {
     day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit',
   }) : tx.date;
+  const protectedPayment = isDebtPayment(tx);
   const body = (
     <View style={{ gap: 14 }}>
       <SectionTitle right={<Tag label={kind} color={theme.primary} bg={theme.primarySoft} />}>
@@ -79,17 +81,20 @@ function Entry({ tx, inline, onClose }: { tx: Tx; inline: boolean; onClose: () =
           </View>;
         })}
       </Card>
-      <Btn label={t('tx.editTitle')} icon="pencil" onPress={() => {
+      {protectedPayment ? <>
+        <Text style={[textStyle, { color: theme.muted }]}>{t('tx.paymentProtected')}</Text>
+        <Btn label={t('tab.debts')} onPress={() => { onClose(); router.push('/debts'); }} />
+      </> : <Btn label={t('tx.editTitle')} icon="pencil" onPress={() => {
         onClose();
         router.push({ pathname:'/tx-edit', params:{id:tx.transferGroupId ?? tx.id} });
-      }} />
+      }} />}
       <Btn label={t('txList.previewEntry')} icon="file-text" variant="soft" onPress={() => setMode('preview')} />
       {tx.receipt && !hidden ? <Btn label={t('receipt.title')} variant="soft" icon="paperclip"
         onPress={() => { setFailed(false); setMode('attachment'); }} /> : null}
-      <Btn label={t('tx.delete')} variant="ghost" icon="trash2" onPress={() => setMode('delete')} />
+      {!protectedPayment && <Btn label={t('tx.delete')} variant="ghost" icon="trash2" onPress={() => setMode('delete')} />}
     </View>
   );
-  if (mode === 'delete') return (
+  if (mode === 'delete' && !protectedPayment) return (
     <KeyboardAwareModal visible presentation="dialog" title={t('tx.delete')} onClose={closeChild}>
       <DetailRow label={kind} value={stamp} />
           {tx.transferGroupId && <Text style={[textStyle,{color:theme.text}]}>{t('tx.deleteGroup')}</Text>}
