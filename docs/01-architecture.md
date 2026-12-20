@@ -1,6 +1,6 @@
-# Mahfazati local v4.3.0 — Architecture Overview
+# Mahfazati local v4.3.1 — Architecture Overview
 
-> Local: `v4.3.0` · `versionCode 27` · 2026-12-19 · local checks passed, ready for preview, unpublished. Approved published release: `v4.2.3` / build 25.
+> Local: `v4.3.1` · `versionCode 28` · 2026-12-19 · local checks passed, ready for preview, unpublished. Approved published release: `v4.2.3` / build 25.
 
 ## Runtime and navigation
 

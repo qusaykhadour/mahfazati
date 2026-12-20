@@ -23,15 +23,15 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 [الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
 
-![v4.3.0](https://img.shields.io/badge/Version-v4.3.0-09675E?style=flat-square)
+![v4.3.1](https://img.shields.io/badge/Version-v4.3.1-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
 ![Tests](https://img.shields.io/badge/Tests-1%2C724_passed-09675E?style=flat-square)
-![Build 27](https://img.shields.io/badge/Android-Build_27-103843?style=flat-square)
+![Build 28](https://img.shields.io/badge/Android-Build_27-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB Ready](https://img.shields.io/badge/Android-16KB_Ready-103843?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
 
-[العربية](#arabic) · [English](#english) · [الموقع الرسمي / Website](https://qusaykhadour.github.io/mahfazati/) · [تنزيل / Download](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.3.0)
+[العربية](#arabic) · [English](#english) · [الموقع الرسمي / Website](https://qusaykhadour.github.io/mahfazati/) · [تنزيل / Download](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.3.1)
 
 </div>
 
@@ -44,13 +44,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**الإصدار 4.3.0 · versionCode 27.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**الإصدار 4.3.1 · versionCode 28.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
-[تنزيل حزمة أندرويد ٤.٣.٠](https://github.com/qusaykhadour/mahfazati/releases/download/v4.3.0/mahfazati-4.3.0.apk) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.3.0)
+[تنزيل حزمة أندرويد ٤.٣.١](https://github.com/qusaykhadour/mahfazati/releases/download/v4.3.1/mahfazati-4.3.1.apk) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.3.1)
 
-يعمل الرابط المباشر عند نشر ملف `mahfazati-4.3.0.apk` ضمن [إصدارات المشروع](https://github.com/qusaykhadour/mahfazati/releases).
+يعمل الرابط المباشر عند نشر ملف `mahfazati-4.3.1.apk` ضمن [إصدارات المشروع](https://github.com/qusaykhadour/mahfazati/releases).
 
 > **خصوصية التجربة** — استخدم بيانات وهمية فقط. تعود المحفظة التجريبية إلى حالتها الأولى عند إعادة تحميل الصفحة. النسخ والتشفير والبصمة محاكاة للواجهة.
 
@@ -60,10 +60,14 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 حزمة المتجر متاحة في صفحة الإصدار أيضاً، لكنها ليست ملف تثبيت مباشر. تشير شارة **Android 16KB Ready** إلى تهيئة توافق صفحات الذاكرة الموثّقة؛ لا تعني اعتماداً من متجر أو ضماناً لكل جهاز.
 
-### ما الذي يقدّمه الإصدار 4.3.0؟
+### ما الذي يقدّمه الإصدار 4.3.1؟
 
-| المجال | ما تغيّر في ٤.٣.٠ | الأثر |
+| المجال | ما تغيّر في ٤.٣.١ | الأثر |
 |---|---|---|
+| البصمة | قراءة مستوى أندرويد الرقمي بدقة وتمييز بصمة الإصبع من بصمة الوجه | تعرض شاشة القفل الوسيلة الصحيحة وتطلب المستوى الضعيف لبصمة الوجه الضعيفة مع بقاء رمز التطبيق احتياطياً وحده |
+| تفضيل الفتح الحيوي | اختيار تلقائي أو بصمة إصبع أو بصمة وجه داخل بطاقة الأمان | يُطبَّق فقط عند تفعيل رمز الدخول والفتح الحيوي، والوسائل غير المسجلة تظهر معطّلة |
+| مغلّف المفاتيح | إزالة رمز الدخول تفكّ `S3_COMMITTED` أولاً، وفشل إعادة التغليف بعد تغيير الرمز يعرض زر إعادة المحاولة فوراً | لا يُحذف الرمز قبل استعادة المفاتيح، ولا يبقى رمز جديد بلا مغلّف متزامن |
+| النسخ والـCI | مهلة النسخ السريع 45 ثانية، وكسر الاستيراد الدائري، وفحص `zipalign -c -P 16 -v 4` لكل ملف APK مبني | انتظار أطول على الأجهزة البطيئة وتحقق آلي من محاذاة صفحات 16KB |
 | الحقول | يتحرك الحقل مع عنوانه عند التركيز | يمكنك مراجعة اسم الحقل وأنت تكتب |
 | الحفظ | تبقى أزرار الإجراء فوق لوحة المفاتيح | يستجيب الزر من الضغطة الأولى |
 | التوقيع | تفعيل مخططات V1 وV2 وV3 صراحةً في بناء الإصدار | تحسين توافق التثبيت مع أجهزة أندرويد ومنها HyperOS |
@@ -89,13 +93,14 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
-### ضوابط الأمان في الإصدار ٤.٣.٠
+### ضوابط الأمان في الإصدار ٤.٣.١
 
-نتيجة الاختبارات للإصدار ٤.٣.٠: **١٬٧٢٤ اختبارًا** في ١٠١ مجموعة، وتُخطّيت ٤ اختبارات. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل.
+نتيجة الاختبارات للإصدار ٤.٣.١: **١٬٧٤٣ اختبارًا** في ١٠٤ مجموعة، وتُخطّيت ٤ اختبارات. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل.
 
-| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٣.٠ |
+| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٣.١ |
 |---|---|---|
 | **سلامة الحزمة** | التحقق من التوقيع قبل التثبيت | تُفحص الحزمة المبنية بحثاً عن `META-INF/MANIFEST.MF` ونتيجة `apksigner` لمخططي V1 وV2 قبل الرفع. |
+| **توافق صفحات 16KB** | التحقق من الحزم قبل الرفع | يفحص CI كل ملف `APK` مبني بالأمر `zipalign -c -P 16 -v 4` إضافة إلى مقاطع `LOAD` للمكتبات الأصلية. |
 | **ضبط الجلسة** | إعادة التحقق بعد مغادرة التطبيق | تُصفّر حالة الفتح عند الانتقال إلى الخلفية إذا كان القفل مفعّلًا. |
 | **عزل المستخدمين** | فحص ملكية البيانات | تُفحص ملكية المساحة قبل قراءة اللقطة أو كتابتها لحساب المستخدم الحالي. |
 | **حماية الاسترجاع** | تفويض لكل عملية حساسة | بعد التحقق من رمز الدخول، يُستهلك التفويض مرة واحدة للعملية والمساحة المحدّدتين. |
@@ -154,13 +159,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Version 4.3.0 · versionCode 27.** [Release notes and historical changelog](CHANGELOG.md).
+**Version 4.3.1 · versionCode 28.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
-[Live Interactive Demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en) · [Download the v4.3.0 APK](https://github.com/qusaykhadour/mahfazati/releases/download/v4.3.0/mahfazati-4.3.0.apk) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.3.0)
+[Live Interactive Demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en) · [Download the v4.3.1 APK](https://github.com/qusaykhadour/mahfazati/releases/download/v4.3.1/mahfazati-4.3.1.apk) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.3.1)
 
-The direct link works once `mahfazati-4.3.0.apk` is published under [Releases](https://github.com/qusaykhadour/mahfazati/releases).
+The direct link works once `mahfazati-4.3.1.apk` is published under [Releases](https://github.com/qusaykhadour/mahfazati/releases).
 
 > **Demo privacy** — Use fictional data only. Reload to reset the sample wallet. Backups, encryption and biometrics are simulated.
 
@@ -170,10 +175,14 @@ The direct link works once `mahfazati-4.3.0.apk` is published under [Releases](h
 
 The release also contains the store bundle; it is not a directly installable APK. The **Android 16KB Ready** badge describes the documented page-size compatibility configuration, not store certification or a promise for every device.
 
-### What is in 4.3.0?
+### What is in 4.3.1?
 
-| Area | What changed in 4.3.0 | Impact |
+| Area | What changed in 4.3.1 | Impact |
 |---|---|---|
+| Biometrics | Read Android’s numeric security level and distinguish fingerprint from face | The lock shows the real modality and requests the weak class for weak face unlock while the app PIN remains the only fallback |
+| Biometric preference | Choose automatic, fingerprint or face inside the security card | Applied only when PIN lock and biometric unlock are both enabled; unenrolled methods are visibly disabled |
+| Key envelope | PIN removal unwraps `S3_COMMITTED` first, and a failed re-wrap after a PIN change shows an immediate retry | The PIN is not cleared before keys are restored, and a new PIN is never left with an out-of-sync envelope |
+| Backups & CI | A 45-second fast-backup timeout, a broken circular import and `zipalign -c -P 16 -v 4` on every built APK | Longer grace on slow devices and automated 16 KB page-alignment verification |
 | Fields | Scroll the label and input together | Keep the field name in view as you type |
 | Actions | Keep the active form’s controls above the keyboard | Save on the first tap |
 | Signing | Explicitly enable V1, V2 and V3 schemes in the release build | Improved installer compatibility for Android devices including HyperOS |
@@ -201,13 +210,14 @@ The release also contains the store bundle; it is not a directly installable APK
 
 Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
-### Security controls in v4.3.0
+### Security controls in v4.3.1
 
-Test result for 4.3.0: **1,724 tests passed** across 101 suites, with 4 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints.
+Test result for 4.3.1: **1,743 tests passed** across 104 suites, with 4 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints.
 
-| Control | Banking practice | Mahfazati v4.3.0 |
+| Control | Banking practice | Mahfazati v4.3.1 |
 |---|---|---|
 | **Package integrity** | Verify signatures before installation | The built package is checked for `META-INF/MANIFEST.MF` and V1/V2 `apksigner` results before upload. |
+| **16 KB page alignment** | Verify packages before upload | CI runs `zipalign -c -P 16 -v 4` on every built `APK`, alongside the native-library `LOAD` segment check. |
 | **Session control** | Recheck access after backgrounding | With the lock enabled, backgrounding clears the unlocked state. |
 | **User isolation** | Verify ownership | Snapshot reads and writes check that the current user owns the space. |
 | **Recovery** | Authorize each sensitive action | PIN verification grants one use for a specific action and space. |
@@ -230,7 +240,7 @@ This comparison describes common banking controls. Mahfazati records personal fi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.3.0 storage: store.tsx and storage.ts persist the live encrypted AsyncStorage payload; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
+  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.3.1 storage: store.tsx and storage.ts persist the live encrypted AsyncStorage payload; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
 </picture>
 
 ### Everyday use and documentation
@@ -258,6 +268,6 @@ The app, source, documentation and graphics are **Proprietary**. Public readabil
 
 **Copyright © 2026 Qusay Khadour. All Rights Reserved.**
 
-Proprietary · [License](LICENSE) · [Release page](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.3.0)
+Proprietary · [License](LICENSE) · [Release page](https://github.com/qusaykhadour/mahfazati/releases/tag/v4.3.1)
 
 </div>

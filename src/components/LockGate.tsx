@@ -22,6 +22,13 @@ import {
   type BiometricStatus,
 } from '../lib/security';
 import {
+  biometricIconName,
+  biometricLabelKey,
+  normalizeBiometricPreference,
+  type BiometricLevel,
+  type BiometricPreference,
+} from '../lib/biometric';
+import {
   clearUserGate,
   isUserGateRequired,
   getActiveUser,
@@ -222,9 +229,18 @@ export function LockGate({ children }: { children: React.ReactNode }) {
    * ينتهي السبر: قراءة لم تكتمل ليست دليلاً على غياب الوسيلة.
    */
   const [bioProbed, setBioProbed] = useState(false);
+  /** Enrolled/supported modalities reported by the platform. */
+  const [bioSupportedTypes, setBioSupportedTypes] = useState<number[]>([]);
   /** هل البصمة متاحة ومسجّلة معاً؟ (تحدد ظهور الزر الثانوي في لوحة الرمز) */
   const bioEnabled = enabled && db.settings.biometricEnabled === true;
   const bioReady = bioEnabled && bioAvailable && bioEnrolled;
+  const biometricPreference: BiometricPreference = normalizeBiometricPreference(
+    db.settings.biometricPreference
+  );
+  const biometricIcon = biometricIconName(
+    { supportedTypes: bioSupportedTypes },
+    biometricPreference
+  );
 
   /** هل يوجد رمز مضبوط؟ null = لم تُقرأ الحالة بعد (لا تُطلق بصمة تلقائية) */
   const [pinRevision, refreshPin] = React.useReducer((n: number) => n + 1, 0);
@@ -321,6 +337,24 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   /** اسم طريقة التحقق والترجمة عبر refs: حتى يبقى `attemptUnlock` ثابتاً بلا إعادة إنشاء */
   const labelRef = useRef(t('lock.fingerprint'));
   const tRef = useRef(t);
+  const bioLevelRef = useRef<BiometricLevel>('NONE');
+  const bioPreferenceRef = useRef<BiometricPreference>('auto');
+  const bioSupportedTypesRef = useRef<number[]>([]);
+  const applyBiometricStatus = useCallback((status: BiometricStatus) => {
+    const supportedTypes = Array.isArray(status.supportedTypes) ? status.supportedTypes : [];
+    const level = status.level ?? 'NONE';
+    bioLevelRef.current = level;
+    bioSupportedTypesRef.current = supportedTypes;
+    const nextLabel = tRef.current(
+      biometricLabelKey({ supportedTypes }, bioPreferenceRef.current)
+    );
+    labelRef.current = nextLabel;
+    setLabel(nextLabel);
+    setBioAvailable(status.available === true);
+    setBioEnrolled(status.enrolled === true);
+    setBioSupportedTypes(supportedTypes);
+    setBioProbed(true);
+  }, []);
   /**
    * 👤 المستخدم النشِط (v3.9.1) — تُنسب إليه جلسة التحقق في الذاكرة، فيصحّ الانتقال
    * بين مساحات المستخدم نفسه بلا طلب بصمة جديدة. يُحدَّث مع تغيّر المخزون
@@ -361,6 +395,15 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     tRef.current = t;
   }, [t]);
+  useEffect(() => {
+    bioPreferenceRef.current = biometricPreference;
+  }, [biometricPreference]);
+  // The visible wording/icon follows the chosen modality as soon as the preference changes.
+  useEffect(() => {
+    const nextLabel = t(biometricLabelKey({ supportedTypes: bioSupportedTypes }, biometricPreference));
+    labelRef.current = nextLabel;
+    setLabel(nextLabel);
+  }, [biometricPreference, bioSupportedTypes, t]);
 
   /**
    * 📡 v4.0.0 / Phase 4A-2 — إشعار الشاشات لحظة القفل (بلا أي أثر على قرار القفل).
@@ -463,12 +506,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       const deviceLock = await withTimeout(readDeviceLock(), DEVICE_LOCK_TIMEOUT_MS, null);
       if (!current()) return;
       if (deviceLock) {
-        labelRef.current = deviceLock.label;
-        setLabel(deviceLock.label);
-        // سبر قدرة فقط: قفل الجهاز موجود ⇒ بصمة متاحة ومسجّلة (لزر الفتح الثانوي)
-        setBioAvailable(true);
-        setBioEnrolled(true);
-        setBioProbed(true);
+        // Preserve the real SecurityLevel/types so the device gate can use the
+        // same weak/face and strong/fingerprint policy as the app lock.
+        applyBiometricStatus(deviceLock);
       }
 
       setGateProbe(decision);
@@ -542,7 +582,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       // مع المكوّن أصلاً، والمسح هنا تصريح بالنيّة لا أكثر — بلا أي خطر).
       setPin('');
     };
-  }, []);
+  }, [applyBiometricStatus]);
 
   /**
    * مستمع تسجيل الخروج: يرفع العلم في `logoutToUserGate` فتظهر البوابة فوراً،
@@ -575,18 +615,14 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     checkBiometric()
       .then((status) => {
         if (!mountedRef.current) return;
-        labelRef.current = status.label;
-        setLabel(status.label);
-        setBioAvailable(status.available);
-        setBioEnrolled(status.enrolled);
-        setBioProbed(true);
+        applyBiometricStatus(status);
       })
       .catch(() => {
         // الاحتفاظ بالاسم الافتراضي — الفشل لا يعطّل البوابة. انتهى السبر (بلا نتيجة):
         // تبقى الشاشة محمية حتى التحقق أو إعداد رمز ثم التحقق منه.
         if (mountedRef.current) setBioProbed(true);
       });
-  }, []);
+  }, [applyBiometricStatus]);
 
   // قراءة حالة الرمز مرة واحدة عند الإقلاع: هل مضبوط؟ وكم محاولة متبقية؟
   useEffect(() => {
@@ -707,7 +743,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       const generation = authGeneration.current;
       await new Promise<void>(resolve=>setTimeout(resolve,300));
       const ok = await biometricFirst(tRef.current('lock.unlockWith', { label: labelRef.current }),
-        () => mountedRef.current && generation === authGeneration.current && appActiveRef.current && bioReadyRef.current);
+        () => mountedRef.current && generation === authGeneration.current && appActiveRef.current && bioReadyRef.current,
+        bioLevelRef.current, bioPreferenceRef.current, bioSupportedTypesRef.current);
       if (generation !== authGeneration.current || !appActiveRef.current) return;
       if (!mountedRef.current) return;
       if (ok) {
@@ -742,7 +779,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     try {
       const generation = authGeneration.current;
       const ok = await biometricFirst(tRef.current('lock.deviceFirst'),
-        () => generation===authGeneration.current && mountedRef.current && appActiveRef.current && bioReadyRef.current);
+        () => generation===authGeneration.current && mountedRef.current && appActiveRef.current && bioReadyRef.current,
+        bioLevelRef.current, bioPreferenceRef.current, bioSupportedTypesRef.current);
       if (!ok) setDeviceGatePending(false);
       if (!mountedRef.current) return;
       if (ok) {
@@ -989,11 +1027,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         // إعادة فحص توفر البصمة عند العودة للواجهة (Redmi Pad 2 / أجهزة بصمة ضعيفة)
         void checkBiometric().then((status) => {
           if (mountedRef.current) {
-            setBioAvailable(status.available);
-            setBioEnrolled(status.enrolled);
-            setBioProbed(true);
-            labelRef.current = status.label;
-            setLabel(status.label);
+            applyBiometricStatus(status);
           }
         });
       }
@@ -1102,7 +1136,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       }
     });
     return () => sub.remove();
-  }, [enabled, autoLockMs, immediateLock, attemptUnlock]);
+  }, [enabled, autoLockMs, immediateLock, attemptUnlock, applyBiometricStatus]);
 
   // المصادقة التلقائية: مرة واحدة فقط في هذه العملية (حتى لو أُعيد تركيب المكوّن)
   useEffect(() => {
@@ -1368,7 +1402,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
               </Text>
               <Btn
                 label={t('lock.unlockBtn', { label })}
-                icon="lock-keyhole"
+                icon={biometricIcon}
                 onPress={() => void attemptDeviceUnlock()}
                 disabled={checking}
               />
@@ -1489,7 +1523,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
 
               {lockAvailability.biometricOffered ? (
                     <Btn label={t('lock.pinUseBiometric', { label })}
-                  icon="fingerprint"
+                  icon={biometricIcon}
                   variant="soft"
                   onPress={() => void attemptUnlock()}
                   disabled={checking || pinBusy}
@@ -1555,7 +1589,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
               {/* زر الفتح اليدوي متاح دائماً — معطّل فقط أثناء نافذة قائمة (منع النوافذ المتداخلة) */}
               <Btn
                 label={t('lock.unlockBtn', { label })}
-                icon="lock-keyhole"
+                icon={biometricIcon}
                 onPress={() => void attemptUnlock()}
                 disabled={checking}
               />

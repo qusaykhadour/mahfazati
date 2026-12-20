@@ -1,8 +1,8 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار المحلي · Local version:** 4.3.0 (`versionCode` 27) — اجتازت الفحوص المحلية وغير منشور / local checks passed, ready for preview, unpublished. الإصدار المنشور المعتمد / approved published release: 4.2.3 (`versionCode` 25).
-**تاريخ مراجعة التوضيح المحلي · Local clarification review:** 2026-12-19 (لا يعلن نشر إصدار جديد / no new release publication).
+**الإصدار المحلي · Local version:** 4.3.1 (`versionCode` 28) — اجتازت الفحوص المحلية وغير منشور / local checks passed, ready for preview, unpublished. الإصدار المنشور المعتمد / approved published release: 4.2.3 (`versionCode` 25).
+**تاريخ مراجعة التوضيح المحلي · Local clarification review:** 19 December 2026 (2026-12-19) · ١٩ ديسمبر ٢٠٢٦ (لا يعلن نشر إصدار جديد / no new release publication).
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
 > هذه الوثيقة هي النصّ الرسمي المعتمد لسياسة الخصوصية في صفحة Google Play. النسخة العربية والإنجليزية متطابقتان في المعنى، وأي تعارض يُحسم بالنصّ العربي.

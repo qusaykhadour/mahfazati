@@ -174,6 +174,22 @@ jobs:
             done
           }
           run_gradle ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+      - name: Verify 16 KB zip alignment (built test APK)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          [ -n "$sdk" ] || { echo "::error::Android SDK path is unavailable"; exit 1; }
+          zipalign="$(find "$sdk/build-tools" -maxdepth 2 -type f -name zipalign 2>/dev/null | sort -V | tail -n 1 || true)"
+          [ -x "$zipalign" ] || { echo "::error::zipalign not found under the Android SDK"; exit 1; }
+          export PATH="$(dirname "$zipalign"):$PATH"
+          found=0
+          while IFS= read -r apk; do
+            found=1
+            echo "Checking 16 KB alignment: $apk"
+            zipalign -c -P 16 -v 4 "$apk"
+          done < <(find android/app/build/outputs/apk -type f -name '*.apk' | sort)
+          [ "$found" -eq 1 ] || { echo "::error::no built APK found"; exit 1; }
       # الرفع يأتي قبل تطبيق التوقيع الرسمي — فيبقى هذا الـAPK بمفتاح debug كما هو مطلوب للقطات
       - uses: actions/upload-artifact@v4
         with:
@@ -233,6 +249,23 @@ jobs:
           # نعيد بناء APK بعد رقعة التوقيع أيضاً ليكون الملف الذي يفحصه
           # verify-built-package.sh موقّعاً بمخططات V1 (JAR) وV2 وV3.
           run_gradle ./gradlew assembleRelease bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+      - name: Verify 16 KB zip alignment (built signed APKs)
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          [ -n "$sdk" ] || { echo "::error::Android SDK path is unavailable"; exit 1; }
+          zipalign="$(find "$sdk/build-tools" -maxdepth 2 -type f -name zipalign 2>/dev/null | sort -V | tail -n 1 || true)"
+          [ -x "$zipalign" ] || { echo "::error::zipalign not found under the Android SDK"; exit 1; }
+          export PATH="$(dirname "$zipalign"):$PATH"
+          found=0
+          while IFS= read -r apk; do
+            found=1
+            echo "Checking 16 KB alignment: $apk"
+            zipalign -c -P 16 -v 4 "$apk"
+          done < <(find android/app/build/outputs/apk -type f -name '*.apk' | sort)
+          [ "$found" -eq 1 ] || { echo "::error::no built APK found"; exit 1; }
       # التحقق من الحزمة **المبنية فعلياً** (لا من مصدر المانيفست فقط):
       # debuggable=false · allowBackup=false · غياب MANAGE_EXTERNAL_STORAGE ·
       # توافق صفحات 16 KB لمكتبات arm64-v8a الأصلية داخل الحزمة · محاذاة zip للـAPK ·
@@ -345,6 +378,22 @@ jobs:
             done
           }
           run_gradle ./gradlew assembleRelease bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+      - name: Verify 16 KB zip alignment (tagged release APK)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          [ -n "$sdk" ] || { echo "::error::Android SDK path is unavailable"; exit 1; }
+          zipalign="$(find "$sdk/build-tools" -maxdepth 2 -type f -name zipalign 2>/dev/null | sort -V | tail -n 1 || true)"
+          [ -x "$zipalign" ] || { echo "::error::zipalign not found under the Android SDK"; exit 1; }
+          export PATH="$(dirname "$zipalign"):$PATH"
+          found=0
+          while IFS= read -r apk; do
+            found=1
+            echo "Checking 16 KB alignment: $apk"
+            zipalign -c -P 16 -v 4 "$apk"
+          done < <(find android/app/build/outputs/apk -type f -name '*.apk' | sort)
+          [ "$found" -eq 1 ] || { echo "::error::no built APK found"; exit 1; }
       - name: Verify built Play Store package (manifest + 16 KB pages + V1/V2 signing)
         shell: bash
         run: bash scripts/verify-built-package.sh
@@ -491,6 +540,22 @@ jobs:
             done
           }
           run_gradle ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
+      - name: Verify 16 KB zip alignment (built QA APK)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          [ -n "$sdk" ] || { echo "::error::Android SDK path is unavailable"; exit 1; }
+          zipalign="$(find "$sdk/build-tools" -maxdepth 2 -type f -name zipalign 2>/dev/null | sort -V | tail -n 1 || true)"
+          [ -x "$zipalign" ] || { echo "::error::zipalign not found under the Android SDK"; exit 1; }
+          export PATH="$(dirname "$zipalign"):$PATH"
+          found=0
+          while IFS= read -r apk; do
+            found=1
+            echo "Checking 16 KB alignment: $apk"
+            zipalign -c -P 16 -v 4 "$apk"
+          done < <(find android/app/build/outputs/apk -type f -name '*.apk' | sort)
+          [ "$found" -eq 1 ] || { echo "::error::no built APK found"; exit 1; }
       # Verify the BUILT apk really contains x86_64 (not just what the config
       # asked for), assert arm64-v8a is still there too, then stage the artifact
       # under the fixed contract file name.

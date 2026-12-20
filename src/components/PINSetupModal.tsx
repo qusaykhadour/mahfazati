@@ -34,13 +34,19 @@ import { useCloseOnAppStateLoss } from '../lib/app-state-close';
 import {
   PIN_MAX_LENGTH,
   changePin,
+  clearPin,
   removeVerifiedPin,
   setPin,
   validatePinFormat,
+  verifyPin,
 } from '../lib/pin-access';
 import { NEW_PIN_MIN_LENGTH, normalizeDigits } from '../security/pin/normalizePin';
 import { flags } from '../core/flags';
-import { changePinMigration, getDefaultEnvelopeStateStore } from '../security/migration/envelopeMigration';
+import {
+  changePinMigration,
+  getDefaultEnvelopeStateStore,
+  removePinMigration,
+} from '../security/migration/envelopeMigration';
 import { getProfileScope } from '../lib/storage';
 import { borderWidth, radius, spacing, touch } from '../theme/design-tokens';
 
@@ -70,6 +76,43 @@ const NOTE_KEYS: Readonly<Record<PinSetupMode, string>> = {
   remove: 'security.pin.noteRemove',
 };
 
+/**
+ * Re-wrap the key envelope after the PIN itself has already changed.
+ * Only S3_COMMITTED owns the source keys, so lower states are left untouched.
+ * Throws when the committed envelope cannot be re-wrapped; the caller keeps the
+ * old/new PIN pair and offers an immediate retry without changing the PIN again.
+ */
+export async function syncPinEnvelopeAfterChange(
+  oldPin: string,
+  newPin: string
+): Promise<void> {
+  if (!flags.keyEnvelopeV1) return;
+  const scope = getProfileScope();
+  if (!scope) return;
+  const store = getDefaultEnvelopeStateStore();
+  const row = await store.get(scope);
+  if (row?.state === 'S3_COMMITTED') {
+    await changePinMigration(store, scope, oldPin, newPin);
+  }
+}
+
+/**
+ * Unwrap and restore the legacy keys (S3_COMMITTED -> S0_LEGACY) before the PIN
+ * record is cleared. Any failure preserves both the PIN and the committed row.
+ * Returns true only when a committed envelope was actually unwrapped.
+ */
+export async function unwrapPinEnvelopeBeforeRemoval(pin: string): Promise<boolean> {
+  if (!flags.keyEnvelopeV1) return false;
+  const scope = getProfileScope();
+  if (!scope) return false;
+  const store = getDefaultEnvelopeStateStore();
+  const row = await store.get(scope);
+  if (row?.state !== 'S3_COMMITTED') return false;
+  if (!(await verifyPin(pin))) throw new Error('pin-wrong');
+  await removePinMigration(store, scope, pin);
+  return true;
+}
+
 export function PINSetupModal({
   visible,
   mode,
@@ -86,8 +129,12 @@ export function PINSetupModal({
   const [confirm, setConfirm] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState('');
+  /** True only after a successful PIN change whose envelope re-wrap failed. */
+  const [envelopeRetry, setEnvelopeRetry] = React.useState(false);
 
   const busyRef = React.useRef(false);
+  const envelopeRetryRef = React.useRef(false);
+  const pendingEnvelopeRef = React.useRef<{ current: string; next: string } | null>(null);
 
   /** مسح كل الأرقام من الذاكرة — يُستدعى عند الإغلاق وبعد أي نتيجة */
   const resetFields = React.useCallback(() => {
@@ -95,23 +142,26 @@ export function PINSetupModal({
     setNext('');
     setConfirm('');
     setMessage('');
+    pendingEnvelopeRef.current = null;
+    envelopeRetryRef.current = false;
+    setEnvelopeRetry(false);
   }, []);
 
   // إغلاق النافذة عند خروج التطبيق: لا يبقى حقل رمز فوق شاشة القفل بعد العودة
   useCloseOnAppStateLoss(() => {
-    if (busyRef.current) return;
+    if (busyRef.current || envelopeRetryRef.current) return;
     resetFields();
     onClose();
   }, visible);
 
   const close = React.useCallback(() => {
-    if (busyRef.current) return;
+    if (busyRef.current || envelopeRetryRef.current) return;
     resetFields();
     onClose();
   }, [onClose, resetFields]);
 
   const submit = React.useCallback(async () => {
-    if (busyRef.current) return;
+    if (busyRef.current || envelopeRetryRef.current) return;
     setMessage('');
     const wantsNewPin = mode !== 'remove';
     if (wantsNewPin && (next.length < NEW_PIN_MIN_LENGTH || !validatePinFormat(next))) {
@@ -135,21 +185,38 @@ export function PINSetupModal({
           return;
         }
         // مزامنة تغيير رمز الدخول مع مغلف المفاتيح (KeyEnvelope) إن كان مفعّلاً والمساحة في الحالة S3_COMMITTED
-        if (flags.keyEnvelopeV1) {
-          const scope = getProfileScope();
-          if (scope) {
-            const store = getDefaultEnvelopeStateStore();
-            const row = await store.get(scope);
-            if (row?.state === 'S3_COMMITTED') {
-              await changePinMigration(store, scope, current, next);
-            }
-          }
+        try {
+          await syncPinEnvelopeAfterChange(current, next);
+        } catch {
+          // The PIN itself is already saved. Keep the old/new pair for the retry
+          // button and never call changePin again (the old PIN is now invalid).
+          pendingEnvelopeRef.current = { current, next };
+          envelopeRetryRef.current = true;
+          setEnvelopeRetry(true);
+          setMessage(t('security.pin.envelopeUpdateFailed'));
+          return;
         }
       } else {
-        const ok = await removeVerifiedPin(current);
-        if (!ok) {
-          setMessage(t('security.pin.wrong'));
+        let unwrapped = false;
+        try {
+          unwrapped = await unwrapPinEnvelopeBeforeRemoval(current);
+        } catch (error) {
+          if (error instanceof Error && error.message === 'pin-wrong') {
+            setMessage(t('security.pin.wrong'));
+          } else {
+            setMessage(t('security.pin.removeEnvelopeFailed'));
+          }
           return;
+        }
+        if (unwrapped) {
+          // The PIN was verified by unwrapPinEnvelopeBeforeRemoval before S0 was restored.
+          await clearPin();
+        } else {
+          const ok = await removeVerifiedPin(current);
+          if (!ok) {
+            setMessage(t('security.pin.wrong'));
+            return;
+          }
         }
       }
       resetFields();
@@ -163,6 +230,28 @@ export function PINSetupModal({
       if (busyRef.current) { busyRef.current = false; setBusy(false); }
     }
   }, [confirm, current, mode, next, onDone, resetFields, t]);
+
+  const retryEnvelope = React.useCallback(async () => {
+    const pending = pendingEnvelopeRef.current;
+    if (busyRef.current || !pending) return;
+    busyRef.current = true;
+    setBusy(true);
+    setMessage('');
+    try {
+      await syncPinEnvelopeAfterChange(pending.current, pending.next);
+      resetFields();
+      busyRef.current = false;
+      setBusy(false);
+      onDone('change');
+    } catch {
+      setMessage(t('security.pin.envelopeUpdateFailed'));
+    } finally {
+      if (busyRef.current) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }
+  }, [onDone, resetFields, t]);
 
   if (!visible) return null;
 
@@ -219,6 +308,7 @@ export function PINSetupModal({
               </Text>
               <Pressable
                 onPress={close}
+                disabled={busy || envelopeRetry}
                 accessibilityRole="button"
                 accessibilityLabel={t('common.close')}
                 style={({ pressed }) => ({
@@ -252,6 +342,7 @@ export function PINSetupModal({
                 }}
                 keyboardType="number-pad"
                 secureTextEntry
+                editable={!envelopeRetry}
                 maxLength={PIN_MAX_LENGTH}
                 autoFocus
                 textContentType="oneTimeCode"
@@ -271,6 +362,7 @@ export function PINSetupModal({
                   }}
                   keyboardType="number-pad"
                   secureTextEntry
+                  editable={!envelopeRetry}
                   maxLength={PIN_MAX_LENGTH}
                   autoFocus={!showsCurrent}
                   placeholder={t('security.pin.newHint')}
@@ -290,6 +382,7 @@ export function PINSetupModal({
                   }}
                   keyboardType="number-pad"
                   secureTextEntry
+                  editable={!envelopeRetry}
                   maxLength={PIN_MAX_LENGTH}
                   returnKeyType="done"
                   // الحفظ الفوري عند Done/Enter في حقل التأكيد
@@ -308,6 +401,16 @@ export function PINSetupModal({
               </Text>
             ) : null}
 
+            {envelopeRetry ? (
+              <Btn
+                label={busy ? t('security.pin.saving') : t('security.pin.envelopeRetry')}
+                icon="refresh"
+                onPress={() => void retryEnvelope()}
+                disabled={busy}
+                style={{ minHeight: Math.max(50, touch.min) }}
+              />
+            ) : null}
+
             {/* زر الحفظ بارز (≥ 50dp) + إلغاء — هدفا لمس واضحان فوق اللوحة */}
             <KeyboardActions>
               <View style={[rowStyle, { gap: spacing[2] }]}>
@@ -316,13 +419,13 @@ export function PINSetupModal({
                   variant="soft"
                   style={{ flex: 1 }}
                   onPress={close}
-                  disabled={busy}
+                  disabled={busy || envelopeRetry}
                 />
                 <Btn
                   label={busy ? t('security.pin.saving') : t('security.pin.saveLabel')}
                   style={{ flex: 1, minHeight: Math.max(50, touch.min) }}
                   onPress={() => void submit()}
-                  disabled={busy}
+                  disabled={busy || envelopeRetry}
                 />
               </View>
             </KeyboardActions>

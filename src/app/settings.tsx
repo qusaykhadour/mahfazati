@@ -35,6 +35,14 @@ import { normalizeDigits } from '../security/pin/normalizePin';
 import { backupLabel, loadBackups, saveRestoreSnapshot, loadRestoreSnapshot, type StoredBackup } from '../lib/backups';
 import { checkBiometric, type BiometricStatus } from '../lib/security';
 import {
+  biometricIconName,
+  biometricPrefersFace,
+  biometricPrefersFingerprint,
+  effectiveBiometricPreference,
+  normalizeBiometricPreference,
+  type BiometricPreference,
+} from '../lib/biometric';
+import {
   AUTO_LOCK_LABEL_KEYS,
   AUTO_LOCK_MODES,
   computeLockAvailability,
@@ -597,6 +605,7 @@ export default function SettingsScreen() {
     enrolled: false,
     label: t('lock.fingerprint'),
     level: 'NONE',
+    supportedTypes: [],
   });
   const [securityMsg, setSecurityMsg] = useState('');
   /**
@@ -1144,7 +1153,7 @@ export default function SettingsScreen() {
       const parsed = parseImportedDB(text);
       const snapshotSaved = await saveRestoreSnapshot(db);
       if (!snapshotSaved) {
-        setBackupMsg(t('backup.importFailed', { msg: 'فشل حفظ لقطة الأمان قبل الاسترجاع' }));
+        setBackupMsg(t('backup.snapshotFailed'));
         return;
       }
       // حارس الخصوصية: ملف مستورد لا يُطفئ القفل ولا يُظهر المبالغ المخفية
@@ -1153,12 +1162,7 @@ export default function SettingsScreen() {
         settings: preservePrivacySettings(db.settings, parsed.settings),
       });
       loadBackups().then(setBackups);
-      if (snapshotSaved) {
-        const snap = await loadRestoreSnapshot();
-        setPreRestore(snap);
-      } else {
-        setPreRestore(null);
-      }
+      setPreRestore(await loadRestoreSnapshot());
       setBackupMsg(t('backup.imported'));
     } catch (error) {
       const message = error instanceof Error ? error.message : t('backup.invalidFile');
@@ -1175,7 +1179,7 @@ export default function SettingsScreen() {
       // نسخة أمان من الوضع الحالي قبل الاستبدال — تسمح بالتراجع
       const snapshotSaved = await saveRestoreSnapshot(db);
       if (!snapshotSaved) {
-        setBackupMsg(t('backup2.failed', { msg: 'فشل حفظ لقطة الأمان قبل الاسترجاع' }));
+        setBackupMsg(t('backup.snapshotFailed'));
         return;
       }
       // حارس الخصوصية: نسخة قديمة لا تُطفئ القفل ولا تُظهر المبالغ المخفية
@@ -1186,12 +1190,7 @@ export default function SettingsScreen() {
       loadBackups().then(setBackups);
       setRestoreArmed(null);
       setBackupMsg(t('backup.restored', { target: backupLabel(target) }));
-      if (snapshotSaved) {
-        const snap = await loadRestoreSnapshot();
-        setPreRestore(snap);
-      } else {
-        setPreRestore(null);
-      }
+      setPreRestore(await loadRestoreSnapshot());
     } catch {
       setBackupMsg(t('backup2.failed'));
     } finally {
@@ -1242,20 +1241,50 @@ export default function SettingsScreen() {
   /** رسالة حالة القفل المفعّل: البصمة إن كانت متاحة، وإلا رمز PIN (المتاح دائماً) */
   const pinOn = db.settings.lockEnabled === true && db.settings.pinLockEnabled !== false;
   const bioOn = db.settings.lockEnabled === true && db.settings.biometricEnabled === true;
+  const biometricPreference = normalizeBiometricPreference(db.settings.biometricPreference);
+  const biometricTypes = biometric.supportedTypes ?? [];
+  const supportsFingerprint = biometricPrefersFingerprint({ supportedTypes: biometricTypes });
+  const supportsFace = biometricPrefersFace({ supportedTypes: biometricTypes });
+  const biometricPreferenceEnabled =
+    pinSet === true && pinOn && bioOn && lockAvailability.biometricOffered;
+  const displayedBiometricPreference = effectiveBiometricPreference(
+    { supportedTypes: biometricTypes },
+    biometricPreference
+  );
+  const enrolledBiometricMethods = [
+    supportsFingerprint ? t('security.biometricPref.fingerprint') : null,
+    supportsFace ? t('security.biometricPref.face') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const [savingLock,setSavingLock] = useState(false);
   const saveModes = async (pin:boolean,bio:boolean) => {
     setSavingLock(true);
     try {
       await updateSettingsNow({lockEnabled:pin || bio,pinLockEnabled:pin,biometricEnabled:bio});
+      // The preference is only meaningful for the PIN + biometric combination.
+      if (!pin || !bio) await updateSettingsNow({ biometricPreference: 'auto' });
       setSecurityMsg(t(pin || bio ? 'security.lockState.on':'security.lockState.off'));
     } catch { setSecurityMsg(t('security.pin.failed')); }
     finally { setSavingLock(false); }
   };
+  const changeBiometricPreference = async (next: BiometricPreference) => {
+    if (!biometricPreferenceEnabled || savingLock) return;
+    if (next === 'fingerprint' && !supportsFingerprint) return;
+    if (next === 'face' && !supportsFace) return;
+    setSavingLock(true);
+    try {
+      await updateSettingsNow({ biometricPreference: next });
+      setSecurityMsg(t('security.biometricPref.saved'));
+    } catch {
+      setSecurityMsg(t('security.biometricPref.saveFailed'));
+    } finally {
+      setSavingLock(false);
+    }
+  };
   const setLockEnabled = async (kind:'pin'|'bio',on:boolean) => {
     if (savingLock || pinBusy) return;
-    if (kind==='bio' && on && !lockAvailability.biometricOffered) {
-      setSecurityMsg(t('lock.bioUnsupported')); return;
-    }
+    if (kind==='bio' && on && !lockAvailability.biometricOffered) return;
     if (on && !await hasPinSet().catch(()=>false)) {
       setLockPinPending(kind);
       setPinMsg('');
@@ -1290,18 +1319,21 @@ export default function SettingsScreen() {
       if (scope === getProfileScope()) notifyPinChanged();
     },300);
   };
-  const modeSwitch = (kind:'pin'|'bio',on:boolean,label:string) => (
-    <Pressable accessibilityRole="switch" accessibilityState={{checked:on,disabled:savingLock || pinBusy}}
-      disabled={savingLock || pinBusy} onPress={()=>void setLockEnabled(kind,!on)}
-      style={[rowStyle,{alignItems:'center',minHeight:52,gap:12}]}>
-      <AppIcon name={kind==='pin'?'lock-keyhole':'fingerprint'} size={21} color={theme.primary}/>
+  const modeSwitch = (kind:'pin'|'bio',on:boolean,label:string,unavailable=false) => {
+    const disabled = unavailable || savingLock || pinBusy;
+    return (
+    <Pressable accessibilityRole="switch" accessibilityState={{checked:on,disabled}}
+      disabled={disabled} onPress={()=>void setLockEnabled(kind,!on)}
+      style={[rowStyle,{alignItems:'center',minHeight:52,gap:12},disabled?{opacity:0.45}:null]}>
+      <AppIcon name={kind==='pin'?'lock-keyhole':biometricIconName({supportedTypes:biometricTypes},biometricPreference)} size={21} color={theme.primary}/>
       <Text style={{flex:1,color:theme.text,fontWeight:'600',fontSize:15,textAlign:alignText}}>{label}</Text>
       <View style={{width:46,height:26,borderRadius:14,backgroundColor:on?theme.primary:theme.muted,padding:3,
         alignItems:on?'flex-end':'flex-start'}}>
         <View style={{width:20,height:20,borderRadius:10,backgroundColor:theme.card}}/>
       </View>
     </Pressable>
-  );
+    );
+  };
   const rateRequest = React.useRef(false);
   const refreshRates = async () => {
     if (rateRequest.current) return;
@@ -1815,10 +1847,54 @@ export default function SettingsScreen() {
           <Card form style={{ gap: 10 }}>
             <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>{t('security.lock')}</Text>
             {modeSwitch('pin',pinOn,t('lock.pinToggle'))}
-            {modeSwitch('bio',bioOn,t('lock.bioToggle'))}
+            {modeSwitch('bio',bioOn,t('lock.bioToggle'),!lockAvailability.biometricOffered)}
             <Text style={{color:theme.muted,fontSize:13,textAlign:alignText}}>
-              {t(lockAvailability.biometricOffered ? 'lock.bioFallback' : 'lock.bioUnsupported')}
+              {t(
+                !lockAvailability.biometricOffered
+                  ? 'lock.bioUnsupported'
+                  : biometric.level === 'BIOMETRIC_WEAK'
+                    ? 'lock.bioWeak'
+                    : 'lock.bioFallback'
+              )}
             </Text>
+            {lockAvailability.biometricOffered ? (
+              <>
+                <Divider />
+                <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
+                  {t('security.biometricPref.title')}
+                </Text>
+                <Segmented
+                  value={displayedBiometricPreference}
+                  onChange={(value) => void changeBiometricPreference(value as BiometricPreference)}
+                  disabled={!biometricPreferenceEnabled || savingLock}
+                  options={[
+                    { value: 'auto', label: t('security.biometricPref.auto'), icon: 'shield-check' },
+                    {
+                      value: 'fingerprint',
+                      label: t('security.biometricPref.fingerprint'),
+                      icon: 'fingerprint',
+                      disabled: !supportsFingerprint,
+                    },
+                    {
+                      value: 'face',
+                      label: t('security.biometricPref.face'),
+                      icon: 'scan-face',
+                      disabled: !supportsFace,
+                    },
+                  ]}
+                />
+                {enrolledBiometricMethods ? (
+                  <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
+                    {t('security.biometricPref.enrolled', { methods: enrolledBiometricMethods })}
+                  </Text>
+                ) : null}
+                {!biometricPreferenceEnabled ? (
+                  <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection: writingDir }}>
+                    {t('security.biometricPref.requiresPinAndBiometric')}
+                  </Text>
+                ) : null}
+              </>
+            ) : null}
             {securityMsg ? <Text accessibilityLiveRegion="polite" style={{color:theme.text}}>{securityMsg}</Text> : null}
             {/*
               🔒 v3.9.2 — مهلة القفل التلقائي: «فوري عند الخلفية» هو الافتراضي الآمن

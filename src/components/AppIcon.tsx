@@ -185,6 +185,7 @@ const paths = {
   close: <Path d="m6 6 12 12M6 18 18 6" />,
   'bell-off': <Path d="m3 3 18 18M6 9v6l-2 3h13M9 4a6 6 0 0 1 9 5v5M10 21h4" />,
   calculator: <Path d="M5 2h14v20H5zM8 5h8v4H8zM8 13h1m6 0h1m-8 4h1m6 0h1" />,
+  'scan-face': <><Path d="M3 7V5a2 2 0 0 1 2-2h2" /><Path d="M17 3h2a2 2 0 0 1 2 2v2" /><Path d="M21 17v2a2 2 0 0 1-2 2h-2" /><Path d="M7 21H5a2 2 0 0 1-2-2v-2" /><Path d="M8 14s1.5 2 4 2 4-2 4-2" /><Path d="M9 9h.01" /><Path d="M15 9h.01" /></>,
 };
 export type AppIconName = keyof typeof paths;
 

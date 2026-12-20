@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, TxSplit, DB } from './types';
 import { CURRENCY_ORDER, assertMoneyMinor } from './money';
 import { normalizeThemePreference } from './theme';
+import { normalizeBiometricPreference } from './biometric';
 import {
   clearCryptState,
   decryptText,
@@ -116,6 +117,7 @@ export function defaultDB(): DB {
       theme: 'system',
       baseCurrency: 'SYP',
       preferredMarket: 'parallel',
+      biometricPreference: 'auto',
       rates: defaultRates(),
       // تثبيت جديد = لم يختر لغته بعد → نافذة أول تشغيل تظهر مرة واحدة
       hasChosenLanguage: false,
@@ -474,6 +476,7 @@ function migrateSettings(rawSettings: Record<string, unknown>, base: Settings): 
   next.lockEnabled = next.lockEnabled === true;
   next.biometricEnabled = next.lockEnabled && next.biometricEnabled === true;
   next.pinLockEnabled = next.lockEnabled && (next.pinLockEnabled !== false || !next.biometricEnabled);
+  next.biometricPreference = normalizeBiometricPreference(next.biometricPreference);
   next.hideAmounts = next.hideAmounts === true;
   // بطاقة الأسعار مطويّة افتراضياً في v3.6.0: الغياب يعني مطويّة، فلا ترحيل مطلوب
   next.rateCardCollapsed = next.rateCardCollapsed !== false;

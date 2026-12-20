@@ -24,7 +24,7 @@ import {
   type MfzMeta,
   type PassphraseKind,
 } from './pin-crypto';
-import { boundedPinTask } from './pin-access';
+import { boundedPinTask } from './pin-timeout';
 
 /**
  * نسخة سريعة من تشفير/فك `.mfz` — نفس البنية بايت-ببايت (formatVersion 2،
@@ -36,7 +36,8 @@ import { boundedPinTask } from './pin-access';
 const MFZ_FORMAT = 'mfz1' as const;
 const MFZ_VERSION = 1;
 const MFZ_KDF = 'PBKDF2-HMAC-SHA256' as const;
-const DEFAULT_TIMEOUT_MS = 15_000;
+/** A full 150,000-round derivation can exceed 15s on slower Android devices. */
+export const DEFAULT_TIMEOUT_MS = 45_000;
 
 export interface FastMfzOptions {
   /** كسر التقدّم بين 0 و1 (ينتهي بـ1 عند نجاح الاشتقاق) */

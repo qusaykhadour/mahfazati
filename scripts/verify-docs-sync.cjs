@@ -51,9 +51,11 @@ const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
 /* exact final `npm test` figures — update together with README/CHANGELOG/assets */
-const EXPECTED_TESTS = 1724;
-const EXPECTED_SUITES = 101;
+const EXPECTED_TESTS = 1743;
+const EXPECTED_SUITES = 104;
 const EXPECTED_SKIPPED = 4;
+const RELEASE_DATE_EN = 'December 19, 2026';
+const RELEASE_DATE_AR = '١٩ ديسمبر ٢٠٢٦';
 const exportSource = read('src/lib/export.ts');
 const pinSource = read('src/lib/pin-crypto.ts');
 
@@ -88,12 +90,36 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
   }
 });
 
-/* 3 — versionCode 26 is configured and documented outside the changelog */
-check('android.versionCode is 27 and a non-CHANGELOG doc states it', (problems) => {
-  if (versionCode !== 27) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 27`);
-  const mention = /versionCode[^0-9]{0,12}27\b/;
+/* 3 — the configured versionCode is documented outside the changelog */
+check(`android.versionCode is ${versionCode} and a non-CHANGELOG doc states it`, (problems) => {
+  if (versionCode !== 28) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 28`);
+  const mention = new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i');
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
-    problems.push('neither SECURITY.md nor README.md states `versionCode` 26');
+    problems.push(`neither SECURITY.md nor README.md states \`versionCode\` ${versionCode}`);
+  }
+});
+
+/* 3b — the public site and agent instructions carry the release identity/date */
+check('docs/index.html and AGENTS.md match the release version, versionCode and date', (problems) => {
+  const site = read('docs/index.html');
+  const agents = read('AGENTS.md');
+  for (const [label, text] of [['docs/index.html', site], ['AGENTS.md', agents]]) {
+    if (!text.includes(version)) problems.push(`${label} does not mention the version "${version}"`);
+    if (!new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i').test(text)) {
+      problems.push(`${label} does not mention versionCode ${versionCode}`);
+    }
+    if (/\b4\.3\.0\b/.test(text) || /versionCode[^0-9]{0,12}27\b/i.test(text)) {
+      problems.push(`${label} still contains the previous 4.3.0/27 release identity`);
+    }
+  }
+  if (!site.includes(RELEASE_DATE_AR)) {
+    problems.push(`docs/index.html does not state the Arabic release date ${RELEASE_DATE_AR}`);
+  }
+  if (!site.includes(RELEASE_DATE_EN)) {
+    problems.push(`docs/index.html does not state the English release date ${RELEASE_DATE_EN}`);
+  }
+  if (!agents.includes(RELEASE_DATE_EN)) {
+    problems.push(`AGENTS.md does not state the release date ${RELEASE_DATE_EN}`);
   }
 });
 

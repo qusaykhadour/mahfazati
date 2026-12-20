@@ -1,6 +1,8 @@
 import { nativePin } from './pin-derivation';
 import { Platform } from 'react-native';
 import * as native from './pin-crypto';
+import { boundedPinTask } from './pin-timeout';
+export { boundedPinTask } from './pin-timeout';
 export {
   buildMfzFileName, decryptBackupFromMfz, encryptBackupToMfz,
   parseMfzHeader, MfzFormatError, MFZ_FORMAT_VERSION, MFZ_V2_INVALID, MAX_KDF_ITERATIONS,
@@ -19,15 +21,6 @@ export {
 const browser = Platform.OS === 'web' && typeof window !== 'undefined';
 const key = 'mahfazati.web.pin.verifier.v1';
 const hex = (bytes: Uint8Array) => Array.from(bytes, b=>b.toString(16).padStart(2,'0')).join('');
-
-export async function boundedPinTask<T>(operation: Promise<T>, delay = 15000): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([operation,new Promise<never>((_,reject)=>{
-      timer = setTimeout(()=>reject(new Error('pin-timeout')),delay);
-    })]);
-  } finally { if (timer !== undefined) clearTimeout(timer); }
-}
 
 async function derive(pin:string,salt:string) {
   const subtle = window.crypto?.subtle;

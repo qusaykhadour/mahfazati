@@ -5,45 +5,61 @@ import { userLockForSpace } from './user-lock';
 import type { Settings } from './types';
 import { profileDataKey } from './profiles';
 import { t as translate } from './i18n/translate';
+import {
+  biometricLabelKey,
+  biometricSecurityLevel,
+  parseBiometricLevel,
+  type BiometricPreference,
+  type BiometricStatus,
+} from './biometric';
+
+export * from './biometric';
 
 /** مدة الغياب قبل القفل التلقائي: ربع ساعة */
 export const AUTO_LOCK_MS = 15 * 60 * 1000;
 
-export type BiometricLevel = 'NONE' | 'SECRET' | 'BIOMETRIC_WEAK' | 'BIOMETRIC_STRONG';
-
-export interface BiometricStatus {
-  available: boolean;
-  enrolled: boolean;
-  /** اسم الطريقة: بصمة/وجه — للنص بالمشروع */
-  label: string;
-  /** مستوى التوفر: لا شيء، سر النظام فقط، ضعيف (وجه ثنائي الأبعاد)، قوي (بصمة/وجه قوي) */
-  level: BiometricLevel;
-}
-
-export async function checkBiometric(): Promise<BiometricStatus> {
+/**
+ * Probe the device's real biometric capability.
+ *
+ * `getEnrolledLevelAsync()` returns the numeric Android `SecurityLevel`
+ * (0=NONE, 1=SECRET, 2=BIOMETRIC_WEAK, 3=BIOMETRIC_STRONG); treating it as a
+ * string silently downgraded every enrolled device to NONE. The pure parser
+ * accepts both numeric and legacy named values.
+ */
+export async function checkBiometric(
+  preference: BiometricPreference = 'auto'
+): Promise<BiometricStatus> {
   try {
-    const [hasHardware, enrolled, methods] = await Promise.all([
+    const levelPromise =
+      typeof LocalAuthentication.getEnrolledLevelAsync === 'function'
+        ? LocalAuthentication.getEnrolledLevelAsync().catch(() => 0)
+        : Promise.resolve(0);
+    const [hasHardware, enrolled, rawMethods, rawLevel] = await Promise.all([
       LocalAuthentication.hasHardwareAsync(),
       LocalAuthentication.isEnrolledAsync(),
       LocalAuthentication.supportedAuthenticationTypesAsync(),
+      levelPromise,
     ]);
-    let level: BiometricLevel = 'NONE';
-    try {
-      const enrolledLevel = await (LocalAuthentication as any).getEnrolledLevelAsync?.();
-      const raw = String(enrolledLevel ?? '').toLowerCase();
-      if (raw.includes('weak')) level = 'BIOMETRIC_WEAK';
-      else if (raw.includes('strong')) level = 'BIOMETRIC_STRONG';
-      else if (raw.includes('secret')) level = 'SECRET';
-      else level = 'NONE';
-    } catch {
-      // getEnrolledLevelAsync غير مدعومة على هذا الإصدار — البقاء على NONE
-    }
-    const hasFace = methods.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION);
-    const hasIris = methods.includes(LocalAuthentication.AuthenticationType.IRIS);
-    const label = hasFace || hasIris ? translate('bio.face') : translate('bio.finger');
-    return { available: hasHardware, enrolled, label, level };
+    // Keep the raw AuthenticationType numbers (1=fingerprint, 2=face); the
+    // pure helpers accept both numbers and names and never confuse the two.
+    const supportedTypes = Array.from(
+      new Set(
+        (Array.isArray(rawMethods) ? rawMethods : []).filter(
+          (type) => type === 1 || type === 2
+        )
+      )
+    );
+    const level = parseBiometricLevel(rawLevel);
+    const label = translate(biometricLabelKey({ supportedTypes }, preference));
+    return { available: hasHardware === true, enrolled: enrolled === true, label, level, supportedTypes };
   } catch {
-    return { available: false, enrolled: false, label: translate('bio.finger'), level: 'NONE' };
+    return {
+      available: false,
+      enrolled: false,
+      label: translate('bio.finger'),
+      level: 'NONE',
+      supportedTypes: [],
+    };
   }
 }
 
@@ -79,13 +95,22 @@ export async function authenticate(promptLabel: string): Promise<boolean> {
   }
 }
 
-/** Only authentication failures are retried. Cancellation, timeout and missing hardware use the PIN.
- *  When `level` is `BIOMETRIC_WEAK` (e.g. Redmi Pad 2 face 2D) we allow the device fallback so
- *  Android does not reject weak-face authentication outright; the PIN remains the backstop. */
+/**
+ * Only authentication failures are retried. Cancellation, timeout and missing
+ * hardware use the app PIN.
+ *
+ * For `BIOMETRIC_WEAK` (e.g. Redmi Pad 2 2D face) or an explicit face
+ * preference we allow Android's weak biometric class, but keep
+ * `disableDeviceFallback: true`: the app's own PIN is the only fallback and the
+ * device passcode can never bypass the app lock. Strong devices request the
+ * strong class explicitly instead of relying on the platform default.
+ */
 export async function biometricFirst(
   promptMessage: string,
   active: () => boolean,
-  level: BiometricLevel = 'BIOMETRIC_STRONG'
+  level: BiometricStatus['level'] = 'BIOMETRIC_STRONG',
+  preference: BiometricPreference = 'auto',
+  supportedTypes: readonly unknown[] = []
 ) {
   for (let attempt = 0; attempt < 3 && active(); attempt++) {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -94,7 +119,8 @@ export async function biometricFirst(
         LocalAuthentication.authenticateAsync({
           promptMessage,
           cancelLabel: translate('common.cancel'),
-          disableDeviceFallback: level === 'BIOMETRIC_WEAK' ? false : true,
+          disableDeviceFallback: true,
+          biometricsSecurityLevel: biometricSecurityLevel({ level, supportedTypes }, preference),
         }),
         new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 20000); }),
       ]);

@@ -830,16 +830,20 @@ export interface Option<T extends string> {
   label: string;
   emoji?: string;
   icon?: AppIconName;
+  /** Option-specific availability (e.g. an unenrolled biometric method). */
+  disabled?: boolean;
 }
 
 export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  disabled = false,
 }: {
   options: Option<T>[];
   value: T;
   onChange: (value: T) => void;
+  disabled?: boolean;
 }) {
   const theme = useTheme();
   const layout = useAppLayout();
@@ -861,13 +865,15 @@ export function Segmented<T extends string>({
     >
       {options.map((option) => {
         const active = option.value === value;
+        const optionDisabled = disabled || option.disabled === true;
         return (
           <Pressable
             key={option.value}
-            onPress={() => onChange(option.value)}
+            onPress={() => { if (!optionDisabled) onChange(option.value); }}
+            disabled={optionDisabled}
             accessibilityRole="radio"
             accessibilityLabel={option.label}
-            accessibilityState={{ selected: active }}
+            accessibilityState={{ selected: active, disabled: optionDisabled }}
             style={[
               layout.rowStyle,
               {
@@ -887,6 +893,7 @@ export function Segmented<T extends string>({
                 alignItems: 'center',
                 justifyContent: 'center',
               },
+              optionDisabled ? { opacity: 0.45 } : null,
               active && cardShadow(theme),
             ]}
           >

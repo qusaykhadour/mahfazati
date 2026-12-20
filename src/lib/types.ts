@@ -1,3 +1,5 @@
+import type { BiometricPreference } from './biometric';
+
 export type Currency = 'SYP' | 'TRY' | 'USD' | 'EUR' | 'CNY';
 
 /** 🔒 v3.9.2 — خيارات مهلة القفل التلقائي (مصدر المنطق: `src/lib/lock-guard.ts`) */
@@ -205,6 +207,8 @@ export interface Settings {
   balanceSecondary?: Currency;
   pinLockEnabled?: boolean;
   biometricEnabled?: boolean;
+  /** تفضيل وسيلة الفتح الحيوي — يُعتمد فقط مع تفعيل PIN والفتح الحيوي. */
+  biometricPreference?: BiometricPreference;
   /** السوق المعتد للتحويل والتقارير */
   preferredMarket: RateMarket;
   /** جدول الأسعار: لكل عملة سعرا السوق السودا والرسمي مقابل الليرة */
