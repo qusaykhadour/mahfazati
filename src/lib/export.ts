@@ -1,5 +1,6 @@
 import type { Currency, DB, Debt, Tx } from './types';
 import {
+  addMinor,
   CURRENCIES,
   CURRENCY_LABELS_EN,
   formatMoney,
@@ -63,8 +64,8 @@ export function monthlyReport(db: DB, month: string): MonthlyReport {
   for (const tx of db.txs) {
     if (tx.date.slice(0, 7) !== month) continue;
     count += 1;
-    if (tx.kind === 'income') income += txSypMinor(tx, db.settings);
-    else if (tx.kind === 'expense') expense += txSypMinor(tx, db.settings);
+    if (tx.kind === 'income') income = addMinor(income, txSypMinor(tx, db.settings));
+    else if (tx.kind === 'expense') expense = addMinor(expense, txSypMinor(tx, db.settings));
   }
   return { month, incomeSypMinor: income, expenseSypMinor: expense, netSypMinor: income - expense, txCount: count };
 }
@@ -624,7 +625,7 @@ export function multiTxHtml(
   const all = Array.isArray(txs) ? txs : [];
   const rows = all.slice(0, MAX_MULTI_TX);
   const truncated = all.length > MAX_MULTI_TX;
-  const totalSypMinor = all.reduce((sum, tx) => sum + txSypMinor(tx, db.settings), 0);
+  const totalSypMinor = all.reduce((sum, tx) => addMinor(sum, txSypMinor(tx, db.settings)), 0);
   const stamp = nowStamp();
 
   const dayOf = (tx: Tx): string => (typeof tx.date === 'string' ? tx.date.slice(0, 10) : '');
@@ -833,7 +834,7 @@ export function debtPersonHtml(db: DB, person: string, opts?: PdfOptions): strin
   const currencies: Currency[] = [];
   for (const debt of debts) {
     const remaining = Math.max(0, safeMinor(debt.amount) - safeMinor(debt.paid));
-    remainingSypMinor += toSypMinor(remaining, debt.currency, db.settings);
+    remainingSypMinor = addMinor(remainingSypMinor, toSypMinor(remaining, debt.currency, db.settings));
     currencies.push(debt.currency);
   }
 

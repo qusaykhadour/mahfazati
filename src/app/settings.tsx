@@ -67,7 +67,7 @@ import {
   passphraseStrength,
   validateBackupPassphrase,
   validatePinFormat,
-  verifyPin,
+  verifyExportPin,
   type BackupPassphraseReason,
 } from '../lib/pin-access';
 import {
@@ -75,7 +75,7 @@ import {
   isFallbackCompatEnabled,
   setFallbackCompatEnabled,
   type CryptMode,
-} from '../lib/crypt';
+} from '../lib/guarded-crypt';
 import { guardPlaintextExport } from '../lib/pdf-guard';
 import { requestExportProof } from '../components/ExportProof';
 import {
@@ -93,6 +93,7 @@ import {
   exportUserBundle,
   getActiveUser,
   importUserBundle,
+  BundleValidationError,
   isCurrentUserAdmin,
   listUsers,
   logoutToUserGate,
@@ -938,14 +939,11 @@ export default function SettingsScreen() {
     setBackupMsg('');
     try {
       if (useAppLockPin) {
-        let verified = false;
-        try {
-          verified = await verifyPin(secret);
-        } catch {
-          verified = false;
-        }
-        if (!verified) {
-          setPinError(t('security.pin.wrong'));
+        const result = await verifyExportPin(secret);
+        if (!result.ok) {
+          setPinError(result.remainingMs > 0
+            ? t('lock.pinLocked', { n: Math.ceil(result.remainingMs / 1000) })
+            : t('security.pin.wrong'));
           return;
         }
       }
@@ -1099,8 +1097,10 @@ export default function SettingsScreen() {
       });
       if (!ok) return;
       await applyRestore(bundle, name);
-    } catch {
-      setRestoreMsg(t('folder.restoreFailed'));
+    } catch (error) {
+      setRestoreMsg(error instanceof BundleValidationError
+        ? t(error.reason === 'too-many-spaces' ? 'backup.tooManySpaces' : 'backup.invalidLedger')
+        : t('backup.restoreWriteFailed'));
     } finally {
       setRestoreBusy(false);
     }
@@ -1251,7 +1251,7 @@ export default function SettingsScreen() {
     { supportedTypes: biometricTypes },
     biometricPreference
   );
-  const enrolledBiometricMethods = [
+  const supportedBiometricMethods = [
     supportsFingerprint ? t('security.biometricPref.fingerprint') : null,
     supportsFace ? t('security.biometricPref.face') : null,
   ]
@@ -1883,9 +1883,9 @@ export default function SettingsScreen() {
                     },
                   ]}
                 />
-                {enrolledBiometricMethods ? (
+                {supportedBiometricMethods ? (
                   <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
-                    {t('security.biometricPref.enrolled', { methods: enrolledBiometricMethods })}
+                    {t('security.biometricPref.supported', { methods: supportedBiometricMethods })}
                   </Text>
                 ) : null}
                 {!biometricPreferenceEnabled ? (

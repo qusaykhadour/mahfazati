@@ -29,7 +29,10 @@ import { NEW_PIN_MIN_LENGTH } from '../pin/normalizePin';
  *     logged or returned by this module.
  */
 
-import { ensureSpaceCryptoKeys, loadSpaceCryptoKeys } from '../../db/sqlite-crypto';
+import { loadSpaceCryptoKeys } from '../../db/sqlite-crypto';
+import { ensureSpaceCryptoKeysGuarded } from '../../lib/key-read-guard';
+import { committedEnvelope } from '../migration/envelopeMigration';
+import { getCachedUnlockedKeys } from '../envelope/keyEnvelope';
 import { clearPin, hasPinSet, setPin, validatePinFormat } from '../../lib/pin-access';
 
 import { timingSafeEqualBytes } from './bytes';
@@ -102,9 +105,8 @@ export async function loadSpaceKeyRing(spaceId: string): Promise<Uint8Array> {
  * مفتاح طوارئ أبداً على جهاز جديد (رصدته ٣ شخصيات: ar-tablet-light، ar-phone-dark،
  * en-phone-dark).
  *
- * التهيئة تستعمل `ensureSpaceCryptoKeys` العامة — نفس المسار الذي يؤسّس مساحة
- * SQLite — وهي idempotent: تُعيد الموجود ولا تُبدّل مفتاحاً قائماً، فلا يُفقد أي
- * سجل مشفّر. الملفات المجمّدة لم تُمَسّ: نستهلك واجهتها العامة فقط.
+ * التهيئة تستعمل `ensureSpaceCryptoKeysGuarded` بعد التحقق من حالة المغلّف.
+ * تعيد المفاتيح الموجودة وتمنع الإنشاء إذا كانت القراءة ناقصة أو متعذرة.
  *
  * تبقى `loadSpaceKeyRing` كما هي (قراءة صارمة تفشل بصمت) للمسارات التي يجب ألا
  * تولّد شيئاً — مقارنة مفتاح مستعاد، واختبار الورقة.
@@ -115,7 +117,13 @@ export async function ensureSpaceKeyRing(spaceId: string): Promise<Uint8Array> {
   }
   let keys;
   try {
-    keys = await ensureSpaceCryptoKeys(spaceId);
+    const committed = await committedEnvelope(spaceId);
+    if (committed) {
+      keys = getCachedUnlockedKeys(spaceId);
+      if (!keys || keys.keyId !== committed.envelope?.kid) throw Error('envelope-locked');
+    } else {
+      keys = await ensureSpaceCryptoKeysGuarded(spaceId);
+    }
   } catch {
     throw new RecoveryHostError('space-keys-unavailable', spaceId);
   }

@@ -4,7 +4,7 @@ import { getCacheReader } from '../core/seams/cacheReader';
 import { getActiveSpaceId, switchActiveSpace } from '../cache/sessionRecordCache';
 import { setInsightsCacheReader } from '../insights/engine/financialStatsEngine';
 import { setRateHistorySpace } from './rates';
-import { minorFactor, rateQuote } from './money';
+import { decimalRatio, minorFactor, rateQuote } from './money';
 import { getProfileScope } from './storage';
 import { exportUserBundle } from './profiles';
 import type { DB } from './types';
@@ -22,7 +22,10 @@ export function financialRows(db: DB) {
     const atMs = Date.parse(tx.date);
     const buy = tx.currency === 'SYP' ? 1 :
       tx.appliedRate?.buy ?? rateQuote(db.settings,tx.currency).buy;
-    const scaled = Math.round(buy * 1000000 / minorFactor(tx.currency));
+    if (!Number.isFinite(buy) || buy <= 0) return [];
+    const [n, d] = decimalRatio(buy);
+    const denominator = d * BigInt(minorFactor(tx.currency));
+    const scaled = Number((n * 1_000_000n + denominator / 2n) / denominator);
     if (!Number.isSafeInteger(tx.amount) || tx.amount <= 0 || !Number.isFinite(atMs)
         || !Number.isSafeInteger(scaled) || scaled <= 0) return [];
     return [{id:tx.id,kind:tx.kind, amountMinor:String(tx.amount),currency:tx.currency,

@@ -1,5 +1,6 @@
 import type { Account, DB, Tx } from './types';
 import { accountBalance, txSypMinor } from './selectors';
+import { addMinor } from './money';
 
 /**
  * محرّك التحليل طويل المدى — طبقة «قراءة» خالصة فوق قاعدة البيانات المشفّرة.
@@ -47,7 +48,7 @@ function isValidAmount(value: unknown): value is number {
  * و`runIntegrityCheck` هي المكان الذي يبلّغ عنها — التجميع لا يرمي أبداً.
  */
 function integerAdd(sum: number, value: number): number {
-  return isIntegerMinor(value) ? sum + value : sum;
+  return isIntegerMinor(value) ? addMinor(sum, value) : sum;
 }
 
 /** سنة الحركة بالتوقيت المحلي (نفس منطق `monthKey` في selectors ليتبقّى التجميع متسقاً) */
@@ -303,7 +304,14 @@ export function runIntegrityCheck(db: DB): IntegrityReport {
     if (account.archived) continue;
     accountsChecked += 1;
     const expected = recomputed.get(account.id) ?? 0;
-    const actual = accountBalance(db, account.id);
+    let actual: number;
+    try {
+      actual = accountBalance(db, account.id);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      push(`account.${account.id}.balance: mismatch (unsafe minor-unit value, recomputed=${expected})`);
+      continue;
+    }
     if (!Number.isFinite(actual)) {
       push(`account.${account.id}.balance: not a finite number (${String(actual)})`);
     } else if (actual !== expected) {

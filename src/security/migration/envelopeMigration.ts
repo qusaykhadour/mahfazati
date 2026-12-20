@@ -7,9 +7,8 @@
  *                (`mahfazati.profile.<spaceId>.sqlite.enc/mac/keyid.v1`).
  *  - S2_VERIFIED : فُكّ المغلّف وطابقت بايتات DBK مع القديمة **بزمن ثابت**،
  *                وفُكّ canary ونجح — لكن المفاتيح القديمة **لم تُحذف بعد**.
- *  - S3_COMMITTED : حُذفت المفاتيح القديمة **فقط** بعد نجاح S2 ونجاح قفل
- *                النسخ الاحتياطي (`hasVerifiedBackupForAllSpaces`) — المغلّف
- *                صار المصدر الوحيد.
+ *  - S3_COMMITTED : يُعتمد المغلّف بعد نجاح بوابة النسخ الاحتياطي وقراءة الصف
+ *                المثبت. يتبع ذلك تنظيف المفاتيح القديمة وقد يبقى التنظيف معلّقًا.
  *
  * التعافي الذاتي (Self-Healing): عند الإقلاع، أي حالة S1/S2 ومغلّفها تالف
  * بنيوياً (أو مفاتيحها القديمة مفقودة) تتراجع تلقائياً إلى S0_LEGACY بلا
@@ -24,6 +23,7 @@
 
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
+import { readSpaceKeyRecords } from '../../lib/key-read-guard';
 
 import { EnvelopeV1 } from '../../core/contracts';
 import { getAtomicSnapshotWriter } from '../../core/seams/atomicSnapshotWriter';
@@ -259,15 +259,13 @@ export function isRowStructurallyValid(row: EnvelopeStateRow): boolean {
   return true;
 }
 
-async function deleteLegacySpaceKeys(spaceId: string): Promise<void> {
+async function deleteLegacySpaceKeys(spaceId: string): Promise<boolean> {
   const names = spaceCryptoKeyNames(spaceId);
-  // الحذف أفضل جهد لكل مفتاح: فشل حذف واحد لا يمنع إكمال S3
-  // (المغلّف مثبت ومُتحقَّق منه — بقاء مفتاح قديم لا يكسر شيئاً)
-  await Promise.all([
-    SecureStore.deleteItemAsync(names.enc).catch(() => undefined),
-    SecureStore.deleteItemAsync(names.mac).catch(() => undefined),
-    SecureStore.deleteItemAsync(names.keyId).catch(() => undefined),
-  ]);
+  const results = await Promise.allSettled(Object.values(names).map(async key => {
+    await SecureStore.deleteItemAsync(key);
+    if (await SecureStore.getItemAsync(key) !== null) throw Error('legacy-cleanup-unverified');
+  }));
+  return results.every(result => result.status === 'fulfilled');
 }
 
 async function restoreLegacySpaceKeys(
@@ -276,14 +274,17 @@ async function restoreLegacySpaceKeys(
   macHex: string,
   keyId: string
 ): Promise<void> {
-  const names = spaceCryptoKeyNames(spaceId);
-  await SecureStore.setItemAsync(names.enc, encHex);
-  await SecureStore.setItemAsync(names.mac, macHex);
-  await SecureStore.setItemAsync(names.keyId, keyId);
+  const { names, enc, mac, keyId: existingId } = await readSpaceKeyRecords(spaceId);
+  if ((enc && enc !== encHex) || (mac && mac !== macHex) || (existingId && existingId !== keyId)) {
+    throw new SpaceKeysUnavailableError(spaceId);
+  }
+  if (!enc) await SecureStore.setItemAsync(names.enc, encHex);
+  if (!mac) await SecureStore.setItemAsync(names.mac, macHex);
+  if (!existingId) await SecureStore.setItemAsync(names.keyId, keyId);
   // تحقق قراءة بعد كتابة (نمط MIUI)
   const backEnc = await SecureStore.getItemAsync(names.enc);
   const backMac = await SecureStore.getItemAsync(names.mac);
-  if (backEnc !== encHex || backMac !== macHex) {
+  if (backEnc !== encHex || backMac !== macHex || await SecureStore.getItemAsync(names.keyId) !== keyId) {
     throw new SpaceKeysUnavailableError(spaceId);
   }
 }
@@ -388,7 +389,7 @@ export async function commitMigration(
   store: EnvelopeStateStore,
   spaceId: string,
   opts: CommitOptions = {}
-): Promise<EnvelopeStateRow> {
+): Promise<EnvelopeStateRow & { cleanupPending?: true }> {
   const now = opts.now ?? (() => Date.now());
   const row = await store.get(spaceId);
   if (!row) throw new EnvelopeError('envelope-malformed', 'no-row');
@@ -402,12 +403,19 @@ export async function commitMigration(
   const backupOk = await getAtomicSnapshotWriter().hasVerifiedBackupForAllSpaces(spaceIds);
   if (!backupOk) throw new EnvelopeError('keys-unavailable', 'backup-gate-failed');
 
-  // الحذف فقط الآن — بعد نجاح S2 ونجاح البوابة
-  await deleteLegacySpaceKeys(spaceId);
-
+  if (row.spaceId !== spaceId || !isRowStructurallyValid(row)) {
+    throw new EnvelopeError('envelope-malformed', 'invalid-staged-row');
+  }
   const updated: EnvelopeStateRow = { ...row, state: 'S3_COMMITTED', updatedAtMs: now() };
+  const expected = JSON.stringify(rowToRaw(updated));
   await store.put(updated);
-  return updated;
+  const confirmed = await store.get(spaceId);
+  if (!confirmed || JSON.stringify(rowToRaw(confirmed)) !== expected) {
+    throw new EnvelopeError('keys-unavailable', 'commit-not-verified');
+  }
+  // S3 is authoritative even when cleanup is interrupted. Never roll it back.
+  const complete = await deleteLegacySpaceKeys(spaceId);
+  return complete ? confirmed : { ...confirmed, cleanupPending: true };
 }
 
 /**
@@ -425,16 +433,15 @@ export async function selfHealOnBoot(
   if (row.state === 'S0_LEGACY') return 'S0_LEGACY';
 
   if (!isRowStructurallyValid(row)) {
+    if (row.state === 'S3_COMMITTED') throw new EnvelopeError('envelope-malformed', 'committed-row');
     return rollbackToLegacy(store, row);
   }
 
   if (row.state === 'S1_STAGED' || row.state === 'S2_VERIFIED') {
     // في S1/S2 يجب أن تبقى المفاتيح القديمة موجودة — غيابها تناقض
-    try {
-      await loadSpaceCryptoKeys(spaceId);
-    } catch {
-      return rollbackToLegacy(store, row);
-    }
+    const records = await readSpaceKeyRecords(spaceId);
+    if (!records.enc || !records.mac) return rollbackToLegacy(store, row);
+    await loadSpaceCryptoKeys(spaceId);
     return row.state; // سليمة بنيوياً وقابلة للاستئناف (التحقق الكامل يحتاج PIN)
   }
 
@@ -556,15 +563,7 @@ export async function removePinMigration(
   await openCanary(material, spaceId, row.canary);
 
   // إن كانت المفاتيح القديمة محذوفة (S3) — تُعاد من بايتات المغلّف
-  let legacyUsable = true;
-  try {
-    await loadSpaceCryptoKeys(spaceId);
-  } catch {
-    legacyUsable = false;
-  }
-  if (!legacyUsable) {
-    await restoreLegacySpaceKeys(spaceId, opened.encHex, opened.macHex, row.envelope.kid);
-  }
+  await restoreLegacySpaceKeys(spaceId, opened.encHex, opened.macHex, row.envelope.kid);
 
   clearUnlockedKeyCache(spaceId);
   await rollbackToLegacy(store, row);

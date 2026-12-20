@@ -56,7 +56,7 @@ export function TabBar() {
             {active && <View style={{ position: 'absolute', top: 0, width: 30, height: 3,
               borderBottomLeftRadius: 5, borderBottomRightRadius: 5, backgroundColor: ink }} />}
             <AppIcon name={item.icon} size={24} color={ink} />
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.15}
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.35} adjustsFontSizeToFit minimumFontScale={0.75}
               style={{ ...layout.textStyle, textAlign: 'center', color: ink, width: '100%', alignSelf:'center', paddingHorizontal:0, includeFontPadding:false, lineHeight:18,
                 fontSize: locale === 'en' ? 11 : 12, fontWeight: active ? '600' : '500' }}>{label}</Text>
           </Pressable>

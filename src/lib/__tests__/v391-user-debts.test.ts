@@ -239,6 +239,7 @@ describe('تسجيل دفعة دين على حساب مختار', () => {
     const account = accountSpace.db.accounts.find((item) => item.id === 'acc-main')!;
 
     const result = await recordDebtPayment({
+      paymentId: 'income',
       debt,
       debtSpaceId: SPACE_A,
       account: { account, spaceId: SPACE_B, spaceName: accountSpace.name },
@@ -282,6 +283,7 @@ describe('تسجيل دفعة دين على حساب مختار', () => {
     );
     const snapshot = await readSpaceDBSnapshot(SPACE_A);
     const result = await recordDebtPayment({
+      paymentId: 'over',
       debt: snapshot.db.debts[0],
       debtSpaceId: SPACE_A,
       account: {
@@ -313,11 +315,34 @@ describe('تسجيل دفعة دين على حساب مختار', () => {
     const snapshot = await readSpaceDBSnapshot(SPACE_A);
     const usdAccount = snapshot.db.accounts.find((item) => item.currency === 'USD')!;
     const result = await recordDebtPayment({
+      paymentId: 'wrong',
       debt: snapshot.db.debts[0],
       debtSpaceId: SPACE_A,
       account: { account: usdAccount, spaceId: SPACE_A, spaceName: 'البيت' },
       amountMinor: 100,
     });
     expect(result).toEqual({ ok: false, error: 'currency-mismatch' });
+  });
+  it.each([SPACE_A, SPACE_B])('rolls back interrupted payment and deduplicates retries in %s', async accountSpace => {
+    const debt = { id: 'd1', direction: 'owing' as const, amount: 100, paid: 0,
+      person: 'Test', currency: 'SYP' as const, date: '2026-01-01' };
+    const db = dbWith(500, [debt]);
+    await writeSpaceDB(SPACE_A, db);
+    await writeSpaceDB(SPACE_B, dbWith(500));
+    const req = { paymentId: 'retry', debt, debtSpaceId: SPACE_A, amountMinor: 30,
+      account: { account: db.accounts[0], spaceId: accountSpace, spaceName: 'Test' } };
+    const batch = jest.spyOn(AsyncStorage, 'multiSet').mockImplementationOnce(async entries => {
+      await AsyncStorage.setItem(...entries[0]);
+      throw Error('second-write');
+    });
+    expect((await recordDebtPayment(req)).ok).toBe(false);
+    expect((await readSpaceDBSnapshot(SPACE_A)).db.debts[0].paid).toBe(0);
+    expect((await readSpaceDBSnapshot(accountSpace)).db.txs).toHaveLength(0);
+    const results = await Promise.all([recordDebtPayment(req), recordDebtPayment(req)]);
+    expect(results.every(result => result.ok)).toBe(true);
+    expect(batch).toHaveBeenCalledTimes(2);
+    batch.mockRestore();
+    expect((await readSpaceDBSnapshot(SPACE_A)).db.debts[0].paid).toBe(30);
+    expect((await readSpaceDBSnapshot(accountSpace)).db.txs).toHaveLength(1);
   });
 });

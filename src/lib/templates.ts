@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { decryptText, encryptText, isEncryptedPayload } from './crypt';
+import { decryptText, encryptText, isEncryptedPayload } from './guarded-crypt';
 import { getProfileStorageKey } from './storage';
 import { CURRENCY_ORDER } from './money';
 import type { Currency, Tx } from './types';

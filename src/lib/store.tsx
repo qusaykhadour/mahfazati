@@ -1,4 +1,5 @@
 import { accountMembers, groupKey, putMovement } from './transfer-group';
+import { isLedgerLocked, lockLedger } from './ledger-commit';
 import { hasPinSet } from './pin-access';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useColorScheme } from 'react-native';
@@ -136,7 +137,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await bootstrap();
         if (!alive) return;
-        setLedgerBlocked(res.error === 'snapshot-unavailable');
+        setLedgerBlocked(!res.ok);
         writableRef.current = res.ok;
         const loaded = await hydrateLock(res.db, getProfileScope());
         if (!alive) return;
@@ -154,6 +155,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     })().catch(() => {
       if (!alive) return;
       writableRef.current = false;
+      lockLedger(getProfileScope());
+      setLedgerBlocked(true);
       setDb(defaultDB());
       setBootReady(true);
     });
@@ -184,11 +187,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<StoreValue>(() => {
     const ownerScope = getProfileScope();
-    const inScope = () => !ledgerBlocked && !switchingProfileRef.current && ownerScope === getProfileScope();
+    const inScope = () => !ledgerBlocked && writableRef.current && !isLedgerLocked(ownerScope) &&
+      !switchingProfileRef.current && ownerScope === getProfileScope();
     const patch = (fn: (current: DB) => DB) => {
       // أي تعديل من المستخدم إجراء صريح — يُخوّل الكتابة حتى بعد إقلاع فاشل
       if (!inScope()) return;
-      writableRef.current = true;
       setDb((current) => inScope() ? fn(current) : current);
     };
 
@@ -224,8 +227,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (profileId !== storedId) await setActiveProfileId(profileId);
         }
         setProfileScope(profileId);
-        const result = await loadDB();
-        setLedgerBlocked(result.error === 'snapshot-unavailable');
+        const result = await loadDB({ explicitReload: true });
+        setLedgerBlocked(!result.ok);
         const hydrated = await hydrateLock(result.db,profileId);
         setOwnerId(hydrated.owner);
         setDb(hydrated.db);
@@ -302,6 +305,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
         // ٥) نشر واحد ذرّي
         writableRef.current = loaded.ok;
+        setLedgerBlocked(!loaded.ok);
         const hydrated = await hydrateLock(nextDb,plan.nextActiveId);
         setOwnerId(hydrated.owner);
         setDb(hydrated.db);
@@ -529,7 +533,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (!inScope()) return;
         if (next.lockEnabled === true && !(await hasPinSet())) throw Error('pin-required');
         if (!inScope()) return;
-        writableRef.current = true;
         const settings = { ...db.settings, ...next };
         const rateHistory = next.rates
           ? appendRateHistory(db.rateHistory, next.rates)
@@ -553,7 +556,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       replaceDB: (next) => {
         if (!inScope()) return;
         dismissUndo();
-        writableRef.current = true;
         setDb({ ...next, version: 2 });
       },
 
@@ -562,7 +564,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteSpaceAtomic,
 
       importFromText: (text) => {
-        writableRef.current = true;
+        if (!inScope()) return;
         setDb(parseImportedDB(text));
       },
 

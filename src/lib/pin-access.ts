@@ -1,4 +1,4 @@
-import { nativePin } from './pin-derivation';
+import { assertNativePinRemoved, nativePin } from './pin-derivation';
 import { Platform } from 'react-native';
 import * as native from './pin-crypto';
 import { boundedPinTask } from './pin-timeout';
@@ -72,8 +72,17 @@ async function rotatePin(current:string,next:string) {
   return true;
 }
 async function removePin() {
-  if (!browser || window.localStorage.getItem(key)===null) return native.clearPin();
-  window.localStorage.removeItem(key);
+  try {
+    if (!browser || window.localStorage.getItem(key) === null) {
+      await native.clearPin();
+      await assertNativePinRemoved();
+    } else {
+      window.localStorage.removeItem(key);
+      if (window.localStorage.getItem(key) !== null) throw Error('pin-removal-unverified');
+    }
+  } catch {
+    throw Error('pin-removal-unverified');
+  }
 }
 
 // A write cannot be cancelled once SecureStore has accepted it. Hold the lock
@@ -86,6 +95,30 @@ async function exclusive<T>(task:()=>Promise<T>):Promise<T>{
 }
 export const setPin=(pin:string)=>exclusive(()=>createPin(pin));
 export const verifyPin=(pin:string)=>exclusive(()=>checkPin(pin));
+
+export async function getPinLockoutRemainingMs(): Promise<number> {
+  const { lockedUntil } = await native.getPinAttemptState();
+  return Math.max(0, lockedUntil - Date.now());
+}
+
+// Keep the cooldown check, verification and failure accounting in one exclusive operation.
+export function verifyExportPin(pin: string) {
+  return exclusive(async () => {
+    const remainingMs = await getPinLockoutRemainingMs();
+    if (remainingMs > 0) return { ok: false, remainingMs, attemptsLeft: 0 };
+    if (await checkPin(pin)) {
+      if (browser) await native.resetPinFailures();
+      return { ok: true, remainingMs: 0, attemptsLeft: native.PIN_MAX_ATTEMPTS };
+    }
+    const attempt = await native.registerPinFailure();
+    return {
+      ok: false,
+      remainingMs: Math.max(0, attempt.lockedUntil - Date.now()),
+      attemptsLeft: attempt.attemptsLeft,
+    };
+  });
+}
+
 export const changePin=(current:string,next:string)=>exclusive(()=>rotatePin(current,next));
 export const clearPin=()=>exclusive(removePin);
 export const removeVerifiedPin=(pin:string)=>exclusive(async()=>{

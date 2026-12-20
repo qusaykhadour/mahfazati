@@ -1,6 +1,6 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { decryptText, isEncryptedPayload } from './crypt';
+import { decryptText, isEncryptedPayload } from './guarded-crypt';
 import { userLockForSpace } from './user-lock';
 import type { Settings } from './types';
 import { profileDataKey } from './profiles';
@@ -79,19 +79,6 @@ export async function getProfileLockEnabled(profileId: string): Promise<boolean>
     return (await userLockForSpace(profileId,(parsed?.settings ?? {}) as Settings)).policy.lockEnabled;
   } catch {
     return true;
-  }
-}
-
-export async function authenticate(promptLabel: string): Promise<boolean> {
-  try {
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: promptLabel,
-      cancelLabel: translate('common.cancel'),
-      disableDeviceFallback: false,
-    });
-    return result.success;
-  } catch {
-    return false;
   }
 }
 

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { encryptText, decryptText, isEncryptedPayload } from './crypt';
+import { encryptText, decryptText, isEncryptedPayload } from './guarded-crypt';
 import { normalizeAutoLockMode } from './lock-guard';
 import { listProfiles } from './profiles';
 import { readSpaceDBSnapshot } from './storage';

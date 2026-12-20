@@ -70,6 +70,8 @@ export interface TxSplit {
 }
 
 export interface Tx {
+  paymentDebtId?: string;
+  paymentSpaceId?: string;
   id: string;
   kind: TxKind;
   /** المبلغ بأصغر وحدة، دائماً موجب */

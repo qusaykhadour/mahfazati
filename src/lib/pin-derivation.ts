@@ -38,6 +38,10 @@ export async function legacyPinHash(pin:string,salt:string,rounds:number):Promis
 }
 
 const read=()=>SecureStore.getItemAsync(KEY);
+export async function assertNativePinRemoved(): Promise<void> {
+  // hasPinSet() treats an unreadable or malformed record as absent.
+  if (await read() !== null) throw Error('pin-removal-unverified');
+}
 function parse(raw:string):RecordV1 {
   const r:RecordV1=JSON.parse(raw);
   if (!r || typeof r.salt!=='string' || typeof r.hash!=='string' ||

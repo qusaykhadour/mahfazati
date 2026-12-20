@@ -12,7 +12,7 @@ jest.mock('../storage', () => ({
   defaultDB: () => ({settings:{lockEnabled:false,autoLockMode:'immediate'}}),
   readSpaceDBSnapshot: jest.fn(),
 }));
-jest.mock('../crypt', () => ({
+jest.mock('../guarded-crypt', () => ({
   encryptText: async (value:string) => 'sealed:' + value,
   decryptText: async (value:string) => value.slice(7),
   isEncryptedPayload: (value:string) => value.startsWith('sealed:'),

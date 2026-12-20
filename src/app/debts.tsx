@@ -65,7 +65,7 @@ import {
 } from '../lib/user-wealth';
 import { getProfileScope } from '../lib/storage';
 import type { Debt, DebtDirection } from '../lib/types';
-import { useStore } from '../lib/store';
+import { newId, useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 
 /**
@@ -416,6 +416,7 @@ export default function DebtsScreen() {
   const [payAmount, setPayAmount] = useState('');
   const [payAccountKey, setPayAccountKey] = useState('');
   const [payBusy, setPayBusy] = useState(false);
+  const paymentId = React.useRef('');
   const [payMsg, setPayMsg] = useState('');
 
   React.useEffect(() => subscribeAppLocked(() => {
@@ -433,6 +434,7 @@ export default function DebtsScreen() {
   const paymentAccounts = paymentFor ? accountsForDebt(spaces, paymentFor.debt) : [];
 
   const startPayment = (entry: UserDebtRef) => {
+    paymentId.current = newId('debt');
     setPayMsg('');
     setPayAmount('');
     setPaymentFor(entry);
@@ -462,6 +464,7 @@ export default function DebtsScreen() {
     setPayMsg('');
     void (async () => {
       const result = await recordDebtPayment({
+        paymentId: paymentId.current,
         debt: entry.debt,
         debtSpaceId: entry.spaceId,
         account: chosen,
@@ -469,7 +472,8 @@ export default function DebtsScreen() {
       });
       setPayBusy(false);
       if (!result.ok) {
-        setPayMsg(t('debts.paymentFailed'));
+        setPayMsg(t(result.error === 'ledger-rollback-failed' || result.error === 'ledger-read-only'
+          ? 'wallet.incomplete' : 'debts.paymentFailed'));
         return;
       }
       if (touchesActiveSpace(entry.spaceId, chosen.spaceId)) {

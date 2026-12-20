@@ -225,7 +225,9 @@ export function PINSetupModal({
       onDone(mode);
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
-      setMessage(code === 'pin-timeout' ? t('lock.timeout') : code === 'pin-exists' ? t('security.pin.wrong') : t('security.pin.failed'));
+      setMessage(code === 'pin-removal-unverified' ? t('security.pin.removalUnverified')
+        : code === 'pin-timeout' ? t('lock.timeout')
+        : code === 'pin-exists' ? t('security.pin.wrong') : t('security.pin.failed'));
     } finally {
       if (busyRef.current) { busyRef.current = false; setBusy(false); }
     }

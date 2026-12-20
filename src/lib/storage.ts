@@ -1,5 +1,9 @@
 import { isLinkedRole, restoreTransferGroups } from './transfer-group';
 import { bump } from '../core/epoch';
+import { KeyReadError } from './key-read-guard';
+import {
+  assertLedgerWritable, commitRecords, isLedgerLocked, lockLedger, markLedgerVerified, withLedgerWrite,
+} from './ledger-commit';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, TxSplit, DB } from './types';
@@ -18,11 +22,12 @@ import {
   getRecoveryStorageKey,
   RECOVERY_STORAGE_KEY,
   setCryptProfileScope,
-} from './crypt';
+} from './guarded-crypt';
 import { cleanupCacheDir, clearAllReceiptDirs } from './cleanup';
 import { clearPin } from './pin-access';
 import {
   getActiveProfileId,
+  BundleValidationError,
   ACTIVE_PROFILE_KEY,
   listProfiles,
   profileDataKey,
@@ -347,6 +352,10 @@ function sanitizeTx(raw: unknown): Tx | null {
   const note = t.note == null ? undefined : boundedString(t.note, 1, 300);
   const categoryId = t.categoryId == null ? undefined : boundedString(t.categoryId, 1, 64);
   const tx: Tx = { id, kind, amount, currency: t.currency, accountId, date };
+  if (id.startsWith('payment-')) {
+    tx.paymentDebtId = boundedString(t.paymentDebtId, 1, 64) ?? undefined;
+    tx.paymentSpaceId = boundedString(t.paymentSpaceId, 1, 64) ?? undefined;
+  }
   if (note) tx.note = note;
   if (categoryId) tx.categoryId = categoryId;
   if (kind === 'transfer') {
@@ -702,9 +711,16 @@ export async function runDatabaseIntegrityCheck(): Promise<IntegrityReport> {
   }
 }
 
-export async function loadDB(): Promise<LoadResult> {
+export async function loadDB(options: { explicitReload?: boolean } = {}): Promise<LoadResult> {
+  const scope = getProfileScope();
+  if (isLedgerLocked(scope) && !options.explicitReload) {
+    return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
+  }
   let result = await loadDBInner();
-  if (result.ok && activeProfileId) result = await joinOwnedLedger(result, activeProfileId);
+  if (result.ok && scope && scope === getProfileScope()) result = await joinOwnedLedger(result, scope);
+  if (scope !== getProfileScope()) return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
+  if (!result.ok) lockLedger(scope);
+  else if (options.explicitReload) markLedgerVerified(scope);
   scheduleBootIntegrityCheck(result.db, result.ok);
   return result;
 }
@@ -751,18 +767,20 @@ async function loadDBInner(): Promise<LoadResult> {
   scheduleBootCacheCleanup();
   try {
     const raw = await AsyncStorage.getItem(activeKey);
-    if (!raw) return { db: freshDB(), ok: true };
+    if (raw === null && !isLedgerLocked(getProfileScope())) return { db: freshDB(), ok: true };
+    if (!raw) throw Error('ledger-missing');
     let text = raw;
     if (isEncryptedPayload(raw)) {
       try {
         text = await decryptText(raw);
-      } catch {
+      } catch (error) {
+        if (error instanceof KeyReadError) throw error;
         // خدعة شاومي: مفتاح Keystore ضاع بعد إعادة التشغيل — نحاول بطاقة الاسترجاع
         // (مشفرة دائماً بالمفتاح المحلي المشتق) ثم ننتقل هادئاً لوضع fallback
         const recRaw = await AsyncStorage.getItem(getRecoveryStorageKey());
         if (recRaw) {
           const recText = await decryptRecovery(recRaw);
-          const db = sanitize(JSON.parse(recText));
+          const db = parseStoredLedger(recText);
           await demoteToFallback();
           return { db, ok: true };
         }
@@ -770,16 +788,12 @@ async function loadDBInner(): Promise<LoadResult> {
       }
     }
     // غير مشفرة (نسخة قديمة) = تُقرأ كنص وتُشفَّر تلقائياً عند أول حفظ
-    return { db: sanitize(JSON.parse(text)), ok: true };
-  } catch {
+    return { db: parseStoredLedger(text), ok: true };
+  } catch (error) {
+    if (error instanceof KeyReadError) return { db: freshDB(), ok: false };
     // حماية من الفقد: نحاول أولاً النسخ الداخلية اليومية، ثم صندوق الإنقاذ؛
     // لا نسمح بالحفظ فوق المخزون التالف إلا بعد نجاح الاستعادة أو تأكيد المستخدم
-    try {
-      const raw = await AsyncStorage.getItem(activeKey);
-      if (raw) await AsyncStorage.setItem(getProfileStorageKey('db.rescue.v1'), raw);
-    } catch {
-      // تجاهل
-    }
+    // Keep the original and the last rescue snapshot intact while recovering.
     const restored = await tryRestoreFromBackups();
     if (restored) return { db: restored, ok: true };
     return { db: freshDB(), ok: false };
@@ -787,7 +801,7 @@ async function loadDBInner(): Promise<LoadResult> {
 }
 
 /** محاولة استعادة من النسخ الداخلية اليومية ثم صندوق الإنقاذ — تستعمل للنجاة من مخزون تالف */async function tryRestoreFromBackups(): Promise<DB | null> {
-  const candidates: Array<() => Promise<string | null>> = [
+  const candidates: Array<() => Promise<unknown>> = [
     async () => {
       const backups = await loadBackups();
       for (const entry of backups) {
@@ -805,10 +819,9 @@ async function loadDBInner(): Promise<LoadResult> {
   for (const get of candidates) {
     try {
       const parsed = await get();
-      if (parsed) {
-        const db = sanitize(parsed);
-        // استعادة ناجحة: نعيد كتابة المخزون الأساسي فوراً حتى لا يضيع الترميم
-        await saveDB(db);
+      if (parsed && typeof parsed === 'object' && 'txs' in parsed && Array.isArray(parsed.txs)) {
+        const db = isLedgerLocked(getProfileScope()) ? parseBundleLedger(parsed) : sanitize(parsed);
+        // Only publish recovered data after the entire load (including sibling ledgers) succeeds.
         return db;
       }
     } catch {
@@ -840,6 +853,16 @@ async function ownsSpace(spaceId: string): Promise<boolean> {
 }
 
 export async function saveDB(db: DB): Promise<void> {
+  const scope = getProfileScope();
+  assertLedgerWritable(scope);
+  return withLedgerWrite(async () => {
+    if (scope !== getProfileScope()) throw Error('space-changed');
+    assertLedgerWritable(scope);
+    await persistDB(db);
+  });
+}
+
+async function persistDB(db: DB): Promise<void> {
   // Fail-Closed على المال: مبلغ كسري أو خارج السقف يوقف الكتابة قبل التشفير
   assertDbMoneyMinor(db);
   // Fail-Closed: التشفير شرط للكتابة. إذا تعذّر التشفير (وضع locked) لا نكتب شيئاً
@@ -915,6 +938,31 @@ export async function readSpaceDBSnapshot(spaceId: string): Promise<LoadResult> 
  * لا يُشغّل نسخة يومية للمساحة الهدف: أول حفظ طبيعي داخلها سيكتبها.
  */
 export async function writeSpaceDB(spaceId: string, next: DB): Promise<void> {
+  assertLedgerWritable(spaceId);
+  return withLedgerWrite(() => persistSpaceDB(spaceId, next));
+}
+
+/** Call inside withLedgerWrite after reading both current snapshots. */
+export async function commitPaymentSpaces(spaces: Map<string, DB>): Promise<void> {
+  const writes = new Map<string, string>();
+  const recovery = new Map<string, string>();
+  for (const [id, db] of spaces) {
+    assertLedgerWritable(id);
+    if (!await ownsSpace(id)) throw Error('space-forbidden');
+    assertDbMoneyMinor(db);
+    const json = JSON.stringify(db);
+    writes.set(profileDataKey(id, 'db.v2'), await encryptText(json));
+    recovery.set(profileDataKey(id, 'recovery.v1'), await encryptRecovery(json));
+  }
+  for (const id of spaces.keys()) {
+    assertLedgerWritable(id);
+    if (!await ownsSpace(id)) throw Error('space-forbidden');
+  }
+  await commitRecords(new Map([...writes, ...recovery]), [...spaces.keys()]);
+}
+
+async function persistSpaceDB(spaceId: string, next: DB): Promise<void> {
+  assertLedgerWritable(spaceId);
   if (typeof spaceId !== 'string' || !spaceId) throw new Error('space-id-missing');
   if (!await ownsSpace(spaceId)) throw Error('space-forbidden');
   const initiatingSpace = getProfileScope();
@@ -932,6 +980,7 @@ export async function writeSpaceDB(spaceId: string, next: DB): Promise<void> {
 }
 
 export async function clearDB(): Promise<void> {
+  assertLedgerWritable(getProfileScope());
   await AsyncStorage.removeItem(activeKey);
 }
 
@@ -1205,6 +1254,38 @@ export async function purgeResidualArtifacts(): Promise<void> {
   }
   // لا مفاتيح مشتقة تبقى في الذاكرة بعد مسح القرص — تُعاد الاشتقاق لاحقاً عند الحاجة
   clearCryptState();
+}
+
+function parseStoredLedger(text: string): DB {
+  return isLedgerLocked(getProfileScope()) ? parseBundleLedger(JSON.parse(text)) : parseImportedDB(text);
+}
+
+/** MFZ has a complete v2 ledger. Legacy JSON imports retain their own migration rules. */
+export function parseBundleLedger(raw: unknown): DB {
+  const input = raw as DB;
+  try {
+    if (input.version !== 2 || !input.settings || typeof input.settings !== 'object' ||
+        Array.isArray(input.settings)) throw Error('invalid-ledger');
+    assertDbMoneyMinor(input);
+    const clean = sanitize(input);
+    // An empty collection is intentional, not a request for sample accounts or categories.
+    if (!input.accounts.length) clean.accounts = [];
+    if (!input.categories.length) clean.categories = [];
+    for (const field of ['accounts', 'txs', 'debts', 'goals', 'categories', 'budgets', 'recurring'] as const) {
+      const ids = new Set(input[field].map(row => row.id));
+      if (ids.size !== input[field].length || clean[field].length !== ids.size ||
+          clean[field].some(row => !ids.has(row.id))) throw Error('invalid-rows');
+    }
+    if (clean.rateHistory.length !== input.rateHistory.length) throw Error('invalid-rate-history');
+    const txs = new Map(clean.txs.map(tx => [tx.id, tx]));
+    for (const tx of input.txs) {
+      if (tx.splits !== undefined && (!Array.isArray(tx.splits) ||
+          tx.splits.length !== (txs.get(tx.id)?.splits?.length ?? 0))) throw Error('invalid-splits');
+    }
+    return clean;
+  } catch {
+    throw new BundleValidationError('invalid-ledger');
+  }
 }
 
 export function parseImportedDB(text: string): DB {

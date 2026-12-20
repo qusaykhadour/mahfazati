@@ -560,6 +560,42 @@ describe('envelopeMigration — آلة الحالة وقفل النسخ والت
     expect(macHex).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  test('a failed final commit leaves the verified row and original keys intact', async () => {
+    setAtomicSnapshotWriterForTests(fakeWriter(true));
+    const { store } = await stageAndVerify();
+    const put = jest.spyOn(store, 'put').mockRejectedValueOnce(Error('interrupted'));
+    await expect(commitMigration(store, SPACE)).rejects.toThrow('interrupted');
+    put.mockRestore();
+    expect((await store.get(SPACE))?.state).toBe('S2_VERIFIED');
+    expect(await legacyKeysExist(SPACE)).toBe(true);
+  });
+
+  test('a stale commit readback aborts before any cleanup', async () => {
+    setAtomicSnapshotWriterForTests(fakeWriter(true));
+    const { store } = await stageAndVerify();
+    const before = await store.get(SPACE);
+    const get = jest.spyOn(store, 'get').mockResolvedValueOnce(before).mockResolvedValueOnce(before);
+    await expect(commitMigration(store, SPACE)).rejects.toMatchObject({ code: 'keys-unavailable' });
+    get.mockRestore();
+    expect(await legacyKeysExist(SPACE)).toBe(true);
+  });
+
+  test('cleanup runs after confirmed S3 and interruption leaves the envelope usable', async () => {
+    setAtomicSnapshotWriterForTests(fakeWriter(true));
+    const { store } = await stageAndVerify();
+    let atDelete: string | undefined;
+    const remove = jest.spyOn(SecureStore, 'deleteItemAsync').mockImplementationOnce(async () => {
+      atDelete = (await store.get(SPACE))?.state;
+      throw Error('busy');
+    });
+    try {
+      expect(await commitMigration(store, SPACE)).toMatchObject({ state: 'S3_COMMITTED', cleanupPending: true });
+      expect(atDelete).toBe('S3_COMMITTED');
+      expect(await selfHealOnBoot(store, SPACE)).toBe('S3_COMMITTED');
+      await expect(unlockEnvelopeSession(store, SPACE, '123456')).resolves.toHaveProperty('keyId');
+    } finally { remove.mockRestore(); }
+  });
+
   test('قفل إلزامي: hasVerifiedBackupForAllSpaces=false ⇒ رفض الانتقال إلى S3', async () => {
     setAtomicSnapshotWriterForTests(fakeWriter(false));
     const { store } = await stageAndVerify();

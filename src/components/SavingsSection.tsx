@@ -21,6 +21,7 @@ import {
   useRoyalInk,
 } from './ui';
 import {
+  addMinor,
   currencySymbolOf,
   fromSypMinor,
   moneyText,
@@ -51,9 +52,9 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
   const secondaryColor = royalInk.secondary;
   const noteColor = royalInk.note;
 
-  const totalSyp = db.goals.reduce((sum, goal) => sum + toSypMinor(goal.saved, goal.currency, db.settings), 0);
+  const totalSyp = db.goals.reduce((sum, goal) => addMinor(sum, toSypMinor(goal.saved, goal.currency, db.settings)), 0);
   const totalUsd = fromSypMinor(totalSyp, 'USD', db.settings);
-  const targetSyp = db.goals.reduce((sum, goal) => sum + toSypMinor(goal.target, goal.currency, db.settings), 0);
+  const targetSyp = db.goals.reduce((sum, goal) => addMinor(sum, toSypMinor(goal.target, goal.currency, db.settings)), 0);
   const targetUsd = fromSypMinor(targetSyp, 'USD', db.settings);
 
   /** الهدف المفتوح للحركة (إيداع/سحب) واتجاه الحركة والمبلغ المكتوب */

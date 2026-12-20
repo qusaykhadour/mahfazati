@@ -25,6 +25,7 @@
  */
 
 import * as SecureStore from 'expo-secure-store';
+import { readStoredKey, serializeKeyAccess } from '../../lib/key-read-guard';
 import * as Crypto from 'expo-crypto';
 import aesjs from 'aes-js';
 
@@ -185,29 +186,29 @@ export async function hkdfSha256(
 /* ==================== مفتاح الجهاز K_dev ==================== */
 
 /** يقرأ K_dev أو ينشئه (32 بايت عشوائي) مع تحقق قراءة بعد الكتابة (نمط MIUI) */
-export async function loadOrCreateDeviceKey(): Promise<Uint8Array> {
-  let existing: string | null = null;
-  try {
-    existing = await SecureStore.getItemAsync(DEVICE_KEY_NAME);
-  } catch {
-    // SecureStore معطل — لا مفتاح جهاز
-  }
-  if (existing && HEX_64.test(existing)) return fromHex(existing);
-  if (existing) throw new EnvelopeError('device-key-unavailable', 'corrupt');
-
-  const created = await Crypto.getRandomBytesAsync(32);
-  const createdHex = toHex(created);
-  try {
-    await SecureStore.setItemAsync(DEVICE_KEY_NAME, createdHex, {
-      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-    });
-  } catch {
-    throw new EnvelopeError('device-key-unavailable', 'write-failed');
-  }
-  // تحقق فعلي بالقراءة — بعض الأجهزة «تكتب» ولا تقرأ
-  const back = await SecureStore.getItemAsync(DEVICE_KEY_NAME).catch(() => null);
-  if (back !== createdHex) throw new EnvelopeError('device-key-unavailable', 'readback-failed');
-  return created;
+export function loadOrCreateDeviceKey(): Promise<Uint8Array> {
+  return serializeKeyAccess(DEVICE_KEY_NAME, async () => {
+    const record = await readStoredKey(DEVICE_KEY_NAME);
+    if (record.status === 'READ_ERROR') throw new EnvelopeError('device-key-unavailable', 'read-error');
+    if (record.status === 'FOUND') {
+      if (!HEX_64.test(record.value)) throw new EnvelopeError('device-key-unavailable', 'corrupt');
+      return fromHex(record.value);
+    }
+    const created = await Crypto.getRandomBytesAsync(32);
+    const createdHex = toHex(created);
+    try {
+      await SecureStore.setItemAsync(DEVICE_KEY_NAME, createdHex, {
+        keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+      });
+    } catch {
+      throw new EnvelopeError('device-key-unavailable', 'write-failed');
+    }
+    const back = await readStoredKey(DEVICE_KEY_NAME);
+    if (back.status !== 'FOUND' || back.value !== createdHex) {
+      throw new EnvelopeError('device-key-unavailable', 'readback-failed');
+    }
+    return created;
+  });
 }
 
 /** حذف K_dev — أفضل جهد (يُستدعى عند إزالة التغليف كلياً) */

@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { encryptText } from './crypt';
+import { encryptText } from './guarded-crypt';
 import { getActiveProfileId, listProfiles, profileDataKey } from './profiles';
 import { saveBackupQuiet } from './mahfazati-folder';
 import type { DB } from './types';

@@ -34,6 +34,21 @@ describe('normalizeDigits', () => {
 });
 
 describe('parseAmount / numberToMinor (أعداد صحيحة بالأصغر وحدة)', () => {
+  it('rounds decimal ties once in minor units', () => {
+    const fx = { ...settings, rates: { ...settings.rates, USD: { parallel: { buy: 29, sell: 29 }, official: { buy: 29, sell: 29 } } } };
+    expect(convertMinor(50, 'USD', 'SYP', fx)).toBe(15);
+    fx.rates.USD.official.buy = 50;
+    expect(convertMinor(29, 'USD', 'SYP', fx)).toBe(15);
+    expect(numberToMinor(1.005, 'USD')).toBe(101);
+    expect(numberToMinor(-1.005, 'USD')).toBe(-101);
+  });
+
+  it('rejects excess input precision before rounding', () => {
+    expect(parseAmount('1.005', 'USD')).toBe(0);
+    expect(parseAmount('١٫٠', 'SYP')).toBe(0);
+    expect(parseAmount('1.000', 'USD')).toBe(0);
+  });
+
   it('يقرأ المبالغ بالعملات الصحيحة', () => {
     expect(parseAmount('12.5', 'USD')).toBe(1250);
     expect(parseAmount('١٢', 'SYP')).toBe(12); // SYP بدون كسور

@@ -89,8 +89,7 @@ export function biometricPrefersFingerprint(
 
 /**
  * A saved preference is only honored while that modality is actually supported.
- * A face preference on a sensor that later lost face enrollment therefore falls
- * back to the system-driven default instead of pretending the method exists.
+ * Hardware support does not establish per-method enrollment.
  */
 export function effectiveBiometricPreference(
   status: { supportedTypes: readonly unknown[] },
@@ -138,8 +137,7 @@ export function biometricIconName(
  * - weak is required for BIOMETRIC_WEAK (e.g. Redmi Pad 2 2D face) and when
  *   the effective preference is face after checking the currently supported
  *   modalities (Android classes face as weak on many devices, even when a
- *   strong fingerprint is also enrolled). A stale `face` preference must not
- *   force weak when face enrollment was removed from system settings;
+ *   strong fingerprint is also enrolled). A saved preference for unsupported face hardware is ignored.
  * - otherwise request the strong class.
  */
 export function biometricSecurityLevel(

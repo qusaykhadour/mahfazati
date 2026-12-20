@@ -10,7 +10,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { MoneyText, useAppLayout, useTheme } from './ui';
 import { accountBalance } from '../lib/selectors';
-import { minorFactor, rateQuote } from '../lib/money';
+import { decimalRatio, minorFactor, rateQuote, safeMinor } from '../lib/money';
 import { countActiveAccounts } from '../lib/account-count';
 import { isolateBidi } from '../lib/rtl';
 import { breakpoints, inkHero, components, getTypeScale, touch } from '../theme/design-tokens';
@@ -18,25 +18,8 @@ import type { Currency, DB, Settings } from '../lib/types';
 
 /* ==================== جمع BigInt للمال ==================== */
 
-/** سقف الأعداد الآمنة — أي تجاوز يُشبَع بدل أن يُقرَّب بصمت */
-const MAX_SAFE_MINOR = Number.MAX_SAFE_INTEGER;
-
-/**
- * سعر الصرف بست خانات عشرية كعدد صحيح: 15000.25 → 15000250000n.
- * الغرض: تحويل الضرب والقسمة كلها إلى `BigInt` بلا أي فاصلة عائمة في السلسلة.
- */
-const RATE_MICRO = 1_000_000n;
-
-function bigFromMinor(value: number): bigint {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 0n;
-  return BigInt(Math.round(value));
-}
-
-/** BigInt → number مع تشبيع على النطاق الآمن (لا NaN ولا كسور) */
 function bigToSafeNumber(value: bigint): number {
-  if (value > BigInt(MAX_SAFE_MINOR)) return MAX_SAFE_MINOR;
-  if (value < BigInt(-MAX_SAFE_MINOR)) return -MAX_SAFE_MINOR;
-  return Number(value);
+  return safeMinor(Number(value));
 }
 
 /** قسمة BigInt بتقريب نصف-بعيداً-عن-الصفر — سالب الأرصدة (سحب على المكشوف) يبقى سالباً */
@@ -49,35 +32,20 @@ function divRound(numerator: bigint, denominator: bigint): bigint {
   return negative ? -quotient : quotient;
 }
 
-/** سعر سالب/صفر/غير منتهٍ = لا سعر (لا نخترع قيمة) */
-function rateMicroOf(rate: number): bigint {
-  if (!Number.isFinite(rate) || rate <= 0) return 0n;
-  return BigInt(Math.round(rate * Number(RATE_MICRO)));
-}
-
-/**
- * مبلغ بأصغر وحدة بعملة ما → ليرة سورية (أصغر وحدة) بـBigInt.
- * يقابل `toSypMinor` في money.ts لكنه لا يمرّ بـNumber في الجمع.
- * `null` = العملة بلا سعر معروف (تُستبعد من الإجمالي ولا تُقدَّر بصفر كاذب).
- */
 function sypFromBig(minor: bigint, code: Currency, settings: Settings): bigint | null {
   if (code === 'SYP') return minor;
-  const micro = rateMicroOf(rateQuote(settings, code).buy);
-  if (micro === 0n) return null;
-  const factor = BigInt(minorFactor(code));
-  return divRound(minor * micro, factor * RATE_MICRO);
+  const rate = rateQuote(settings, code).buy;
+  if (!Number.isFinite(rate) || rate <= 0) return null;
+  const [n, d] = decimalRatio(rate);
+  return divRound(minor * n, BigInt(minorFactor(code)) * d);
 }
 
-/**
- * ليرة سورية (أصغر وحدة) → عملة أخرى بأصغر وحدتها، بتحويل واحد وتقريب واحد.
- * يقابل `fromSypMinor` مع نفس الحماية من الفاصلة العائمة.
- */
 function fromSypBig(sypMinor: bigint, code: Currency, settings: Settings): bigint | null {
   if (code === 'SYP') return sypMinor;
-  const micro = rateMicroOf(rateQuote(settings, code).buy);
-  if (micro === 0n) return null;
-  const factor = BigInt(minorFactor(code));
-  return divRound(sypMinor * factor * RATE_MICRO, micro);
+  const rate = rateQuote(settings, code).buy;
+  if (!Number.isFinite(rate) || rate <= 0) return null;
+  const [n, d] = decimalRatio(rate);
+  return divRound(sypMinor * BigInt(minorFactor(code)) * d, n);
 }
 
 export interface WealthRow {
@@ -123,7 +91,7 @@ export function summarizeWealth(db: DB): WealthSummary {
   for (const account of db.accounts) {
     if (account.archived) continue;
     const balance = accountBalance(db, account.id);
-    buckets.set(account.currency, (buckets.get(account.currency) ?? 0n) + bigFromMinor(balance));
+    buckets.set(account.currency, (buckets.get(account.currency) ?? 0n) + BigInt(balance));
   }
 
   let totalSyp = 0n;

@@ -1,5 +1,7 @@
 import { __reset } from '../../__mocks__/async-storage';
 import {
+  accountBalance,
+  totalWealth,
   budgetRows,
   expensePieBreakdown,
   categoryBreakdown,
@@ -214,6 +216,30 @@ describe('split-aware category aggregation', () => {
     ];
     const [row] = budgetRows(db, '2026-11');
     expect(row.spentMinor).toBe(150000);
+  });
+
+  it('converts 150 once at 2.02 and awards the tied remainder to the first share', () => {
+    const db = dbWithUsdRate();
+    const divided = tx({
+      currency: 'USD', amount: 15000,
+      appliedRate: { buy: 2.02, sell: 2.03, market: 'parallel', at: '2026-12-20T00:00:00Z' },
+      splits: [split('a', 'food', 7500), split('b', 'travel', 7500)],
+    });
+    const shares = txCategoryShares(divided, db.settings);
+    expect(shares.map(s => s.sypMinor)).toEqual([152, 151]);
+    expect(txSypMinor(divided, db.settings)).toBe(303);
+    divided.splits = [split('a', 'food', 2000), split('b', 'travel', 13000)];
+    expect(txCategoryShares(divided, db.settings).map(s => s.sypMinor)).toEqual([40, 263]);
+  });
+
+  it('refuses overflow within an account and across accounts', () => {
+    const db = defaultDB();
+    const first = { ...db.accounts[0], currency: 'SYP' as const, opening: Number.MAX_SAFE_INTEGER };
+    db.accounts = [first, { ...first, id: 'second', opening: 1 }];
+    db.txs = [];
+    expect(() => totalWealth(db)).toThrow(RangeError);
+    db.txs = [tx({ accountId: first.id, amount: 1, kind: 'income' })];
+    expect(() => accountBalance(db, first.id)).toThrow(RangeError);
   });
 
   it('txCategoryShares never returns both the whole amount and its parts', () => {

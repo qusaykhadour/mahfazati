@@ -72,8 +72,51 @@ export function minorFactor(currency: Currency): number {
   return Math.pow(10, CURRENCIES[currency].decimals);
 }
 
+export function safeMinor(value: number): number {
+  if (!Number.isSafeInteger(value)) throw new RangeError('money-unsafe-integer');
+  return value;
+}
+
+export function addMinor(a: number, b: number): number {
+  return safeMinor(safeMinor(a) + safeMinor(b));
+}
+
+// Parse the decimal representation, including scientific notation, without multiplying floats.
+function decimalParts(text: string): [bigint, number] | null {
+  if (text.length > 350 || !Number.isFinite(Number(text))) return null;
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(text);
+  if (!match || !(match[2] || match[3])) return null;
+  const fraction = match[3] ?? '';
+  const exponent = Number(match[4] ?? 0);
+  if (Math.abs(exponent) > 324) return null;
+  return [BigInt(match[1] + match[2] + fraction), fraction.length - exponent];
+}
+
+export function decimalRatio(value: number): [bigint, bigint] {
+  if (Number.isSafeInteger(value)) return [BigInt(value), 1n];
+  const parts = decimalParts(String(value));
+  if (!parts) throw new RangeError('money-invalid-decimal');
+  const [digits, scale] = parts;
+  return scale < 0 ? [digits * 10n ** BigInt(-scale), 1n] : [digits, 10n ** BigInt(scale)];
+}
+
+function roundHalfUp(n: bigint, d: bigint): number {
+  const magnitude = ((n < 0n ? -n : n) + d / 2n) / d;
+  return safeMinor(Number(n < 0n ? -magnitude : magnitude));
+}
+
 export function numberToMinor(value: number, currency: Currency): number {
-  return Math.round(value * minorFactor(currency));
+  const [n, d] = decimalRatio(value);
+  return roundHalfUp(n * BigInt(minorFactor(currency)), d);
+}
+
+function atRates(amount: number, from: Currency, to: Currency, buy: number, target = 1): number {
+  const [n, d] = decimalRatio(buy);
+  const [tn, td] = decimalRatio(target);
+  return roundHalfUp(
+    BigInt(safeMinor(amount)) * n * td * BigInt(minorFactor(to)),
+    d * tn * BigInt(minorFactor(from))
+  );
 }
 
 export function minorToNumber(minor: number, currency: Currency): number {
@@ -150,13 +193,14 @@ export const MAX_RATE = 1_000_000_000;
 
 /** يقرأ مبلغ مكتوب بيد المستخدم ويحوّله لأصغر وحدة (عدد صحيح، مقيّد بسقف أعلى) */
 export function parseAmount(input: string, currency: Currency): number {
-  const normalized = normalizeDigits(input);
-  if (!normalized || normalized === '.' || normalized === '-') return 0;
-  const value = Number(normalized);
-  if (!Number.isFinite(value)) return 0;
-  const minor = numberToMinor(value, currency);
-  if (minor <= 0) return minor; // السالب يُقرأ كأنه سالب — النماذج ترفضه
-  return Math.min(minor, MAX_AMOUNT_MINOR);
+  const parts = decimalParts(normalizeDigits(input));
+  if (!parts) return 0;
+  const [digits, scale] = parts;
+  const shift = CURRENCIES[currency].decimals - scale;
+  if (shift < 0) return 0;
+  const minor = digits * 10n ** BigInt(shift);
+  const cap = BigInt(MAX_AMOUNT_MINOR);
+  return Number(minor > cap ? cap : minor < -cap ? -cap : minor);
 }
 
 /** نص مناسب لحقل إدخال (بدون فواصل آلاف) */
@@ -422,11 +466,10 @@ export function toSypMinor(
   settings: Settings,
   market?: RateMarket
 ): number {
-  if (currency === 'SYP') return amountMinor;
+  if (currency === 'SYP') return safeMinor(amountMinor);
   const quote = rateQuote(settings, currency, market);
   if (!quote.buy) return 0;
-  const value = amountMinor / minorFactor(currency);
-  return Math.round(value * quote.buy);
+  return atRates(amountMinor, currency, 'SYP', quote.buy);
 }
 
 /** كم يساوي مبلغ ليري (أصغر وحدة) بعملة أخرى — حسب السوق المعتد */
@@ -436,11 +479,10 @@ export function fromSypMinor(
   settings: Settings,
   market?: RateMarket
 ): number {
-  if (currency === 'SYP') return sypMinor;
+  if (currency === 'SYP') return safeMinor(sypMinor);
   const quote = rateQuote(settings, currency, market);
   if (!quote.buy) return 0;
-  const value = sypMinor / quote.buy;
-  return Math.round(value * minorFactor(currency));
+  return atRates(sypMinor, 'SYP', currency, 1, quote.buy);
 }
 
 /** تحويل مباشر بين أي عملتين عبر الليرة (العملة الأساس) */
@@ -451,14 +493,14 @@ export function convertMinor(
   settings: Settings,
   market?: RateMarket
 ): number {
-  if (from === to) return amountMinor;
+  if (from === to) return safeMinor(amountMinor);
   if (from === 'SYP') return fromSypMinor(amountMinor, to, settings, market);
   if (to === 'SYP') return toSypMinor(amountMinor, from, settings, market);
   // Cross-rates must not round to a whole pound before conversion to target minor units.
   const source = rateQuote(settings, from, market).buy;
   const target = rateQuote(settings, to, market).buy;
   if (!(source > 0) || !(target > 0)) return 0;
-  return Math.round((amountMinor / minorFactor(from)) * source / target * minorFactor(to));
+  return atRates(amountMinor, from, to, source, target);
 }
 
 /**
@@ -484,6 +526,6 @@ export function snapshotRate(
 
 /** كم ليرة (أصغر وحدة) يساوي مبلغاً بلقطة سعر مجمّدة */
 export function minorAtRate(amountMinor: number, currency: Currency, rate: AppliedRate): number {
-  if (currency === 'SYP') return amountMinor;
-  return Math.round((amountMinor / minorFactor(currency)) * rate.buy);
+  if (currency === 'SYP') return safeMinor(amountMinor);
+  return atRates(amountMinor, currency, 'SYP', rate.buy);
 }

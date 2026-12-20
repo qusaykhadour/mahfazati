@@ -1,6 +1,6 @@
 import { linkedCategory } from './transfer-group';
 import type { Account, Budget, Category, Currency, DB, Settings, Tx, TxSplit } from './types';
-import { fromSypMinor, minorAtRate, toSypMinor } from './money';
+import { addMinor, safeMinor, fromSypMinor, minorAtRate, toSypMinor } from './money';
 
 /**
  * قيمة الحركة بالليرة (أصغر وحدة) مع احترام اللقطة المجمّدة.
@@ -8,7 +8,7 @@ import { fromSypMinor, minorAtRate, toSypMinor } from './money';
  * هذا ما يمنع تغيّر أرقام التقارير القديمة بأثر رجعي بعد تحديث أسعار الصرف.
  */
 export function txSypMinor(tx: Tx, settings: Settings): number {
-  if (tx.currency === 'SYP') return tx.amount;
+  if (tx.currency === 'SYP') return safeMinor(tx.amount);
   if (tx.appliedRate && tx.appliedRate.buy > 0) return minorAtRate(tx.amount, tx.currency, tx.appliedRate);
   return toSypMinor(tx.amount, tx.currency, settings);
 }
@@ -85,35 +85,35 @@ function splitIsUsable(split: TxSplit | undefined | null): split is TxSplit {
   return toMinorBigInt(split.amount) > 0n;
 }
 
-/** مبلغ الجزء بالليرة (أصغر وحدة) — بنفس لقطة السعر المجمّدة للحركة الأم */
-function splitSypMinor(tx: Tx, amountMinor: number, settings: Settings): number {
-  if (tx.currency === 'SYP') return amountMinor;
-  if (tx.appliedRate && tx.appliedRate.buy > 0) {
-    return minorAtRate(amountMinor, tx.currency, tx.appliedRate);
-  }
-  return toSypMinor(amountMinor, tx.currency, settings);
-}
-
 export interface TxCategoryShare {
   categoryId: string;
   /** بالليرة (العملة الأساس) بأصغر وحدة */
   sypMinor: number;
 }
 
-/**
- * توزيع الحركة الواحدة على التصنيفات بالليرة السورية:
- *  - مع `splits` صالحة: جزء لكل تصنيف، محوّل بلقطة سعر الحركة المجمّدة.
- *  - بلا `splits` (أو كل أجزائها غير صالحة): كامل المبلغ على `categoryId`.
- * الحركة تُحتسب **مرة واحدة** في الحالتين — لا جمع بين الأجزاء والتصنيف الأصلي.
- */
+/** Convert once, then allocate by largest remainder with stable input-order ties. */
 export function txCategoryShares(tx: Tx, settings: Settings): TxCategoryShare[] {
   const splits = Array.isArray(tx.splits) ? tx.splits.filter(splitIsUsable) : [];
   if (splits.length === 0) {
     return [{ categoryId: tx.categoryId || UNCATEGORIZED_ID, sypMinor: txSypMinor(tx, settings) }];
   }
-  return splits.map((split) => ({
-    categoryId: split.categoryId,
-    sypMinor: splitSypMinor(tx, split.amount, settings),
+  const converted = txSypMinor(tx, settings);
+  const total = BigInt(Math.abs(converted));
+  const weights = splits.map((split) => toMinorBigInt(split.amount));
+  const sum = weights.reduce((a, b) => a + b, 0n);
+  let remaining = total;
+  const shares = splits.map(({ categoryId }, index) => {
+    const product = total * weights[index];
+    const units = product / sum;
+    remaining -= units;
+    return { categoryId, sypMinor: Number(units), index, remainder: product % sum };
+  });
+  const ranked = [...shares].sort((a, b) =>
+    a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1
+  );
+  for (let i = 0; i < Number(remaining); i++) ranked[i].sypMinor++;
+  return shares.map(({ categoryId, sypMinor }) => ({
+    categoryId, sypMinor: converted < 0 && sypMinor ? -sypMinor : sypMinor,
   }));
 }
 
@@ -150,8 +150,8 @@ export function monthlySeries(db: DB, n = 6, now = new Date()): MonthPoint[] {
     const key = tx.date.slice(0, 7);
     const point = map.get(key);
     if (!point) continue;
-    if (tx.kind === 'income') point.incomeMinor += txSypMinor(tx, db.settings);
-    else if (tx.kind === 'expense') point.expenseMinor += txSypMinor(tx, db.settings);
+    if (tx.kind === 'income') point.incomeMinor = addMinor(point.incomeMinor, txSypMinor(tx, db.settings));
+    else if (tx.kind === 'expense') point.expenseMinor = addMinor(point.expenseMinor, txSypMinor(tx, db.settings));
   }
   return months.map((m) => map.get(m)!);
 }
@@ -167,7 +167,7 @@ export function categorySpendInMonth(db: DB, categoryId: string, month: string):
   for (const tx of db.txs) {
     if (tx.kind !== 'expense' || monthKey(tx.date) !== month) continue;
     for (const share of txCategoryShares(tx, db.settings)) {
-      if (share.categoryId === categoryId) total += share.sypMinor;
+      if (share.categoryId === categoryId) total = addMinor(total, share.sypMinor);
     }
   }
   return total;
@@ -193,7 +193,7 @@ export function budgetRows(db: DB, month = todayMonthKey()): BudgetRow[] {
       if (tx.kind !== 'expense' || monthKey(tx.date) !== month) continue;
       // واعٍ للتقسيم: نصيب التصنيف فقط من كل حركة (بلا احتساب مزدوج للمبلغ كله)
       for (const share of txCategoryShares(tx, db.settings)) {
-        if (share.categoryId === budget.categoryId) spentMinor += share.sypMinor;
+        if (share.categoryId === budget.categoryId) spentMinor = addMinor(spentMinor, share.sypMinor);
       }
     }
     const ratio = budget.capMinor > 0 ? spentMinor / budget.capMinor : spentMinor > 0 ? 1 : 0;
@@ -222,20 +222,20 @@ export function accountBalance(db: DB, accountId: string): number {
   let balance = accountById(db, accountId)?.opening ?? 0;
   for (const tx of db.txs) {
     if (tx.affectsBalance === false) continue;
-    if (tx.kind === 'income' && tx.accountId === accountId) balance += tx.amount;
-    else if (tx.kind === 'expense' && tx.accountId === accountId) balance -= tx.amount;
+    if (tx.kind === 'income' && tx.accountId === accountId) balance = addMinor(balance, tx.amount);
+    else if (tx.kind === 'expense' && tx.accountId === accountId) balance = addMinor(balance, -tx.amount);
     else if (tx.kind === 'transfer') {
-      if (tx.accountId === accountId) balance -= tx.amount;
-      if (tx.toAccountId === accountId) balance += tx.toAmount ?? 0;
+      if (tx.accountId === accountId) balance = addMinor(balance, -tx.amount);
+      if (tx.toAccountId === accountId) balance = addMinor(balance, tx.toAmount ?? 0);
     }
   }
-  return balance;
+  return safeMinor(balance);
 }
 
 /** مجموع كل الحسابات محوّلاً إلى عملة واحدة (بالسوق المعتد) */
 export function sumAccountsIn(db: DB, currency: Currency): number {
   const syp = db.accounts.reduce(
-    (sum, a) => sum + (a.archived ? 0 : toSypMinor(accountBalance(db, a.id), a.currency, db.settings)),
+    (sum, a) => addMinor(sum, a.archived ? 0 : toSypMinor(accountBalance(db, a.id), a.currency, db.settings)),
     0
   );
   return fromSypMinor(syp, currency, db.settings);
@@ -243,10 +243,7 @@ export function sumAccountsIn(db: DB, currency: Currency): number {
 
 /** إجمالي الثروة: كل العملات محوّلة للليرة، وما يعادلها بالدولار */
 export function totalWealth(db: DB): { syp: number; usd: number } {
-  const syp = db.accounts.reduce(
-    (sum, a) => sum + (a.archived ? 0 : toSypMinor(accountBalance(db, a.id), a.currency, db.settings)),
-    0
-  );
+  const syp = sumAccountsIn(db, 'SYP');
   const usd = fromSypMinor(syp, 'USD', db.settings);
   return { syp, usd };
 }
@@ -271,8 +268,8 @@ export function monthTotals(db: DB, key: string): MonthTotals {
   let expense = 0;
   for (const tx of db.txs) {
     if (!inMonth(tx.date, key)) continue;
-    if (tx.kind === 'income') income += txSypMinor(tx, db.settings);
-    else if (tx.kind === 'expense') expense += txSypMinor(tx, db.settings);
+    if (tx.kind === 'income') income = addMinor(income, txSypMinor(tx, db.settings));
+    else if (tx.kind === 'expense') expense = addMinor(expense, txSypMinor(tx, db.settings));
   }
   return { income, expense };
 }
@@ -371,8 +368,8 @@ export function categoryBreakdown(db: DB, kind: 'expense' | 'income', month: str
     if (tx.kind !== kind || !inMonth(tx.date, month)) continue;
     // حركة واحدة = مجموعة أنصبة: إمّا تصنيف واحد، أو جزء لكل تصنيف — بلا جمع مزدوج
     for (const share of txCategoryShares(tx, db.settings)) {
-      sums.set(share.categoryId, (sums.get(share.categoryId) ?? 0) + share.sypMinor);
-      total += share.sypMinor;
+      sums.set(share.categoryId, addMinor(sums.get(share.categoryId) ?? 0, share.sypMinor));
+      total = addMinor(total, share.sypMinor);
     }
   }
   return [...sums.entries()]

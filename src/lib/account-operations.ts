@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { decryptText, encryptText, isEncryptedPayload } from './crypt';
+import { decryptText, encryptText, isEncryptedPayload } from './guarded-crypt';
 import { MAX_AMOUNT_MINOR } from './storage';
 import type { DB, Tx } from './types';
 

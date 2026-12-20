@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**Local version · الإصدار المحلي:** 4.3.1 (`versionCode` 28) — local checks passed / اجتازت الفحوص المحلية، جاهزة للمعاينة وغير منشورة. Published approved release / الإصدار المنشور المعتمد: 4.2.3 (`versionCode` 25).
+**مرشّح للإصدار · Release candidate** · v4.3.2 · versionCode 29
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**Last updated · آخر تحديث:** 2026-12-19 · 19 December 2026 · ١٩ ديسمبر ٢٠٢٦
+**آخر تحديث · Last updated** · 20 ديسمبر 2026 · December 20, 2026
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -188,7 +188,7 @@ Since `v4.3.0` the `.mfz` backup defaults to the **app PIN** when a PIN is set; 
 
 | Version | Supported |
 |---|---|
-| 4.3.x | 4.2.3 is the approved published release. Local 4.3.1 / build 28 is locally verified, ready for preview and not published. V1/V2/V3 signing and package verification remain required. |
+| 4.3.x | Release candidate 4.3.2 / build 29 requires owner approval, signing and package verification before distribution. |
 | 4.1.x | Previous release line. Upgrade to 4.2.2. |
 | 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
 | 3.8.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
@@ -269,7 +269,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
 - `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
-- **1,743 tests passed** across 104 suites, with 4 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
+- **1,771 tests passed** across 107 suites, with 4 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 - **v3.8.0:** data-extraction rules exclude every app domain from cloud backup and device transfer at build time (`plugins/withDataExtractionRules.js`, zero new permissions, fail-safe); the optional key envelope wraps the database keys under PIN + device key without ever replacing them (`keyEnvelopeV1`, opt-in); SAF backups are written atomically with verify-after-write; the session cache is RAM-only and flushed synchronously on lock; and the statistical assistant is 100% offline. Precise wording in section 10.8.
@@ -305,12 +305,20 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 ---
 
-## 10. Security standard · معيار الأمان (local 4.3.1 / محلي قيد التحقق)
+## 10. Security standard · معيار الأمان
+
+### 10.19 v4.3.2 · Storage and export safeguards
+
+- An unreadable ledger stays write-locked until a verified restore or explicit successful reload. Linked debt payments and multi-space imports verify staged writes and attempt rollback on failure. If rollback fails, affected ledgers stay locked. This does not guarantee crash recovery across separate storage calls.
+- A failed key read stops initialization. The final envelope state is read back before old-key cleanup. PIN removal requires a successful absence check.
+- Report exports with hidden amounts use the enabled biometric policy or the app PIN. PIN-protected backups and report exports recheck the lockout on each submission.
+- Release verification stops on unreadable manifests, incomplete native-library alignment checks or a failed APK alignment check.
 
 ### 10.18 v4.3.1 · BiometricPrompt classes and 16 KB artifact checks
 
 - **Honest `STRONG` vs `WEAK`:** `getEnrolledLevelAsync()` returns Android's numeric `SecurityLevel` (`0 NONE`, `1 SECRET`, `2 BIOMETRIC_WEAK`, `3 BIOMETRIC_STRONG`); it is parsed numerically and `supportedTypes` keeps the raw `AuthenticationType` values so fingerprint (1) and face (2) are distinguished. `BIOMETRIC_WEAK` includes Class 2 biometrics such as 2D face unlock; it has weaker spoof resistance than Class 3 (`BIOMETRIC_STRONG`, e.g. a fingerprint sensor or strong 3D face). A "face" label does not by itself prove strong security.
-- **Prompt policy:** an effective `face` preference (after checking that face is still in the currently supported modalities) or a `BIOMETRIC_WEAK` device level requests `biometricsSecurityLevel: 'weak'`; all other cases request `strong`. A stale `face` setting therefore cannot force weak after face enrollment is removed from system settings. `disableDeviceFallback` stays `true` in both cases, so the device passcode is never an alternate way through the app lock — only the app's own PIN is the fallback. Preferences (`auto` / `fingerprint` / `face`) are saved with the space settings and applied only while PIN lock and biometric unlock are both enabled; methods not enrolled on the device are shown disabled.
+- **Preferred Biometric Method** (تفضيل وسيلة الفتح الحيوي) applies when both app PIN and biometric unlock are enabled. The options reflect supported hardware. Enrollment is reported for the device as a whole. Android chooses the method used for each prompt. Removing a face enrollment can leave face support visible.
+- **Prompt policy** requests `weak` for a supported face preference or a `BIOMETRIC_WEAK` device level and `strong` otherwise. App lock and export prompts use `disableDeviceFallback: true`. The app PIN remains independent of biometric hardware.
 - **Key-envelope ordering:** removing a PIN in `S3_COMMITTED` first calls `removePinMigration` (which verifies the current PIN and restores the legacy keys) before the PIN record is cleared; a failed unwrap leaves the PIN in place and shows an error. After a successful PIN change, a failed `changePinMigration` keeps the modal open with a dedicated retry action that re-wraps using the old/new pair without running `changePin` again.
 - **Timeout and import graph:** `boundedPinTask` lives in `src/lib/pin-timeout.ts` and is re-exported by `pin-access`; `backup-fast` imports only that leaf module. Its default wait is 45 seconds for slow devices; timeout still rejects with `pin-timeout` and the operation is cancelled where possible.
 - **16 KB CI gate:** every job that produces an APK runs `zipalign -c -P 16 -v 4 <apk>` and fails on a non-zero result; `scripts/verify-built-package.sh` additionally checks the `LOAD` segment alignment (at least 16384) of the packaged `arm64-v8a` libraries. Alignment is a compatibility requirement for 16 KB memory-page devices, not a security guarantee, and it does not replace signature verification.
@@ -468,7 +476,7 @@ The following descriptions are version-specific. The figures are asserted by `np
 
 ## 11. SQLite infrastructure and the live ledger · بنية SQLite والدفتر الحي
 
-**الحالة المحلية في 4.3.1:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
+**الحالة في 4.3.2:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
 
 الأقسام 11.1–11.6 التالية تصف عقود **نواة SQLite** عند استدعائها، وخطة ترحيلها؛ ولا تصف محرك الحفظ الحالي للواجهة. The UI ledger still uses the encrypted AsyncStorage payload; the following column/row and migration details apply to SQLite infrastructure only.
 

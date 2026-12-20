@@ -1,5 +1,5 @@
 import type { DB } from './types';
-import { toSypMinor } from './money';
+import { addMinor, toSypMinor } from './money';
 import { accountBalance } from './selectors';
 
 export interface ExposureRow {
@@ -18,10 +18,10 @@ export function currencyExposure(db: DB): { rows: ExposureRow[]; totalSypMinor: 
   const totals = new Map<string, number>();
   for (const a of db.accounts) {
     if (a.archived) continue;
-    totals.set(a.currency, (totals.get(a.currency) ?? 0) + accountBalance(db, a.id));
+    totals.set(a.currency, addMinor(totals.get(a.currency) ?? 0, accountBalance(db, a.id)));
   }
   const totalSypMinor = [...totals.entries()].reduce(
-    (sum, [cur, minor]) => sum + toSypMinor(minor, cur as never, db.settings),
+    (sum, [cur, minor]) => addMinor(sum, toSypMinor(minor, cur as never, db.settings)),
     0,
   );
   const rows: ExposureRow[] = [...totals.entries()]
@@ -38,7 +38,7 @@ export function currencyExposure(db: DB): { rows: ExposureRow[]; totalSypMinor: 
 export function fxSensitivity(db: DB, currency: string, pct = 0.1): { up: number; down: number } {
   const minor = db.accounts
     .filter((a) => !a.archived && a.currency === currency)
-    .reduce((s, a) => s + accountBalance(db, a.id), 0);
+    .reduce((s, a) => addMinor(s, accountBalance(db, a.id)), 0);
   const base = toSypMinor(minor, currency as never, db.settings);
   return { up: Math.round(base * pct), down: -Math.round(base * pct) };
 }

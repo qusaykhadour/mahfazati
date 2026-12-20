@@ -26,7 +26,7 @@ mkdir -p "$WORK/sdk/build-tools/35.0.0" "$WORK/bin" "$WORK/app/build/outputs/bun
 cat >"$WORK/sdk/build-tools/35.0.0/aapt2" <<'STUB'
 #!/bin/sh
 case "${MZ_SCENARIO:-clean}" in
-  clean)
+  clean|bad_zip)
     cat <<'XML'
 E: application (line=25)
   A: http://schemas.android.com/apk/res/android:allowBackup(0x01010080)=false
@@ -57,6 +57,17 @@ XML
 esac
 STUB
 chmod +x "$WORK/sdk/build-tools/35.0.0/aapt2"
+
+cat >"$WORK/sdk/build-tools/35.0.0/zipalign" <<'STUB'
+#!/bin/sh
+[ "$1 $2 $3 $4 $5" = "-c -P 16 -v 4" ] && [ "$MZ_SCENARIO" != bad_zip ]
+STUB
+chmod +x "$WORK/sdk/build-tools/35.0.0/zipalign"
+cat >"$WORK/bin/bundletool" <<'STUB'
+#!/bin/sh
+exit 1
+STUB
+chmod +x "$WORK/bin/bundletool"
 
 # ---------- apksigner وهمي: يُثبت استدعاء --verbose --min-sdk-version 21 ونتيجة $MZ_SIGN ----------
 cat >"$WORK/sdk/build-tools/35.0.0/apksigner" <<'STUB'
@@ -212,6 +223,9 @@ run_case "MANAGE_EXTERNAL_STORAGE في مدخل الحزمة الخام فقط" 
 run_case "مكتبة بمحاذاة 0x1000 يجب أن تُفشل" fail clean 0x1000 no
 run_case "مكتبة بمحاذاة مختلطة (0x4000 + 0x1000) يجب أن تُفشل" fail clean mixed no
 run_case "مكتبة بمحاذاة 0x4000 تمر" pass clean 0x4000 no
+run_case "unreadable manifest" fail unreadable 0x4000 no
+run_case "invalid LOAD alignment" fail clean invalid no
+run_case "zipalign unavailable or failed" fail bad_zip 0x4000 no
 run_case "حزمة مفقودة يجب أن تُفشل بتشخيص" missing clean 0x4000 no
 echo
 echo "=== فحص توقيع APK الصارم: META-INF/MANIFEST.MF + نتيجة apksigner ==="

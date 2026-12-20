@@ -1,4 +1,4 @@
-import { decryptText, encryptText, isEncryptedPayload } from './crypt';
+import { decryptText, encryptText, isEncryptedPayload } from './guarded-crypt';
 import { clearAllReceiptDirs } from './cleanup';
 import { getProfileScope } from './storage';
 import type { ReceiptRef } from './types';

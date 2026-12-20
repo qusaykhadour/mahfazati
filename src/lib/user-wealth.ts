@@ -20,10 +20,11 @@
  * التلقائي للمخزن. الكتابة عبر `writeSpaceDB` ثم `reloadActiveProfile` عند اللزوم.
  */
 import type { Account, DB, Debt, Settings, Tx } from './types';
-import { toSypMinor, snapshotRate } from './money';
+import { addMinor, toSypMinor, snapshotRate } from './money';
 import { accountBalance, todayISO } from './selectors';
 import { getActiveUser, spacesOfUser, type ProfileMeta } from './profiles';
-import { readSpaceDBSnapshot, writeSpaceDB, getProfileScope } from './storage';
+import { readSpaceDBSnapshot, writeSpaceDB, commitPaymentSpaces, getProfileScope } from './storage';
+import { assertLedgerWritable, withLedgerWrite } from './ledger-commit';
 
 /** مساحة ببياناتها — مدخل كل الحسابات أدناه */
 export interface UserSpaceSnapshot {
@@ -77,7 +78,7 @@ export function spaceBalanceSyp(db: DB): number {
   let total = 0;
   for (const account of db.accounts) {
     if (account.archived) continue;
-    total += toSypMinor(accountBalance(db, account.id), account.currency, db.settings);
+    total = addMinor(total, toSypMinor(accountBalance(db, account.id), account.currency, db.settings));
   }
   return total;
 }
@@ -135,8 +136,8 @@ export function debtsNetSyp(
     if (remaining <= 0) continue;
     const syp = toSypMinor(remaining, debt.currency, entry.settings);
     open += 1;
-    if (debt.direction === 'owed') owed += syp;
-    else owing += syp;
+    if (debt.direction === 'owed') owed = addMinor(owed, syp);
+    else owing = addMinor(owing, syp);
   }
   return { owedSyp: owed, owingSyp: owing, netSyp: owed - owing, open };
 }
@@ -154,7 +155,7 @@ export function summarizeUserWealth(
     name: space.name,
     balanceSyp: spaceBalanceSyp(space.db),
   }));
-  const spacesTotalSyp = rows.reduce((sum, row) => sum + row.balanceSyp, 0);
+  const spacesTotalSyp = rows.reduce((sum, row) => addMinor(sum, row.balanceSyp), 0);
   const net = debtsNetSyp(debts);
   return {
     spaces: rows,
@@ -162,7 +163,7 @@ export function summarizeUserWealth(
     debtsOwedSyp: net.owedSyp,
     debtsOwingSyp: net.owingSyp,
     debtsNetSyp: net.netSyp,
-    totalSyp: spacesTotalSyp + net.netSyp,
+    totalSyp: addMinor(spacesTotalSyp, net.netSyp),
     openDebts: net.open,
   };
 }
@@ -209,6 +210,7 @@ export async function loadUserWealth(): Promise<UserWealthSummary | null> {
 /* ==================== دفعة دين تُقيَّد على حساب مختار ==================== */
 
 export interface DebtPaymentRequest {
+  paymentId: string;
   /** الدين نفسه (من لقطة القراءة) ومساحته */
   debt: Debt;
   debtSpaceId: string;
@@ -223,76 +225,61 @@ export type DebtPaymentResult =
   | { ok: true; paid: number; remaining: number }
   | { ok: false; error: string };
 
-/**
- * تسجيل دفعة/تحصيل:
- *  ١) تخفيض `paid` داخل مساحة الدين (كتابة مباشرة على مفتاحها المشفّر).
- *  ٢) تقييد حركة مالية على الحساب المختار في مساحته (دخل للتحصيل، مصروف للسداد).
- * كلتا العمليتين كتابة محلية على مفتاح مشفّر واحد لكل مساحة — لا تبديل نطاق عام،
- * فالكتابة لا تتسابق مع الحفظ التلقائي.
- */
+/** No optimistic mutation. The transaction id survives save, reload and backup. */
 export async function recordDebtPayment(req: DebtPaymentRequest): Promise<DebtPaymentResult> {
-  const amount = Math.round(Number(req.amountMinor));
-  if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: 'invalid-amount' };
-  if (req.account.account.currency !== req.debt.currency) {
+  try {
+    return await withLedgerWrite(() => commitDebtPayment(req));
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'payment-write-failed' };
+  }
+}
+
+async function commitDebtPayment(req: DebtPaymentRequest): Promise<DebtPaymentResult> {
+  const { amountMinor: amount, debtSpaceId, paymentId } = req;
+  const accountSpaceId = req.account.spaceId;
+  assertLedgerWritable(debtSpaceId);
+  assertLedgerWritable(accountSpaceId);
+  if (!Number.isSafeInteger(amount) || amount <= 0) return { ok: false, error: 'invalid-amount' };
+  if (!/^[a-zA-Z0-9_-]{1,56}$/.test(paymentId)) return { ok: false, error: 'invalid-payment-id' };
+  const source = await readSpaceDBSnapshot(debtSpaceId);
+  if (!source.ok) return { ok: false, error: 'debt-space-unreadable' };
+  const target = accountSpaceId === debtSpaceId ? source : await readSpaceDBSnapshot(accountSpaceId);
+  if (!target.ok) return { ok: false, error: 'account-space-unreadable' };
+  const debt = source.db.debts.find(d => d.id === req.debt.id);
+  if (!debt) return { ok: false, error: 'debt-missing' };
+  const account = target.db.accounts.find(a => a.id === req.account.account.id);
+  if (!account || account.archived) return { ok: false, error: 'account-missing' };
+  if (account.currency !== debt.currency || debt.currency !== req.debt.currency) {
     return { ok: false, error: 'currency-mismatch' };
   }
-  const remaining = Math.max(0, req.debt.amount - req.debt.paid);
-  if (amount > remaining) return { ok: false, error: 'exceeds-remaining' };
-
-  const debtSpace = await readSpaceDBSnapshot(req.debtSpaceId);
-  if (!debtSpace.ok) return { ok: false, error: 'debt-space-unreadable' };
-  const targetDebt = debtSpace.db.debts.find((debt) => debt.id === req.debt.id);
-  if (!targetDebt) return { ok: false, error: 'debt-missing' };
-  const currentRemaining = Math.max(0, targetDebt.amount - targetDebt.paid);
-  if (amount > currentRemaining) return { ok: false, error: 'exceeds-remaining' };
-
-  const nextPaid = targetDebt.paid + amount;
-  try {
-    await writeSpaceDB(req.debtSpaceId, {
-      ...debtSpace.db,
-      debts: debtSpace.db.debts.map((debt) =>
-        debt.id === req.debt.id ? { ...debt, paid: nextPaid } : debt
-      ),
-    });
-  } catch {
-    return { ok: false, error: 'debt-write-failed' };
+  const id = 'payment-' + paymentId;
+  const kind = debt.direction === 'owed' ? 'income' : 'expense';
+  const existing = target.db.txs.find(tx => tx.id === id);
+  if (existing) {
+    if (existing.accountId !== account.id || existing.amount !== amount || existing.kind !== kind ||
+        existing.paymentDebtId !== debt.id || existing.paymentSpaceId !== debtSpaceId) {
+      return { ok: false, error: 'payment-conflict' };
+    }
+    return { ok: true, paid: debt.paid, remaining: debt.amount - debt.paid };
   }
-
-  // الحركة المالية: التحصيل دخل، والسداد مصروف — على الحساب المختار حصراً
-  const accountSpace = await readSpaceDBSnapshot(req.account.spaceId);
-  if (!accountSpace.ok) return { ok: false, error: 'account-space-unreadable' };
-  if (!accountSpace.db.accounts.some((account) => account.id === req.account.account.id)) {
-    return { ok: false, error: 'account-missing' };
-  }
-
-  const kind: Tx['kind'] = req.debt.direction === 'owed' ? 'income' : 'expense';
-  const categoryId = kind === 'income' ? 'cat-other-in' : 'cat-other';
+  if (debt.paid !== req.debt.paid) return { ok: false, error: 'stale-debt' };
+  if (amount > debt.amount - debt.paid) return { ok: false, error: 'exceeds-remaining' };
+  const paid = debt.paid + amount;
   const tx: Tx = {
-    id: `tx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-    kind,
-    amount,
-    currency: req.debt.currency,
-    accountId: req.account.account.id,
-    categoryId,
-    note:
-      req.note ??
-      `${req.debt.person} · ${kind === 'income' ? 'debt collection' : 'debt payment'}`,
+    id, kind, amount, currency: debt.currency, accountId: account.id,
+    paymentDebtId: debt.id, paymentSpaceId: debtSpaceId,
+    categoryId: kind === 'income' ? 'cat-other-in' : 'cat-other',
+    note: req.note ?? `${debt.person} · ${kind === 'income' ? 'debt collection' : 'debt payment'}`,
     date: todayISO(),
   };
-  const appliedRate = snapshotRate(accountSpace.db.settings, req.debt.currency);
-  if (appliedRate) tx.appliedRate = appliedRate;
-
-  try {
-    await writeSpaceDB(req.account.spaceId, {
-      ...accountSpace.db,
-      txs: [tx, ...accountSpace.db.txs],
-    });
-  } catch {
-    // الدين خُفِّض فعلاً — نُبلّغ بفشل تقييد الحركة بدل ادّعاء النجاح الكامل
-    return { ok: false, error: 'tx-write-failed' };
-  }
-
-  return { ok: true, paid: nextPaid, remaining: Math.max(0, targetDebt.amount - nextPaid) };
+  const rate = snapshotRate(target.db.settings, debt.currency);
+  if (rate) tx.appliedRate = rate;
+  const updated = { ...source.db, debts: source.db.debts.map(d => d.id === debt.id ? { ...d, paid } : d) };
+  const changes = new Map([[debtSpaceId, updated]]);
+  // Account balances are derived from transactions, never incremented separately.
+  changes.set(accountSpaceId, { ...(changes.get(accountSpaceId) ?? target.db), txs: [tx, ...target.db.txs] });
+  await commitPaymentSpaces(changes);
+  return { ok: true, paid, remaining: debt.amount - paid };
 }
 
 /** هل الكتابة الأخيرة طالت المساحة النشطة؟ (تحتاج إعادة تحميل للمخزن) */

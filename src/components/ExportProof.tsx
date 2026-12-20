@@ -4,15 +4,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppIcon } from './AppIcon';
 import { Modal } from './AppModal';
 import { Text } from './AppText';
-import { authenticate, checkBiometric, type BiometricStatus } from '../lib/security';
-import {
-  getPinAttemptState,
-  hasPinSet,
-  registerPinFailure,
-  resetPinFailures,
-  validatePinFormat,
-  verifyPin,
-} from '../lib/pin-access';
+import { biometricFirst, checkBiometric, normalizeBiometricPreference, type BiometricStatus } from '../lib/security';
+import { getPinLockoutRemainingMs, hasPinSet, validatePinFormat, verifyExportPin } from '../lib/pin-access';
+import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { Btn, Field, useAppLayout, useTheme } from './ui';
 import { AppKeyboardContainer } from './AppKeyboardContainer';
@@ -93,12 +87,16 @@ export function ExportProofHost(): React.ReactElement | null {
   const theme = useTheme();
   const layout = useAppLayout();
   const { t } = useI18n();
+  const { db, ownerId } = useStore();
+  const allowBio = db.settings.lockEnabled === true && db.settings.biometricEnabled === true;
+  const preference = normalizeBiometricPreference(db.settings.biometricPreference);
   const [req, setReq] = useState<PendingRequest | null>(pending);
   const [pin, setPin] = useState('');
   const [message, setMessage] = useState('');
   const [pinSet, setPinSet] = useState(false);
   const [biometric, setBiometric] = useState<BiometricStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const inFlight = React.useRef<PendingRequest | null>(null);
 
   useEffect(() => {
     const notify = (next: PendingRequest | null) => {
@@ -115,24 +113,28 @@ export function ExportProofHost(): React.ReactElement | null {
     };
   }, []);
 
-  const runBiometric = async () => {
-    if (busy) return;
+  const runBiometric = async (bio: BiometricStatus | null) => {
+    if (!req || pending !== req || inFlight.current === req || !allowBio || !bio?.available || !bio.enrolled) return;
+    inFlight.current = req;
     setBusy(true);
     try {
-      const ok = await authenticate(t('export.guardBioPrompt'));
-      if (ok) {
-        await resetPinFailures();
-        setMessage('');
-        settle(true);
-        return;
-      }
-      setMessage(t('export.guardDenied'));
+      const ok = await biometricFirst(
+        t('export.guardBioPrompt'), () => pending === req, bio.level, preference, bio.supportedTypes
+      );
+      if (pending !== req) return;
+      if (ok) settle(true);
+      else setMessage(t('export.guardDenied'));
     } catch {
-      setMessage(t('export.guardDenied'));
+      if (pending === req) setMessage(t('export.guardDenied'));
     } finally {
-      setBusy(false);
+      if (inFlight.current === req) inFlight.current = null;
+      if (pending === req) setBusy(false);
     }
   };
+
+  useEffect(() => () => {
+    if (req && pending === req) settle(false);
+  }, [req, ownerId, allowBio, preference]);
 
   // عند فتح النافذة: هل يوجد رمز؟ هل البصمة متاحة؟ وهل الحساب مقفل الآن؟
   useEffect(() => {
@@ -140,20 +142,22 @@ export function ExportProofHost(): React.ReactElement | null {
     let alive = true;
     (async () => {
       try {
-        const [hasPin, bio, attempt] = await Promise.all([
+        const [hasPin, bio, remainingMs] = await Promise.all([
           hasPinSet(),
-          checkBiometric(),
-          getPinAttemptState(),
+          allowBio ? checkBiometric(preference) : null,
+          getPinLockoutRemainingMs(),
         ]);
-        if (!alive) return;
+        if (!alive || pending !== req) return;
         setPinSet(hasPin);
         setBiometric(bio);
-        if (attempt.lockedUntil > Date.now()) {
-          setMessage(lockWaitText((attempt.lockedUntil - Date.now()) / 1000, t));
+        if (remainingMs > 0) {
+          setMessage(lockWaitText(remainingMs / 1000, t));
           return;
         }
-        // بصمة متاحة وبلا رمز مضبوط: نطلقها فوراً بدل إجبار المستخدم على نقرة زائدة
-        if (!hasPin && bio.available && bio.enrolled) void runBiometric();
+        if (!hasPin) {
+          if (bio?.available && bio.enrolled) void runBiometric(bio);
+          else setMessage(t('export.guardDenied'));
+        }
       } catch {
         if (alive) setMessage(t('export.guardDenied'));
       }
@@ -165,38 +169,37 @@ export function ExportProofHost(): React.ReactElement | null {
   }, [req]);
 
   const submitPin = async () => {
-    if (busy) return;
+    if (!req || pending !== req || inFlight.current === req || !pinSet) return;
     if (!validatePinFormat(pin)) {
       setMessage(t('security.pin.invalid'));
       return;
     }
+    inFlight.current = req;
     setBusy(true);
     try {
-      const ok = await verifyPin(pin);
-      if (ok) {
-        await resetPinFailures();
-        setPin('');
-        setMessage('');
+      const attempt = await verifyExportPin(pin);
+      if (pending !== req) return;
+      setPin('');
+      if (attempt.ok) {
         settle(true);
         return;
       }
-      const attempt = await registerPinFailure();
-      setPin('');
       setMessage(
-        attempt.lockedUntil > Date.now()
-          ? lockWaitText((attempt.lockedUntil - Date.now()) / 1000, t)
+        attempt.remainingMs > 0
+          ? lockWaitText(attempt.remainingMs / 1000, t)
           : t('lock.pinWrong', { n: attempt.attemptsLeft })
       );
     } catch {
-      setMessage(t('export.guardDenied'));
+      if (pending === req) setMessage(t('export.guardDenied'));
     } finally {
-      setBusy(false);
+      if (inFlight.current === req) inFlight.current = null;
+      if (pending === req) setBusy(false);
     }
   };
 
   if (!req) return null;
 
-  const bioReady = !!biometric?.available && !!biometric?.enrolled;
+  const bioReady = allowBio && !!biometric?.available && !!biometric?.enrolled;
 
   return (
     <Modal
@@ -302,7 +305,7 @@ export function ExportProofHost(): React.ReactElement | null {
               <Btn
                 label={t('export.guardBioBtn', { label: biometric?.label ?? t('bio.finger') })}
                 variant={pinSet ? 'soft' : 'primary'}
-                onPress={() => void runBiometric()}
+                onPress={() => void runBiometric(biometric)}
                 disabled={busy}
               />
             ) : null}

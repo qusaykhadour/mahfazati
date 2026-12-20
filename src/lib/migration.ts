@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { KeyReadError } from './key-read-guard';
 import {
   decryptText,
   encryptText,
@@ -6,7 +7,7 @@ import {
   decryptRecovery,
   demoteToFallback,
   getRecoveryStorageKey,
-} from './crypt';
+} from './guarded-crypt';
 import { getActiveDataKey, getProfileStorageKey } from './storage';
 
 /**
@@ -92,6 +93,7 @@ export async function migrateCryptoV1ToV2(): Promise<MigrationResult> {
     try {
       plain = await decryptText(v1Raw);
     } catch (decErr) {
+      if (decErr instanceof KeyReadError) throw decErr;
       // مفتاح Keystore ضاع بعد إعادة التشغيل (بعض الأجهزة): decryption في الوضع locked.
       // بطاقة الاسترجاع مشفرة دائماً بالمفتاح المحلي المشتق — تنقذ الترحيل كما تنقذ loadDB
       const recRaw = await AsyncStorage.getItem(getRecoveryStorageKey());

@@ -5,7 +5,7 @@
 #   ٢) allowBackup=false
 #   ٣) غياب MANAGE_EXTERNAL_STORAGE (في المانيفست المطبوع وفي مدخل الحزمة الخام)
 #   ٤) توافق صفحات 16 KB: كل مقطع LOAD في كل مكتبة arm64-v8a محاذى 0x4000
-#   ٥) التحقق من محاذاة zip في APK الاختباري إن دعمت الأداة -P
+#   ٥) التحقق الإلزامي من محاذاة zip في APK باستخدام -P 16
 #   ٦) توقيع APK الصارم: وجود META-INF/MANIFEST.MF داخل الـAPK، ونجاح
 #      `apksigner verify --verbose --min-sdk-version 21` مع إثبات توقيع
 #      V1 (JAR) وV2 معاً — فشل مغلق إذا غاب الـAPK أو apksigner.
@@ -21,8 +21,7 @@
 #   أمان `trap ERR` تطبع السطر والتشخيص بدل الخروج الصامت.
 #
 # الاستعمال: bash scripts/verify-built-package.sh [path/to/app-release.aab] [path/to/app-release.apk]
-# أدوات المانيفست والمحاذاة تتحول إلى تحذير عند غيابها، أما فحص التوقيع خط ٦
-# فصارم ولا يُتجاوَز: غياب الـAPK أو MANIFEST.MF أو apksigner أو V1/V2 = فشل.
+# يتوقف فحص الإصدار عند غياب الأدوات أو تعذّر إثبات أي شرط.
 # ---------------------------------------------------------------------------
 set -uo pipefail
 set -e
@@ -47,7 +46,6 @@ on_err() {
 trap 'on_err $LINENO' ERR
 
 note() { echo "$1"; echo "$1" >>"$DIAG" 2>/dev/null || true; }
-warn() { echo "::warning::$1"; echo "::warning::$1" >>"$DIAG" 2>/dev/null || true; }
 fail() {
   echo "::error::$1"
   echo "----- diagnostics -----"
@@ -73,7 +71,7 @@ if command -v unzip >/dev/null 2>&1; then
   so_entries="$(unzip -l "$AAB" 2>/dev/null | grep -c 'base/lib/arm64-v8a/.*\.so$' || true)"
   note "arm64-v8a .so entries in bundle: ${so_entries:-0}"
 else
-  warn "unzip is unavailable — raw manifest and native-library entries cannot be inspected"
+  fail "unzip is unavailable — raw manifest and native-library entries cannot be inspected"
 fi
 
 # ---------- ١) أدوات SDK ----------
@@ -108,26 +106,24 @@ note "apksigner: ${apksigner:-<none>}"
 # ---------- ٢) استخراج المانيفست من الحزمة نفسها ----------
 dump=""
 if [ -n "$aapt2" ] && [ -x "$aapt2" ]; then
-  dump="$("$aapt2" dump xmltree --file base/manifest/AndroidManifest.xml "$AAB" 2>/dev/null || true)"
-  if [ -n "$dump" ]; then
-    note "manifest source: aapt2 xmltree (base/manifest/AndroidManifest.xml inside the AAB)"
-  fi
-  if [ -z "$dump" ] && [ -f "$APK" ]; then
-    dump="$("$aapt2" dump xmltree --file AndroidManifest.xml "$APK" 2>/dev/null || true)"
-    if [ -n "$dump" ]; then
-      note "manifest source: aapt2 xmltree (test APK fallback)"
-    fi
+  dump="$("$aapt2" dump xmltree --file base/manifest/AndroidManifest.xml "$AAB" 2>/dev/null)" || dump=""
+fi
+# A bundle stores protobuf XML. An APK manifest cannot prove the AAB settings.
+if ! grep -Eq 'E: application|<application' <<<"$dump"; then
+  dump=""
+  if command -v bundletool >/dev/null 2>&1; then
+    dump="$(bundletool dump manifest --bundle="$AAB" --module=base)" || fail "bundletool could not decode AAB manifest"
+  elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    jar="${RUNNER_TEMP:?}/bundletool-all-1.18.3.jar"
+    curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$jar" || fail "bundletool download failed"
+    echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $jar" | sha256sum -c - || fail "bundletool checksum mismatch"
+    dump="$(java -jar "$jar" dump manifest --bundle="$AAB" --module=base)" || fail "cannot decode AAB manifest"
+  elif [ -x "$apkanalyzer" ]; then
+    dump="$("$apkanalyzer" manifest print "$AAB" 2>/dev/null)" || dump=""
   fi
 fi
-if [ -z "$dump" ] && [ -n "$apkanalyzer" ] && [ -x "$apkanalyzer" ]; then
-  dump="$("$apkanalyzer" manifest print "$AAB" 2>/dev/null || true)"
-  if [ -n "$dump" ]; then
-    note "manifest source: apkanalyzer manifest print"
-  fi
-fi
-
-if [ -z "$dump" ]; then
-  warn "aapt2/apkanalyzer could not read the built manifest — manifest assertions were skipped (the generated-manifest check in the previous step still runs)"
+if ! grep -Eq 'E: application|<application' <<<"$dump"; then
+  fail "cannot verify the AAB manifest"
 else
   note "----- manifest head -----"
   printf '%s\n' "$dump" | head -n 25 >>"$DIAG" 2>/dev/null || true
@@ -137,10 +133,11 @@ else
 
   # قارئ خاصية من مخرج المانيفست — يعيد فراغاً بدل الفشل عند غيابها
   attr_value() {
-    printf '%s\n' "$1" 2>/dev/null \
-      | grep -m1 -i ":$2" 2>/dev/null \
-      | sed 's/.*=//' 2>/dev/null \
-      | tr -d '"[:space:]' 2>/dev/null || true
+    if grep -q '<application' <<<"$1"; then
+      grep -oE ":${2}=\"[^\"]*\"" <<<"$1" | cut -d '"' -f 2 || true
+    else
+      grep -i ":$2" <<<"$1" | sed 's/.*=//' | tr -d '"[:space:]' || true
+    fi
   }
   is_true() {
     case "${1:-}" in
@@ -165,7 +162,7 @@ else
   elif [ -z "$val" ]; then
     note "built manifest: debuggable attribute absent (release default is false)"
   else
-    warn "could not interpret debuggable=\"$val\" — treated as not proven debuggable=true"
+    fail "could not interpret debuggable=$val"
   fi
 
   # ٢ب) allowBackup — غيابها خطر حقيقي لأن الافتراضي في أندرويد هو true
@@ -181,21 +178,18 @@ else
   fi
 
   # ٢ج) الصلاحية الممنوعة
-  if printf '%s' "$dump" | grep -qi 'MANAGE_EXTERNAL_STORAGE'; then
+  if grep -qi 'MANAGE_EXTERNAL_STORAGE' <<<"$dump"; then
     fail "MANAGE_EXTERNAL_STORAGE is present in the built bundle manifest"
   fi
   note "built manifest: MANAGE_EXTERNAL_STORAGE absent"
 fi
 
-# ---------- ٣) مسح خام لمدخل المانيفست داخل الـAAB (AXML نصي) ----------
-if command -v unzip >/dev/null 2>&1; then
-  if unzip -p "$AAB" base/manifest/AndroidManifest.xml 2>/dev/null | grep -aq 'MANAGE_EXTERNAL_STORAGE'; then
-    fail "MANAGE_EXTERNAL_STORAGE found in the packaged AndroidManifest of the AAB"
-  fi
-  note "packaged AXML: MANAGE_EXTERNAL_STORAGE absent"
-else
-  warn "unzip is unavailable — the raw packaged-manifest scan was skipped"
-fi
+# Check the actual raw entry too. Consume all bytes so pipefail catches extraction errors.
+raw_scan="$(unzip -p "$AAB" base/manifest/AndroidManifest.xml | LC_ALL=C awk '
+  /MANAGE_EXTERNAL_STORAGE/ { forbidden=1 }
+  END { if (NR == 0) exit 1; print forbidden+0 }
+')" || fail "cannot read packaged manifest"
+[ "$raw_scan" = 0 ] || fail "MANAGE_EXTERNAL_STORAGE found in the packaged AndroidManifest of the AAB"
 
 # ---------- ٤) توافق صفحات 16 KB ----------
 elf_tool=""
@@ -223,14 +217,14 @@ elf_alignments() {
   local lib="$1"
   case "$elf_tool" in
     readelf)
-      readelf -lW "$lib" 2>/dev/null | awk '$1 == "LOAD" { print $NF }' || true
+      readelf -lW "$lib" 2>/dev/null | awk '$1 == "LOAD" { print $NF }'
       ;;
     llvm)
       "$llvm_readobj" --program-headers "$lib" 2>/dev/null \
-        | awk -F': *' '/Align:/ { print $2 }' || true
+        | awk '/Type:/ { load = /PT_LOAD/ } load && /Alignment:|Align:/ { print $NF }'
       ;;
     objdump)
-      objdump -p "$lib" 2>/dev/null | awk '/^[[:space:]]*Align/ { print $2 }' || true
+      objdump -p "$lib" 2>/dev/null | awk '$1 == "LOAD" { print $NF }'
       ;;
   esac
 }
@@ -239,18 +233,21 @@ elf_alignments() {
 to_num() {
   local raw="$1"
   local v="${raw//[[:space:]]/}"
-  case "$v" in
-    2'**'[0-9]*) echo $((1 << ${v#2\*\*})) ;;
-    0x* | 0X*) echo $((v)) ;;
-    [0-9]*) echo $((v)) ;;
-    *) return 1 ;;
-  esac
+  if [[ "$v" =~ ^2\*\*([0-9]{1,2})$ ]] && (( 10#${BASH_REMATCH[1]} < 63 )); then
+    echo $((1 << 10#${BASH_REMATCH[1]}))
+  elif [[ "$v" =~ ^0[xX][0-9a-fA-F]{1,15}$ ]]; then
+    echo $((v))
+  elif [[ "$v" =~ ^[0-9]{1,18}$ ]]; then
+    echo $((10#$v))
+  else
+    return 1
+  fi
 }
 
 so_root="$(mktemp -d 2>/dev/null || echo '')"
 libs=()
 if [ -n "$so_root" ] && command -v unzip >/dev/null 2>&1; then
-  unzip -q -o "$AAB" 'base/lib/arm64-v8a/*.so' -d "$so_root" >/dev/null 2>&1 || true
+  unzip -q -o "$AAB" 'base/lib/arm64-v8a/*.so' -d "$so_root" >/dev/null 2>&1 || fail "native extraction failed"
   while IFS= read -r lib; do
     if [ -n "$lib" ]; then
       libs+=("$lib")
@@ -258,20 +255,20 @@ if [ -n "$so_root" ] && command -v unzip >/dev/null 2>&1; then
   done < <(find "$so_root" -name '*.so' 2>/dev/null || true)
 fi
 
-if [ "${#libs[@]}" -eq 0 ]; then
-  warn "no arm64-v8a native library could be extracted from the AAB — the 16 KB page check was skipped"
+if [ "${#libs[@]}" -eq 0 ] || [ "${#libs[@]}" != "$so_entries" ]; then
+  fail "cannot verify all arm64-v8a native libraries"
 else
   bad=""
   worst=0
   worst_lib=""
   align_lines=0
   for lib in "${libs[@]}"; do
+    segments="$(elf_alignments "$lib")" || fail "ELF inspection failed for $lib"
+    [ -n "$segments" ] || fail "missing LOAD segments for $lib"
     while IFS= read -r align_raw; do
-      [ -n "$align_raw" ] || continue
-      align_num="$(to_num "$align_raw" || echo '')"
-      [ -n "$align_num" ] || continue
+      align_num="$(to_num "$align_raw")" || fail "unreadable LOAD alignment for $lib"
       align_lines=$((align_lines + 1))
-      if [ "$align_num" -gt "$worst" ]; then
+      if [ "$worst" -eq 0 ] || [ "$align_num" -lt "$worst" ]; then
         worst="$align_num"
         worst_lib="$lib"
       fi
@@ -279,37 +276,23 @@ else
         bad="$lib ($align_raw)"
         break
       fi
-    done < <(elf_alignments "$lib")
+    done <<<"$segments"
   done
 
   if [ -n "$bad" ]; then
     note "LOAD alignment violation in: $bad"
     fail "16 KB page incompatibility in the built bundle: $bad"
   fi
-  if [ "$align_lines" -eq 0 ]; then
-    warn "could not read any LOAD segment alignment from the ${#libs[@]} extracted library(ies) with $elf_tool — the 16 KB page check was skipped"
-  else
-    note "built bundle: ${#libs[@]} arm64-v8a librar(y/ies), $align_lines LOAD segment(s), lowest max-alignment seen: $worst via ${worst_lib:-?} (need >= 16384)"
-  fi
+  note "built bundle: ${#libs[@]} libraries, $align_lines LOAD segments, minimum alignment: $worst via ${worst_lib:-?}"
 fi
 if [ -n "$so_root" ]; then
   rm -rf "$so_root" 2>/dev/null || true
 fi
 
-# ---------- ٥) محاذاة zip في APK الاختباري (اختياري) ----------
-if [ -n "$zipalign" ] && [ -x "$zipalign" ] && [ -f "$APK" ]; then
-  if "$zipalign" -h 2>&1 | grep -q -- '-P'; then
-    if "$zipalign" -c -P 16 4 "$APK" >/dev/null 2>&1; then
-      note "test APK: 16 KB zip alignment verified"
-    else
-      fail "zipalign reports a 16 KB page-alignment violation in $APK"
-    fi
-  else
-    warn "installed zipalign has no -P flag — the APK-level 16 KB alignment check was skipped"
-  fi
-else
-  warn "zipalign or the test APK is unavailable — the APK-level 16 KB alignment check was skipped"
-fi
+# ---------- ٥) محاذاة zip في APK ----------
+[ -f "$APK" ] && [ -x "$zipalign" ] || fail "zipalign or release APK unavailable"
+"$zipalign" -c -P 16 -v 4 "$APK" >>"$DIAG" 2>&1 || fail "cannot verify 16 KB APK alignment"
+note "release APK: 16 KB zip alignment verified"
 
 # ---------- ٦) توقيع APK الصارم: V1 (JAR) + V2 ----------
 if [ ! -f "$APK" ]; then

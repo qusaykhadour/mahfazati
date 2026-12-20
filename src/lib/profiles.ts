@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
+import { commitRecords, markLedgerVerified, withLedgerWrite } from './ledger-commit';
 
 /** تعتمد وحدتا التشفير والتخزين على تعريفات المساحات. نحمّلهما عند تنفيذ العملية فقط. */
 async function readProfileText(raw: string): Promise<string> {
-  const { decryptText, isEncryptedPayload } = await import('./crypt');
+  const { decryptText, isEncryptedPayload } = await import('./guarded-crypt');
   return isEncryptedPayload(raw) ? decryptText(raw) : raw;
 }
 
@@ -226,11 +227,15 @@ async function writeUsers(users: UserMeta[]): Promise<void> {
  * للمستخدم الافتراضي، فلا تنكسر `boot.ts`/`store.tsx` القديمة.
  */
 export async function listProfiles(): Promise<ProfileMeta[]> {
-  const raw = await AsyncStorage.getItem(PROFILES_KEY).catch(() => null);
-  if (!raw) return [];
+  return readProfiles(false);
+}
+
+async function readProfiles(strict: boolean): Promise<ProfileMeta[]> {
   try {
+    const raw = await AsyncStorage.getItem(PROFILES_KEY);
+    if (raw === null) return [];
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) throw Error('profiles-index-invalid');
     const out: ProfileMeta[] = [];
     for (const item of parsed) {
       if (!item || typeof item !== 'object') continue;
@@ -251,8 +256,11 @@ export async function listProfiles(): Promise<ProfileMeta[]> {
         userId: boundedId(p.userId) ?? DEFAULT_USER_ID,
       });
     }
+    if (strict && (out.length !== parsed.length || new Set(out.map(row => row.id)).size !== out.length ||
+        out.some(row => boundedId(row.id) !== row.id))) throw Error('profiles-index-invalid');
     return out;
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }
@@ -669,119 +677,90 @@ export async function exportUserBundle(userId?: string): Promise<UserBundle | nu
   }
 }
 
-/** يحلّل حزمة مستخدم من نص — null لأي شكل غير معروف أو تالف */
-export function parseUserBundle(text: string): UserBundle | null {
-  try {
-    if (typeof text !== 'string' || !text || text.length > MAX_BUNDLE_CHARS) return null;
-    const parsed = JSON.parse(text) as unknown;
-    if (!parsed || typeof parsed !== 'object') return null;
-    const bundle = parsed as {
-      kind?: unknown;
-      version?: unknown;
-      user?: unknown;
-      exportedAt?: unknown;
-      spaces?: unknown;
-    };
-    if (bundle.kind !== 'mahfazati-user' || bundle.version !== 1) return null;
-    if (!Array.isArray(bundle.spaces) || bundle.spaces.length === 0) return null;
+export class BundleValidationError extends Error {
+  constructor(public readonly reason: 'too-many-spaces' | 'invalid-ledger') {
+    super(reason);
+  }
+}
 
-    const rawUser = (bundle.user ?? {}) as { id?: unknown; name?: unknown };
-    const spaces: UserBundle['spaces'] = [];
-    for (const item of bundle.spaces.slice(0, MAX_BUNDLE_SPACES)) {
-      if (!item || typeof item !== 'object') continue;
-      const space = item as { id?: unknown; name?: unknown; db?: unknown };
-      if (!space.db || typeof space.db !== 'object') continue;
-      spaces.push({
-        id: boundedId(space.id) ?? '',
-        name: boundedName(space.name, 'Space'),
-        db: space.db,
-      });
+const ledgerArrays = ['accounts', 'txs', 'debts', 'goals', 'categories', 'budgets', 'recurring', 'rateHistory'] as const;
+
+function validateBundle(bundle: UserBundle) {
+  const invalid = () => { throw new BundleValidationError('invalid-ledger'); };
+  if (!bundle || bundle.kind !== 'mahfazati-user' || bundle.version !== 1 ||
+      !Array.isArray(bundle.spaces) || !bundle.spaces.length) invalid();
+  if (bundle.spaces.length > MAX_BUNDLE_SPACES) throw new BundleValidationError('too-many-spaces');
+  if (!boundedId(bundle.user?.id)) invalid();
+  const ids = new Set<string>();
+  for (const space of bundle.spaces) {
+    const id = boundedId(space?.id);
+    if (!id || id !== space.id || ids.has(id)) return invalid();
+    ids.add(id);
+    const db = space.db as Record<string, unknown>;
+    if (!db || db.version !== 2 || !db.settings || typeof db.settings !== 'object' ||
+        Array.isArray(db.settings)) invalid();
+    for (const field of ledgerArrays) {
+      const rows = db[field];
+      if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) invalid();
     }
-    if (spaces.length === 0) return null;
+  }
+}
 
-    return {
-      kind: 'mahfazati-user',
-      version: 1,
-      user: { id: boundedId(rawUser.id) ?? '', name: boundedName(rawUser.name, 'User') },
-      exportedAt:
-        typeof bundle.exportedAt === 'string' && bundle.exportedAt ? bundle.exportedAt : nowISO(),
-      spaces,
-    };
-  } catch {
+export function parseUserBundle(text: string): UserBundle | null {
+  if (typeof text !== 'string' || !text || text.length > MAX_BUNDLE_CHARS) return null;
+  try {
+    const bundle = JSON.parse(text) as UserBundle;
+    validateBundle(bundle);
+    return bundle;
+  } catch (error) {
+    if (error instanceof BundleValidationError) throw error;
     return null;
   }
 }
 
-/**
- * يستورد حزمة مستخدم: يضمن فهرس المستخدم، ثم يبني كل مساحة كمخزون مشفّر
- * جديد (تعقيم كامل عبر `parseImportedDB` قبل التشفير). مساحة تالفة تُتجاوز
- * ولا تُفشل البقية، والعدّاد يعبّر عمّا كُتب فعلاً.
- */
-export async function importUserBundle(
-  bundle: UserBundle
-): Promise<{ userId: string; spaces: number; firstSpaceId: string }> {
-  if (!bundle || bundle.kind !== 'mahfazati-user' || bundle.version !== 1) {
-    throw new Error('صيغة حزمة المستخدم غير مدعومة');
-  }
+/** Validate and encrypt everything before touching the destination or its backups. */
+export async function importUserBundle(bundle: UserBundle) {
+  validateBundle(bundle);
+  const { parseBundleLedger } = await import('./storage');
+  const { encryptText } = await import('./guarded-crypt');
+  const ledgers = bundle.spaces.map(space => ({ ...space, db: parseBundleLedger(space.db) }));
+  return withLedgerWrite(async () => {
+    const users = await readUsers(true);
+    const userId = boundedId(bundle.user.id)!;
+    const name = boundedName(bundle.user.name, 'User');
+    const existing = users.find(user => user.id === userId);
+    if (existing) existing.name = name;
+    else users.push({ id: userId, name, createdAt: nowISO() });
 
-  const { parseImportedDB } = await import('./storage');
-  const { encryptText } = await import('./crypt');
-  const users = await readUsers();
-  const wantedId = boundedId(bundle.user?.id);
-  const userId = wantedId ?? (await newUserId());
-  const userName = boundedName(bundle.user?.name, 'User');
-  const existingUser = users.find((user) => user.id === userId);
-  if (existingUser) {
-    await writeUsers(users.map((user) => (user.id === userId ? { ...user, name: userName } : user)));
-  } else {
-    await writeUsers([...users, { id: userId, name: userName, createdAt: nowISO() }]);
-  }
-
-  const stored = await listProfiles();
-  const byId = new Map(stored.map((space) => [space.id, space]));
-  // معرّفات مساحات مستخدمين آخرين محجوزة — لا نكتب فوقها أبداً
-  const taken = new Set(stored.filter((space) => space.userId !== userId).map((space) => space.id));
-
-  let written = 0;
-  let firstSpaceId = '';
-
-  for (const rawSpace of Array.isArray(bundle.spaces) ? bundle.spaces : []) {
-    try {
-      if (!rawSpace || typeof rawSpace !== 'object') continue;
-      let id = boundedId(rawSpace.id) ?? '';
-      if (!id || taken.has(id)) id = await newProfileId();
-      taken.add(id);
-
-      const clean = parseImportedDB(JSON.stringify(rawSpace.db));
-      const payload = await encryptText(JSON.stringify(clean));
-      await AsyncStorage.setItem(profileDataKey(id, 'db.v2'), payload);
-
-      // بيانات مساحة استُبدلت بالكامل: بقايا الاسترجاع/النسخ القديمة تُمسح كي
-      // لا تعيد استعادة محتوى سابق فوق المحتوى المستورد
-      await Promise.all(
-        ['recovery.v1', 'db.backups.v1', 'db.rescue.v1', 'db.pre-restore.v1'].map((suffix) =>
-          AsyncStorage.removeItem(profileDataKey(id, suffix)).catch(() => {})
-        )
-      );
-
+    const profiles = new Map((await readProfiles(true)).map(space => [space.id, space]));
+    const writes = new Map<string, string>();
+    const cleanup: string[] = [];
+    const restoredIds: string[] = [];
+    let firstSpaceId = '';
+    for (const space of ledgers) {
+      let id = space.id;
+      if (profiles.has(id) && profiles.get(id)?.userId !== userId) {
+        id = await newProfileId();
+        if (profiles.has(id) || ledgers.some(item => item.id === id)) throw Error('space-id-conflict');
+      }
       const stamp = nowISO();
-      const previous = byId.get(id);
-      byId.set(id, {
-        id,
-        name: boundedName(rawSpace.name, previous?.name ?? 'Space'),
-        createdAt: previous?.createdAt ?? stamp,
-        lastUsedAt: stamp,
-        userId,
+      const previous = profiles.get(id);
+      profiles.set(id, {
+        id, userId, name: boundedName(space.name, previous?.name ?? 'Space'),
+        createdAt: previous?.createdAt ?? stamp, lastUsedAt: stamp,
       });
-      written += 1;
       if (!firstSpaceId) firstSpaceId = id;
-    } catch {
-      // مساحة واحدة تالفة لا تُسقط الاستيراد كله
+      restoredIds.push(id);
+      writes.set(profileDataKey(id, 'db.v2'), await encryptText(JSON.stringify(space.db)));
+      for (const suffix of ['recovery.v1', 'db.backups.v1', 'db.rescue.v1', 'db.pre-restore.v1']) {
+        cleanup.push(profileDataKey(id, suffix));
+      }
     }
-  }
-
-  await writeProfiles(Array.from(byId.values()));
-  if (firstSpaceId) await setActiveProfileId(firstSpaceId);
-
-  return { userId, spaces: written, firstSpaceId };
+    writes.set(USERS_KEY, JSON.stringify(users));
+    writes.set(PROFILES_KEY, JSON.stringify([...profiles.values()]));
+    writes.set(ACTIVE_PROFILE_KEY, firstSpaceId);
+    await commitRecords(writes, restoredIds, cleanup);
+    restoredIds.forEach(markLedgerVerified);
+    return { userId, spaces: ledgers.length, firstSpaceId };
+  });
 }

@@ -86,8 +86,7 @@ export async function guardPlaintextExport(opts: ExportGuardOptions): Promise<bo
   try {
     if (!requiresPlaintextProof(opts?.hideAmounts)) return true;
   } catch {
-    // تعذّرت قراءة الإعداد: لا نحجب التصدير بسبب خطأ قراءة (السلوك القديم)
-    return true;
+    return false;
   }
 
   let confirmed = false;

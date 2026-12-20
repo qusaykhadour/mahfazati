@@ -6,9 +6,12 @@ import { __resetCryptStateForTests } from '../crypt';
 import { defaultDB, saveDB, LEGACY_KEY, setProfileScope } from '../storage';
 import { createProfile, PROFILES_KEY, ACTIVE_PROFILE_KEY } from '../profiles';
 import { bootstrap, bootTarget } from '../boot';
+import { isLedgerLocked, markLedgerVerified } from '../ledger-commit';
 
 beforeEach(async () => {
   resetAsync();
+  // Each test simulates a fresh runtime, including the legacy scope's session lock.
+  markLedgerVerified(null);
   await SecureStoreMock.__reset();
   __resetCryptStateForTests();
   setProfileScope(null);
@@ -63,8 +66,10 @@ describe('cold boot path (splash never hangs)', () => {
 
   it('bootstrap never throws even when storage fails: caller can always set ready', async () => {
     const spy = jest.spyOn(AsyncStorage, 'getItem').mockRejectedValue(new Error('storage dead'));
-    await expect(bootstrap()).resolves.toBeTruthy();
-    spy.mockRestore();
+    try {
+      await expect(bootstrap()).resolves.toMatchObject({ ok: false });
+      expect(isLedgerLocked(null)).toBe(true);
+    } finally { spy.mockRestore(); }
   });
 
   it('readiness invariants: bootTarget only ever returns known screens', async () => {

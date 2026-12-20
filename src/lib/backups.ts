@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { DB } from './types';
-import { decryptText, encryptText, isEncryptedPayload } from './crypt';
+import { decryptText, encryptText, isEncryptedPayload } from './guarded-crypt';
 import { profileDataKey } from './profiles';
 
 /**
