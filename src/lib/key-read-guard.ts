@@ -48,7 +48,10 @@ export async function readSpaceKeyRecords(spaceId: string) {
 export function ensureSpaceCryptoKeysGuarded(spaceId: string) {
   return serializeKeyAccess(spaceCryptoKeyNames(spaceId).enc, async () => {
     const { names, enc, mac, keyId } = await readSpaceKeyRecords(spaceId);
-    if (enc && mac) return deriveSpaceKeys(spaceId, enc, mac, keyId ?? SPACE_KEY_ID_DEFAULT);
+    if (enc && mac) {
+      if (!/^[a-f0-9]{64}$/i.test(enc) || !/^[a-f0-9]{64}$/i.test(mac)) throw new KeyReadError();
+      return deriveSpaceKeys(spaceId, enc, mac, keyId ?? SPACE_KEY_ID_DEFAULT);
+    }
     if (enc || mac || keyId) throw new KeyReadError();
     const newEnc = toHex(await Crypto.getRandomBytesAsync(32));
     const newMac = toHex(await Crypto.getRandomBytesAsync(32));

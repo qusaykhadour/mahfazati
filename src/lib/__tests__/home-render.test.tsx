@@ -30,7 +30,6 @@ import { I18nProvider } from '../i18n';
 import { defaultDB } from '../storage';
 import HomeScreen from '../../app/index';
 import { bootTarget } from '../boot';
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const routerModule = require('expo-router');
 
 function Probe({ onDb }: { onDb: (db: ReturnType<typeof defaultDB>) => void }) {

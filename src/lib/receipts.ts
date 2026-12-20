@@ -23,12 +23,10 @@ export const RECEIPT_MAX_WIDTH = 1080;
 export const RECEIPT_QUALITY = 0.6;
 
 function fsModule(): typeof import('expo-file-system') {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   return require('expo-file-system') as typeof import('expo-file-system');
 }
 
 function imageModule(): typeof import('expo-image-manipulator') {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   return require('expo-image-manipulator') as typeof import('expo-image-manipulator');
 }
 

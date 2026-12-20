@@ -248,7 +248,6 @@ export function TxForm({
   const attachReceipt = async () => {
     setReceiptMsg('');
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const picker = require('expo-image-picker') as typeof import('expo-image-picker');
       const permission = await picker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {

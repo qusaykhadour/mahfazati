@@ -84,7 +84,6 @@ export default function ProfilesRoute() {
 
 // Retain the former management screen off the route for legacy compatibility.
 // Retain the legacy view for backward source compatibility. Only the redirect is mounted.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function SpacesScreen() {
   const { isRTL, rowStyle, textStyle } = useAppLayout();
   const alignText = textStyle.textAlign;

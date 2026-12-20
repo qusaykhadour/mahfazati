@@ -16,9 +16,7 @@ jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 
 import type { DB } from '../../src/lib/types';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const plugin = require('../withAndroidShortcuts');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const pendingRoute = require('../../src/lib/pending-route');
 
 const expoRouter = require('expo-router') as { router: { push: jest.Mock } };

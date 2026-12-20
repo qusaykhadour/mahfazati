@@ -30,7 +30,6 @@ export interface PlannedNotification {
 }
 
 function notificationsModule(): typeof import('expo-notifications') {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   return require('expo-notifications') as typeof import('expo-notifications');
 }
 

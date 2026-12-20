@@ -198,23 +198,6 @@ export default function DebtsScreen() {
     [refreshUserSpaces, t, updateDebt]
   );
 
-  /**
-   * بصمة التذكيرات: كل ما يؤثر في الجدولة (النشاط/الاستحقاق/المعرّف المخزّن).
-   * تُستخدم اعتماداً لـ useFocusEffect حتى لا نزامن نظام التشغيل عند كل تغيير غير متعلق.
-   * v3.9.1: تُبنى من ديون **المستخدم كلها** لا من ديون المساحة النشطة وحدها.
-   */
-  const reminderSignature = allDebts
-    .map(({ debt }) =>
-      [
-        debt.id,
-        debt.dueDate ?? '',
-        debt.paid >= debt.amount ? 'paid' : 'open',
-        debt.archived === true ? 'archived' : 'active',
-        reminderIdOf(debt) ?? '',
-      ].join('~')
-    )
-    .sort()
-    .join('|');
 
   /**
    * مزامنة التذكيرات المحلية مع النظام عند كل تركيز للشاشة:
@@ -243,7 +226,7 @@ export default function DebtsScreen() {
         alive = false;
       };
       // البصمة تغطي كل حقول الديون المستخدمة داخل الأثر
-    }, [reminderSignature])
+    }, [allDebts, patchDebt])
   );
 
   /** لون شارة الاستحقاق: متأخر أحمر، اليوم لون التطبيق، القادم باهت */

@@ -43,7 +43,8 @@ export async function assertNativePinRemoved(): Promise<void> {
   if (await read() !== null) throw Error('pin-removal-unverified');
 }
 function parse(raw:string):RecordV1 {
-  const r:RecordV1=JSON.parse(raw);
+  let r: RecordV1;
+  try { r = JSON.parse(raw); } catch { throw Error('pin-record-invalid'); }
   if (!r || typeof r.salt!=='string' || typeof r.hash!=='string' ||
       !/^[a-f0-9]{32}$/i.test(r.salt) || !/^[a-f0-9]{64}$/i.test(r.hash) ||
       !Number.isInteger(r.rounds) || r.rounds<1 || r.rounds>MFZ_MAX_ROUNDS ||
@@ -63,15 +64,22 @@ async function derive(pin:string,salt:string,rounds:number) {
   }
   return getPbkdf2Engine()(toHex(utf8ToBytes(pin)),salt,rounds,32,{yieldInterval:512});
 }
-async function write(pin:string,expected:string|null,createdAt?:string) {
+export async function nativePinRevision() {
+  const raw = await read();
+  return raw === null ? null : parse(raw).salt;
+}
+
+export type PreparePin = (from: string, to: string) => Promise<void>;
+async function write(pin:string,expected:string|null,createdAt?:string,prepare?:PreparePin) {
   const salt=toHex(await Crypto.getRandomBytesAsync(16));
   const hash=await derive(pin,salt,PIN_KDF_ROUNDS);
   const record=JSON.stringify({salt,hash,kdf:'pbkdf2-sha256',rounds:PIN_KDF_ROUNDS,createdAt:createdAt||new Date().toISOString()});
+  if (prepare && expected) await prepare(parse(expected).salt, salt);
   if(await read()!==expected) throw Error('pin-changed');
   await SecureStore.setItemAsync(KEY,record,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY});
   if(await read()!==record) throw Error('pin-store-failed');
 }
-export async function nativePin(operation:'set'|'verify'|'change',pin:string,next?:string):Promise<boolean>{
+export async function nativePin(operation:'set'|'verify'|'change',pin:string,next?:string,prepare?:PreparePin):Promise<boolean>{
   const raw=await read();
   if(operation==='set'){
     if(raw!==null) throw Error('pin-exists');
@@ -84,7 +92,7 @@ export async function nativePin(operation:'set'|'verify'|'change',pin:string,nex
     if(!timingSafeEqualHex(hash,r.hash) || await read()!==raw) return false;
     if(operation==='change'){
       if(!next || !validatePinFormat(next)||next.length<6) return false;
-      await write(next,raw);
+      await write(next, raw, r.createdAt, prepare);
     }else if(!r.kdf || r.rounds<PIN_KDF_ROUNDS){
       await write(pin,raw,r.createdAt);
     }

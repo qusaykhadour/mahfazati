@@ -1,4 +1,4 @@
-import { assertNativePinRemoved, nativePin } from './pin-derivation';
+import { assertNativePinRemoved, nativePin, nativePinRevision, type PreparePin } from './pin-derivation';
 import { Platform } from 'react-native';
 import * as native from './pin-crypto';
 import { boundedPinTask } from './pin-timeout';
@@ -33,19 +33,20 @@ async function derive(pin:string,salt:string) {
   return hex(new Uint8Array(bits));
 }
 
-async function writeWeb(pin:string, expected:string|null) {
+async function writeWeb(pin:string, expected:string|null, prepare?:PreparePin) {
   if (!native.validatePinFormat(pin) || pin.length < 6) throw Error('pin-format');
   const salt = hex(window.crypto.getRandomValues(new Uint8Array(16)));
   const record = salt + ':' + await derive(pin,salt);
+  if (prepare && expected) await prepare(expected.slice(0,32),salt);
   if (window.localStorage.getItem(key) !== expected) throw Error('pin-changed');
   window.localStorage.setItem(key,record);
   if (window.localStorage.getItem(key) !== record) throw Error('pin-write');
 }
 
 export async function hasPinSet() {
-  if (!browser) return native.hasPinSet();
-  if (window.localStorage.getItem(key) !== null) return true;
-  return native.hasPinSet().catch(()=>false);
+  if (browser && window.localStorage.getItem(key) !== null) return true;
+  if (browser) return native.hasPinSet();
+  return (await nativePinRevision()) !== null;
 }
 async function checkPin(pin:string) {
   if (!browser) return nativePin('verify',pin);
@@ -63,12 +64,12 @@ async function createPin(pin:string) {
   if (await hasPinSet()) throw Error('pin-exists');
   await writeWeb(pin,null);
 }
-async function rotatePin(current:string,next:string) {
-  if (!browser) return nativePin('change',current,next);
+async function rotatePin(current:string,next:string,prepare: PreparePin) {
+  if (!browser) return nativePin('change',current,next,prepare);
   const stored = window.localStorage.getItem(key);
-  if (stored === null) return (await native.hasPinSet()) && nativePin('change',current,next);
+  if (stored === null) return (await native.hasPinSet()) && nativePin('change',current,next,prepare);
   if (!await checkPin(current)) return false;
-  await writeWeb(next,stored);
+  await writeWeb(next,stored,prepare);
   return true;
 }
 async function removePin() {
@@ -93,8 +94,15 @@ async function exclusive<T>(task:()=>Promise<T>):Promise<T>{
   busy=true;
   try { return await task(); } finally { busy=false; }
 }
-export const setPin=(pin:string)=>exclusive(()=>createPin(pin));
-export const verifyPin=(pin:string)=>exclusive(()=>checkPin(pin));
+export const setPin=(pin:string)=>exclusive(async () => {
+  await ensurePinReady();
+  return createPin(pin);
+});
+export const verifyPin=(pin:string)=>exclusive(async () => {
+  await ensurePinReady();
+  if (await getPinLockoutRemainingMs()) return false;
+  return checkPin(pin);
+});
 
 export async function getPinLockoutRemainingMs(): Promise<number> {
   const { lockedUntil } = await native.getPinAttemptState();
@@ -104,6 +112,7 @@ export async function getPinLockoutRemainingMs(): Promise<number> {
 // Keep the cooldown check, verification and failure accounting in one exclusive operation.
 export function verifyExportPin(pin: string) {
   return exclusive(async () => {
+    await ensurePinReady();
     const remainingMs = await getPinLockoutRemainingMs();
     if (remainingMs > 0) return { ok: false, remainingMs, attemptsLeft: 0 };
     if (await checkPin(pin)) {
@@ -119,10 +128,78 @@ export function verifyExportPin(pin: string) {
   });
 }
 
-export const changePin=(current:string,next:string)=>exclusive(()=>rotatePin(current,next));
+async function revision() {
+  const stored = browser ? window.localStorage.getItem(key) : null;
+  if (stored === null) return nativePinRevision();
+  if (!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(stored)) throw Error('pin-record-invalid');
+  return stored.slice(0, 32);
+}
+
+let bootstrapPin: (() => Promise<void>) | undefined;
+let initializing: Promise<void> | undefined;
+export function registerPinBootstrap(init: () => Promise<void>) {
+  bootstrapPin = init;
+  initializing = undefined;
+}
+
+export async function resumePinChange() {
+  const migration = await import('../security/migration/envelopeMigration');
+  await migration.recoverPinRotation(migration.getDefaultEnvelopeStateStore(), revision);
+}
+
+export async function ensurePinReady() {
+  if (!bootstrapPin) return;
+  if (!initializing) {
+    initializing = bootstrapPin().then(resumePinChange).catch(() => {
+      initializing = undefined;
+      throw Error('pin-bootstrap-unavailable');
+    });
+  }
+  await initializing;
+}
+
+export const changePin=(current:string,next:string)=>exclusive(async () => {
+  await ensurePinReady();
+  await resumePinChange();
+  if (await getPinLockoutRemainingMs()) return false;
+  const migration = await import('../security/migration/envelopeMigration');
+  const store = migration.getDefaultEnvelopeStateStore();
+  let intended: string | undefined;
+  let changed = false;
+  try {
+    changed = await rotatePin(current, next, async (from, to) => {
+      await migration.stagePinRotation(store, current, next, from, to);
+      intended = to;
+    });
+  } catch {
+    initializing = undefined;
+    // A native write may have succeeded despite an interrupted acknowledgement.
+    changed = !!intended && await revision() === intended;
+    if (!changed) {
+      await resumePinChange();
+      throw Error('pin-change-failed');
+    }
+  }
+  if (!changed) {
+    await native.registerPinFailure();
+    return false;
+  }
+  try {
+    await resumePinChange();
+  } catch {
+    initializing = undefined;
+    throw Error('pin-rotation-pending');
+  }
+  return true;
+});
 export const clearPin=()=>exclusive(removePin);
 export const removeVerifiedPin=(pin:string)=>exclusive(async()=>{
-  if(!await checkPin(pin)) return false;
+  await ensurePinReady();
+  if (await getPinLockoutRemainingMs()) return false;
+  if (!await checkPin(pin)) {
+    await native.registerPinFailure();
+    return false;
+  }
   await removePin();
   return true;
 });

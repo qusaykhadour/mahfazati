@@ -110,7 +110,7 @@ export function RateCard() {
   const [amountInput, setAmountInput] = useState('');
 
   /** دمج الأسعار الجديدة كما تفعل شاشة الإعدادات: السوق الموازي يُستبدل، الرسمي يبقى */
-  const applyFetchedRates = (quotes: Partial<Record<Currency, RateQuote>>, found: Currency[]) => {
+  const applyFetchedRates = React.useCallback((quotes: Partial<Record<Currency, RateQuote>>, found: Currency[]) => {
     const nextRates = { ...db.settings.rates };
     for (const code of found) {
       const quote = quotes[code];
@@ -122,7 +122,7 @@ export function RateCard() {
       };
     }
     updateSettings({ rates: nextRates });
-  };
+  }, [db.settings.rates, updateSettings]);
 
   const refreshNow = async () => {
     if (busy) return;
@@ -153,7 +153,7 @@ export function RateCard() {
     return () => {
       alive = false;
     };
-  }, [db.settings]);
+  }, [db.settings, applyFetchedRates]);
 
   const amountMinor = parseAmount(amountInput, from);
   const converted = amountMinor > 0 ? convertDirect(amountMinor, from, to, db.settings) : 0;

@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, TxSplit, DB } from './types';
 import { CURRENCY_ORDER, assertMoneyMinor } from './money';
+import { boundedBackupText, MAX_BACKUP_BYTES } from './backup-bounds';
 import { normalizeThemePreference } from './theme';
 import { normalizeBiometricPreference } from './biometric';
 import {
@@ -671,7 +672,7 @@ function scheduleBootIntegrityCheck(db: DB, ok: boolean): void {
         lastIntegrityReport = report;
         if (!report.ok) {
           // تشخيص فقط — لا شيء يُصلَح تلقائياً ولا يُحذف
-          console.warn(`[mahfazati] integrity: ${report.issues.length} issue(s)`, report.issues[0]);
+          console.warn(`[mahfazati] integrity: ${report.issues.length} issue(s)`);
         }
       } catch {
         // الفحص لا يعطّل التطبيق أبداً
@@ -1266,6 +1267,20 @@ export function parseBundleLedger(raw: unknown): DB {
   try {
     if (input.version !== 2 || !input.settings || typeof input.settings !== 'object' ||
         Array.isArray(input.settings)) throw Error('invalid-ledger');
+    for (const field of ['lockEnabled', 'pinLockEnabled', 'biometricEnabled', 'hideAmounts'] as const) {
+      if (input.settings[field] !== undefined && typeof input.settings[field] !== 'boolean') throw Error('bad-setting');
+    }
+    const rates = input.settings.rates;
+    if (rates !== undefined) {
+      if (!rates || typeof rates !== 'object' || Array.isArray(rates)) throw Error('bad-rates');
+      for (const [code, pair] of Object.entries(rates)) {
+        if (!isValidCurrency(code) || !pair || (!pair.official && !pair.parallel)) throw Error('bad-rate');
+        for (const quote of [pair.official, pair.parallel]) {
+          if (quote === undefined) continue;
+          if (!quote || ![quote.buy,quote.sell].every(v => Number.isFinite(v) && v >= 0 && v <= 1e9)) throw Error('bad-rate');
+        }
+      }
+    }
     assertDbMoneyMinor(input);
     const clean = sanitize(input);
     // An empty collection is intentional, not a request for sample accounts or categories.
@@ -1278,11 +1293,37 @@ export function parseBundleLedger(raw: unknown): DB {
     }
     if (clean.rateHistory.length !== input.rateHistory.length) throw Error('invalid-rate-history');
     const txs = new Map(clean.txs.map(tx => [tx.id, tx]));
+    const accounts = new Map(clean.accounts.map(a => [a.id, a.currency]));
     for (const tx of input.txs) {
+      if (!Number.isFinite(Date.parse(tx.date)) || tx.amount <= 0 ||
+          accounts.get(tx.accountId) !== tx.currency ||
+          (tx.kind === 'transfer' && (!tx.toAccountId || !accounts.has(tx.toAccountId)))) throw Error('bad-tx');
+      if (tx.appliedRate && !txs.get(tx.id)?.appliedRate) throw Error('bad-frozen-rate');
       if (tx.splits !== undefined && (!Array.isArray(tx.splits) ||
-          tx.splits.length !== (txs.get(tx.id)?.splits?.length ?? 0))) throw Error('invalid-splits');
+          tx.splits.length !== (txs.get(tx.id)?.splits?.length ?? 0) ||
+          new Set(tx.splits.map(split => split.id)).size !== tx.splits.length ||
+          (tx.splits.length && tx.splits.reduce((sum, split) => sum + BigInt(split.amount), 0n) !== BigInt(tx.amount)))) {
+        throw Error('invalid-splits');
+      }
     }
     return clean;
+  } catch {
+    throw new BundleValidationError('invalid-ledger');
+  }
+}
+
+/** Only external files use this strict path. Keep historical in-memory migrations compatible. */
+export function parseExternalLedger(text: string): DB {
+  try {
+    if (!boundedBackupText(text, MAX_BACKUP_BYTES)) throw Error('size');
+    const data = JSON.parse(text);
+    if (!data || ![1, 2].includes(data.version) || !Array.isArray(data.accounts) || !Array.isArray(data.txs)) {
+      throw Error('schema');
+    }
+    return parseBundleLedger({
+      categories: [], debts: [], budgets: [], goals: [], recurring: [], rateHistory: [], settings: {},
+      ...data, version: 2,
+    });
   } catch {
     throw new BundleValidationError('invalid-ledger');
   }

@@ -19,7 +19,6 @@ const RECEIPTS_ROOT_DIR = 'receipts';
 const CACHE_KEEP_PREFIXES = ['ExponentAsset', 'EXUpdates', 'expo-updates'];
 
 function fsModule(): typeof import('expo-file-system') {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   return require('expo-file-system') as typeof import('expo-file-system');
 }
 

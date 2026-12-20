@@ -285,7 +285,7 @@ export function ForgotPinRecoveryScreen({
         ? copy.pasteDone
         : copy.pastePartial(keyChars.length, RECOVERY_PRINTED_CHARS)
     );
-  }, []);
+  }, [copy]);
 
   const submitKey = React.useCallback(async () => {
     if (step !== 'key') return;
@@ -319,7 +319,7 @@ export function ForgotPinRecoveryScreen({
       setKeyError(describeRecoveryError(error, copy));
       setStep('key');
     }
-  }, [fields, spaceId, step]);
+  }, [copy, fields, spaceId, step]);
 
   const rotateKey = React.useCallback(
     async (keyRing: Uint8Array, pin: string) => {
@@ -379,7 +379,7 @@ export function ForgotPinRecoveryScreen({
     setNewPin('');
     setConfirmPin('');
     await rotateKey(keyRing, newPin);
-  }, [confirmPin, newPin, onApplyNewPin, rotateKey, rotationFailed]);
+  }, [copy, confirmPin, newPin, onApplyNewPin, rotateKey, rotationFailed]);
 
   const retryRotation = React.useCallback(() => {
     const keyRing = keyRingRef.current;

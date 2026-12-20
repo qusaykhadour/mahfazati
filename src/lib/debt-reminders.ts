@@ -41,7 +41,6 @@ export function reminderIdOf(debt: Debt): string | null {
 
 /** وحدة الإشعارات تُحمَّل داخل الدالة كي تبقى الوحدة قابلة للتحميل في الاختبار */
 function notificationsModule(): typeof import('expo-notifications') {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   return require('expo-notifications') as typeof import('expo-notifications');
 }
 

@@ -93,7 +93,6 @@ describe('أدوات الهيكس', () => {
 describe('PBKDF2 للبذور الجديدة (تقوية 2.0.0)', () => {
   it('يحفظ عدد الدورات مع بذرة جديدة ويستعمل 10000 دورة', async () => {
     jest.spyOn(Crypto, 'getRandomBytesAsync').mockResolvedValue(fromHex(fixedSeed));
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const crypt = await import('../crypt');
     await AsyncStorage.removeItem('mahfazati.crypt.fallback.seed.v1');
     await AsyncStorage.removeItem('mahfazati.crypt.kdf.rounds.v2');

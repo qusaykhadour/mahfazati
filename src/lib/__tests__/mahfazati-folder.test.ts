@@ -61,7 +61,7 @@ function resetMocks(): void {
     .mockReset()
     .mockImplementation(async (_parent: string, fileName: string) => docUri(fileName));
   saf.writeAsStringAsync.mockReset().mockResolvedValue(undefined);
-  saf.readAsStringAsync.mockReset().mockResolvedValue('');
+  saf.readAsStringAsync.mockReset().mockImplementation(async () => saf.writeAsStringAsync.mock.calls.at(-1)?.[1] ?? '');
   saf.deleteAsync.mockReset().mockResolvedValue(undefined);
   saf.getUriForDirectoryInRoot.mockReset().mockReturnValue(DIR_URI);
   mockLegacy.readAsStringAsync.mockReset().mockResolvedValue('QUJD');
@@ -69,7 +69,7 @@ function resetMocks(): void {
   mockLegacy.deleteAsync.mockReset().mockResolvedValue(undefined);
   mockLegacy.getInfoAsync
     .mockReset()
-    .mockResolvedValue({ exists: true, isDirectory: false, uri: '' });
+    .mockResolvedValue({ exists: true, isDirectory: false, size: 7, uri: '' });
 }
 
 async function seedPermission(uri = DIR_URI): Promise<void> {
@@ -285,7 +285,7 @@ describe('saveBackup — إنشاء أو استبدال', () => {
     expect(mockLegacy.StorageAccessFramework.createFileAsync).not.toHaveBeenCalled();
   });
 
-  it('يحذف الملف القديم بنفس الاسم ثم ينشئ ويكتب', async () => {
+  it('يحافظ على النسخة السابقة عند تكرار الاسم ويتحقق من قراءة الجديدة', async () => {
     await seedPermission();
     mockLegacy.StorageAccessFramework.readDirectoryAsync.mockResolvedValue([
       docUri('mahfazati-2026.mfz'),
@@ -293,20 +293,11 @@ describe('saveBackup — إنشاء أو استبدال', () => {
 
     const uri = await saveBackup('mahfazati-2026.mfz', '{"v":1}');
     const saf = mockLegacy.StorageAccessFramework;
-    expect(uri).toBe(docUri('mahfazati-2026.mfz'));
-    expect(saf.deleteAsync).toHaveBeenCalledWith(docUri('mahfazati-2026.mfz'), {
-      idempotent: true,
-    });
-    expect(saf.createFileAsync).toHaveBeenCalledWith(
-      DIR_URI,
-      'mahfazati-2026.mfz',
-      'application/octet-stream'
-    );
-    expect(saf.writeAsStringAsync).toHaveBeenCalledWith(
-      docUri('mahfazati-2026.mfz'),
-      '{"v":1}',
-      { encoding: 'utf8' }
-    );
+    expect(uri).not.toBeNull();
+    expect(uri).not.toBe(docUri('mahfazati-2026.mfz'));
+    expect(saf.deleteAsync).not.toHaveBeenCalled();
+    expect(saf.writeAsStringAsync).toHaveBeenCalledWith(uri, '{"v":1}', { encoding: 'utf8' });
+    expect(saf.readAsStringAsync).toHaveBeenCalledWith(uri, { encoding: 'utf8' });
   });
 
   it('يفرض امتداد .mfz ويقشّر اسم المسار', async () => {
@@ -372,4 +363,21 @@ describe('readText — قراءة نصية بلا رمي', () => {
     mockLegacy.readAsStringAsync.mockRejectedValue(new Error('revoked'));
     expect(await readText(docUri('a.mfz'))).toBeNull();
   });
+});
+
+it('refuses oversized or remote files before allocating their contents', async () => {
+  mockLegacy.getInfoAsync.mockResolvedValue({ exists: true, isDirectory: false, size: 90_000_000 });
+  expect(await readText(docUri('huge.mfz'))).toBeNull();
+  expect(await readText('https://example.invalid/a.mfz')).toBeNull();
+  expect(mockLegacy.readAsStringAsync).not.toHaveBeenCalled();
+});
+
+it('removes only the new document on a truncated readback', async () => {
+  await seedPermission();
+  const saf = mockLegacy.StorageAccessFramework;
+  saf.readDirectoryAsync.mockResolvedValue([docUri('original.mfz')]);
+  saf.readAsStringAsync.mockResolvedValue('truncated');
+  expect(await saveBackup('original.mfz', 'complete')).toBeNull();
+  expect(saf.deleteAsync).toHaveBeenCalledTimes(1);
+  expect(saf.deleteAsync.mock.calls[0][0]).not.toBe(docUri('original.mfz'));
 });

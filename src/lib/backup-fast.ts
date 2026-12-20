@@ -25,6 +25,7 @@ import {
   type PassphraseKind,
 } from './pin-crypto';
 import { boundedPinTask } from './pin-timeout';
+import { boundedBackupText, MAX_BACKUP_BYTES } from './backup-bounds';
 
 /**
  * نسخة سريعة من تشفير/فك `.mfz` — نفس البنية بايت-ببايت (formatVersion 2،
@@ -76,7 +77,7 @@ function assertNotAborted(signal: AbortSignal): void {
 }
 
 function normalizeMfzText(text: unknown): string | null {
-  if (typeof text !== 'string') return null;
+  if (!boundedBackupText(text)) return null;
   const clean = text.replace(/^\uFEFF/, '').trim();
   if (!clean || clean.charAt(0) !== '{') return null;
   return clean;
@@ -127,9 +128,14 @@ function parseMfz(text: unknown): ParsedMfz {
   const obj = raw as Record<string, unknown>;
   if (obj.format !== MFZ_FORMAT) throwMfzCorrupt('bad-format');
   if (obj.kdf !== MFZ_KDF) throwMfzCorrupt('bad-kdf');
-  const version = Number(obj.version);
-  if (!Number.isInteger(version) || version !== MFZ_VERSION) throwMfzCorrupt('bad-version');
+  const version = obj.version;
+  if (version !== MFZ_VERSION) throwMfzCorrupt('bad-version');
+  for (const field of ['profileId', 'profileName', 'exportedAt']) {
+    const v = obj[field];
+    if (v !== undefined && (typeof v !== 'string' || v.length > 256)) throwMfzCorrupt('bad-metadata');
+  }
 
+  if (obj.formatVersion !== undefined && typeof obj.formatVersion !== 'number') throwMfzCorrupt('bad-format-version');
   const rawFormatVersion = obj.formatVersion === undefined ? 1 : Number(obj.formatVersion);
   if (
     !Number.isInteger(rawFormatVersion) ||
@@ -144,12 +150,12 @@ function parseMfz(text: unknown): ParsedMfz {
   const rawKdfIterations = readMfzIterations(obj, 'kdfIterations', isV2);
 
   let kdfIterations: number;
+  if (rawRounds !== null && rawKdfIterations !== null && rawRounds !== rawKdfIterations) {
+    throwMfzBad('rounds-kdf-iterations-mismatch', isV2);
+  }
   if (isV2) {
     if (rawKdfIterations === null) throwMfzV2Invalid('missing-kdf-iterations');
     kdfIterations = rawKdfIterations;
-    if (rawRounds !== null && rawRounds !== kdfIterations) {
-      throwMfzV2Invalid('rounds-kdf-iterations-mismatch');
-    }
   } else {
     const legacyIterations = rawKdfIterations ?? rawRounds;
     if (legacyIterations === null) throwMfzCorrupt('missing-iterations');
@@ -168,7 +174,7 @@ function parseMfz(text: unknown): ParsedMfz {
   if (!isHex(salt, 32)) throwMfzBad('bad-salt', isV2);
   if (!isHex(iv, 32)) throwMfzBad('bad-iv', isV2);
   if (!isHex(mac, 64)) throwMfzBad('bad-mac', isV2);
-  if (typeof data !== 'string' || data.length === 0 || data.length % 2 !== 0) {
+  if (typeof data !== 'string' || data.length === 0 || data.length > MAX_BACKUP_BYTES * 2 || data.length % 2 !== 0) {
     throwMfzBad('bad-data', isV2);
   }
   if (!/^[0-9a-fA-F]+$/.test(data)) throwMfzBad('bad-data', isV2);
@@ -243,7 +249,11 @@ async function withFastRun<T>(
     controller.abort();
     // المهلة قد تسبق انتهاء العملية الخلفية؛ نمنع رفضاً غير معالَج لاحقاً
     void operation.catch(() => undefined);
-    throw error;
+    if (error instanceof Error && error.name === 'AbortError') throw abortError();
+    if (error instanceof Error && ['mfz-wrong-pin','pin-timeout','pin-derive-failed'].includes(error.message)) {
+      throw Error(error.message);
+    }
+    throw Error('mfz-operation-failed');
   } finally {
     if (external && typeof external.removeEventListener === 'function') {
       external.removeEventListener('abort', onExternalAbort);
@@ -268,7 +278,6 @@ async function deriveKeyFast(
     validatePinFormat(passphrase) &&
     /^[0-9a-fA-F]{32}$/.test(salt)
   ) {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const expo = require('expo') as typeof import('expo');
     const lookup = expo.requireOptionalNativeModule;
     if (typeof lookup === 'function') {
@@ -312,6 +321,8 @@ export async function encryptBackupToMfzFast(
   opts?: FastMfzEncryptOptions
 ): Promise<string> {
   if (typeof dbJson !== 'string' || dbJson.length === 0) throw new Error('mfz-empty');
+  if (!boundedBackupText(dbJson, MAX_BACKUP_BYTES)) throw Error('mfz-size');
+  if (String(meta?.profileId ?? '').length > 256 || String(meta?.profileName ?? '').length > 256) throw Error('mfz-metadata');
   if (typeof passphrase !== 'string' || passphrase.length === 0) throw new Error('pin-invalid');
   const at = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
 

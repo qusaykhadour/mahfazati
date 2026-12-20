@@ -1,40 +1,23 @@
-/**
- * قياس أداء التشفير (Crypto Benchmark) — WS-0
- *
- * يعمل فقط عند تعيين متغير البيئة BENCH=1
- * يقيس زمن `pbkdf2Hex` لـ 10,000 و 100,000 تكرار
- */
-
+// Exercise all four workloads in CI. BENCH=1 enables repeated timing samples.
 import { pbkdf2Hex, toHex, utf8ToBytes } from '../../lib/crypt';
 
 const RUN_BENCH = process.env.BENCH === '1';
 
-(RUN_BENCH ? describe : describe.skip)('Crypto Benchmark (BENCH=1)', () => {
+jest.setTimeout(120_000);
+describe('Crypto Benchmark', () => {
   const password = 'test-password-123';
   const salt = 'test-salt-456';
   const passwordHex = toHex(utf8ToBytes(password));
   const saltHex = toHex(utf8ToBytes(salt));
 
-  function benchmark(name: string, fn: () => Promise<unknown>, iterations: number): Promise<number> {
-    return new Promise((resolve) => {
-      const start = performance.now();
-      let completed = 0;
-
-      function runNext() {
-        if (completed >= iterations) {
-          const elapsed = performance.now() - start;
-          console.log(`[bench] ${name}: ${elapsed.toFixed(2)}ms total, ${(elapsed / iterations).toFixed(2)}ms/op`);
-          resolve(elapsed);
-          return;
-        }
-        fn().then(() => {
-          completed++;
-          runNext();
-        });
-      }
-
-      runNext();
-    });
+  async function benchmark(name: string, fn: () => Promise<unknown>, iterations: number) {
+    const start = performance.now();
+    const samples = RUN_BENCH ? iterations : 1;
+    for (let i = 0; i < samples; i++) {
+      const digest = await fn();
+      expect(digest).toMatch(/^[a-f0-9]{64}$/i);
+    }
+    if (RUN_BENCH) console.log(`[bench] ${name}: ${(performance.now() - start) / samples}ms/op`);
   }
 
   test('pbkdf2Hex 10,000 iterations', async () => {

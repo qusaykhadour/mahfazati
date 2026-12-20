@@ -186,7 +186,7 @@ export async function hkdfSha256(
 /* ==================== مفتاح الجهاز K_dev ==================== */
 
 /** يقرأ K_dev أو ينشئه (32 بايت عشوائي) مع تحقق قراءة بعد الكتابة (نمط MIUI) */
-export function loadOrCreateDeviceKey(): Promise<Uint8Array> {
+export function loadOrCreateDeviceKey(allowCreate = true): Promise<Uint8Array> {
   return serializeKeyAccess(DEVICE_KEY_NAME, async () => {
     const record = await readStoredKey(DEVICE_KEY_NAME);
     if (record.status === 'READ_ERROR') throw new EnvelopeError('device-key-unavailable', 'read-error');
@@ -194,6 +194,7 @@ export function loadOrCreateDeviceKey(): Promise<Uint8Array> {
       if (!HEX_64.test(record.value)) throw new EnvelopeError('device-key-unavailable', 'corrupt');
       return fromHex(record.value);
     }
+    if (!allowCreate) throw new EnvelopeError('device-key-unavailable', 'missing');
     const created = await Crypto.getRandomBytesAsync(32);
     const createdHex = toHex(created);
     try {

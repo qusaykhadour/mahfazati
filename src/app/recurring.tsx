@@ -79,7 +79,7 @@ export default function RecurringScreen() {
       stats.set(k, { kind: tx.kind as 'expense' | 'income', amount: tx.amount, currency: tx.currency, accountId: tx.accountId, categoryId: tx.categoryId, note: tx.note, count: (prev?.count ?? 0) + 1, label });
     }
     return [...stats.values()].filter((s) => s.count >= 2).sort((a, b) => b.count - a.count).slice(0, 4);
-  }, [db.accounts, db.categories, db.txs, cutoff]);
+  }, [db, cutoff]);
 
   const save = () => {
     setError('');

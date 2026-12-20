@@ -56,6 +56,7 @@ import {
 } from '../../lib/crypt';
 import { MFZ_KDF_ITERATIONS, MAX_KDF_ITERATIONS } from '../../lib/pin-crypto';
 import { decodeSafName, getFolderPermission } from '../../lib/mahfazati-folder';
+import { boundedBackupText, validBackupSize, MAX_BACKUP_BYTES } from '../../lib/backup-bounds';
 import type { SqliteHandle } from '../../db/schema';
 import {
   BACKUP_NUDGES_DDL,
@@ -98,7 +99,7 @@ export interface SafTransport {
   /** إعادة قراءة نص — أساس verify-after-write */
   read(uri: string): Promise<string | null>;
   /** إعادة تسمية/نقل ذرّية من from إلى to */
-  rename(fromUri: string, toUri: string): Promise<void>;
+  rename(fromUri: string, toUri: string): Promise<void | string>;
   /** قائمة uris أبناء المجلد */
   list(dirUri: string): Promise<string[]>;
   /** حذف idempotent */
@@ -412,7 +413,6 @@ type LegacyModule = typeof import('expo-file-system/legacy');
 
 /** require كسول داخل الدوال: غياب الوحدة الأصلية (jest/node) ⇒ رمي نظيف */
 function requireLegacy(): LegacyModule {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   const legacy = require('expo-file-system/legacy') as LegacyModule | undefined;
   if (!legacy || !legacy.StorageAccessFramework) {
     throw new Error('transport-unavailable');
@@ -424,23 +424,6 @@ function normalizeDir(uri: string): string {
   return uri.endsWith('/') ? uri : `${uri}/`;
 }
 
-/** يحذف مدخلاً بالاسم إن وجد — createFileAsync يفشل على ملف موجود مسبقاً */
-async function removeByName(
-  legacy: LegacyModule,
-  dirUri: string,
-  fileName: string
-): Promise<void> {
-  try {
-    const entries = await legacy.StorageAccessFramework.readDirectoryAsync(dirUri);
-    if (!Array.isArray(entries)) return;
-    for (const entryUri of entries) {
-      if (decodeSafName(entryUri) !== fileName) continue;
-      await legacy.StorageAccessFramework.deleteAsync(entryUri, { idempotent: true });
-    }
-  } catch {
-    // لا نمحو صامتاً: الإنشاء التالي سيبلّغ عن التعارض بدل الكتابة فوق مجهول
-  }
-}
 
 /**
  * النقل الافتراضي عبر StorageAccessFramework — كل دالة تستدعي
@@ -448,6 +431,26 @@ async function removeByName(
  * عند استيراد هذا الملف (شرط jest الحاسم).
  */
 export function createDefaultSafTransport(): SafTransport {
+  const tempFiles = new Map<string, string>();
+  async function readChecked(uri: string) {
+    const legacy = requireLegacy();
+    const info = await legacy.getInfoAsync(uri);
+    if (!info.exists || info.isDirectory || !validBackupSize(info.size)) throw Error('snapshot-size');
+    const text = await legacy.readAsStringAsync(uri, { encoding: 'utf8' });
+    if (!boundedBackupText(text)) throw Error('snapshot-size');
+    return text;
+  }
+  async function create(uri: string) {
+    const saf = requireLegacy().StorageAccessFramework;
+    const cut = uri.lastIndexOf('/');
+    const dir = uri.slice(0, cut + 1);
+    const name = uri.slice(cut + 1);
+    const existing = await saf.readDirectoryAsync(dir);
+    if (existing.some(entry => decodeSafName(entry) === name)) throw Error('snapshot-conflict');
+    const target = await saf.createFileAsync(dir, name, 'application/octet-stream');
+    if (!target || existing.includes(target)) throw Error('snapshot-conflict');
+    return target;
+  }
   return {
     async exists(uri) {
       const legacy = requireLegacy();
@@ -466,38 +469,29 @@ export function createDefaultSafTransport(): SafTransport {
     },
     async write(uri, content) {
       const legacy = requireLegacy();
-      const cut = uri.lastIndexOf('/');
-      const dir = uri.slice(0, cut + 1);
-      const name = uri.slice(cut + 1);
-      await removeByName(legacy, dir, name);
-      const target = await legacy.StorageAccessFramework.createFileAsync(
-        dir,
-        name,
-        'application/octet-stream'
-      );
+      const target = await create(uri);
+      tempFiles.set(uri, target);
       await legacy.writeAsStringAsync(target, content, { encoding: 'utf8' });
     },
     async read(uri) {
-      const legacy = requireLegacy();
-      const text = await legacy.readAsStringAsync(uri, { encoding: 'utf8' });
-      return typeof text === 'string' ? text : null;
+      return readChecked(tempFiles.get(uri) ?? uri);
     },
     async rename(fromUri, toUri) {
-      // SAF بلا rename أصلي: قراءة ثم إنشاء الهدف ثم حذف المصدر —
-      // المصدر لا يُمسح إلا بعد اكتمال كتابة الهدف (أفضل جهد ذرّية)
       const legacy = requireLegacy();
-      const content = await legacy.readAsStringAsync(fromUri, { encoding: 'utf8' });
-      const cut = toUri.lastIndexOf('/');
-      const dir = toUri.slice(0, cut + 1);
-      const name = toUri.slice(cut + 1);
-      await removeByName(legacy, dir, name);
-      const target = await legacy.StorageAccessFramework.createFileAsync(
-        dir,
-        name,
-        'application/octet-stream'
-      );
-      await legacy.writeAsStringAsync(target, content, { encoding: 'utf8' });
-      await legacy.StorageAccessFramework.deleteAsync(fromUri, { idempotent: true });
+      const source = tempFiles.get(fromUri);
+      if (!source) throw Error('snapshot-missing');
+      const content = await readChecked(source);
+      const target = await create(toUri);
+      try {
+        await legacy.writeAsStringAsync(target, content, { encoding: 'utf8' });
+        if (await readChecked(target) !== content) throw Error('snapshot-readback');
+        await legacy.StorageAccessFramework.deleteAsync(source, { idempotent: true });
+        tempFiles.delete(fromUri);
+        return target;
+      } catch {
+        await legacy.StorageAccessFramework.deleteAsync(target, { idempotent: true }).catch(() => undefined);
+        throw Error('snapshot-copy');
+      }
     },
     async list(dirUri) {
       const legacy = requireLegacy();
@@ -506,7 +500,10 @@ export function createDefaultSafTransport(): SafTransport {
     },
     async remove(uri) {
       const legacy = requireLegacy();
-      await legacy.StorageAccessFramework.deleteAsync(uri, { idempotent: true });
+      const target = tempFiles.get(uri);
+      if (!target && uri.endsWith(TMP_SUFFIX)) return;
+      await legacy.StorageAccessFramework.deleteAsync(target ?? uri, { idempotent: true });
+      tempFiles.delete(uri);
     },
   };
 }
@@ -542,7 +539,10 @@ export interface SafAtomicWriter extends AtomicSnapshotWriter {
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  const message = e instanceof Error ? e.message : '';
+  if (message.startsWith('epoch-stale:')) return 'epoch-stale';
+  if (/^mfz-verify-failed:(invalid-json|not-object|rounds-mismatch|hmac-mismatch)$/.test(message)) return message;
+  return 'operation-failed';
 }
 
 async function bestEffortRemove(transport: SafTransport, uri: string): Promise<void> {
@@ -654,6 +654,7 @@ export function createSafAtomicWriter(options: SafAtomicWriterOptions): SafAtomi
       let serialized: SerializedSnapshot;
       try {
         const payloadJson = await options.payloadProvider(spaceIds);
+        if (!boundedBackupText(payloadJson, MAX_BACKUP_BYTES)) throw Error('snapshot-size');
         serialized = await serializeSnapshot(
           payloadJson,
           material,
@@ -670,7 +671,7 @@ export function createSafAtomicWriter(options: SafAtomicWriterOptions): SafAtomi
         Number(createdAt)
       )}`;
       const tmpUri = `${dir}${base}${TMP_SUFFIX}`;
-      const finalUri = `${dir}${base}.mfz`;
+      let finalUri = `${dir}${base}.mfz`;
       try {
         await transport.write(tmpUri, serialized.text);
       } catch (e) {
@@ -692,7 +693,10 @@ export function createSafAtomicWriter(options: SafAtomicWriterOptions): SafAtomi
 
       // الخطوة ٥: إعادة التسمية الذرّية إلى .mfz النهائي
       try {
-        await transport.rename(tmpUri, finalUri);
+        const actualUri = await transport.rename(tmpUri, finalUri);
+        if (actualUri) finalUri = actualUri;
+        const finalText = await transport.read(finalUri);
+        if (finalText !== serialized.text) throw Error('snapshot-readback');
       } catch (e) {
         await bestEffortRemove(transport, tmpUri);
         return fail(`rename-failed:${errorMessage(e)}`);

@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { lockLedger, withLedgerWrite } from './ledger-commit';
 import { defaultDB, loadDB, setProfileScope, LEGACY_KEY } from './storage';
 import { backfillLanguageChosenFrom, hydrateLanguagePrefs } from './language-prefs';
 import { RECOVERY_STORAGE_KEY } from './crypt';
@@ -21,10 +22,12 @@ export interface BootResult {
  */
 export async function bootstrap(): Promise<BootResult> {
   let profileCount = 0;
-  // 🈯 v3.9.1: تفضيلات اللغة العالمية تُقرأ **قبل** أي تحميل مخزون، فيرث كل مخزون
-  // (بما فيه مساحة أُنشئت للتو) اختيار المستخدم ولا تعود نافذة اللغة إطلاقاً.
-  await hydrateLanguagePrefs();
+  // Repair profile indexes before selecting the active user or starting autosave.
   try {
+    await withLedgerWrite(async () => undefined);
+    // 🈯 v3.9.1: تفضيلات اللغة العالمية تُقرأ **قبل** أي تحميل مخزون، فيرث كل مخزون
+    // (بما فيه مساحة أُنشئت للتو) اختيار المستخدم ولا تعود نافذة اللغة إطلاقاً.
+    await hydrateLanguagePrefs();
     let profiles: ProfileMeta[] = await listProfiles();
     const activeId = await getActiveProfileId();
     if (profiles.length === 0 && (await AsyncStorage.getItem(LEGACY_KEY))) {
@@ -62,6 +65,8 @@ export async function bootstrap(): Promise<BootResult> {
     profileCount = profiles.length;
   } catch {
     setProfileScope(null);
+    lockLedger(null);
+    return { db: defaultDB(), ok: false, error: 'snapshot-unavailable', profileCount };
   }
   const res = await loadDB();
   // 🈯 ترقية مستخدم v3.9.0: العلم موجود في مساحته لكن المفتاح العالمي لم يوجد بعد،

@@ -3,7 +3,8 @@ import { isLedgerLocked, lockLedger } from './ledger-commit';
 import { hasPinSet } from './pin-access';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useColorScheme } from 'react-native';
-import { defaultDB, saveDB, loadDB, setProfileScope, parseImportedDB, purgeAll } from './storage';
+import { defaultDB, saveDB, loadDB, setProfileScope, parseExternalLedger, purgeAll } from './storage';
+import { preservePrivacySettings } from './privacy-settings';
 import { bootstrap } from './boot';
 import { deleteSpace, getActiveProfileId, listProfiles, setActiveProfileId } from './profiles';
 import { planSpaceDelete, settleDatabaseAfterDelete } from './space-delete';
@@ -565,7 +566,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       importFromText: (text) => {
         if (!inScope()) return;
-        setDb(parseImportedDB(text));
+        const imported = parseExternalLedger(text);
+        setDb(current => ({ ...imported, settings: preservePrivacySettings(current.settings, imported.settings) }));
       },
 
       resetAll: async () => {
@@ -601,7 +603,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       exportText: () => JSON.stringify(db, null, 2),
     };
-  }, [db, ready, bootReady, systemScheme, ownerId, saveFailure, ledgerBlocked]);
+  }, [db, ready, bootReady, profileCount, systemScheme, ownerId, saveFailure, ledgerBlocked]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

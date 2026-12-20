@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { commitRecords, markLedgerVerified, withLedgerWrite } from './ledger-commit';
+import { boundedBackupText, MAX_BACKUP_BYTES } from './backup-bounds';
 
 /** تعتمد وحدتا التشفير والتخزين على تعريفات المساحات. نحمّلهما عند تنفيذ العملية فقط. */
 async function readProfileText(raw: string): Promise<string> {
@@ -643,6 +644,10 @@ export async function deleteProfile(id: string, dataKeys: string[]): Promise<voi
  * عند الاستيراد بمفتاح الجهاز الهدف).
  */
 export async function exportUserBundle(userId?: string): Promise<UserBundle | null> {
+  return withLedgerWrite(() => readExportSnapshot(userId)).catch(() => null);
+}
+
+async function readExportSnapshot(userId?: string): Promise<UserBundle | null> {
   try {
     const users = await ensureUserLayer();
     if (users.length === 0) return null;
@@ -651,27 +656,35 @@ export async function exportUserBundle(userId?: string): Promise<UserBundle | nu
     const user = users.find((item) => item.id === targetId);
     if (!user) return null;
     const spaces = (await listProfiles()).filter((space) => space.userId === user.id);
-    if (spaces.length === 0) return null;
+    if (!spaces.length || spaces.length > MAX_BUNDLE_SPACES) return null;
     const exported: UserBundle['spaces'] = [];
+    const { parseBundleLedger } = await import('./storage');
+    let remaining = MAX_BACKUP_BYTES;
     for (const space of spaces) {
       try {
         const raw = await AsyncStorage.getItem(profileDataKey(space.id, 'db.v2'));
-        if (!raw) continue;
+        if (!raw) return null;
         const text = await readProfileText(raw);
-        exported.push({ id: space.id, name: space.name, db: JSON.parse(text) });
+        if (!boundedBackupText(text, remaining)) return null;
+        remaining -= text.length;
+        const db = JSON.parse(text);
+        parseBundleLedger(db);
+        exported.push({ id: space.id, name: space.name, db });
       } catch {
         return null;
         // مساحة تالفة أو غير قابلة للفك — نتجاوزها بدل إفشال التصدير كله
       }
     }
     if (exported.length === 0) return null;
-    return {
+    const snapshot: UserBundle = {
       kind: 'mahfazati-user',
       version: 1,
       user: { id: user.id, name: user.name },
       exportedAt: nowISO(),
       spaces: exported,
     };
+    validateBundle(snapshot);
+    return snapshot;
   } catch {
     return null;
   }
@@ -690,11 +703,15 @@ function validateBundle(bundle: UserBundle) {
   if (!bundle || bundle.kind !== 'mahfazati-user' || bundle.version !== 1 ||
       !Array.isArray(bundle.spaces) || !bundle.spaces.length) invalid();
   if (bundle.spaces.length > MAX_BUNDLE_SPACES) throw new BundleValidationError('too-many-spaces');
-  if (!boundedId(bundle.user?.id)) invalid();
+  const validName = (name: unknown) => typeof name === 'string' && name.trim().length > 0 &&
+    name.length <= MAX_NAME_LENGTH && !Array.from(name).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
+  if (!boundedId(bundle.user?.id) || boundedId(bundle.user.id) !== bundle.user.id ||
+      !validName(bundle.user.name) || typeof bundle.exportedAt !== 'string' ||
+      bundle.exportedAt.length > 40 || !Number.isFinite(Date.parse(bundle.exportedAt))) invalid();
   const ids = new Set<string>();
   for (const space of bundle.spaces) {
     const id = boundedId(space?.id);
-    if (!id || id !== space.id || ids.has(id)) return invalid();
+    if (!id || id !== space.id || ids.has(id) || !validName(space.name)) return invalid();
     ids.add(id);
     const db = space.db as Record<string, unknown>;
     if (!db || db.version !== 2 || !db.settings || typeof db.settings !== 'object' ||
@@ -707,7 +724,7 @@ function validateBundle(bundle: UserBundle) {
 }
 
 export function parseUserBundle(text: string): UserBundle | null {
-  if (typeof text !== 'string' || !text || text.length > MAX_BUNDLE_CHARS) return null;
+  if (!boundedBackupText(text, MAX_BACKUP_BYTES)) return null;
   try {
     const bundle = JSON.parse(text) as UserBundle;
     validateBundle(bundle);
@@ -721,6 +738,7 @@ export function parseUserBundle(text: string): UserBundle | null {
 /** Validate and encrypt everything before touching the destination or its backups. */
 export async function importUserBundle(bundle: UserBundle) {
   validateBundle(bundle);
+  if (!boundedBackupText(JSON.stringify(bundle), MAX_BACKUP_BYTES)) throw new BundleValidationError('invalid-ledger');
   const { parseBundleLedger } = await import('./storage');
   const { encryptText } = await import('./guarded-crypt');
   const ledgers = bundle.spaces.map(space => ({ ...space, db: parseBundleLedger(space.db) }));

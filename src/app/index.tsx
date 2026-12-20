@@ -294,7 +294,6 @@ export default function HomeScreen() {
     if (!ready || !bootReady || !languageChosen || redirectTarget === '/') return;
     if (redirectTarget === '/profiles') selectorShownThisSession = true;
     router.replace(redirectTarget);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, bootReady, redirectTarget, languageChosen]);
 
   /**
@@ -303,6 +302,7 @@ export default function HomeScreen() {
    */
   const [identity, setIdentity] = React.useState<{user: string | null}>({user:null});
   useFocusEffect(React.useCallback(()=>{
+    if (!ready || profileCount < 1) return;
     let alive = true;
     getActiveUser().then(user=>{ if (alive) setIdentity({user:user?.name ?? null}); })
       .catch(()=>{ if (alive) setIdentity({user:null}); });

@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { boundedBackupText, validBackupSize } from './backup-bounds';
 
 /**
  * مجلد «محفظتي» على ذاكرة الهاتف — عبر Storage Access Framework في أندرويد.
@@ -54,7 +55,6 @@ let cachedUri: string | null = null;
  */
 function legacyModule(): LegacyModule | null {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     return require('expo-file-system/legacy') as LegacyModule;
   } catch {
     return null;
@@ -368,24 +368,32 @@ export async function listBackups(): Promise<FolderEntry[]> {
 export async function saveBackup(name: string, content: string): Promise<string | null> {
   try {
     const fileName = forceExtension(sanitizeFileName(name), '.mfz');
-    if (!isBackupName(fileName)) return null;
+    if (!isBackupName(fileName) || !boundedBackupText(content)) return null;
     const permission = await getFolderPermission();
     if (!permission) return null;
     const legacy = legacyModule();
     const saf = safModule(legacy);
     if (!saf) return null;
 
-    await removeExisting(saf, permission.uri, fileName);
+    const entries = await saf.readDirectoryAsync(permission.uri);
+    const duplicate = entries.some(entry => decodeSafName(entry) === fileName);
+    const nextName = duplicate ? fileName.slice(0, -4) + '-' + Date.now() + '.mfz' : fileName;
+    if (!isBackupName(nextName)) return null;
     const target = await saf.createFileAsync(
       permission.uri,
-      fileName,
+      nextName,
       'application/octet-stream'
     );
     if (!target) return null;
-    await saf.writeAsStringAsync(target, typeof content === 'string' ? content : '', {
-      encoding: 'utf8',
-    });
-    return target;
+    if (entries.includes(target)) return null;
+    try {
+      await saf.writeAsStringAsync(target, content, { encoding: 'utf8' });
+      if (await saf.readAsStringAsync(target, { encoding: 'utf8' }) !== content) throw Error('backup-readback');
+      return target;
+    } catch {
+      await saf.deleteAsync(target, { idempotent: true }).catch(() => undefined);
+      return null;
+    }
   } catch {
     return null;
   }
@@ -394,11 +402,13 @@ export async function saveBackup(name: string, content: string): Promise<string 
 /** يقرأ نصاً من أي URI يمنحه النظام (‎.mfz محفوظ في المجلد) — null عند الفشل */
 export async function readText(uri: string): Promise<string | null> {
   try {
-    if (typeof uri !== 'string' || !uri.trim()) return null;
+    if (typeof uri !== 'string' || !/^(content|file):\/\//i.test(uri) || Array.from(uri).some(c => c.charCodeAt(0) < 32)) return null;
     const legacy = legacyModule();
     if (!legacy) return null;
+    const info = await legacy.getInfoAsync(uri);
+    if (!info.exists || info.isDirectory || !validBackupSize(info.size)) return null;
     const text = await legacy.readAsStringAsync(uri, { encoding: 'utf8' });
-    return typeof text === 'string' ? text : null;
+    return boundedBackupText(text) ? text : null;
   } catch {
     return null;
   }
@@ -484,11 +494,18 @@ async function writeInternal(fileName: string, content: string): Promise<string 
     if (!isBackupName(fileName)) return null;
     const prepared = await ensureInternalFolder();
     if (!prepared) return null;
-    const target = `${prepared.dir}${fileName}`;
-    await prepared.legacy.writeAsStringAsync(target, typeof content === 'string' ? content : '', {
-      encoding: 'utf8',
-    });
-    return target;
+    if (!boundedBackupText(content)) return null;
+    const current = await prepared.legacy.getInfoAsync(prepared.dir + fileName);
+    const target = prepared.dir + (current.exists ? fileName.slice(0, -4) + '-' + Date.now() + '.mfz' : fileName);
+    if (current.exists && (await prepared.legacy.getInfoAsync(target)).exists) return null;
+    try {
+      await prepared.legacy.writeAsStringAsync(target, content, { encoding: 'utf8' });
+      if (await readText(target) !== content) throw Error('backup-readback');
+      return target;
+    } catch {
+      await prepared.legacy.deleteAsync(target, { idempotent: true }).catch(() => undefined);
+      return null;
+    }
   } catch {
     return null;
   }

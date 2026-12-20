@@ -20,12 +20,12 @@ import { flags } from '../../core/flags';
 import { security as labels } from '../../i18n/ns/security';
 import {
   getDefaultEnvelopeStateStore,
-  changePinMigration,
   removePinMigration,
   markPinUpgradeOffered,
   EnvelopeMigrationState,
 } from '../../security/migration/envelopeMigration';
 import { validateNewPin, NEW_PIN_MIN_LENGTH } from '../../security/pin/normalizePin';
+import { changePin, verifyExportPin } from '../../lib/pin-access';
 
 interface SecuritySettingsSectionProps {
   spaceId: string;
@@ -112,7 +112,7 @@ const STATE_LABELS: Record<EnvelopeMigrationState, string> = {
     }
     setBusy(true);
     try {
-      await changePinMigration(getDefaultEnvelopeStateStore(), spaceId, currentPin, newPin);
+      if (!await changePin(currentPin, newPin)) throw Error('pin-wrong');
       setCurrentPin('');
       setNewPin('');
       setShowChangeForm(false);
@@ -128,6 +128,7 @@ const STATE_LABELS: Record<EnvelopeMigrationState, string> = {
   const onRemovePin = async (): Promise<void> => {
     setBusy(true);
     try {
+      if (!(await verifyExportPin(currentPin)).ok) throw Error('pin-wrong');
       await removePinMigration(getDefaultEnvelopeStateStore(), spaceId, currentPin);
       setCurrentPin('');
       setMessage(security.pinRemoved);

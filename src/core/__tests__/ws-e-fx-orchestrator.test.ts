@@ -71,7 +71,6 @@ type FakeTimer = { callback: () => void; ms: number };
 
 function textBody(text: string): ReadableBody {
   const bytes = new TextEncoder().encode(text);
-  // eslint-disable-next-line require-yield
   return (async function* () {
     yield bytes;
   })();

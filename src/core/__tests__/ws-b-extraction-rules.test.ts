@@ -15,7 +15,6 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const plugin = require('../../../plugins/withDataExtractionRules');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');

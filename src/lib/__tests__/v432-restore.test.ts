@@ -52,7 +52,7 @@ it('restores original bytes when space two fails and never begins cleanup', asyn
   });
   await expect(importUserBundle(bundle())).rejects.toThrow('space-two');
   expect(await snapshot()).toEqual(before);
-  expect(remove).not.toHaveBeenCalled();
+  for (const key of keys) expect(remove).not.toHaveBeenCalledWith(key);
 });
 it('reverts indexes and already removed recovery records on cleanup failure', async () => {
   const before = await snapshot();

@@ -51,7 +51,6 @@ type LegacyModule = typeof import('expo-file-system/legacy');
  */
 function legacyModule(): LegacyModule | null {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     return require('expo-file-system/legacy') as LegacyModule;
   } catch {
     return null;

@@ -18,6 +18,7 @@ async function requireSeed() {
 async function preflight(opening: boolean) {
   const mode = await AsyncStorage.getItem('mahfazati.crypt.mode.v1');
   if (mode === 'fallback') return requireSeed();
+  if (mode !== null && mode !== 'secure') throw new KeyReadError();
   const key = await readKeyOrThrow('mahfazati.db.key.v1');
   if (key !== null) {
     if (!/^[0-9a-f]{64}$/i.test(key)) throw new KeyReadError();
@@ -28,7 +29,9 @@ async function preflight(opening: boolean) {
 
 export async function encryptText(text: string) {
   await preflight(false);
-  return crypt.encryptText(text);
+  const sealed = await crypt.encryptText(text);
+  if (!crypt.isEncryptedPayload(sealed)) throw new KeyReadError();
+  return sealed;
 }
 
 export async function decryptText(payload: string) {

@@ -96,7 +96,7 @@ export default function ReportsScreen() {
    * المفتاح `db.txs.length` مقصود: أي حركة جديدة/محذوفة تُبطِل الذاكرة المؤقتة،
    * ومعها إعادة حساب topCategoriesForYear — كلها O(txs) مرة واحدة لا في كل تصيير.
    */
-  const years = useMemo(() => yearSummaries(db, 10), [db, db.txs.length]);
+  const years = useMemo(() => yearSummaries(db, 10), [db]);
 
   const yearRows = useMemo<YearRow[]>(() => {
     const byYear = new Map(years.map((summary) => [summary.year, summary]));

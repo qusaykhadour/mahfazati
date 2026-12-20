@@ -248,7 +248,7 @@ export function EmergencyRecoverySetupScreen({
       setPinError(null);
       setStep('pin');
     }
-  }, [keyRing, pin, spaceId, step, mode]);
+  }, [copy, keyRing, pin, spaceId, step, mode]);
 
   const startChallenge = React.useCallback(async () => {
     setChallengeError(null);

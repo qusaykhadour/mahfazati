@@ -272,7 +272,6 @@ describe('Pbkdf2Engine — قياس زمني فعلي (يُطبع لأغراض �
       const cpu = process.cpuUsage(cpuStart);
       const cpuElapsed = (cpu.user + cpu.system) / 1000;
       results.push([rounds, cpuElapsed]);
-      // eslint-disable-next-line no-console
       console.log(
         `[ws-a-bench] pbkdf2Standard rounds=${rounds} => wall ${elapsed.toFixed(1)}ms, ` +
           `cpu ${cpuElapsed.toFixed(1)}ms (${((cpuElapsed / rounds) * 1000).toFixed(2)}µs/round)`
@@ -652,7 +651,7 @@ describe('envelopeMigration — آلة الحالة وقفل النسخ والت
     expect(await legacyKeysExist(SPACE)).toBe(true);
   });
 
-  test('التعافي الذاتي: canary تالف أو مفاتيح قديمة مفقودة عند S2 ⇒ S0', async () => {
+  test('التعافي الذاتي: التراجع يتطلب وجود المفاتيح القديمة', async () => {
     const { store } = await stageAndVerify();
     const row = (await store.get(SPACE))!;
     await store.put({ ...row, canary: null });
@@ -663,7 +662,8 @@ describe('envelopeMigration — آلة الحالة وقفل النسخ والت
     const names = spaceCryptoKeyNames(SPACE);
     await SecureStore.deleteItemAsync(names.enc);
     await SecureStore.deleteItemAsync(names.mac);
-    expect(await selfHealOnBoot(store2, SPACE)).toBe('S0_LEGACY');
+    await expect(selfHealOnBoot(store2, SPACE)).rejects.toThrow('legacy-keys-unavailable');
+    expect((await store2.get(SPACE))?.state).toBe('S2_VERIFIED');
   });
 
   test('التعافي الذاتي: S1 سليمة (انقطاع العملية قبل التحقق) ⇒ تبقى S1 قابلة للاستئناف', async () => {
@@ -940,6 +940,14 @@ describe('migration_0041_key_envelope', () => {
     expect(back?.envelope?.kid).toBe('space-key-v1');
     expect(back?.saltPin).toBe(row.saltPin);
     expect((await store.list()).length).toBe(1);
+    const { recoverPinRotation } = await import('../../security/migration/envelopeMigration');
+    const candidate = { ...row, saltPin: randomHex(16) };
+    const rotation = { phase: 'S2_VERIFIED' as const, from: randomHex(16), to: randomHex(16), candidate };
+    await store.put({ ...row, rotation });
+    const reopened = createSqliteEnvelopeStateStore(handle as never);
+    expect((await reopened.get(row.spaceId))?.rotation).toEqual(rotation);
+    await recoverPinRotation(reopened, async () => rotation.to);
+    expect(await reopened.get(row.spaceId)).toEqual(candidate);
     await store.delete('space-x');
     expect(await store.get('space-x')).toBeNull();
   });

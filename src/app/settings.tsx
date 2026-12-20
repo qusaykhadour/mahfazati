@@ -1,6 +1,7 @@
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { localizeLegacyName } from '../lib/default-names';
-import { notifyPinChanged } from '../lib/lock-signal';
+import { notifyPinChanged, subscribeAppLocked } from '../lib/lock-signal';
+import { useCloseOnAppStateLoss } from '../lib/app-state-close';
 import { AppIcon, resolveAppIconName } from '../components/AppIcon';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from 'react-native';
@@ -52,7 +53,8 @@ import { PINSetupModal } from '../components/PINSetupModal';
 import { ReportPreviewModal } from '../components/ReportPreviewModal';
 import { reportPreviewTitle } from '../lib/report-preview';
 import { fetchRatesSafe, type FetchedRates } from '../lib/rates';
-import { getProfileScope, parseImportedDB } from '../lib/storage';
+import { getProfileScope, parseExternalLedger } from '../lib/storage';
+import { MAX_BACKUP_BYTES, validBackupSize } from '../lib/backup-bounds';
 import { requestConfirm } from '../lib/confirm-queue';
 import { preservePrivacySettings } from '../lib/privacy-settings';
 import {
@@ -891,7 +893,12 @@ export default function SettingsScreen() {
   const [backupPin, setBackupPin] = useState('');
   const [pinError, setPinError] = useState('');
   const [backupBusy, setBackupBusy] = useState(false);
-  const [lastBackup, setLastBackup] = useState<{ text: string; name: string } | null>(null);
+  const backupEpoch = React.useRef(0);
+  const backupScope = getProfileScope();
+  const captureSession = () => {
+    const epoch = backupEpoch.current;
+    return () => epoch === backupEpoch.current && backupScope === getProfileScope();
+  };
   /**
    * «استخدام رمز التطبيق»: عند وجود رمز تطبيق مضبوط يكون الافتراضي هو رمزه،
    * مع بقاء خيار كلمة مرور النسخة المستقلة متاحاً دائماً.
@@ -900,7 +907,13 @@ export default function SettingsScreen() {
 
   const startBackup = async (intent: 'save' | 'share') => {
     // عند وجود رمز تطبيق مضبوط يكون الافتراضي هو رمزه، مع بقاء خيار كلمة المرور المستقلة متاحاً
-    const hasAppPin = await hasPinSet().catch(() => pinSet === true);
+    const current = captureSession();
+    const hasAppPin = await hasPinSet().catch(() => null);
+    if (!current()) return;
+    if (hasAppPin === null) {
+      setBackupMsg(t('backup2.failed'));
+      return;
+    }
     setPinPanel(intent);
     setBackupPin('');
     setPinError('');
@@ -937,7 +950,9 @@ export default function SettingsScreen() {
     setBackupBusy(true);
     setPinError('');
     setBackupMsg('');
+    const current = captureSession();
     try {
+      if (await hasPinSet() !== useAppLockPin || !current()) throw Error('backup-session-changed');
       if (useAppLockPin) {
         const result = await verifyExportPin(secret);
         if (!result.ok) {
@@ -947,7 +962,9 @@ export default function SettingsScreen() {
           return;
         }
       }
+      if (!current()) return;
       const bundle = await exportUserBundle();
+      if (!current()) return;
       if (!bundle) {
         setBackupMsg(t('backup2.failed'));
         return;
@@ -962,8 +979,8 @@ export default function SettingsScreen() {
         new Date(),
         { kind: useAppLockPin ? 'app-pin' : 'strong' }
       );
+      if (!current() || await hasPinSet() !== useAppLockPin || !current()) return;
       const name = buildMfzFileName(bundle.user.name);
-      setLastBackup({ text, name });
 
       if (pinPanel === 'share') {
         const ok = await shareTextFile(text, name, 'application/json');
@@ -989,15 +1006,6 @@ export default function SettingsScreen() {
     }
   };
 
-  /** يفتح نافذة المشاركة للنص المشفّر نفسه — لا نُنشئ نسخة جديدة */
-  const shareLastOrStart = async () => {
-    if (lastBackup) {
-      const ok = await shareTextFile(lastBackup.text, lastBackup.name, 'application/json');
-      setBackupMsg(ok ? t('backup.shared') : t('backup.exportFailed'));
-      return;
-    }
-    await startBackup('share');
-  };
 
   // الاسترجاع: النسخة المختارة + رمزها — كل النموذج يعيش داخل نافذة منبثقة
   const [pendingRestore, setPendingRestore] = useState<FolderEntry | null>(null);
@@ -1009,6 +1017,22 @@ export default function SettingsScreen() {
   const [restoreMsg, setRestoreMsg] = useState('');
   const [restoreModalOpen, setRestoreModalOpen] = useState(false);
   const restoreActive = restoreBusy || applyRestoreBusy || internalRestoreBusy || externalPickBusy;
+  const expireSession = React.useCallback(() => { backupEpoch.current++; }, []);
+  const invalidateBackup = React.useCallback(() => {
+    expireSession();
+    setBackupPin('');
+    setPinPanel('none');
+    setRestorePin('');
+  }, [expireSession]);
+  useCloseOnAppStateLoss(invalidateBackup);
+  useEffect(() => {
+    invalidateBackup();
+    const unsubscribe = subscribeAppLocked(invalidateBackup);
+    return () => {
+      expireSession();
+      unsubscribe();
+    };
+  }, [backupScope, invalidateBackup, expireSession]);
 
   /**
    * نافذة الاسترجاع الوحيدة: تُفتح فارغة من زر «استرجاع نسخة»، أو مباشرة على
@@ -1043,10 +1067,12 @@ export default function SettingsScreen() {
   const runRestore = async () => {
     if (restoreActive || !pendingRestore) return;
     const entry = pendingRestore;
+    const current = captureSession();
     setRestoreBusy(true);
     setRestoreMsg('');
     try {
       const text = await readAnyText(entry.uri);
+      if (!current()) return;
       if (!text) {
         setRestoreMsg(t('folder.restoreFailed'));
         return;
@@ -1080,6 +1106,7 @@ export default function SettingsScreen() {
         );
         return;
       }
+      if (!current()) return;
       const bundle = parseUserBundle(decrypted.dbJson);
       if (!bundle) {
         setRestoreMsg(t('folder.restoreFailed'));
@@ -1095,7 +1122,7 @@ export default function SettingsScreen() {
         danger: true,
         icon: '♻️',
       });
-      if (!ok) return;
+      if (!ok || !current()) return;
       await applyRestore(bundle, name);
     } catch (error) {
       setRestoreMsg(error instanceof BundleValidationError
@@ -1112,7 +1139,6 @@ export default function SettingsScreen() {
     setRestoreMsg('');
     setExternalPickBusy(true);
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const picker = require('expo-document-picker') as typeof import('expo-document-picker');
       const picked = await picker.getDocumentAsync({
         type: ['application/json', 'text/plain', 'application/octet-stream'],
@@ -1120,6 +1146,10 @@ export default function SettingsScreen() {
       });
       if (picked.canceled || !picked.assets?.[0]?.uri) return;
       const asset = picked.assets[0];
+      if (asset.size !== undefined && !validBackupSize(asset.size)) {
+        setRestoreMsg(t('folder.restoreFailed'));
+        return;
+      }
       setPendingRestore({ uri: asset.uri, name: asset.name ?? 'backup.mfz' });
     } catch {
       setRestoreMsg(t('folder.restoreFailed'));
@@ -1137,7 +1167,6 @@ export default function SettingsScreen() {
     setBackupMsg('');
     setInternalRestoreBusy(true);
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const picker = require('expo-document-picker') as typeof import('expo-document-picker');
       const picked = await picker.getDocumentAsync({
         type: ['application/json', 'text/plain', 'application/octet-stream'],
@@ -1145,12 +1174,10 @@ export default function SettingsScreen() {
       });
       if (picked.canceled || !picked.assets?.[0]?.uri) return;
 
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const fileSystem = require('expo-file-system') as typeof import('expo-file-system');
-      const text = await new fileSystem.File(picked.assets[0].uri).text();
-
-      // التحقق قبل أي كتابة — يرمي خطأً عند ملف غير صالح
-      const parsed = parseImportedDB(text);
+      const file = new fileSystem.File(picked.assets[0].uri);
+      if (!validBackupSize(file.size, MAX_BACKUP_BYTES)) throw Error('backup-size');
+      const parsed = parseExternalLedger(await file.text());
       const snapshotSaved = await saveRestoreSnapshot(db);
       if (!snapshotSaved) {
         setBackupMsg(t('backup.snapshotFailed'));
@@ -1164,9 +1191,8 @@ export default function SettingsScreen() {
       loadBackups().then(setBackups);
       setPreRestore(await loadRestoreSnapshot());
       setBackupMsg(t('backup.imported'));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : t('backup.invalidFile');
-      setBackupMsg(t('backup.importFailed', { msg: message }));
+    } catch {
+      setBackupMsg(t('backup.importFailed', { msg: t('backup.invalidFile') }));
     } finally {
       setInternalRestoreBusy(false);
     }
@@ -2391,7 +2417,7 @@ export default function SettingsScreen() {
               icon="share2"
               variant="soft"
               disabled={backupBusy || restoreActive}
-              onPress={() => void shareLastOrStart()}
+              onPress={() => void startBackup('share')}
             />
 
             {pinPanel !== 'none' ? (

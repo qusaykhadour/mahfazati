@@ -456,6 +456,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     }
     if (scope === scopeRef.current) return;
     scopeRef.current = scope;
+    authGeneration.current++;
     if (!enabled || (ownerId && ownerId === getSessionUserId() && isUserSessionUnlocked(ownerId))) return;
     trace('SPACE_LOCK');
     clearUserSession();
@@ -781,7 +782,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       const ok = await biometricFirst(tRef.current('lock.deviceFirst'),
         () => generation===authGeneration.current && mountedRef.current && appActiveRef.current && bioReadyRef.current,
         bioLevelRef.current, bioPreferenceRef.current, bioSupportedTypesRef.current);
-      if (!ok) setDeviceGatePending(false);
+      if (generation !== authGeneration.current || !appActiveRef.current) return;
       if (!mountedRef.current) return;
       if (ok) {
         backgroundedAtRef.current = null;
@@ -813,6 +814,16 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     trace('PIN_SUBMIT');
     try {
       const generation = authGeneration.current;
+      const scope = getProfileScope();
+      const attempts = await getPinAttemptState();
+      if (!mountedRef.current || generation !== authGeneration.current || scope !== getProfileScope() || !appActiveRef.current) return;
+      if (attempts.lockedUntil > Date.now()) {
+        setAttempts(attempts);
+        setNowTick(Date.now());
+        setPin('');
+        setPinMsg({ kind: 'locked', n: Math.ceil((attempts.lockedUntil - Date.now()) / 1000) });
+        return;
+      }
       const ok = await verifyPin(pin);
       // خصوصية: يُمسح الرمز من حالة React **فوراً** في نفس دورة التحقق، وقبل أي
       // `await` تالٍ (تصفير العدّاد ثم الفتح): لا يبقى أي رقم مُدخل في `useState`
@@ -820,7 +831,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       setPin('');
       if (!mountedRef.current) return;
       if (ok) {
-        const scope = getProfileScope();
+        if (generation !== authGeneration.current || scope !== getProfileScope() || !appActiveRef.current) return;
         const migration = await import('../security/migration/envelopeMigration');
         if (scope && await migration.committedEnvelope(scope)) {
           await migration.unlockEnvelopeSession(migration.getDefaultEnvelopeStateStore(),scope,pin);
@@ -830,7 +841,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         if (!mountedRef.current) return;
         setAttempts(PIN_ATTEMPTS_FALLBACK);
         setPinMsg(null);
-        if (generation === authGeneration.current && appActiveRef.current) handleUnlocked('pin');
+        if (generation === authGeneration.current && scope === getProfileScope() && appActiveRef.current) handleUnlocked('pin');
         return;
       }
       // رمز خاطئ: نسجّل الفشل ثم نعرض المحاولات المتبقية أو القفل المؤقت
@@ -1011,6 +1022,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     const sub = AppState.addEventListener('change', (state) => {
       appActiveRef.current = state === 'active';
       if (state === 'background') {
+        notifyAppLocked();
         clearUserSession();
         void clearPersistedUnlock();
         authGeneration.current++;
@@ -1248,7 +1260,6 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       void resumePendingShortcutRoute();
     });
     // الاعتماد على `appCovered` وحده مقصود: تغيّر المسار ليس حدث فتح
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appCovered]);
 
   /* ---------- حالة لوحة الرمز ---------- */

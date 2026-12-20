@@ -79,6 +79,13 @@ export interface EnvelopeStateRow {
   /** هل عرضت دعوة ترقية PIN هذه المساحة بعد؟ (لا تكرار إزعاج) */
   pinUpgradeOffered: boolean;
   updatedAtMs: number;
+  // Both slots live in one SQLite row. No PIN, verifier hash or plaintext keys.
+  rotation?: {
+    phase: 'S1_STAGED' | 'S2_VERIFIED';
+    from: string;
+    to: string;
+    candidate: EnvelopeStateRow;
+  };
 }
 
 /** مخزن حالة الترقية — قابل للحقن (ذاكر في الاختبارات، SQLite في الإنتاج) */
@@ -151,8 +158,9 @@ function rowToRaw(row: EnvelopeStateRow): EnvelopeRowRaw {
   return {
     space_id: row.spaceId,
     state: row.state,
+    canary_json: row.rotation ? JSON.stringify({ active: row.canary, rotation: row.rotation })
+      : row.canary ? JSON.stringify(row.canary) : null,
     env_json: row.envelope ? JSON.stringify(row.envelope) : null,
-    canary_json: row.canary ? JSON.stringify(row.canary) : null,
     salt_pin: row.saltPin,
     rounds: row.rounds,
     pin_upgrade_offered: row.pinUpgradeOffered ? 1 : 0,
@@ -169,8 +177,13 @@ function rawToRow(raw: EnvelopeRowRaw): EnvelopeStateRow | null {
     envelope = null; // تالف بنيوياً — يُعامل كغياب (التعافي الذاتي يتكفل به)
   }
   let canary: SealedCanary | null = null;
+  let rotation: EnvelopeStateRow['rotation'];
   try {
-    canary = raw.canary_json ? (JSON.parse(raw.canary_json) as SealedCanary) : null;
+    const value = raw.canary_json ? JSON.parse(raw.canary_json) : null;
+    if (value && 'rotation' in value) {
+      rotation = value.rotation;
+      canary = value.active;
+    } else canary = value;
   } catch {
     canary = null;
   }
@@ -179,6 +192,7 @@ function rawToRow(raw: EnvelopeRowRaw): EnvelopeStateRow | null {
     state: raw.state as EnvelopeMigrationState,
     envelope,
     canary,
+    ...(rotation ? { rotation } : {}),
     saltPin: String(raw.salt_pin ?? ''),
     rounds: Number(raw.rounds ?? 0),
     pinUpgradeOffered: Number(raw.pin_upgrade_offered ?? 0) === 1,
@@ -224,7 +238,11 @@ export function createSqliteEnvelopeStateStore(handle: SqliteHandle): EnvelopeSt
       const raws = await handle.getAllAsync<EnvelopeRowRaw>(
         `SELECT ${columns} FROM key_envelope_state`
       );
-      return raws.map(rawToRow).filter((row): row is EnvelopeStateRow => row !== null);
+      return raws.map(raw => {
+        const row = rawToRow(raw);
+        if (!row) throw Error('unknown-envelope-state');
+        return row;
+      });
     },
   };
 }
@@ -352,6 +370,7 @@ export async function verifyMigration(
   if (!row || !row.envelope) throw new EnvelopeError('envelope-malformed', 'no-row');
   if (row.state === 'S0_LEGACY') throw new EnvelopeError('envelope-malformed', 'not-staged');
 
+  await loadOrCreateDeviceKey(false);
   const material = await deriveEnvelopeKeyMaterial(spaceId, pin, row.saltPin, row.rounds);
 
   // ١) فك المغلّف (يرمي عند MAC فاشل — رمز خاطئ أو عبث، بلا تمييز)
@@ -432,18 +451,16 @@ export async function selfHealOnBoot(
   if (!row) return 'S0_LEGACY';
   if (row.state === 'S0_LEGACY') return 'S0_LEGACY';
 
-  if (!isRowStructurallyValid(row)) {
-    if (row.state === 'S3_COMMITTED') throw new EnvelopeError('envelope-malformed', 'committed-row');
-    return rollbackToLegacy(store, row);
+  if (row.rotation) throw Error('pin-recovery-required');
+  if (row.state === 'S3_COMMITTED') {
+    if (!isRowStructurallyValid(row)) throw new EnvelopeError('envelope-malformed', 'committed-row');
+    return row.state;
   }
-
-  if (row.state === 'S1_STAGED' || row.state === 'S2_VERIFIED') {
-    // في S1/S2 يجب أن تبقى المفاتيح القديمة موجودة — غيابها تناقض
-    const records = await readSpaceKeyRecords(spaceId);
-    if (!records.enc || !records.mac) return rollbackToLegacy(store, row);
-    await loadSpaceCryptoKeys(spaceId);
-    return row.state; // سليمة بنيوياً وقابلة للاستئناف (التحقق الكامل يحتاج PIN)
-  }
+  // An incomplete legacy upgrade must never destroy the only surviving envelope.
+  const records = await readSpaceKeyRecords(spaceId);
+  if (!records.enc || !records.mac) throw Error('legacy-keys-unavailable');
+  await loadSpaceCryptoKeys(spaceId);
+  if (!isRowStructurallyValid(row)) return rollbackToLegacy(store, row);
 
   // S3_COMMITTED: المغلّف هو المصدر — فحص بنيوي فقط (أعلاه)
   return row.state;
@@ -492,7 +509,10 @@ export async function changePinMigration(
     throw new EnvelopeError('pin-empty', validation.reason ?? 'invalid');
   }
   const row = await store.get(spaceId);
-  if (!row || !row.envelope) throw new EnvelopeError('envelope-malformed', 'no-row');
+  if (!row?.envelope || row.spaceId !== spaceId || !isRowStructurallyValid(row) || row.rotation) {
+    throw new EnvelopeError('envelope-malformed', 'invalid-rotation-source');
+  }
+  await loadOrCreateDeviceKey(false);
 
   // ١) إثبات الحيازة: الفتح بالرمز القديم
   const oldMaterial = await deriveEnvelopeKeyMaterial(
@@ -502,6 +522,7 @@ export async function changePinMigration(
     row.rounds
   );
   const opened = await openEnvelopeKeys(row.envelope, spaceId, oldMaterial);
+  await openCanary(oldMaterial, spaceId, row.canary);
 
   // ٢) تغليف جديد بملح ودورات جديدة
   const saltPin = toHexLocal(await Crypto.getRandomBytesAsync(16));
@@ -539,7 +560,7 @@ export async function changePinMigration(
     pinUpgradeOffered: true,
     updatedAtMs: now(),
   };
-  await store.put(updated);
+  await putChecked(store, updated);
   clearUnlockedKeyCache(spaceId); // أي كاش قديم بمفاتيح الرمز القديم يُمسح
   return updated;
 }
@@ -558,6 +579,7 @@ export async function removePinMigration(
   if (!row || !row.envelope) throw new EnvelopeError('envelope-malformed', 'no-row');
 
   // إثبات الحيازة بالرمز الحالي قبل أي إزالة
+  await loadOrCreateDeviceKey(false);
   const material = await deriveEnvelopeKeyMaterial(spaceId, pin, row.saltPin, row.rounds);
   const opened = await openEnvelopeKeys(row.envelope, spaceId, material);
   await openCanary(material, spaceId, row.canary);
@@ -596,9 +618,10 @@ export async function unlockEnvelopeSession(
 ): Promise<{ keyId: string; enc: Uint8Array; mac: Uint8Array }> {
   const row = await store.get(spaceId);
   if (!row || !row.envelope) throw new EnvelopeError('envelope-malformed', 'no-row');
-  await loadOrCreateDeviceKey();
+  await loadOrCreateDeviceKey(false);
   const material = await deriveEnvelopeKeyMaterial(spaceId, pin, row.saltPin, row.rounds, opts);
   const opened = await openEnvelopeKeys(row.envelope, spaceId, material);
+  await openCanary(material, spaceId, row.canary);
   const enc = fromHexLocal(opened.encHex);
   const mac = fromHexLocal(opened.macHex);
   cacheUnlockedKeys(spaceId, { keyId: row.envelope.kid, enc, mac });
@@ -609,4 +632,54 @@ function fromHexLocal(hex: string): Uint8Array {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
   return out;
+}
+
+async function putChecked(store: EnvelopeStateStore, row: EnvelopeStateRow) {
+  const expected = JSON.stringify(rowToRaw(row));
+  await store.put(row);
+  const saved = await store.get(row.spaceId);
+  if (!saved || JSON.stringify(rowToRaw(saved)) !== expected) throw Error('envelope-write-unverified');
+}
+
+// The verifier is device-wide. Prepare every protected space before switching it.
+export async function stagePinRotation(
+  store: EnvelopeStateStore, oldPin: string, newPin: string, from: string, to: string
+) {
+  if (!hex32(from) || !hex32(to) || from === to) throw Error('pin-revision-invalid');
+  for (const active of await store.list()) {
+    if (active.state === 'S0_LEGACY') continue;
+    const scratch = createMemoryEnvelopeStateStore();
+    await scratch.put(active);
+    const candidate = await changePinMigration(scratch, active.spaceId, oldPin, newPin);
+    const staged = { ...active, rotation: { phase: 'S1_STAGED' as const, from, to, candidate } };
+    await putChecked(store, staged);
+    await putChecked(store, { ...active, rotation: { ...staged.rotation, phase: 'S2_VERIFIED' } });
+  }
+}
+
+// Idempotent across interruptions during staging, verifier replacement and promotion.
+// Only the durable verifier revision decides which slot is authoritative.
+export async function recoverPinRotation(
+  store: EnvelopeStateStore, revision: () => Promise<string | null>
+) {
+  const pending = (await store.list()).filter(row => row.rotation);
+  if (!pending.length) return;
+  const current = await revision();
+  for (const row of pending) {
+    const { rotation, ...active } = row;
+    if (!rotation || !hex32(current) || !hex32(rotation.from) || !hex32(rotation.to) ||
+        rotation.from === rotation.to) throw Error('pin-revision-unavailable');
+    const candidate = rotation.candidate;
+    if (current === rotation.from && isRowStructurallyValid(active)) {
+      await putChecked(store, active);
+    } else if (current === rotation.to && rotation.phase === 'S2_VERIFIED' &&
+        candidate && !candidate.rotation && candidate.spaceId === active.spaceId &&
+        candidate.state === active.state && candidate.envelope?.kid === active.envelope?.kid &&
+        isRowStructurallyValid(candidate)) {
+      await putChecked(store, candidate);
+    } else {
+      throw Error('pin-rotation-inconsistent');
+    }
+    clearUnlockedKeyCache(active.spaceId);
+  }
 }

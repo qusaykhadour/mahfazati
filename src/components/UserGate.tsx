@@ -137,7 +137,7 @@ export function UserGate({ onPicked }: { onPicked: (userId: string) => void | Pr
     let alive = true;
     void (async () => {
       // الرمز مفتاح واحد للجهاز كله (SecureStore) — وُجوده يعني «محمي بـ PIN»
-      const pinProtected = await hasPinSet().catch(() => false);
+      const pinProtected = await hasPinSet().catch(() => true);
       if (!alive || autoCancelledRef.current) return;
       const plan = autoEntryPlan({
         userCount: state.rows.length,

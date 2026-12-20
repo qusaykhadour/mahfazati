@@ -315,7 +315,7 @@ describe('B) حقن الأعطال — كل خطوة تعيد ok:false بلا ن
     seedVaultKey();
     const { writer, transport } = makeWriter({
       payloadProvider: async () => {
-        throw new Error('payload-broken');
+        throw new Error('payload-broken PIN=123456 content://private');
       },
     });
 
@@ -323,7 +323,7 @@ describe('B) حقن الأعطال — كل خطوة تعيد ok:false بلا ن
 
     expect(res.ok).toBe(false);
     expect(res.error).toContain('serialize-failed');
-    expect(res.error).toContain('payload-broken');
+    expect(res.error).toBe('serialize-failed:operation-failed');
     expect(transport.files.size).toBe(0);
     expect(transport.hasTmp()).toBe(false);
   });
@@ -348,7 +348,7 @@ describe('B) حقن الأعطال — كل خطوة تعيد ok:false بلا ن
 
     expect(res.ok).toBe(false);
     expect(res.error).toContain('write-failed');
-    expect(res.error).toContain('disk-full');
+    expect(res.error).not.toContain('disk-full');
     expect(transport.hasTmp()).toBe(false);
     // النسخ السابقة (إن وجدت) لم تلمس
     expect(transport.finalNames()).toHaveLength(0);
@@ -392,7 +392,7 @@ describe('B) حقن الأعطال — كل خطوة تعيد ok:false بلا ن
 
     expect(res.ok).toBe(false);
     expect(res.error).toContain('rename-failed');
-    expect(res.error).toContain('rename-denied');
+    expect(res.error).not.toContain('rename-denied');
     expect(transport.hasTmp()).toBe(false);
     expect(transport.files.get(previous)).toBe('{"format":"mfz1","old":true}');
   });
@@ -437,7 +437,7 @@ describe('B) حقن الأعطال — كل خطوة تعيد ok:false بلا ن
 
     expect(res.ok).toBe(false);
     expect(res.error).toContain('prune-failed');
-    expect(res.error).toContain('remove-denied');
+    expect(res.error).not.toContain('remove-denied');
     // الخطوة ٦ نجحت قبل التقليم: الحالة مسجّلة والملف الجديد موجود
     // (res.path غير معرَّف عند ok:false — المسار الصحيح في السجل)
     const rec = await stateStore.getLastVerifiedExport(SPACE);

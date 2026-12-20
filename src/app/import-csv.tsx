@@ -67,7 +67,6 @@ export default function ImportCsvScreen() {
     setError('');
     setBusy(true);
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const picker = require('expo-document-picker') as typeof import('expo-document-picker');
       const picked = await picker.getDocumentAsync({
         type: ['text/csv', 'text/comma-separated-values', 'text/plain', 'application/csv'],
@@ -75,7 +74,6 @@ export default function ImportCsvScreen() {
       });
       if (picked.canceled || !picked.assets?.[0]?.uri) return;
       const asset = picked.assets[0];
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const fileSystem = require('expo-file-system') as typeof import('expo-file-system');
       const file = new fileSystem.File(asset.uri);
       const text = await file.text();

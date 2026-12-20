@@ -1,6 +1,8 @@
 import { KeyboardActions } from './KeyboardScrollView';
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { subscribeAppLocked, subscribePinChanged } from '../lib/lock-signal';
+import { getProfileScope } from '../lib/storage';
 import { AppIcon } from './AppIcon';
 import { Modal } from './AppModal';
 import { Text } from './AppText';
@@ -35,6 +37,7 @@ interface PendingRequest {
 
 /** الطلب الوحيد المعلّق — لا نكدّس نوافذ تحقّق فوق بعضها */
 let pending: PendingRequest | null = null;
+let timeout: ReturnType<typeof setTimeout> | undefined;
 /** من يعرف كيف يرسم النافذة الآن */
 const subscribers = new Set<(req: PendingRequest | null) => void>();
 /** سقف زمني: نافذة لم تُحسم لا تُعلّق زر التصدير إلى الأبد */
@@ -52,6 +55,8 @@ function publish(): void {
 
 function settle(ok: boolean): void {
   const current = pending;
+  if (timeout !== undefined) clearTimeout(timeout);
+  timeout = undefined;
   pending = null;
   publish();
   current?.resolve(ok);
@@ -66,10 +71,10 @@ export function requestExportProof(kind: ExportProofKind): Promise<boolean> {
   if (pending || subscribers.size === 0) return Promise.resolve(false);
   return new Promise<boolean>((resolve) => {
     pending = { kind, resolve };
-    publish();
-    setTimeout(() => {
-      if (pending && pending.resolve === resolve) settle(false);
+    timeout = setTimeout(() => {
+      if (pending?.resolve === resolve) settle(false);
     }, PROOF_TIMEOUT_MS);
+    publish();
   });
 }
 
@@ -88,6 +93,7 @@ export function ExportProofHost(): React.ReactElement | null {
   const layout = useAppLayout();
   const { t } = useI18n();
   const { db, ownerId } = useStore();
+  const scope = getProfileScope();
   const allowBio = db.settings.lockEnabled === true && db.settings.biometricEnabled === true;
   const preference = normalizeBiometricPreference(db.settings.biometricPreference);
   const [req, setReq] = useState<PendingRequest | null>(pending);
@@ -108,8 +114,18 @@ export function ExportProofHost(): React.ReactElement | null {
       setReq(next);
     };
     subscribers.add(notify);
+    const cancel = () => { if (pending) settle(false); };
+    const locked = subscribeAppLocked(cancel);
+    const pinChanged = subscribePinChanged(cancel);
+    const background = AppState.addEventListener('change', state => {
+      if (state === 'background') cancel();
+    });
     return () => {
       subscribers.delete(notify);
+      locked();
+      pinChanged();
+      background.remove();
+      if (!subscribers.size && pending) settle(false);
     };
   }, []);
 
@@ -122,7 +138,7 @@ export function ExportProofHost(): React.ReactElement | null {
         t('export.guardBioPrompt'), () => pending === req, bio.level, preference, bio.supportedTypes
       );
       if (pending !== req) return;
-      if (ok) settle(true);
+      if (ok && scope === getProfileScope()) settle(true);
       else setMessage(t('export.guardDenied'));
     } catch {
       if (pending === req) setMessage(t('export.guardDenied'));
@@ -132,9 +148,9 @@ export function ExportProofHost(): React.ReactElement | null {
     }
   };
 
-  useEffect(() => () => {
+  React.useLayoutEffect(() => () => {
     if (req && pending === req) settle(false);
-  }, [req, ownerId, allowBio, preference]);
+  }, [req, ownerId, scope, allowBio, preference]);
 
   // عند فتح النافذة: هل يوجد رمز؟ هل البصمة متاحة؟ وهل الحساب مقفل الآن؟
   useEffect(() => {
@@ -180,7 +196,7 @@ export function ExportProofHost(): React.ReactElement | null {
       const attempt = await verifyExportPin(pin);
       if (pending !== req) return;
       setPin('');
-      if (attempt.ok) {
+      if (attempt.ok && scope === getProfileScope()) {
         settle(true);
         return;
       }

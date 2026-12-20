@@ -30,6 +30,7 @@ import { getProfileScope, subscribeBackupWarning, hasBackupWarning } from '../li
 import { bindWallet } from '../lib/wallet-runtime';
 import { openMahfazatiDb } from '../db/connection';
 import { bootstrapCore, prepareFeatureRuntime } from '../core/init';
+import { ensurePinReady, registerPinBootstrap } from '../lib/pin-access';
 import { useEffect, useMemo } from 'react';
 
 /**
@@ -50,6 +51,10 @@ function FontReady({ children }: { children: React.ReactNode }) {
 
 // Register the UI independently from native SQLite availability.
 prepareFeatureRuntime();
+registerPinBootstrap(async () => {
+  const handle = await openMahfazatiDb();
+  await bootstrapCore(handle);
+});
 
 function RootStack() {
   const { t } = useI18n();
@@ -80,25 +85,15 @@ function RootStack() {
     document.head.appendChild(style);
     return () => style.remove();
     }
-  }, [theme.name]);
+  }, [theme.border]);
   // ── تهيئة النواة (WS-G): فتح اتصال SQLite مرة واحدة واستدعاء bootstrapCore ──
   // يسجّل دورة حياة الأمان + إبطال الحقبة + هجرات 0040..0045 + أقسام الإعدادات
   // الحقيقية وحزم الترجمة — قبل أن تعتمد الواجهة على السجل (شاشة الإعدادات).
   // bootstrapCore idempotent (حارس isBootstrapped) وopenMahfazatiDb يعيد نفس
   // المقبض لكل عملية؛ والفشل يُسجَّل ولا يُسقط التطبيق (طبقة البيانات الحالية
   // تبقى AsyncStorage المشفّر كما هي — لا تغيّر في التخزين).
-  const coreBootstrappedRef = React.useRef(false);
   useEffect(() => {
-    if (coreBootstrappedRef.current) return;
-    coreBootstrappedRef.current = true;
-    void (async () => {
-      try {
-        const handle = await openMahfazatiDb();
-        await bootstrapCore(handle);
-      } catch (e) {
-        console.warn('core bootstrap:', e);
-      }
-    })();
+    void ensurePinReady().catch(() => console.warn('core bootstrap failed'));
   }, []);
   // ستارة الخصوصية: مستمع AppState ذاتي (بلا مؤقت) يغطي الشاشة عند inactive/background.
   // لا علاقة لها بقرار القفل — طبقة بصرية فقط، ومستمع البوابة يبقى وحده من يقفل.
@@ -109,7 +104,7 @@ function RootStack() {
   useEffect(() => {
     if (!ready) return;
     // ترحيل التشفير عند الإقلاع (SPEC §4): آمن للتكرار، لا يحذف v1 قبل نجاح إعادة التشفير
-    migrateCryptoV1ToV2().catch((e) => console.warn('crypto migration:', e));
+    migrateCryptoV1ToV2().catch(() => console.warn('crypto migration failed'));
   }, [ready]);
   // ── اختصارات المشغّل (v3.6.0): التقاط Deep Link فقط، و**لا تنقّل من هنا** ──
   // سبب الفصل: `LockGate` وحده يعرف متى يكون الجهاز مفتوحاً فعلاً. هنا نُخزّن الوجهة
@@ -155,7 +150,7 @@ function RootStack() {
   // مزامنة التنبيهات المحلية المجدولة (ديون مستحقة + معاملات متكررة) بعد أي تغيير يمسّها.
   // الحماية من التكرار: بصمة الحالة (notificationSignature) — نفس البصمة لا تُعيد الجدولة.
   // إن تغيّرت البصمة قبل انتهاء المهلة نستبدل المؤقت، فلا تعمل إلا أحدث حالة.
-  const notifySignature = useMemo(() => notificationSignature(db), [db.debts, db.recurring]);
+  const notifySignature = useMemo(() => notificationSignature(db), [db]);
   const pendingSync = React.useRef<{ signature: string; timer: ReturnType<typeof setTimeout> } | null>(null);
 
   useEffect(() => {
