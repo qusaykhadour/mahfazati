@@ -1,3 +1,4 @@
+import { jadePill, jadeHeader } from '../theme/design-tokens';
 import { searchIndex } from '../lib/wallet-runtime';
 import { flags as coreFlags } from '../core/flags';
 import { TransactionDetails, useTransactionSelection } from '../components/TransactionDetails';
@@ -19,7 +20,6 @@ import {
   Header,
   MoneyText,
   Segmented,
-  radius,
   useAppLayout,
   useTheme,
 } from '../components/ui';
@@ -33,7 +33,7 @@ import {
 } from '../components/ResponsiveNavigation';
 import { TabBar } from '../components/TabBar';
 import { CURRENCY_ORDER, moneyText } from '../lib/money';
-import { accountById, categoryById } from '../lib/selectors';
+import { accountById, categoryById, periodTotals } from '../lib/selectors';
 import { MAX_MULTI_TX, multiTxHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
 import { ReportPreviewModal } from '../components/ReportPreviewModal';
@@ -100,44 +100,7 @@ function ActionPill({
   onPress: () => void;
   tone?: 'soft' | 'danger';
 }) {
-  const theme = useTheme();
-  const { textStyle } = useAppLayout();
-  const danger = tone === 'danger';
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => ({
-        // 🎯 v3.9.2: هدف لمس 48dp (كان 40) — قرص الإجراء الصغير
-        minHeight: 48,
-        minWidth: 48,
-        justifyContent: 'center',
-        paddingVertical: 9,
-        paddingHorizontal: 12,
-        borderRadius: radius.pill,
-        borderWidth: 1,
-        borderColor: theme.cardBorder ?? theme.border,
-        backgroundColor: danger ? theme.expenseSoft : theme.cardAlt,
-        opacity: pressed ? 0.7 : 1,
-      })}
-    >
-      <Text
-        style={[
-          textStyle,
-          {
-            color: danger ? theme.expense : theme.primary,
-            fontSize: 12,
-            fontWeight: '800',
-            textAlign: 'center',
-          },
-        ]}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
+  return <Btn label={label} variant={tone === 'danger' ? 'danger' : 'soft'} small onPress={onPress} />;
 }
 
 /**
@@ -335,6 +298,8 @@ export default function TransactionsScreen() {
   );
   const results = useMemo(() => filterTxs(db.txs, filter, ctx), [db.txs, filter, ctx]);
   /** نافذة العرض: نتائج التصفية مقصوصة على limit — مصدر واحد للحقيقة للتجميع والعدّ */
+  const summary = useMemo(() => hideAmounts ? null : periodTotals(results, db.settings),
+    [hideAmounts, results, db.settings]);
   const page = useMemo(() => paginateTxs(results, 0, limit), [results, limit]);
   /** 🗓️ مجموعات يومية بعناوين «حركات اليوم / الأمس / التاريخ» — الأحدث أولاً */
   const blocks = useMemo(() => txRenderBlocks(groupTxsByDay(page.items, locale)), [page.items, locale]);
@@ -484,7 +449,7 @@ export default function TransactionsScreen() {
    * جذري). رابط البحث العميق `?focus=search` بقي يعمل كما هو.
    */
   const header = <Header title={t('txList.title')} right={
-    <View style={[rowStyle, { alignItems: 'center' }]}>
+    <View style={[rowStyle, { alignItems: 'center', gap: 10 }]}>
       {results.length > 0 && !selectMode && (
         <Pressable accessibilityRole="button" onPress={() => setSelectMode(true)} style={{ minWidth: 48, minHeight: 48, justifyContent: 'center' }}>
           <Text style={{ color: theme.primary, fontSize: 14, fontWeight: '600' }}>{t('pdf.select')}</Text>
@@ -492,20 +457,21 @@ export default function TransactionsScreen() {
       )}
       <Pressable accessibilityRole="button" accessibilityLabel={t('common.add')}
         onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })}
-        style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-        <AppIcon name="plus" color={theme.text} size={22} />
+        hitSlop={5} style={[jadeHeader, { backgroundColor: theme.addSurface, borderColor: theme.addBorder, borderWidth: 1.5 }]}>
+        <AppIcon name="plus" color={theme.onAddSurface ?? theme.primary} size={22} />
       </Pressable>
     </View>
   } />;
   const controls = (
     <>
-      <View style={[rowStyle, { alignItems: 'flex-end', gap: 8 }]}>
+      <View style={[rowStyle, { alignItems: 'flex-end', gap: 14 }]}>
         <View style={{ flex: 1, minWidth: 0 }}>
       <Field
         label={t('ns.search.title')}
         value={filter.text ?? ''}
         onChangeText={(text) => patch({ text })}
         placeholder={t('txList.searchPh')}
+              inputStyle={{ paddingHorizontal: 14, borderColor: theme.muted }}
         autoCorrect={false}
         autoFocus={focusSearch}
         returnKeyType="search"
@@ -515,14 +481,25 @@ export default function TransactionsScreen() {
         <Pressable onPress={() => setShowFilters(true)} accessibilityRole="button"
           accessibilityLabel={hasActiveFilters ? t('txList.activeFilters', { n: isolateBidi(String(active)) }) : t('txList.filters')}
           accessibilityState={{ expanded: showFilters, selected: hasActiveFilters }}
-          style={{ width: 52, height: 52, borderRadius: 12, borderWidth: 1,
-            borderColor: hasActiveFilters ? theme.primary : theme.border, alignItems: 'center',
-            justifyContent: 'center', backgroundColor: hasActiveFilters ? theme.primarySoft : theme.card }}>
+            hitSlop={5} style={[jadeHeader, { marginBottom: 7 }, hasActiveFilters && jadePill(theme.name, true)]}>
           <AppIcon name="sliders-horizontal" color={theme.primary} size={22} />
         </Pressable>
       </View>
       <Segmented<TxRange> options={TX_RANGES.map(range => ({ value: range, label: t(RANGE_LABEL[range]) }))}
         value={filter.range ?? 'all'} onChange={range => patch({ range })} />
+      <Card style={[rowStyle, { flexWrap: 'wrap', gap: 8, padding: 12 }]}>
+        {(['income', 'expense', 'net'] as const).map(key => {
+          const ink = !summary ? theme.text : key === 'expense' || (key === 'net' && summary.net < 0)
+            ? theme.expense : theme.income;
+          return <View key={key} style={{ flex: 1, minWidth: summary && Math.abs(summary[key]) >= 10000000 ? 150 : 78, gap: 4 }}>
+            <Text style={[textStyle, { fontSize: 13, fontWeight: '600', color: theme.muted }]}>{t('reports.' + key)}</Text>
+            {summary || hideAmounts
+              ? <MoneyText amount={summary?.[key] ?? 0} currency="SYP" hidden={hideAmounts} fitNumber
+                  unitSize={11} color={ink} textStyle={{ fontSize: 15, fontWeight: '700' }} />
+              : <Text style={[textStyle, { color: theme.muted }]}>—</Text>}
+          </View>;
+        })}
+      </Card>
       <KeyboardAwareModal visible={showFilters} presentation="sheet" title={t('txList.filters')}
         onClose={() => setShowFilters(false)}
         footer={<Btn label={t('txList.showResults')} onPress={() => setShowFilters(false)} />}>

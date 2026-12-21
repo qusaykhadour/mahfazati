@@ -1,13 +1,13 @@
-# Mahfazati local v4.3.1 — Architecture Overview
+# Mahfazati v4.5.0 — Architecture Overview
 
-> Local: `v4.3.1` · `versionCode 28` · 2026-12-19 · local checks passed, ready for preview, unpublished. Approved published release: `v4.2.3` / build 25.
+> Release candidate `v4.5.0` · `versionCode 31` · 2026-12-21. Publication requires owner approval.
 
 ## Runtime and navigation
 
 - Expo SDK 58, React Native 0.88.1, TypeScript, Hermes, and Expo Router.
 - Phone navigation exposes five tabs; responsive layouts provide a navigation rail and master-detail presentation on wider screens.
 - Arabic and English direction and text layout derive from the app locale. The app does not force the device's global RTL setting.
-- Theme values are centralized in `src/theme/design-tokens.ts`, and the shipped identity is **Ink & Jade**: ink-teal surfaces (`#103843` hero, `#142130` dark cards) with a jade accent (`#09675E` light, `#80D6C6` dark).
+- `src/theme/design-tokens.ts` defines Modern Ink & Jade (`#F7FAF8` to `#EFF6F2`) and Deep Obsidian & Emerald Glow. Tinted controls and cards share semantic foregrounds tested over their composited backgrounds.
 - Typography ships local font files only (`src/theme/local-fonts.ts` → `assets/fonts/`): Plex 400/500/600/700, Inter for tabular figures, Mono 500 for recovery. No font provider and no network request.
 - Icons are the approved Lucide vectors drawn at 24×24 with a 1.75 stroke in `src/components/AppIcon.tsx`; the legacy emoji map is kept only as a compatibility bridge.
 
@@ -29,11 +29,12 @@
 
 - Space deletion settles the active space and database state atomically, avoiding a transient first-run screen when another space remains.
 - Forms and settings adapt to tablets with keyboard-aware layouts, touch targets, and inline accordion sections.
-- Local `versionCode` is 26; local checks passed; the build is ready for preview and unpublished. This documentation correction does not change the ledger's stored format.
+- The live web preview uses `src/lib/web-ledger.ts` to store AES-GCM ciphertext via AsyncStorage and a non-exportable key in IndexedDB. Test runners bypass the browser adapter. Clearing site data can remove both.
+- `src/lib/update-checker.ts` checks stable releases. An explicit user action opens the official release in an external browser. There is no package installer.
 
 ## Presentation layer
 
 - 22 screens and 52 modal/sheet surfaces share one window stack: `src/lib/modal-layers.ts` gives confirmation and scrim ownership to the top window only, closes the child before its parent, restores focus, traps `Tab` on web and honours reduced motion.
 - Decorative SVG stays out of the accessibility tree on both targets: `accessible={Platform.OS === 'web' ? undefined : false}` plus `aria-hidden` on web, because `react-native-svg` spreads remaining props onto the DOM `<svg>`.
 - Money math never leaves integer units: wealth aggregation is `BigInt` end to end (half-away-from-zero rounding), and displayed shares use the largest-remainder method (`src/lib/whole-percentages.ts`) so they total exactly 100%.
-- The static site (`docs/index.html`) and the interactive preview (`docs/demo.html`) embed their own styles, scripts and fonts — no external resource, cookie or analytics.
+- The static site (`docs/index.html`) and the interactive preview (`docs/demo.html`) use bundled styles, scripts and fonts — no external resource, cookie or analytics.

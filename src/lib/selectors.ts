@@ -277,6 +277,19 @@ export interface MonthTotals {
   expense: number;
 }
 
+/** Aggregate the full filtered period, independent of pagination. Transfers are internal. */
+export function periodTotals(txs: readonly Tx[], settings: Settings): { income: number; expense: number; net: number } | null {
+  let income = 0;
+  let expense = 0;
+  for (const tx of txs) {
+    if (tx.kind === 'income') income += txSypMinor(tx, settings);
+    else if (tx.kind === 'expense') expense += txSypMinor(tx, settings);
+    if (!Number.isSafeInteger(income) || !Number.isSafeInteger(expense)) return null;
+  }
+  const net = income - expense;
+  return Number.isSafeInteger(net) ? { income, expense, net } : null;
+}
+
 export function monthTotals(db: DB, key: string): MonthTotals {
   let income = 0;
   let expense = 0;

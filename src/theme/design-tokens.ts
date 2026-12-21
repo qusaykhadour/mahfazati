@@ -140,21 +140,21 @@ export const palette = {
 // عناصر `gold*` هنا أسماء تاريخية تحمل عائلة التمييز الزرقاء لا الذهب.
 export const colors = {
   // الخلفيات
-  canvas: '#0C141F',
-  bg: '#0C141F',
-  card: '#142130',
-  cardAlt: '#1D2D40',
-  cardElevated: '#1D2D40',
-  cardPressed: '#26384C',
-  modal: '#142130',
-  navigation: 'rgba(20,33,48,0.97)',
+  canvas: '#06110E',
+  bg: '#06110E',
+  card: '#0D1F1A',
+  cardAlt: '#122923',
+  cardElevated: '#0D1F1A',
+  cardPressed: '#193E33',
+  modal: '#0D1F1A',
+  navigation: '#0D1F1A',
   scrim: 'rgba(0,0,0,0.72)',
   shadow: 'rgba(0,0,0,0.55)',
 
   // النصوص
   text: '#F0F5F9',
   textSub: '#D2DDE7',
-  muted: '#ADBDCC',
+  muted: '#BDD1C9',
   /**
    * `disabled` عنصر غير نصّي بحسب التوثيق (أيقونة/حد/حالة معطّلة) وقاعدته 3:1.
    * لا تستخدمها لـPlaceholder — استخدم `muted` (6.92:1 على card).
@@ -163,13 +163,13 @@ export const colors = {
   textInverse: '#082824',
 
   // الحدود
-  borderSubtle: '#26384A',
-  border: '#304355',
+  borderSubtle: 'rgba(52, 211, 153, 0.20)',
+  border: 'rgba(52, 211, 153, 0.16)',
   borderStrong: '#52677A',
   controlBorder: '#8596A8',
   goldSubtle: 'rgba(128,214,198,0.16)',
   goldBorder: 'rgba(128,214,198,0.45)',
-  focus: '#80D6C6',
+  focus: '#10B981',
 
   // التمييز (أسماء gold* تاريخية — القيمة زرقاء Sapphire)
   gold: '#E0B87A',
@@ -179,7 +179,7 @@ export const colors = {
   onPrimary: '#082824',
   /** اللون الأساسي للأزرار والتفاعل */
   primary: '#80D6C6',
-  primarySoft: '#163B3B',
+  primarySoft: '#143D30',
   /** الروابط وأسهم التنقل */
   link: '#80D6C6',
 
@@ -208,22 +208,22 @@ export const colors = {
   onHeaderMuted: '#94A3B8',
 
   // بطاقة الرصيد الرئيسية (Royal Sapphire)
-  balanceGradient: ['#103843', '#103843'] as const,
-  balanceBorder: 'rgba(128,214,198,0.30)',
-  onBalance: '#F0F5F9',
-  onBalanceSub: 'rgba(240,245,249,0.82)',
+  balanceGradient: ['#083327', '#0E5640', '#126B50'] as const,
+  balanceBorder: 'rgba(52, 211, 153, 0.35)',
+  onBalance: '#FFFFFF',
+  onBalanceSub: '#A7F3D0',
   onBalanceAccent: '#E0B87A',
   balanceChip: 'rgba(128,214,198,0.14)',
   balanceChipBorder: 'rgba(128,214,198,0.30)',
 
   // CTA والتبويب النشِط
-  addSurface: '#80D6C6',
-  onAddSurface: '#082824',
-  addBorder: '#80D6C6',
+  addSurface: 'rgba(16, 185, 129, 0.20)',
+  onAddSurface: '#6EE7B7',
+  addBorder: '#34D399',
   /** كبسولة التبويب النشِط: كحلي عميق بأيقونة/نصّ Sapphire */
-  activeSurface: '#163B3B',
-  onActiveSurface: '#80D6C6',
-  onActiveSurfaceLabel: '#F0F5F9',
+  activeSurface: 'rgba(16, 185, 129, 0.18)',
+  onActiveSurface: '#6EE7B7',
+  onActiveSurfaceLabel: '#6EE7B7',
   /**
    * شريط التراجع: كحلي Sapphire + نصّ أبيض + إطار Sapphire ناعم.
    */
@@ -352,14 +352,14 @@ export type ColorSchemeLight = ColorScheme & {
 //     → فاصلات زخرفية (راجع القاعدة 5 في رأس الملف) لا تُستخدم حدّاً لعنصر تحكّم.
 export const lightColors: ColorSchemeLight = {
   // الخلفيات
-  canvas: '#F5F7F9',
-  bg: '#F5F7F9',
+  canvas: '#F2F7F5',
+  bg: '#F2F7F5',
   card: '#FFFFFF',
-  cardAlt: '#ECF1F4',
+  cardAlt: '#F7FBF9',
   cardElevated: '#FFFFFF',
-  cardPressed: '#E0E8EC',
+  cardPressed: '#E4F6EE',
   modal: '#FFFFFF',
-  navigation: 'rgba(255,255,255,0.97)',
+  navigation: '#FFFFFF',
   scrim: 'rgba(17,24,39,0.48)',
   shadow: 'rgba(17,24,39,0.10)',
 
@@ -372,14 +372,14 @@ export const lightColors: ColorSchemeLight = {
   textInverse: '#FFFFFF',
 
   // الحدود
-  borderSubtle: 'rgba(18,34,53,0.07)',
-  border: '#DCE3E9',
+  borderSubtle: 'rgba(16, 185, 129, 0.18)',
+  border: 'rgba(16, 185, 129, 0.22)',
   borderStrong: '#B7C5D0',
   goldSubtle: 'rgba(9,103,94,0.12)',
   goldBorder: 'rgba(9,103,94,0.42)',
-  focus: '#09675E',
+  focus: '#065F46',
   /** حدّ البطاقات في الفاتح: نفس `border` لكن باسم صريح يقرأه `Card` */
-  cardBorder: '#DCE3E9',
+  cardBorder: 'rgba(16, 185, 129, 0.22)',
   /** حدّ عنصر تحكّم (Input/Checkbox) حين يلزم حدّ يمرّ 3:1 لا مجرّد فاصل */
   controlBorder: '#737F8C',
 
@@ -399,7 +399,7 @@ export const lightColors: ColorSchemeLight = {
    * ملاحظة: التسميات على هذا الزر تُرسم عريضة وبحجم ≥16px، والمقاس موثّق هنا.
    */
   primary: '#09675E',
-  primarySoft: '#E0F1EE',
+  primarySoft: '#DDF5EB',
   onPrimary: '#FFFFFF',
   /** الروابط وأسهم التنقل */
   link: '#09675E',
@@ -424,10 +424,10 @@ export const lightColors: ColorSchemeLight = {
 
   // ── v3.9.3 بطاقة الرصيد الفاتحة (Deep Teal) ─────────────────
   // تدرّج `['#115e59', '#0d9488']` بإطار فيروزي شفاف 1dp.
-  balanceGradient: ['#103843', '#103843'],
-  balanceBorder: 'rgba(128,84,32,0.55)',
+  balanceGradient: ['#083327', '#0E5640', '#126B50'],
+  balanceBorder: 'rgba(52, 211, 153, 0.35)',
   onBalance: '#FFFFFF',
-  onBalanceSub: 'rgba(255,255,255,0.82)',
+  onBalanceSub: '#A7F3D0',
   onBalanceAccent: '#E0B87A',
   balanceChip: 'rgba(255,255,255,0.16)',
   balanceChipBorder: 'rgba(255,255,255,0.30)',
@@ -444,12 +444,12 @@ export const lightColors: ColorSchemeLight = {
   // 🔷 v3.9.3 — زر الإضافة والتبويب النشِط في الفاتح:
   // زر: فيروزي `#0d9488` بنصّ أبيض (3.74:1 — AA كبير/عنصر تحكّم).
   // كبسولة التبويب: `#ccfbf1` بأيقونة `#0f766e` ونصّ `#115e59` بوزن 800.
-  addSurface: '#09675E',
-  onAddSurface: '#FFFFFF',
-  addBorder: '#09675E',
-  activeSurface: '#E0F1EE',
-  onActiveSurface: '#09675E',
-  onActiveSurfaceLabel: '#064E47',
+  addSurface: 'rgba(16, 185, 129, 0.16)',
+  onAddSurface: '#065F46',
+  addBorder: '#10B981',
+  activeSurface: 'rgba(16, 185, 129, 0.18)',
+  onActiveSurface: '#065F46',
+  onActiveSurfaceLabel: '#065F46',
   /* شريط التراجع: فيروزي عميق + نصّ أبيض + إطار فيروزي فاتح */
   undoSurface: '#103843',
   onUndoSurface: '#FFFFFF',
@@ -577,12 +577,12 @@ export const radius = {
   iconTile: 12,
   xs: 8,
   sm: 10,
-  input: 12,
-  button: 12,
-  card: 16,
-  cardLarge: 20,
-  modal: 20,
-  sheetTop: 24,
+  input: 14,
+  button: 16,
+  card: 18,
+  cardLarge: 18,
+  modal: 26,
+  sheetTop: 26,
   pill: 999,
 } as const;
 
@@ -1008,13 +1008,15 @@ function relativeLuminance(color: Rgba): number {
  *   (أسوأ حالة في الواجهة الداكنة) حتى لا تُقرأ نسبة تباين "وهمية".
  * - دالة نقية بلا أي أثر جانبي — تُستخدم في الاختبارات وفي فحص UI مستقبلاً.
  */
-export function contrastRatio(fg: string, bg: string): number {
+export function contrastRatio(fg: string, bg: string, canvas?: string): number {
   const fgColor = parseColor(fg);
   const bgColor = parseColor(bg);
   if (!fgColor) throw new TypeError(`contrastRatio: لون أمامي غير مدعوم "${fg}"`);
   if (!bgColor) throw new TypeError(`contrastRatio: لون خلفية غير مدعوم "${bg}"`);
 
-  const surface = bgColor.a < 1 ? compositeOver(bgColor, BLACK) : bgColor;
+  const base = canvas ? parseColor(canvas) : BLACK;
+  if (!base || base.a !== 1) throw new TypeError('contrastRatio: opaque canvas required');
+  const surface = bgColor.a < 1 ? compositeOver(bgColor, base) : bgColor;
   const ink = fgColor.a < 1 ? compositeOver(fgColor, surface) : fgColor;
 
   const l1 = relativeLuminance(ink);
@@ -1072,9 +1074,9 @@ export const OPAQUE_BLACK = toHex(BLACK);
 
 /** Shared ink surface across both themes. */
 export const inkHero = {
-  "surface": "#103843",
+  "surface": "#083327",
   "ink": "#FFFFFF",
-  "secondary": "#C4DCDD",
+  "secondary": "#A7F3D0",
   "divider": "#ffffff36",
   "footer": "#DFEFEE",
   "link": "#97ECDA",
@@ -1085,20 +1087,84 @@ export const inkHero = {
 // Reference tiles mix 10% semantic ink into the surface, in sRGB.
 export const tilePalette = {
   "light": {
-    "info": "#e9eef4",
-    "goal": "#60549b",
-    "goalSurface": "#efeef5",
-    "warning": "#f3eee6",
+    "info": "#DDF4FF",
+    "goal": "#5840B5",
+    "goalSurface": "#EDE9FE",
+    "warning": "#FFF1CD",
     "warn": "#865100",
     "control": "#737f8c"
   },
   "dark": {
-    "info": "#213245",
+    "info": "#103748",
     "goal": "#c0b4ff",
-    "goalSurface": "#253045",
-    "warning": "#2a3138",
+    "goalSurface": "#30274B",
+    "warning": "#392F1C",
     "warn": "#f1c47b",
     "control": "#8596a8"
   }
 } as const;
 export const inkScrim = '#06151f82';
+
+// Balance surfaces share one edge treatment. Keep the hero's white text on dark ink.
+const hero = colors.balanceGradient;
+export const jadeSurfaces = {
+  dark: {
+    hero, card: ['#132F27', colors.card, colors.card],
+    edge: colors.border, inset: colors.borderSubtle,
+    tint: 'rgba(52, 211, 153, 0.12)', label: '#6EE7B7',
+  },
+  light: {
+    hero, card: [lightColors.card, lightColors.card, '#F7FBF9'],
+    edge: lightColors.border, inset: lightColors.borderSubtle,
+    tint: 'rgba(16, 185, 129, 0.12)', label: '#065F46',
+  },
+} as const;
+
+export const jadeHeader = {
+  width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
+  backgroundColor: 'rgba(16, 185, 129, 0.12)', borderWidth: 1, borderColor: 'rgba(16, 185, 129, 0.26)',
+} as const;
+export const roseAction = {
+  backgroundColor: 'rgba(239, 68, 68, 0.12)', borderWidth: 1,
+  borderColor: 'rgba(239, 68, 68, 0.32)', borderRadius: 16,
+} as const;
+export const actionTiles = {
+  expense: { fill: 'rgba(244, 63, 94, 0.10)', border: 'rgba(244, 63, 94, 0.28)', light: '#BE123C', dark: '#FDA4AF' },
+  income: { fill: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.32)', light: '#047857', dark: '#6EE7B7' },
+  transfer: { fill: 'rgba(14, 165, 233, 0.10)', border: 'rgba(14, 165, 233, 0.28)', light: '#0369A1', dark: '#7DD3FC' },
+} as const;
+
+export function elevationFor(mode: 'light' | 'dark') {
+  return mode === 'light' ? {
+    shadowColor: '#064E3B', shadowOpacity: 0.06, shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 }, elevation: 2,
+  } : { borderTopColor: 'rgba(52, 211, 153, 0.26)' };
+}
+
+export function jadePill(mode: 'dark' | 'light', active: boolean) {
+  const palette = surfaceSchemes[mode];
+  return {
+    borderRadius: 12, borderWidth: active ? 1.5 : 1,
+    backgroundColor: active ? palette.activeSurface : palette.cardAlt,
+    borderColor: active ? lightColors.addBorder : palette.borderSubtle,
+  };
+}
+
+export const ambientCanvas = ['#F7FAF8', '#EFF6F2'] as const;
+export const warmDebt = {
+  hero: ['#422329', '#713726', '#86442C'] as const,
+  secondary: '#FFE7CD',
+  edge: 'rgba(253, 186, 116, 0.52)',
+  dark: { fill: 'rgba(251, 146, 60, 0.16)', border: '#FB923C', ink: '#FED7AA' },
+  light: { fill: 'rgba(251, 146, 60, 0.12)', border: '#EA580C', ink: '#913415' },
+} as const;
+
+// Foreground and translucent badge fill, in the order light / dark / background.
+export const sectionBadges: Record<string, readonly [string, string, string]> = {
+  palette: ['#065F46', '#6EE7B7', 'rgba(16,185,129,0.16)'],
+  coins: ['#92400E', '#FCD34D', 'rgba(245,158,11,0.16)'],
+  'shield-check': ['#1D4ED8', '#93C5FD', 'rgba(59,130,246,0.16)'],
+  list: ['#6D28D9', '#D8B4FE', 'rgba(139,92,246,0.16)'],
+  archive: ['#0E6278', '#67E8F9', 'rgba(6,182,212,0.16)'],
+  info: ['#335B58', '#BAE6DA', 'rgba(100,148,143,0.19)'],
+};

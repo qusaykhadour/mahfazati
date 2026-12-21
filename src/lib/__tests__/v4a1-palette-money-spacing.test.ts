@@ -61,30 +61,28 @@ describe('زر الإضافة الموحّد — Deep Teal / Royal Sapphire', ()
   });
 
   it('تباين نص الزر يحقق الحد الأدنى للنص العادي في الوضعين', () => {
-    const lightRatio = contrastRatio(lightColors.onAddSurface, lightColors.addSurface);
-    const darkRatio = contrastRatio(colors.onAddSurface, colors.addSurface);
+    const lightRatio = contrastRatio(lightColors.onAddSurface, lightColors.addSurface, lightColors.card);
+    const darkRatio = contrastRatio(colors.onAddSurface, colors.addSurface, colors.card);
     expect(lightRatio).toBeGreaterThanOrEqual(AA.normal);
     expect(darkRatio).toBeGreaterThanOrEqual(AA.normal);
-    expect(Number(lightRatio.toFixed(2))).toBe(6.75);
-    expect(Number(darkRatio.toFixed(2))).toBe(9.22);
+    expect(contrastRatio(lightColors.onAddSurface, lightColors.addSurface, lightColors.cardAlt)).toBeGreaterThanOrEqual(AA.normal);
+    expect(contrastRatio(colors.onAddSurface, colors.addSurface, colors.cardAlt)).toBeGreaterThanOrEqual(AA.normal);
   });
 
-  it('حافة الزر المصمت تتباين مع البطاقة المحيطة بمقدار ٣ على الأقل', () => {
-    expect(contrastRatio(lightColors.addSurface, lightColors.card)).toBeGreaterThanOrEqual(
-      AA['non-text']
-    );
-    expect(lightColors.addBorder).toBe('#09675E');
-    expect(colors.addBorder).toBe('#80D6C6');
+  it('لون الإطار المعتمد وتباين الزر الشفاف فوق خلفية الشاشة', () => {
+    expect(contrastRatio(lightColors.onAddSurface, lightColors.addSurface, lightColors.bg)).toBeGreaterThanOrEqual(AA.normal);
+    expect(lightColors.addBorder).toBe('#10B981');
+    expect(colors.addBorder).toBe('#34D399');
     expect(contrastRatio(colors.addBorder, colors.card)).toBeGreaterThanOrEqual(AA['non-text']);
   });
 
   it('يتطابق سطح الزر مع اليشم في كلا المظهرين', () => {
     expect(themeOf('dark').primary).toBe(colors.primary);
     expect(themeOf('dark').primary).toBe('#80D6C6');
-    expect(themeOf('dark').addSurface).toBe('#80D6C6');
+    expect(themeOf('dark').addSurface).toBe('rgba(16, 185, 129, 0.20)');
     expect(themeOf('dark').addSurface).not.toBe(colors.gold);
-    expect(themeOf('light').addSurface).toBe(lightColors.primary);
-    expect(themeOf('light').addSurface).toBe('#09675E');
+    expect(themeOf('light').addSurface).toBe(lightColors.addSurface);
+    expect(themeOf('light').addSurface).toBe('rgba(16, 185, 129, 0.16)');
     expect(themeOf('light').addSurface).not.toBe(lightColors.gold);
   });
 });
@@ -277,14 +275,9 @@ describe('الشاشات تستهلك المصدر الموحّد', () => {
     }
   });
 
-  it('أزرار الإضافة السفلية صارت زمردية موحّدة (لا soft)', () => {
-    // 🔷 v4.0.0 / Phase 4A-2: زر الإضافة السفلي لشاشة المدخرات انتقل إلى المكوّن
-    // المشترك `SavingsSection` (صار قسم «المدخرات والأهداف» داخل الحسابات أيضاً)،
-    // فنتحقّق من المكوّن المشترك نفسه — لا من الشاشة الاحتياطية `/savings`.
-    for (const file of ['src/app/debts.tsx', 'src/components/SavingsSection.tsx']) {
-      const source = read(file);
-      expect({ file, emerald: source.includes('variant="emerald"') }).toEqual({ file, emerald: true });
-    }
+  it('زر إضافة الدين يتبع الاتجاه ويظل زر الادخار زمردياً', () => {
+    expect(read('src/app/debts.tsx')).toContain("variant={isOwed ? 'emerald' : 'warm'}");
+    expect(read('src/components/SavingsSection.tsx')).toContain('variant="emerald"');
   });
 
   it('الأرصدة والإجماليات محايدة: لا أخضر/أحمر على رصيد حساب أو إجمالي شهر', () => {

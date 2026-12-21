@@ -22,27 +22,29 @@ const layout = read('src/app/_layout.tsx');
 describe('global visual contract — Deep Teal (light) & Royal Sapphire (dark)', () => {
   it('uses the approved active and inactive navigation colors in both schemes', () => {
     // v3.9.3: كبسولة التبويب النشط #ccfbf1 (فاتح) و#172554 (داكن)
-    expect(lightColors.activeSurface).toBe('#E0F1EE');
-    expect(colors.activeSurface).toBe('#163B3B');
-    expect(lightColors.onActiveSurface).toBe('#09675E');
-    expect(colors.onActiveSurface).toBe('#80D6C6');
-    expect(lightColors.onActiveSurfaceLabel).toBe('#064E47');
-    expect(colors.onActiveSurfaceLabel).toBe('#F0F5F9');
-    expect(tabBar).toContain('const ink = active ? theme.primary : theme.muted;');
+    expect(lightColors.activeSurface).toBe('rgba(16, 185, 129, 0.18)');
+    expect(colors.activeSurface).toBe('rgba(16, 185, 129, 0.18)');
+    expect(lightColors.onActiveSurface).toBe('#065F46');
+    expect(colors.onActiveSurface).toBe('#6EE7B7');
+    expect(lightColors.onActiveSurfaceLabel).toBe('#065F46');
+    expect(colors.onActiveSurfaceLabel).toBe('#6EE7B7');
+    expect(tabBar).toContain('const ink = active ? theme.onActiveSurface ?? theme.primary : theme.muted;');
     expect(tabBar).toContain('color={ink}');
-    expect(tabBar).toContain("fontWeight: active ? '600' : '500'");
-    expect(tabBar).toContain('backgroundColor: ink');
+    expect(tabBar).toContain("fontWeight: active ? '700' : '500'");
+    expect(tabBar).toContain('backgroundColor: active ? theme.activeSurface');
     expect(tabBar).not.toContain("'#059669'");
     expect(navigation).toContain('const activeSurface = theme.activeSurface ?? theme.addSurface ?? theme.primary;');
     expect(navigation).not.toContain("'#047857'");
   });
 
   it('renders each main royal panel on the neutral card surface with its border', () => {
-    expect(ui).toContain('const gradient = [theme.card, theme.card]');
+    expect(ui).toContain('const gradient = jadeSurfaces[theme.name].card');
     expect(ui).toContain('const edge = theme.cardBorder ?? theme.border;');
     expect(ui).toContain('borderWidth: 1');
     expect(ui).toContain('borderColor: edge');
-    for (const screen of ['src/app/accounts.tsx', 'src/app/debts.tsx', 'src/app/reports.tsx', 'src/components/SavingsSection.tsx']) {
+    expect(read('src/app/accounts.tsx')).toContain('<JadeCard');
+    expect(read('src/app/debts.tsx')).toContain('<JadeCard hero');
+    for (const screen of ['src/app/reports.tsx', 'src/components/SavingsSection.tsx']) {
       expect(read(screen)).toContain('<RoyalPanel');
     }
   });
@@ -58,9 +60,9 @@ describe('global visual contract — Deep Teal (light) & Royal Sapphire (dark)',
     expect(balance).not.toContain("'rgba(16, 185, 129, 0.30)'");
   });
 
-  it('uses emerald fills and white text for primary CTA buttons', () => {
+  it('uses jade glass and accessible text for primary CTA buttons', () => {
     const button = ui.slice(ui.indexOf('export function Btn('), ui.indexOf('export function Chip('));
-    expect(button).toContain('? (theme.addSurface ?? theme.primary)');
+    expect(button).toContain('primary ? theme.addSurface : palette.tint');
     expect(button).toContain('? (theme.onAddSurface ?? theme.onPrimary)');
     expect(budgets).toContain("<Btn label={t('budgets.save')}");
     expect(settings).not.toMatch(/label=.*(?:pdf\.monthly|monthlyReport)[\s\S]{0,180}variant="(?:gold|warning)"/);

@@ -1,9 +1,13 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**مرشّح للإصدار · Release candidate** · v4.4.0 · versionCode 30
-**آخر تحديث · Last updated** · 20 ديسمبر 2026 · December 20, 2026
+**مرشّح للإصدار · Release candidate** · v4.5.0 · versionCode 31
+**آخر تحديث · Last updated** · 21 ديسمبر 2026 · December 21, 2026
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
+
+**٤٫٥٫٠** فحص التحديثات التلقائي مفعّل افتراضياً. يمكنك إيقافه في الإعدادات ضمن «حول التطبيق والتحديثات». يجري طلب قراءة عام عند فتح التطبيق أو العودة إليه، مرة كل ٢٤ ساعة على الأكثر. يبقى زر التحقق اليدوي متاحاً. لا يرسل الطلب معرّفاً أو معلومات المحفظة أو بيانات تتبّع. يرى غيت هب عنوان الاتصال وترويسات الشبكة المعتادة. يحفظ الجهاز التفضيل وتوقيت الفحص والتأجيل ورقم الإصدار المتاح. يفتح زر التنزيل صفحة الإصدار في المتصفح الخارجي فقط.
+
+**4.5.0** Automatic update checks are on by default. Disable them in Settings → About & Updates. On launch or resume the app may make one public GET per 24 hours. Manual checks remain available. GitHub receives normal network metadata such as IP address and HTTP headers. No telemetry, identifier or wallet data is sent. The preference, check and dismissal times and available version stay on this device. Download Update opens the official release page in the external browser only.
 
 **٤٫٤٫٠** يحتفظ التطبيق على الجهاز بسجل تراجع مشفّر أثناء حفظ الدفعات واستعادة المساحات. يستخدمه بعد الانقطاع لاسترداد الحالة السابقة أو إكمال التنظيف. تبقى فهارس البحث في ذاكرة الجلسة. لا تضيف هذه التغييرات جهة استقبال أو صلاحية جديدة.
 
@@ -110,10 +114,10 @@ profileId / profileName / exportedAt
 | البند | التفصيل |
 |---|---|
 | المصدر | صفحة سوق سورية عامة (`sp-today.com`) تُنشر فيها أسعار السوق الموازي |
-| المصدر الثاني (اختياري) | قراءة HTTPS عامة لواجهة GitHub Releases العامة `https://api.github.com/repos/qusaykhadour/mahfazati/releases` لفحص التحديث الاختياري فقط — بلا حساب، بلا رمز وصول، بلا معرّف |
-| تعطيل فحص التحديث | **يمكنك تعطيل فحص التحديث من الإعدادات**، وعندها لا يُرسل التطبيق أي طلب إلى `api.github.com` إطلاقاً |
+| المصدر الثاني (اختياري) | قراءة HTTPS عامة لواجهة GitHub Releases العامة `https://api.github.com/repos/qusaykhadour/mahfazati/releases/latest` لفحص التحديث الاختياري فقط — بلا حساب، بلا رمز وصول، بلا معرّف |
+| تعطيل فحص التحديث | **يمكنك تعطيل فحص التحديث من الإعدادات**، وعندها يتوقف الفحص التلقائي وتبقى إمكانية التحقق اليدوي |
 | التحديث والتثبيت | **لا ينزّل التطبيق أي ملف `APK` ولا يثبّته إطلاقاً**: يفتح صفحة الإصدار الرسمية في المتصفح فقط، والتثبيت قرار يدوي منك خارج التطبيق |
-| ما يُرسَل | **طلب HTTPS عادي (GET)** لقراءة الصفحة فقط، بترويسة `User-Agent` ثابتة (و`Accept` لنوع HTML في طلب الأسعار) ولا شيء غيرها. لا حساب، لا تسجيل دخول، لا كوكي، لا رمز وصول، لا معرّف جهاز، لا معرّف إعلان، لا مبالغ ولا أسماء حسابات، لا أي وسيط تحليلات |
+| ما يُرسَل | طلب قراءة عام. يحدّد فحص التحديث نوع المحتوى المطلوب فقط دون إضافة رقم النسخة المثبّتة أو أي معرّف. |
 | ما يعرفه الطرف الآخر | ما يراه أي موقع ويب في العالم: عنوان IP الخاص باتصالك، وبيانات HTTP القياسية (نوع المتصفح التقريبي). هذا قيد الشبكة نفسها لا ميزة في التطبيق |
 | متى يحدث | عند ضغطك زر التحديث بنفسك، أو — إن فعّلت الخيار — **محاولة صامتة واحدة كحدّ أقصى في اليوم**. لا شيء غير ذلك |
 | عند الفشل | تبقى الأسعار المحفوظة (القديمة) كما هي، ويستمرّ التطبيق بالعمل؛ الفشل لا يُفرّغ شيئاً ولا ينتظر |
@@ -416,10 +420,10 @@ The app **works fully offline**. The only network use is reading a public rate p
 | Item | Detail |
 |---|---|
 | Source | A public Syrian market page (`sp-today.com`) publishing parallel-market rates |
-| Second source (optional) | A plain HTTPS read of the public GitHub Releases API `https://api.github.com/repos/qusaykhadour/mahfazati/releases`, used **only** for the optional update check — no account, no access token, no identifier |
-| Disabling the update check | **You can disable the update check in Settings**; while it is off, the app makes no request to `api.github.com` at all |
+| Second source (optional) | A plain HTTPS read of the public GitHub Releases API `https://api.github.com/repos/qusaykhadour/mahfazati/releases/latest`, used **only** for the optional update check — no account, no access token, no identifier |
+| Disabling the update check | **You can disable the update check in Settings**; when off, only a manual check contacts `api.github.com` |
 | Updates and installation | **The app never downloads or installs an APK**: it only opens the official release page in the browser, and installing stays a manual action you take outside the app |
-| What is sent | **An ordinary HTTPS GET** to read the page, carrying a fixed `User-Agent` header (and `Accept: text/html` for the rate request) and nothing else. No account, no sign-in, no cookie, no access token, no device identifier, no advertising ID, no amounts or account names, no analytics middleware |
+| What is sent | Public GET requests. The update check requests JSON without adding the installed version or any identifier. |
 | What the remote side can see | Whatever any website sees: your connection's IP address and standard HTTP metadata (approximate browser type). That is a property of the network, not a feature of the app |
 | When it happens | When you tap the refresh button, or — if you enable the option — **at most one silent attempt per day**. Nothing else |
 | On failure | Cached (previous) rates are kept and the app keeps working; a failure never wipes or blocks anything |
@@ -713,4 +717,4 @@ Android releases enable V1 (JAR), V2 and V3 signing and require verification bef
 
 The layout uses local field and window coordinates. It does not record or transmit typed text.
 
-[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,806 tests passed · 113 suites · 0 skipped.
+[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,821 tests passed · 114 suites · 0 skipped.

@@ -1,3 +1,9 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import { MotionPress } from '../components/JadeMotion';
+import { actionTiles, elevationFor, jadeHeader, jadeSurfaces } from '../theme/design-tokens';
+import { UpdateBanner } from '../components/Updates';
+import { UpdateDot } from '../components/ui';
+import { useUpdates } from '../lib/update-state';
 import { TransactionDetails, useTransactionSelection } from '../components/TransactionDetails';
 import React from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
@@ -24,7 +30,7 @@ import { NetWorthCard } from '../components/NetWorthCard';
 import { RoyalBalanceCard } from '../components/RoyalBalanceCard';
 import { QuickTemplatesBar } from '../components/QuickTemplatesBar';
 import { CollapsibleSection } from '../components/CollapsibleSection';
-import { getContentMaxWidth, tilePalette } from '../theme/design-tokens';
+import { getContentMaxWidth } from '../theme/design-tokens';
 import { recurringDue } from '../lib/recurring';
 import { debtsDueSoon, nettingPairs } from '../lib/netting';
 import { currencyExposure, fxSensitivity } from '../lib/exposure';
@@ -139,20 +145,25 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
   );
 }
 
-function QuickAction({ icon, label, tint, soft, onPress }: {
-  icon: AppIconName; label: string; tint: string; soft: string; onPress: () => void;
+function QuickAction({ icon, label, kind, onPress }: {
+  icon: AppIconName; label: string; kind: keyof typeof actionTiles; onPress: () => void;
 }) {
   const theme = useTheme();
+  const tile = actionTiles[kind];
+  const tint = tile[theme.name];
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
-      style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 5,
-        minHeight: 78, borderRadius: 14, opacity: pressed ? 0.7 : 1 })}>
-      <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: soft,
+    <MotionPress onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
+      style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, minHeight: 90, borderRadius: 18,
+        backgroundColor: theme.card, borderWidth: 1, borderColor: tile.border,
+        ...(theme.name === 'light' ? elevationFor(theme.name) : {}) }}>
+      <LinearGradient pointerEvents="none" colors={[tile.fill, 'transparent']} start={{ x: 0.1, y: 0 }}
+        end={{ x: 1, y: 1.25 }} style={{ position: 'absolute', inset: 0, borderRadius: 17 }} />
+      <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: tile.fill,
         alignItems: 'center', justifyContent: 'center' }}>
         <AppIcon name={icon} color={tint} size={20} />
       </View>
-      <Text style={{ color: theme.text, fontWeight: '500', fontSize: 14, textAlign: 'center' }}>{label}</Text>
-    </Pressable>
+      <Text style={{ color: tint, fontWeight: '700', fontSize: 14, textAlign: 'center' }}>{label}</Text>
+    </MotionPress>
   );
 }
 
@@ -162,13 +173,14 @@ function Insight({ icon, children, route }: {
   const theme = useTheme();
   const { rowStyle, textStyle, isRTL } = useAppLayout();
   return (
-    <Pressable accessibilityRole="button" onPress={() => router.push(route)}
-      style={[rowStyle, { backgroundColor: theme.primarySoft, gap: 10, alignItems: 'center',
-        borderRadius: 12, paddingVertical: 11, paddingHorizontal: 12, minHeight: 56 }]}>
+    <MotionPress accessibilityRole="button" onPress={() => router.push(route)}
+      style={[rowStyle, { backgroundColor: jadeSurfaces[theme.name].tint, gap: 10, alignItems: 'center',
+        borderColor: jadeSurfaces[theme.name].edge, borderWidth: 1,
+        borderRadius: 14, paddingVertical: 11, paddingHorizontal: 12, minHeight: 56 }]}>
       <AppIcon name={icon} color={theme.primary} size={20} />
-      <Text style={[textStyle, { flex: 1, color: theme.primary, fontSize: 14, fontWeight: '500' }]}>{children}</Text>
+      <Text style={[textStyle, { flex: 1, color: jadeSurfaces[theme.name].label, fontSize: 14, fontWeight: '500' }]}>{children}</Text>
       <AppIcon name={isRTL ? 'chevron-left' : 'chevron-right'} color={theme.primary} size={16} />
-    </Pressable>
+    </MotionPress>
   );
 }
 
@@ -200,13 +212,14 @@ export default function HomeScreen() {
    * النظيف المرتّب)، فالمستخدم القديم يفتح الرئيسية مرتبة بلا ترحيل. كل طيّ يُكتب
    * في الإعدادات فوراً، فيبقى كما اختاره المستخدم بعد إعادة التشغيل.
    */
+  const { version: updateVersion } = useUpdates();
   const { updateSettings, updateSettingsNow } = useStore();
   const collapsedSections = db.settings.homeSectionsCollapsed ?? {};
   const detailsCollapsed = collapsedSections.details !== false;
   const toggleSection = React.useCallback(
     (id: string) => {
       const current = db.settings.homeSectionsCollapsed ?? {};
-      updateSettings({ homeSectionsCollapsed: { ...current, [id]: current[id] !== true } });
+      updateSettings({ homeSectionsCollapsed: { ...current, [id]: current[id] === false } });
     },
     [db.settings.homeSectionsCollapsed, updateSettings]
   );
@@ -389,7 +402,7 @@ export default function HomeScreen() {
 
   return (
     <ResponsiveNavigation>
-      <View style={{ flex: 1, backgroundColor: theme.bg }}>
+      <View style={{ flex: 1 }}>
       <Screen>
         <View
           style={{
@@ -401,8 +414,8 @@ export default function HomeScreen() {
         >
         <View style={[rowStyle, { flexDirection: isMasterDetail ? rowStyle.flexDirection : 'column', gap: isMasterDetail ? 24 : 18 }]}>
           <View style={{ flex: isMasterDetail ? 1 : undefined, minWidth: isMasterDetail ? 400 : 0, gap: 18 }}>
-        <View style={[rowStyle, { alignItems: 'center', minHeight: 65 }]}>
-          <View style={{flex:1,minWidth:0,minHeight: 48,justifyContent:'center'}}>
+        <View style={[rowStyle, { alignItems: 'center', minHeight: 65, gap: 2, marginHorizontal: -4 }]}>
+          <View style={{flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center', paddingHorizontal: 4}}>
             <Text numberOfLines={1} style={[textStyle, { fontSize: 19, fontWeight: '700', color: theme.text }]}>
               {identity.user ? t('home.greeting', { name: localizeLegacyName(identity.user, locale) }) : t('home.welcome')}
             </Text>
@@ -410,39 +423,46 @@ export default function HomeScreen() {
           </View>
           <Pressable onPress={toggleTheme} accessibilityRole="button" accessibilityState={{ selected: effectiveDark }}
             accessibilityLabel={effectiveDark ? t('home.theme.toLight') : t('home.theme.toDark')} style={headerAction}>
-            <AppIcon name={effectiveDark ? 'sun' : 'moon'} size={22} color={theme.text} />
+            <View style={jadeHeader}>
+              <AppIcon name={effectiveDark ? 'sun' : 'moon'} size={22} color={theme.text} />
+            </View>
           </Pressable>
           <Pressable onPress={toggleLocale} accessibilityRole="button" style={headerAction}
             accessibilityLabel={locale === 'ar' ? t('home.lang.toEnglish') : t('home.lang.toArabic')}>
-            <Text style={{ color: theme.text, fontWeight: '500', fontSize: 13 }}>{locale === 'ar' ? 'EN' : 'ع'}</Text>
+            <View style={jadeHeader}>
+              <Text style={{ color: theme.text, fontWeight: '500', fontSize: 13 }}>{locale === 'ar' ? 'EN' : 'ع'}</Text>
+            </View>
           </Pressable>
-          <Pressable onPress={() => router.push('/settings')} accessibilityRole="button"
-            accessibilityLabel={t('settings.title')} style={headerAction}>
-            <AppIcon name="settings" color={theme.text} size={20} />
+          <Pressable onPress={() => updateVersion
+            ? router.push({ pathname: '/settings', params: { panel: 'about' } })
+            : router.push('/settings')} accessibilityRole="button"
+            accessibilityLabel={t(updateVersion ? 'update.settingsBadge' : 'settings.title')} style={headerAction}>
+            <View style={jadeHeader}>
+              <AppIcon name="settings" color={theme.text} size={20} />
+              <UpdateDot />
+            </View>
           </Pressable>
         </View>
+        <UpdateBanner />
         <RoyalBalanceCard />
 
         <View style={{ ...rowStyle, gap: 10 }}>
           <QuickAction
             icon="arrow-up-right"
             label={t('home.expense')}
-            tint={theme.muted}
-            soft={theme.cardAlt}
+            kind="expense"
             onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })}
           />
           <QuickAction
             icon="arrow-down-left"
             label={t('home.income')}
-            tint={theme.primary}
-            soft={theme.primarySoft}
+            kind="income"
             onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'income' } })}
           />
           <QuickAction
             icon="arrow-right-left"
             label={t('home.transfer')}
-            tint={theme.transfer}
-            soft={tilePalette[theme.name].info}
+            kind="transfer"
             onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'transfer' } })}
           />
         </View>

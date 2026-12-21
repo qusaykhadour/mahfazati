@@ -1,3 +1,5 @@
+import { AmbientCanvas } from '../components/ui';
+import { jadeHeader } from '../theme/design-tokens';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { AppIcon } from '../components/AppIcon';
@@ -45,6 +47,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const contentMaxWidth = getContentMaxWidth(width);
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
+      <AmbientCanvas mode={theme.name} />
       <AppKeyboardContainer
         contentContainerStyle={{ padding: 18, alignItems: 'center' }}
         extraBottom={130}
@@ -312,17 +315,7 @@ function SpacesScreen() {
           hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel={t('common.back')}
-          style={{
-            // 🎯 v3.9.2: هدف لمس 48dp (كان 40)
-            width: 48,
-            height: 48,
-            borderRadius: 999,
-            backgroundColor: theme.card,
-            borderWidth: 1,
-            borderColor: theme.border,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+            style={jadeHeader}
         >
           <AppIcon name={isRTL ? 'chevron-right' : 'chevron-left'} size={20} color={theme.text} />
         </Pressable>

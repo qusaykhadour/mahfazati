@@ -1,3 +1,4 @@
+import { jadePill, jadeHeader } from '../theme/design-tokens';
 import { KeyboardActions } from './KeyboardScrollView';
 import { RateChart } from './RateChart';
 import { AppIcon } from './AppIcon';
@@ -273,16 +274,7 @@ export function RateCard() {
           accessibilityRole="button"
           accessibilityLabel={t('rates.refresh')}
           accessibilityState={{ disabled: busy }}
-          style={{
-            width: touch.min,
-            height: touch.min,
-            borderRadius: radius.pill,
-            alignItems: 'center',
-            justifyContent: 'center',
-            // حد مرئي + خلفية: ممنوع زر شفاف بلا إطار في الوضع الفاتح
-            backgroundColor: theme.cardAlt,
-            borderWidth: 1,
-            borderColor: theme.cardBorder ?? theme.border,
+          hitSlop={5} style={{ ...jadeHeader,
             opacity: busy ? 0.45 : 1,
           }}
         >
@@ -303,9 +295,7 @@ export function RateCard() {
                 return (
                   <Pressable key={code} accessibilityRole="button" accessibilityState={{selected}}
                     onPress={() => setFocusCurrency(code)}
-                    style={[rowStyle,{alignItems:'center',minHeight:64,padding:10,borderRadius:12,gap:10,
-                      backgroundColor:selected ? theme.activeSurface : theme.card,
-                      borderColor:selected ? theme.primary : theme.border,borderWidth:1}]}>
+            style={[rowStyle,{alignItems:'center',minHeight:64,padding:10,gap:10,...jadePill(theme.name, selected)}]}>
                     <AppIcon name="coins" color={theme.primary} />
                     <View style={{flex:1,gap:3}}>
                       <Text style={[textStyle,{color:theme.text,fontWeight:'600',fontSize:14}]}>{currencyLabel(code)}</Text>

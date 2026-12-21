@@ -10,7 +10,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { BrandLogo } from './BrandLogo';
 import { AppIcon, resolveAppIconName } from './AppIcon';
-import { useAppLayout } from './ui';
+import { AmbientCanvas, useAppLayout } from './ui';
 import { TAB_ITEMS, type TabItem } from '../lib/tabs';
 import { phoneTabOverlay, screenBottomPadding } from '../lib/keyboard-insets';
 import {
@@ -143,7 +143,7 @@ export function RailItem({
         minWidth: touch.min,
         paddingHorizontal: expanded ? 12 : 0,
         paddingVertical: 12,
-        borderRadius: 12,
+        borderRadius: 16,
         backgroundColor: active
           ? activeSurface
           : pressed
@@ -153,13 +153,13 @@ export function RailItem({
     >
       <AppIcon name={item.icon} color={active ? activeInk : inactiveInk} />
       <Text
-        maxFontSizeMultiplier={1.15}
+        maxFontSizeMultiplier={1.35}
         style={{
           ...layout.textStyle,
           minWidth: 0,
           flexShrink: 1,
           color: active ? activeLabel : inactiveInk,
-          fontWeight: active ? '600' : '500',
+          fontWeight: active ? '700' : '500',
           fontSize: expanded ? 16 : 12,
           maxWidth: '100%',
           textAlign: expanded ? layout.textStyle.textAlign : 'center',
@@ -271,8 +271,9 @@ export function ResponsiveNavigation({
         flexDirection: isRTL ? 'row-reverse' : 'row',
       }}
     >
+      <AmbientCanvas mode={theme.name} />
       {isRail ? <NavigationRail /> : null}
-      <View style={{ flex: 1, minWidth: 0, backgroundColor: theme.bg, alignItems: 'center' }}>
+      <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
         <View
           style={[
             { flex: 1, width: '100%', alignSelf: 'center', direction: layout.dir },
@@ -306,7 +307,6 @@ export function MasterDetailView({
   detail: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const theme = useStore().theme;
   const layout = useAppLayout();
   const { isRTL } = layout;
   const { isMasterDetail } = useResponsiveLayout();
@@ -333,7 +333,7 @@ export function MasterDetailView({
           flexShrink: 1,
           minWidth: isMasterDetail ? 320 : 0,
           maxWidth: isMasterDetail ? 384 : undefined,
-          backgroundColor: theme.bg,
+
           // كل عمود يعيد إعلان اتجاهه: الحاوية صفّ فيزيائي بـ`direction: 'ltr'`
           direction: layout.dir,
         }}
@@ -345,7 +345,7 @@ export function MasterDetailView({
           flex: 1,
           minWidth: 400,
           display: isMasterDetail ? 'flex' : 'none',
-          backgroundColor: theme.bg,
+
           direction: layout.dir,
         }}
       >
@@ -357,13 +357,12 @@ export function MasterDetailView({
 
 /** Reserve top space outside scrolling content so it cannot scroll under the status bar. */
 export function usePaneLayout() {
-  const theme = useStore().theme;
   const layout = useAppLayout();
   const insets = useScreenInsets();
   const { isMasterDetail, isRail } = useResponsiveLayout();
   return {
     bottomOverlay: isRail ? 0 : phoneTabOverlay(insets.bottom),
-    frame: { flex: 1, backgroundColor: theme.bg, paddingTop: insets.top },
+    frame: { flex: 1, paddingTop: insets.top },
     content: {
       direction: layout.dir,
       paddingHorizontal: isMasterDetail ? 0 : isRail ? spacing[6] : spacing[5],

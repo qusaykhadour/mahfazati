@@ -368,7 +368,7 @@ describe('الوضع الفاتح — مخطط lightColors', () => {
       light: surfaceSchemes.light === lightColors,
       darkBg: surfaceSchemes.dark.bg,
       lightBg: surfaceSchemes.light.bg,
-    }).toEqual({ dark: true, light: true, darkBg: colors.bg, lightBg: '#F5F7F9' });
+    }).toEqual({ dark: true, light: true, darkBg: colors.bg, lightBg: '#F2F7F5' });
   });
 
   it('كل رمز نصّي في الفاتح يمرّ قاعدته على bg/card/cardAlt/modal', () => {
@@ -392,7 +392,7 @@ describe('الوضع الفاتح — مخطط lightColors', () => {
     expect(contrastRules.disabled).toBe('non-text');
     expect(colors.text).toBe('#F0F5F9');
     expect(colors.gold).toBe('#E0B87A');
-    expect(colors.bg).toBe('#0C141F');
+    expect(colors.bg).toBe('#06110E');
   });
 
   it('أزواج النصوص الحرجة في الفاتح تحقق AA مع الهوية الجديدة', () => {
@@ -601,7 +601,7 @@ describe('الثيم الفاتح — v3.7.1 من lightColors', () => {
       [onHeaderMutedOverGradient, lightTheme.gradient[0]],
       [lightTheme.onActiveSurfaceLabel ?? lightTheme.onActiveSurface!, lightTheme.activeSurface!],
     ];
-    const failing = pairs.filter(([fg, bg]) => contrastRatio(fg, bg) < AA.normal);
+    const failing = pairs.filter(([fg, bg]) => contrastRatio(fg, bg, lightTheme.card) < AA.normal);
     expect(failing).toEqual([]);
     // الزوج التحكّميّ (أبيض على الفيروزي) موثّق عند 3.74 لا 4.5
     expect(Number(contrastRatio(lightTheme.onPrimary, lightTheme.primary).toFixed(2))).toBe(6.75);
@@ -630,8 +630,8 @@ describe('هوية الحبر واليشم والتخطيط اللوحي الم�
       light: [lightColors.bg, lightColors.card, lightColors.cardAlt, lightColors.text, lightColors.muted, lightColors.primary, lightColors.onPrimary, lightColors.balanceGradient[0], lightColors.gold],
       dark: [colors.bg, colors.card, colors.cardAlt, colors.text, colors.muted, colors.primary, colors.onPrimary, colors.balanceGradient[0], colors.gold],
     }).toEqual({
-      light: ['#F5F7F9', '#FFFFFF', '#ECF1F4', '#122235', '#4E6173', '#09675E', '#FFFFFF', '#103843', '#805420'],
-      dark: ['#0C141F', '#142130', '#1D2D40', '#F0F5F9', '#ADBDCC', '#80D6C6', '#082824', '#103843', '#E0B87A'],
+      light: ['#F2F7F5', '#FFFFFF', '#F7FBF9', '#122235', '#4E6173', '#09675E', '#FFFFFF', '#083327', '#805420'],
+      dark: ['#06110E', '#0D1F1A', '#122923', '#F0F5F9', '#BDD1C9', '#80D6C6', '#082824', '#083327', '#E0B87A'],
     });
   });
 

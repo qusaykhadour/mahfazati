@@ -1,4 +1,5 @@
 /** Current-space balances. Conversion and aggregation stay in integer minor units. */
+import { JadeCard, MotionPress } from './JadeMotion';
 import React from 'react';
 import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { Text } from './AppText';
@@ -229,7 +230,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
   const quote = (n: number) => n ? isolateBidi(String(n)) : '—';
   const base = compact ? scale.h2 : scale.balance;
   return (
-    <View style={{
+    <JadeCard hero mode={theme.name} style={{
       overflow: 'hidden', backgroundColor: inkHero.surface,
       borderRadius: components.balanceCard.radius, justifyContent: 'center',
       minHeight: tablet ? components.balanceCard.minimumHeightTablet : components.balanceCard.minimumHeightPhone,
@@ -257,15 +258,16 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
               const first = slot === 'primary';
               const currency = first ? wealth.primaryCurrency : wealth.secondaryCurrency;
               const amount = first ? wealth.primaryMinor : wealth.secondaryMinor;
-              return <Pressable key={slot} accessibilityRole="button"
+              return <MotionPress key={slot} accessibilityRole="button"
                 accessibilityHint={t('wallet.currency')} onPress={() => setPicker(slot)}
                 style={{minHeight:48,justifyContent:'center',marginLeft:first?0:52}}>
                 {rateQuote(db.settings,currency).buy > 0 ?
                   <MoneyText amount={amount} currency={currency} prefix={first ? '' : '≈ '}
+                    animate={first}
                     fitNumber unitSize={first ? 18 : 12} color={first ? inkHero.ink : inkHero.secondary}
                     textStyle={first ? { ...base, fontWeight:'600' } : {fontSize:15,lineHeight:21,fontWeight:'500'}} />
                   : <Text style={[textStyle,{color:inkHero.secondary}]}>{'— '+currency}</Text>}
-              </Pressable>;
+              </MotionPress>;
             })}
           </>
         )}
@@ -288,7 +290,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
       <View style={[rowStyle, { minHeight: 48, borderTopWidth: 1, borderTopColor: inkHero.divider,
         marginTop: 13, alignItems: 'center', justifyContent: 'space-between', gap: 6 }]}>
         <Text style={[textStyle, { color: inkHero.footer, fontSize: 13, flexShrink: 1 }]}>
-          {hidden ? '••••' : t('home.accountsCount', { n: isolateBidi(String(activeAccounts)) })}
+          {hidden ? '••••' : t(activeAccounts === 1 ? 'home.oneAccount' : 'home.accountsCount', { n: isolateBidi(String(activeAccounts)) })}
         </Text>
         <Pressable accessibilityRole="button" onPress={() => setDetail(true)}
           style={[rowStyle, { alignItems: 'center', minHeight: 48, gap: 7 }]}>
@@ -313,7 +315,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
           </>
         )}
       </KeyboardAwareModal>
-    </View>
+    </JadeCard>
   );
 }
 

@@ -1,5 +1,7 @@
+import { SheetHandle } from './SheetHandle';
+import { jadeHeader, elevationFor } from '../theme/design-tokens';
 import { KeyboardScrollView } from './KeyboardScrollView';
-import { inkScrim, tilePalette } from '../theme/design-tokens';
+import { inkScrim } from '../theme/design-tokens';
 import { AppIcon } from './AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React from 'react';
@@ -49,10 +51,7 @@ export function ModalCloseButton({ onClose }: { onClose: () => void }): React.JS
       hitSlop={12}
       accessibilityRole="button"
       accessibilityLabel={t('common.close')}
-      style={{
-        width: 48, height: 48, alignItems: 'center',
-        justifyContent: 'center',
-      }}
+      style={jadeHeader}
     >
       <AppIcon name="close" color={theme.text} size={20} />
     </Pressable>
@@ -117,27 +116,23 @@ export function KeyboardAwareModal({
               paddingTop: full ? insets.top : 0,
               paddingBottom: sheet || full ? insets.bottom : 0,
               backgroundColor: theme.card,
-              borderRadius: sheet || full ? 0 : 20,
-              borderTopLeftRadius: full ? 0 : sheet ? 24 : 20,
-              borderTopRightRadius: full ? 0 : sheet ? 24 : 20,
+            borderRadius: sheet || full ? 0 : 26,
+            borderTopLeftRadius: full ? 0 : 26,
+            borderTopRightRadius: full ? 0 : 26,
               borderWidth: 1,
               borderColor: theme.border,
               overflow: 'hidden',
-              shadowColor: theme.shadow,
-              shadowOffset: { width: 0, height: 10 },
-              shadowOpacity: 0.18,
-              shadowRadius: 24,
-              elevation: 8,
+            ...elevationFor(theme.name),
             }}
           >
-            {sheet && <View style={{ width: 38, height: 4, marginTop: 10, borderRadius: 2, alignSelf: 'center', backgroundColor: tilePalette[theme.name].control }} />}
+          {!full && <SheetHandle inset />}
             {/* الترويسة: العنوان على جهة البداية + زر إغلاق ✕ على الجهة المقابلة */}
             <View
               style={{
                 ...layout.rowStyle,
                 alignItems: 'center',
                 gap: 6, minHeight: 64,
-                paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8,
+              paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8,
                 borderBottomWidth: 1,
                 borderBottomColor: theme.border,
                 backgroundColor: theme.card,
@@ -163,7 +158,7 @@ export function KeyboardAwareModal({
               style={{ flexShrink: 1 }}
               // اتجاه المحتوى المُمرَّر صريح أيضاً: `ScrollView` يُصيَّر داخل شجرة
               // Modal منفصلة، فلا يفترض وراثة اتجاه من الجذر خارجها.
-              contentContainerStyle={{ direction: layout.dir, paddingHorizontal: 20, paddingVertical: 19, gap: 14 }}
+            contentContainerStyle={{ direction: layout.dir, paddingHorizontal: 20, paddingVertical: 20, gap: 14 }}
             >
               {children}
             </KeyboardScrollView>

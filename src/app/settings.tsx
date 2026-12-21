@@ -1,3 +1,8 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { webLedgerReady } from '../lib/web-ledger';
+import { jadeHeader, roseAction } from '../theme/design-tokens';
+import { jadePill } from '../theme/design-tokens';
+import { UpdateControls } from '../components/Updates';
 import { preservesPayments } from '../lib/payment-integrity';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { localizeLegacyName } from '../lib/default-names';
@@ -261,7 +266,7 @@ function SettingsGroupCard({
           opacity: pressed ? 0.72 : 1,
         })}
       >
-        <IconTile name={resolveAppIconName(icon)} tone={['palette','coins','shield-check','archive','info'].indexOf(icon) + 5} />
+        <IconTile name={resolveAppIconName(icon)} section={icon} />
         <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
           <Text
             style={[textStyle, { color: expanded ? theme.primary : theme.text, fontWeight: '600', fontSize: 15 }]}
@@ -344,6 +349,15 @@ export default function SettingsScreen() {
   const { t, locale, currencyLabel } = useI18n();
 
   const [migrationStatus, setMigrationStatus] = useState<MigrationStatus>('pending');
+  const upgradeKey = 'mahfazati.upgradeNotice.v2.' + (getProfileScope() ?? 'local');
+  const [noticeFor, setNoticeFor] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    void AsyncStorage.getItem(upgradeKey).then(value => {
+      if (current) setNoticeFor(value === 'dismissed' ? null : upgradeKey);
+    }).catch(() => { if (current) setNoticeFor(upgradeKey); });
+    return () => { current = false; };
+  }, [upgradeKey]);
   const [retrying, setRetrying] = useState(false);
   useEffect(() => {
     getMigrationStatus().then(setMigrationStatus).catch(() => {});
@@ -382,7 +396,7 @@ export default function SettingsScreen() {
    */
   const [pickedGroup, setSettingsGroup] = useState<SettingsGroup | null>(null);
   const [leftShortcut, setLeftShortcut] = useState(false);
-  const settingsGroup = !leftShortcut && (panel === 'security' || panel === 'currencies' || panel === 'backup') ? panel : pickedGroup;
+  const settingsGroup = !leftShortcut && (panel === 'security' || panel === 'currencies' || panel === 'backup' || panel === 'about') ? panel : pickedGroup;
   /** «خيارات تقنية متقدمة» داخل «حول التطبيق» — مغلق افتراضياً (قرار Phase 4A-3) */
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const toggleGroup = (group: SettingsGroup) => {
@@ -391,7 +405,7 @@ export default function SettingsScreen() {
   };
 
   /** وضع تشفير البيانات الحالي — عرض للقراءة فقط، لا يغيّر أي مفتاح */
-  const [cryptMode, setCryptMode] = useState<CryptMode>('secure');
+  const [cryptMode, setCryptMode] = useState<CryptMode | 'web'>(Platform.OS === 'web' ? 'locked' : 'secure');
   /** وضع توافق الأجهزة (شاومي/MIUI): اختياري، افتراضياً معطّل */
   const [fallbackCompat, setFallbackCompat] = useState(false);
   /**
@@ -401,6 +415,11 @@ export default function SettingsScreen() {
   useEffect(() => {
     let alive = true;
     (async () => {
+      if (Platform.OS === 'web') {
+        const ready = await webLedgerReady();
+        if (alive) setCryptMode(ready ? 'web' : 'locked');
+        return;
+      }
       try {
         const mode = await getCryptModeAsync();
         if (alive) setCryptMode(mode);
@@ -1535,8 +1554,7 @@ export default function SettingsScreen() {
             gap: 6,
             paddingVertical: 6,
             paddingHorizontal: 10,
-            borderRadius: 999,
-            backgroundColor: theme.cardAlt,
+            ...jadePill(theme.name, false),
           }}
         >
           <AppIcon name={resolveAppIconName(category.emoji)} color={theme.primary} size={18} />
@@ -1545,7 +1563,7 @@ export default function SettingsScreen() {
           </Text>
           <Pressable onPress={() => removeCategory(category.id)} accessibilityRole="button"
             accessibilityLabel={t('common.delete')+' · '+category.name}
-            style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}>
+              hitSlop={4} style={{...jadeHeader,...roseAction}}>
             <AppIcon name="trash2" color={theme.expense} size={19} />
           </Pressable>
         </View>
@@ -1581,11 +1599,18 @@ export default function SettingsScreen() {
           extraBottom={screenBottomPadding(insets.bottom)}
         >
           <Header title={t('settings.title')} showSettings={false} />
-          {migrationStatus === 'done' ? (
-            <Card>
-              <Text style={{ color: theme.income, fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
+          {migrationStatus === 'done' && noticeFor === upgradeKey ? (
+            <Card style={[rowStyle, { gap: 10, padding: 12, alignItems: 'center' }]}>
+              <Text style={[textStyle, { flex: 1, color: theme.income, fontSize: 13 }]}>
                 {t('crypto.banner.done')}
               </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} hitSlop={5}
+                style={jadeHeader} onPress={() => {
+                  setNoticeFor(null);
+                  void AsyncStorage.setItem(upgradeKey, 'dismissed').catch(() => setNoticeFor(upgradeKey));
+                }}>
+                <AppIcon name="close" size={18} color={theme.text} />
+              </Pressable>
             </Card>
           ) : migrationStatus === 'failed' ? (
             <Card style={{ gap: 8 }}>
@@ -2217,6 +2242,7 @@ export default function SettingsScreen() {
               {t(`security.crypt.${cryptMode}`)}
             </Text>
 
+            {Platform.OS !== 'web' && <>
             <Divider />
             {/* وضع توافق الأجهزة: كان صامتاً سابقاً — صار اختياراً صريحاً بتحذير */}
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 12.5, textAlign: alignText, writingDirection: writingDir }}>
@@ -2263,6 +2289,7 @@ export default function SettingsScreen() {
                 {t('security.fallback.warnBody')}
               </Text>
             ) : null}
+            </>}
           </Card>
 
           {/*
@@ -2343,9 +2370,7 @@ export default function SettingsScreen() {
                     const chosen = !catEmoji.trim() && symbol === catSymbol;
                     return <Pressable key={symbol} accessibilityRole="button" accessibilityLabel={t(key)}
                       accessibilityState={{selected:chosen}} onPress={() => {setCatSymbol(symbol);setCatEmoji('');}}
-                      style={{ width:48,height:48,alignItems:'center',justifyContent:'center',borderRadius:12,
-                        backgroundColor:chosen ? theme.activeSurface : theme.cardAlt, borderWidth:1,
-                        borderColor:chosen ? theme.primary : theme.border }}>
+                    style={{ width:48,height:48,alignItems:'center',justifyContent:'center', ...jadePill(theme.name, chosen) }}>
                       <AppIcon name={resolveAppIconName(symbol)} color={chosen ? theme.onActiveSurface ?? theme.primary : theme.muted} />
                     </Pressable>;
                   })}
@@ -2567,10 +2592,7 @@ export default function SettingsScreen() {
                     style={{
                       paddingVertical: 6,
                       paddingHorizontal: 8,
-                      borderRadius: 10,
-                      backgroundColor: selected ? theme.cardAlt : 'transparent',
-                      borderWidth: selected ? 1 : 0,
-                      borderColor: theme.primary,
+                          ...jadePill(theme.name, selected),
                     }}
                   >
                     <Text
@@ -2756,10 +2778,7 @@ export default function SettingsScreen() {
                           gap: 8,
                           paddingVertical: 6,
                           paddingHorizontal: 8,
-                          borderRadius: 10,
-                          backgroundColor: isActive ? theme.cardAlt : 'transparent',
-                          borderWidth: isActive ? 1 : 0,
-                          borderColor: theme.primary,
+                        ...jadePill(theme.name, isActive),
                         }}
                       >
                         <AppIcon name="user-round" size={20} color={isActive ? theme.primary : theme.muted} />
@@ -2850,7 +2869,7 @@ export default function SettingsScreen() {
             سطر إصدار واحد فقط هنا (حُذف السطر المكرر من أسفل منطقة الخطر)،
             والحقوق ظاهرة، وداخلها قسم فرعي مغلق افتراضياً «خيارات تقنية متقدمة»
             يضم SQLite/WAL/AES-256/PBKDF2 ومعلومات البناء وفحص السلامة وأقسام
-            المزايا المسجّلة في النواة. لا زر «تحقق من التحديثات» ولا متجر هنا.
+            المزايا المسجّلة في النواة. فحص التحديثات اختياري.
           */}
           {settingsGroup === 'about' ? (
             <>
@@ -2870,6 +2889,8 @@ export default function SettingsScreen() {
                 <Tag label={`v${currentVersion}`} color={theme.muted} bg={theme.cardAlt} />
               ) : null}
             </View>
+            <Divider />
+            <UpdateControls />
             <Divider />
             <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
               {/* 🔷 4A-4: سطر الحقوق لاتيني بالكامل — يُعزل كي يُقرأ من اليسار لليمين */}

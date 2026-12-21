@@ -5,7 +5,7 @@ import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation';
 import { AddButton, Header, Screen } from '../components/ui';
 import { SavingsSection } from '../components/SavingsSection';
-import { useStore } from '../lib/store';
+
 import { useI18n } from '../lib/i18n';
 import { getContentMaxWidth } from '../theme/design-tokens';
 
@@ -21,14 +21,14 @@ import { getContentMaxWidth } from '../theme/design-tokens';
  */
 export default function SavingsScreen() {
   const { t } = useI18n();
-  const { theme } = useStore();
+
   const router = useRouter();
   const { width } = useWindowDimensions();
   const contentMaxWidth = getContentMaxWidth(width);
 
   return (
     <ResponsiveNavigation>
-      <View style={{ flex: 1, backgroundColor: theme.bg }}>
+      <View style={{ flex: 1 }}>
         <Screen>
           <View
             style={{

@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**مرشّح للإصدار · Release candidate** · v4.4.0 · versionCode 30
+**مرشّح للإصدار · Release candidate** · v4.5.0 · versionCode 31
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**آخر تحديث · Last updated** · 20 ديسمبر 2026 · December 20, 2026
+**آخر تحديث · Last updated** · 21 ديسمبر 2026 · December 21, 2026
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -26,7 +26,7 @@ Mahfazati is a **local-first** app. There is no backend, no user account, and no
 | **Narrow storage access** | The only writable folder outside the sandbox is the user-chosen `Mahfazati` folder, granted once through **Android's StorageAccessFramework (SAF)** and accessed through `content://` URIs. No broad storage permission exists. |
 | **App-door lock** | Optional dual lock with a six-digit PIN for new setup (existing 4–6 digit PINs remain valid) stored **only as a PBKDF2-HMAC-SHA256 hash** (100,000 rounds, random 16-byte salt) in Keystore-backed `SecureStore`, plus optional biometric unlock, with a **SecureStore attempt counter and an escalating lockout** (5 failures → 30 s → 2 min → 10 min). |
 | **Portable encrypted backups** | `.mfz` files: AES-256-CTR + HMAC-SHA256. Since `v4.3.0` the default key is derived from the **app PIN after a real `verifyPin` check** (PBKDF2-HMAC-SHA256, 150,000 iterations in new files), with an explicit option to use an independent backup passphrase instead; self-describing `formatVersion: 2` header. |
-| **Exactly two optional HTTPS scopes** | Offline by design, and nothing else ever opens a socket. **Scope 1:** `GET https://sp-today.com/` — the public exchange-rate page, sent with a fixed `User-Agent` and `Accept` header only, **no credentials, no cookies, no identifiers, no user data**; the response is capped at 2 MB and must declare an HTML content type. **Scope 2:** `GET https://api.github.com/repos/qusaykhadour/mahfazati/releases` — the optional update check, same header discipline (no token, no account), and it **can be disabled in Settings**, after which no request is made at all. Everything else the app does is local-only. Precise wording in section 12. |
+| **Exactly two optional HTTPS scopes** | Offline by design, and nothing else ever opens a socket. **Scope 1:** `GET https://sp-today.com/` — the public exchange-rate page, sent with a fixed `User-Agent` and `Accept` header only, **no credentials, no cookies, no identifiers, no user data**; the response is capped at 2 MB and must declare an HTML content type. **Scope 2:** `GET https://api.github.com/repos/qusaykhadour/mahfazati/releases/latest` — the optional update check, same header discipline (no token, no account), and it **can be disabled in Settings**, leaving only manual checks. Everything else the app does is local-only. Precise wording in section 12. |
 | **Launcher shortcuts (since 3.6.0)** | Four Android App Shortcuts exist (expense · income · transfer · search). Each one is **only a deep link** into an in-app route: **no amount, no note and no save command in the link**, **no permission requested**, no background work, no new network scope. `LockGate` still gates every destination, and the pending route is kept **in RAM only** (never `AsyncStorage`, never `SecureStore`) and consumed **once**. Precise wording in section 14. |
 
 ### Encryption details
@@ -188,7 +188,7 @@ Since `v4.3.0` the `.mfz` backup defaults to the **app PIN** when a PIN is set; 
 
 | Version | Supported |
 |---|---|
-| 4.4.x | Release candidate 4.4.0 / build 30 requires owner approval, signing and package verification before distribution. |
+| 4.5.x | Release candidate 4.5.0 / build 31 requires owner approval, signing and package verification before distribution. |
 | 4.1.x | Previous release line. Upgrade to 4.2.2. |
 | 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
 | 3.8.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
@@ -269,7 +269,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
 - `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
-- **1,806 tests passed** across 113 suites, with 0 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
+- **1,821 tests passed** across 114 suites, with 0 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 - **v3.8.0:** data-extraction rules exclude every app domain from cloud backup and device transfer at build time (`plugins/withDataExtractionRules.js`, zero new permissions, fail-safe); the optional key envelope wraps the database keys under PIN + device key without ever replacing them (`keyEnvelopeV1`, opt-in); SAF backups are written atomically with verify-after-write; the session cache is RAM-only and flushed synchronously on lock; and the statistical assistant is 100% offline. Precise wording in section 10.8.
@@ -295,7 +295,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - **بطاقة الاسترجاع**: نسخة ثانية مشفّرة من قاعدة البيانات، مفتاحها مشتق داخل التطبيق من بذرة محلية (لا من الـ Keystore) لإنقاذ البيانات إذا ضاع مفتاح الـ Keystore على أجهزة شاومي. تفاصيلها وحدود حمايتها في القسم ٣ — هي تحمي من ضياع المفتاح لا من اختراق الجهاز.
 - **تصدير PDF**: يُولَّد محلياً بـ`expo-print`؛ ولو كان وضع إخفاء المبالغ مفعّلاً فلا يُصدر التطبيق أرقاماً حقيقية في PDF أو CSV بلا **إثبات بالرمز أو البصمة** أولاً، والمبالغ تبقى مخفية في شاشة التأكيد والمعاينة؛ وإن رفضت أو فشل التحقق فلا يُصدَّر شيء ولا يُكتب ملف مؤقت. النسخة المؤقتة تُحذف فوراً بعد المشاركة، والتصدير محدود بـ٣٠٠ حركة. ملف الـ PDF **غير مشفّر**: من يملكه يقرأ كل الأرقام. كل الحارس وطبقة الخصوصية يعملان **على الجهاز فقط**.
 - **اختصارات المشغّل (3.6.0)**: أربعة اختصارات في الضغط المطوّل على الأيقونة (مصروف · دخل · تحويل · بحث)، وكلها **روابط عميقة فقط** إلى شاشة داخلية: **لا مبلغ ولا ملاحظة ولا أمر حفظ في الرابط، ولا صلاحية جديدة، ولا نطاق شبكة جديد**. `LockGate` يبقى قبل كل شاشة، والوجهة المعلّقة تُحفظ **في الذاكرة فقط** (لا في AsyncStorage ولا في SecureStore) وتُستهلك مرّة واحدة بعد نجاح الفتح؛ وإضافة البناء `plugins/withAndroidShortcuts.js` ترفض الحقن إن ظهر `allowBackup=true` أو صلاحية وصول شامل أو مفتاح `amount`/`save`/`note` في أي رابط. التفصيل الكامل في القسم ١٤.
-- **الشبكة**: نطاقان اختياريان فقط، كلاهما يبدأ بطلبك: قراءة صفحة أسعار عامة عبر HTTPS (`sp-today.com`)، وقراءة عامة لـ`api.github.com` لفحص التحديث الاختياري **القابل للتعطيل من الإعدادات** — بلا حساب ولا كوكي ولا معرّف ولا بيانات مالية. جلب الأسعار محصَّن: سقف ٢ ميغابايت، وفحص `Content-Type`، ورفض القفزة الشاذة، والرجوع إلى **آخر سعر صحيح** عند الفشل. وعند الفشل يبقى التطبيق يعمل بلا إنترنت. وكلا الطلبين **`GET`** بترويسة `User-Agent` ثابتة (و`Accept` لنوع HTML في طلب الأسعار) فقط: **لا كوكي، ولا رمز وصول، ولا مفتاح API، ولا معرّف جهاز، ولا مبالغ ولا أسماء حسابات** — وكل ما عدا هذين النطاقين محلي على الجهاز. التفصيل الحرفي في القسم ١٢.
+- **الشبكة**: نطاقان اختياريان فقط، مع إمكان إيقاف الفحص التلقائي: قراءة صفحة أسعار عامة عبر HTTPS (`sp-today.com`)، وقراءة عامة لـ`api.github.com` لفحص التحديث الاختياري **القابل للتعطيل من الإعدادات** — بلا حساب ولا كوكي ولا معرّف ولا بيانات مالية. جلب الأسعار محصَّن: سقف ٢ ميغابايت، وفحص `Content-Type`، ورفض القفزة الشاذة، والرجوع إلى **آخر سعر صحيح** عند الفشل. وعند الفشل يبقى التطبيق يعمل بلا إنترنت. وكلا الطلبين **`GET`** بترويسة `User-Agent` ثابتة (و`Accept` لنوع HTML في طلب الأسعار) فقط: **لا كوكي، ولا رمز وصول، ولا مفتاح API، ولا معرّف جهاز، ولا مبالغ ولا أسماء حسابات** — وكل ما عدا هذين النطاقين محلي على الجهاز. التفصيل الحرفي في القسم ١٢.
 - **فحص التحديث**: لا ينزّل أي ملف `APK` ولا يثبّته إطلاقاً — يفتح صفحة الإصدار الرسمية في المتصفح فقط، والتثبيت يبقى فعلاً يدوياً منك خارج التطبيق.
 - **وضع توافق المفاتيح**: على أجهزة شاومي قد يفقد التطبيق مفتاح Keystore بعد إعادة التشغيل، فيمكن تفعيل **وضع توافق اختياري** يشتق المفتاح محلياً من داخل مساحة التطبيق، مع **تحذير صريح**: يحمي من ضياع المفتاح لا من جهاز مخترق أو صورة جنائية.
 - عند تعذّر التشفير يمتنع التطبيق عن الكتابة (Fail-Closed) — لا بديل نصّي صريح.
@@ -402,8 +402,10 @@ The following descriptions are version-specific. The figures are asserted by `np
 
 ### 10.7 Optional update check · فحص التحديث الاختياري
 
-- Reads only `https://api.github.com/repos/qusaykhadour/mahfazati/releases` — no account, no token, no identifier, no analytics, no cookies.
-- **Can be disabled in Settings**; while disabled, no request is made at all.
+- Reads only `https://api.github.com/repos/qusaykhadour/mahfazati/releases/latest` — no account, no token, no identifier, no analytics, no cookies.
+- **Can be disabled in Settings** → About & Updates. Automatic checks default to on and are limited to one per 24 hours at launch or resume. A manual check is independent. No telemetry, wallet data or device ID is included. GitHub sees network metadata such as the client IP address.
+- The five-second deadline covers the response body. Reject redirects, an unexpected response URL, oversized metadata, drafts, prereleases and mismatched stable tags. The OS receives only a locally constructed HTTPS URL for this repository's release page. Later suppresses the banner for 24 hours.
+- الفحص التلقائي مفعّل افتراضياً ويمكن إيقافه من «حول التطبيق والتحديثات». لا يرسل أي بيانات محفظة أو معرّفات. ينتهي الطلب خلال خمس ثوانٍ وتبقى الأخطاء الخلفية صامتة.
 - The check **never downloads or installs an APK**: it opens the official release page in the browser and nothing more. Installing an APK stays a manual action by the user outside the app (Play policy: no in-app APK download or install).
 
 ### 10.8 v3.8.0 additions · إضافات 3.8.0
@@ -483,7 +485,7 @@ The following descriptions are version-specific. The figures are asserted by `np
 
 ## 11. SQLite infrastructure and the live ledger · بنية SQLite والدفتر الحي
 
-**الحالة في 4.4.0:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
+**الحالة في 4.5.0:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
 
 الأقسام 11.1–11.6 التالية تصف عقود **نواة SQLite** عند استدعائها، وخطة ترحيلها؛ ولا تصف محرك الحفظ الحالي للواجهة. The UI ledger still uses the encrypted AsyncStorage payload; the following column/row and migration details apply to SQLite infrastructure only.
 
@@ -561,11 +563,11 @@ The following descriptions are version-specific. The figures are asserted by `np
 | # | الوجهة · Destination | الطريقة · Method | الترويسات · Headers | ما لا يُرسَل أبداً |
 |---|---|---|---|---|
 | ١ | `https://sp-today.com/` — صفحة أسعار عامة | `GET` واحد عند طلبك أو محاولة صامتة واحدة يومياً | `User-Agent` ثابت و`Accept` لنوع HTML فقط | لا كوكي، لا رمز دخول، لا معرّف جهاز، لا معرّف إعلان، لا مبالغ، لا أسماء حسابات، لا أي بيانات مستخدم |
-| ٢ | `https://api.github.com/repos/qusaykhadour/mahfazati/releases` — فحص تحديث اختياري | `GET` واحد عند تفعيل الفحص فقط | `User-Agent` فقط، بلا رمز وصول وبلا حساب | لا كوكي، لا معرّف، ولا أي بيانات مالية؛ ولا ينزّل أي `APK` ولا يثبّته إطلاقاً |
+| ٢ | `https://api.github.com/repos/qusaykhadour/mahfazati/releases/latest` | طلب قراءة تلقائي مرة كل ٢٤ ساعة على الأكثر أو عند التحقق اليدوي | ترويسة قبول بيانات الإصدار العامة فقط، دون معرّف أو حساب |
 
 - **لا شيء غير هذين النطاقين**: لا إعلانات، ولا تحليلات، ولا SDK يفتح اتصالاً، ولا نطاق ثالث مخفي في أي وحدة.
 - **الأسعار**: طلب قراءة صفحة عامة فقط، بلا اعتماد وبلا تسجيل. الاستجابة محدودة بـ2 ميغابايت، ويُفحص `Content-Type`، وتُرفض القفزة الشاذة، ويُرجَع إلى آخر سعر صحيح عند الفشل.
-- **فحص التحديث**: اختياري، و**يمكن تعطيل فحص التحديث من الإعدادات** — وعندها لا يُرسل التطبيق أي طلب إلى `api.github.com` إطلاقاً. وهو لا ينزّل أي `APK` ولا يثبّته: يفتح صفحة الإصدار الرسمية في المتصفح فقط.
+- **فحص التحديث**: اختياري، و**يمكن تعطيل فحص التحديث من الإعدادات** — وعندها يتوقف الفحص التلقائي وتبقى إمكانية التحقق اليدوي. وهو لا ينزّل أي `APK` ولا يثبّته: يفتح صفحة الإصدار الرسمية في المتصفح فقط.
 - **ما يراه الطرف الآخر** هو ما يراه أي موقع ويب: عنوان IP لاتصالك وبيانات HTTP القياسية. هذا خاصية الشبكة نفسها، وليس ميزة في التطبيق، ويمكن تجنّبه بالكامل: أدخل الأسعار يدوياً وعطّل فحص التحديث.
 
 ---

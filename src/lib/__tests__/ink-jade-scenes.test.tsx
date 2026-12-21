@@ -1,3 +1,6 @@
+import { periodTotals } from '../selectors';
+import * as updates from '../update-state';
+import { UpdateControls } from '../../components/Updates';
 import * as controls from '../../components/ui';
 import { screenTopInset } from '../../components/useScreenInsets';
 import { setRateFetchImpl } from '../rates';
@@ -9,6 +12,7 @@ import { themes } from '../theme';
 import { setTranslateLocale, t } from '../i18n/translate';
 import { RateCard } from '../../components/RateCard';
 import Home from '../../app/index';
+import * as sections from '../../components/CollapsibleSection';
 import Accounts from '../../app/accounts';
 import Debts from '../../app/debts';
 import Reports from '../../app/reports';
@@ -103,6 +107,37 @@ describe.each([390,800,1280])('Ink & Jade · width %i', width => {
           try { html=renderToString(<Screen />); }
           catch (error) { throw new Error(name+' · '+String(error)); }
           expect(html.length).toBeGreaterThan(300);
+          if (name === 'Home' && mode === 'empty') {
+            const spy = jest.spyOn(sections, 'CollapsibleSection');
+            try {
+              for (const previous of [undefined, false, true]) {
+                spy.mockClear();
+                mockDb.settings.homeSectionsCollapsed = previous === undefined ? undefined :
+                  { budgets: previous, details: previous, netWorthRates: previous };
+                renderToString(<Home />);
+                expect(spy.mock.calls.map(([p]) => p.id)).toEqual(['budgets', 'details', 'netWorthRates']);
+                for (const [{ id, collapsed, onToggle }] of spy.mock.calls) {
+                  expect(collapsed).toBe(previous !== false);
+                  onToggle();
+                  expect(mockUpdateSettings).toHaveBeenLastCalledWith({
+                    homeSectionsCollapsed: { ...mockDb.settings.homeSectionsCollapsed, [id]: !collapsed },
+                  });
+                }
+              }
+            } finally {
+              spy.mockRestore();
+              mockDb.settings.homeSectionsCollapsed = undefined;
+            }
+          }
+          if(name==='Transactions') {
+            for (const key of ['reports.income','reports.expense','reports.net']) expect(html).toContain(t(key));
+            if (mode === 'rich') {
+              const tx = mockDb.txs[0];
+              const list = [...Array(51).fill(tx), { ...tx, kind:'income', amount:1 }, { ...tx, kind:'transfer' }];
+              expect(periodTotals(list, mockDb.settings)).toEqual({ income:1, expense:51*tx.amount, net:1-51*tx.amount });
+              expect(periodTotals([{ ...tx, amount:Number.MAX_SAFE_INTEGER }, tx], mockDb.settings)).toBeNull();
+            }
+          }
           if(name==='Accounts') {
             expect(html).toContain(t('accounts.totalBalance'));
             expect(html.includes('Sample USD')).toBe(mode!=='empty');
@@ -238,4 +273,38 @@ test.each(['ar', 'en'] as const)('payment details and direct edit route are prot
     expect(html.includes(t('tx.editTitle'))).toBe(false);
     expect(html.includes(t('tx.delete'))).toBe(false);
   }
+});
+
+test.each(['ar', 'en'] as const)('update controls, shared settings dot and Home banner in %s', locale => {
+  mockLocale = locale;
+  mockWidth = locale === 'ar' ? 1280 : 390;
+  mockTheme = themes[locale === 'ar' ? 'dark' : 'light'];
+  setTranslateLocale(locale);
+  seed(false, false);
+  const state: ReturnType<typeof updates.useUpdates> = {
+    phase: 'idle', loaded: true, autoUpdateCheckEnabled: true, visible: true, version: '4.10.0',
+    later: jest.fn(), open: jest.fn(), check: jest.fn(), toggle: jest.fn(),
+  };
+  const spy = jest.spyOn(updates, 'useUpdates').mockReturnValue(state);
+  try {
+    const home = renderToString(<Home />);
+    expect(home.includes(t('update.settingsBadge'))).toBe(true);
+    expect(home.includes(t('update.later'))).toBe(true);
+    expect(home.includes(t('update.action'))).toBe(true);
+    state.visible = false;
+    expect(renderToString(<Home />).includes(t('update.later'))).toBe(false);
+    mockPanel = 'about';
+    const settings = renderToString(<Settings />);
+    expect(settings.includes(t('update.check'))).toBe(true);
+    expect(settings.includes(t('update.download'))).toBe(true);
+    expect(settings.includes('v4.10.0')).toBe(true);
+    state.version = undefined;
+    for (const phase of ['current', 'checking', 'offline', 'openFailed'] as const) {
+      state.phase = phase;
+      const controls = renderToString(<UpdateControls />);
+      expect(controls.includes(t('update.' + phase))).toBe(true);
+      expect(controls.includes(t('update.download'))).toBe(false);
+    }
+    expect(renderToString(<Home />).includes(t('update.offline'))).toBe(false);
+  } finally { spy.mockRestore(); mockPanel = undefined; }
 });

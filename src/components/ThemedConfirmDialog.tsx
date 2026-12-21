@@ -1,3 +1,4 @@
+import { SheetHandle } from './SheetHandle';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 /**
  * 🪟 `ThemedConfirmDialog` — مضيف النوافذ المنبثقة الموحّدة بهوية التطبيق (v3.9.1).
@@ -24,7 +25,7 @@ import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAppLayout, useTheme } from './ui';
+import { Btn, useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
 import {
   currentConfirmRequest,
@@ -32,7 +33,7 @@ import {
   subscribeConfirmQueue,
   type ConfirmRequest,
 } from '../lib/confirm-queue';
-import { borderWidth, confirmDialog, radius, spacing, touch } from '../theme/design-tokens';
+import { borderWidth, confirmDialog, radius, spacing } from '../theme/design-tokens';
 import { getTopModalLayer, subscribeModalLayers } from '../lib/modal-layers';
 import { useDialogFocus } from './useDialogFocus';
 import { usePrivacyCoverVisible } from './PrivacyOverlay';
@@ -121,8 +122,9 @@ export function ThemedConfirmDialogHost({ layerId = 'root' }: { layerId?: string
           <ScrollView
             keyboardShouldPersistTaps="handled"
             style={{ flexGrow: 0 }}
-            contentContainerStyle={{ padding: spacing[4], paddingBottom: 32, gap: spacing[3] }}
-          >
+          contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: spacing[3] }}
+        >
+          <SheetHandle />
           <View style={[rowStyle, { alignItems: 'center', gap: spacing[2] }]}>
             <AppIcon name={resolveAppIconName(request.icon ?? (request.danger ? 'triangle-alert' : 'info'))} color={request.danger ? scheme.danger : scheme.primary} />
             <Text
@@ -149,48 +151,9 @@ export function ThemedConfirmDialogHost({ layerId = 'root' }: { layerId?: string
               const danger = button.tone === 'danger';
               const cancel = button.tone === 'cancel';
               return (
-                <Pressable
-                  key={button.id}
-                  onPress={() => resolveConfirmRequest(button.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={button.label}
-                  style={({ pressed }) => [
-                    rowStyle,
-                    {
-                      minHeight: touch.comfortable,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      paddingHorizontal: spacing[4],
-                      borderRadius: radius.button,
-                      borderWidth: borderWidth.default,
-                      borderColor: danger ? scheme.borderDanger : scheme.border,
-                      backgroundColor: danger
-                        ? scheme.dangerSurface
-                        : cancel
-                          ? scheme.cancelSurface
-                          : scheme.primary,
-                      opacity: pressed ? 0.8 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      textStyle,
-                      {
-                        color: danger
-                          ? scheme.danger
-                          : cancel
-                            ? scheme.text
-                            : scheme.onPrimary,
-                        fontSize: 14,
-                        fontWeight: '600',
-                        textAlign: 'center',
-                      },
-                    ]}
-                  >
-                    {button.label}
-                  </Text>
-                </Pressable>
+                <Btn key={button.id} label={button.label}
+                  variant={danger ? 'danger' : cancel ? 'soft' : 'primary'}
+                  onPress={() => resolveConfirmRequest(button.id)} />
               );
             })}
           </View>

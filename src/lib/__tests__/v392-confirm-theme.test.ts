@@ -24,17 +24,17 @@ const readSource = (relativePath: string): string => readFileSync(join(ROOT, rel
 
 describe('لوحة نافذة التأكيد المعتمدة', () => {
   it('الوضع الداكن: سطوح Sapphire وحدود واضحة', () => {
-    expect(confirmDialog.dark.surface).toBe('#142130');
-    expect(confirmDialog.dark.surfaceAlt).toBe('#1D2D40');
-    expect(confirmDialog.dark.border).toBe('#304355');
+    expect(confirmDialog.dark.surface).toBe('#0D1F1A');
+    expect(confirmDialog.dark.surfaceAlt).toBe('#122923');
+    expect(confirmDialog.dark.border).toBe('rgba(52, 211, 153, 0.16)');
     expect(confirmDialog.dark.text).toBe('#F0F5F9');
   });
 
   it('الوضع الفاتح: سطح أبيض وحدود فيروزية رمادية ونص داكن', () => {
     expect(confirmDialog.light.surface).toBe('#FFFFFF');
-    expect(confirmDialog.light.surfaceAlt).toBe('#ECF1F4');
+    expect(confirmDialog.light.surfaceAlt).toBe('#F7FBF9');
     expect(confirmDialog.light.text).toBe('#122235');
-    expect(confirmDialog.light.border).toBe('#DCE3E9');
+    expect(confirmDialog.light.border).toBe('rgba(16, 185, 129, 0.22)');
   });
 
   it('تباين النص الأساسي واللون الثانوي يوافقان القيم المحددة لكل وضع', () => {
@@ -67,7 +67,8 @@ describe('المكوّن يقرأ اللوحة ولا يكتب ألواناً', 
     expect(host).toContain('scheme.surface');
     expect(host).toContain('scheme.border');
     expect(host).toContain('scheme.danger');
-    expect(host).toContain('scheme.onPrimary');
+    expect(host).toContain("variant={danger ? 'danger' : cancel ? 'soft' : 'primary'}");
+    expect(readSource('src/components/ui.tsx')).toContain('theme.onAddSurface ?? theme.onPrimary');
   });
 
   it('لا لون سداسي مكتوباً يدوياً داخل المكوّن', () => {

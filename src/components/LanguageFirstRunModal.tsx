@@ -1,3 +1,6 @@
+import { jadePill } from '../theme/design-tokens';
+import { SheetHandle } from './SheetHandle';
+import { elevationFor } from '../theme/design-tokens';
 import { AppIcon } from './AppIcon';
 import React, { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -8,7 +11,7 @@ import { IconTile, useAppLayout, useTheme } from './ui';
 import { useI18n, type Locale } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { adoptLanguagePrefs, persistLanguageChoice } from '../lib/language-prefs';
-import { borderWidth, radius, spacing, touch } from '../theme/design-tokens';
+import { borderWidth, radius, spacing } from '../theme/design-tokens';
 
 /**
  * الخياران ثابتان خارج المكوّن: يحملان مفتاحَي الترجمة فقط، والنصوص تُقرأ من `t()`
@@ -157,12 +160,13 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
           style={{
             backgroundColor: theme.card,
             borderWidth: borderWidth.default,
-            borderColor: theme.primary,
+            borderColor: theme.border, ...elevationFor(theme.name),
             borderRadius: radius.modal,
             padding: spacing[5],
             gap: spacing[3],
           }}
         >
+          <SheetHandle />
           <View
             style={[
               layout.rowStyle,
@@ -208,11 +212,7 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
                     gap: spacing[3],
                     paddingVertical: 9,
                     paddingHorizontal: 14,
-                    borderRadius: radius.input,
-                    borderWidth: borderWidth.selected,
-                    // ذهبي عند الاختيار، وإطار الحقل القياسي (واضح في الفاتح) بلا اختيار
-                    borderColor: active ? theme.primary : theme.cardBorder ?? theme.border,
-                    backgroundColor: active ? theme.primarySoft : theme.cardAlt,
+                  ...jadePill(theme.name, active),
                     opacity: saving ? 0.7 : 1,
                   },
                 ]}
@@ -299,15 +299,15 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
             style={({ pressed }) => [
               layout.rowStyle,
               {
-                minHeight: touch.comfortable,
+                  minHeight: 50,
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: spacing[2],
                 paddingHorizontal: spacing[4],
                 borderRadius: radius.button,
-                backgroundColor: theme.primary,
-                borderWidth: borderWidth.selected,
-                borderColor: theme.primary,
+                  backgroundColor: theme.addSurface,
+                  borderWidth: borderWidth.selected,
+                  borderColor: theme.addBorder,
                 opacity: saving ? 0.6 : pressed ? 0.85 : 1,
               },
             ]}
@@ -316,7 +316,7 @@ export function LanguageFirstRunModal({ onDone }: { onDone: () => void }) {
               style={[
                 layout.textStyle,
                 {
-                  color: theme.onPrimary,
+                    color: theme.onAddSurface,
                   fontSize: 15.5,
                   fontWeight: '900',
                   // زر CTA: نصّه في وسط الزر في اللغتين — لا محاذاة جانب محذوف

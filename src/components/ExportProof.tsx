@@ -1,3 +1,5 @@
+import { SheetHandle } from './SheetHandle';
+import { jadeHeader, elevationFor } from '../theme/design-tokens';
 import { KeyboardActions } from './KeyboardScrollView';
 import React, { useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
@@ -234,10 +236,10 @@ export function ExportProofHost(): React.ReactElement | null {
         <View
           style={[
             styles.sheet,
-            { backgroundColor: theme.card, borderColor: theme.border, direction: layout.dir },
+              { backgroundColor: theme.card, borderColor: theme.border, direction: layout.dir, ...elevationFor(theme.name) },
           ]}
         >
-          {/* الترويسة: العنوان على جهة البداية، زر الإغلاق ✕ على الجهة المقابلة */}
+            <SheetHandle />
           <View style={{ ...layout.rowStyle, alignItems: 'center', gap: 10 }}>
             <AppIcon name="lock-keyhole" color={theme.primary} />
             <Text
@@ -253,16 +255,7 @@ export function ExportProofHost(): React.ReactElement | null {
               onPress={() => settle(false)}
               accessibilityRole="button"
               accessibilityLabel={t('common.close')}
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 999,
-                backgroundColor: theme.cardAlt,
-                borderWidth: 1,
-                borderColor: theme.border,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+                hitSlop={6} style={jadeHeader}
             >
               <AppIcon name="close" color={theme.text} size={20} />
             </Pressable>
@@ -346,7 +339,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 540,
     alignSelf: 'center',
-    borderRadius: 20,
+    borderRadius: 26,
     borderWidth: 1,
     padding: 20,
     gap: 12,

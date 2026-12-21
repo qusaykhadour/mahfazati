@@ -1,3 +1,6 @@
+import appConfig from '../../app.json';
+import { MotionProvider } from '../components/JadeMotion';
+import { UpdateProvider } from '../lib/update-state';
 import { KeyboardProvider, KeyboardViewport } from '../components/KeyboardViewport';
 import { Text } from '../components/AppText';
 import React from 'react';
@@ -203,6 +206,7 @@ function RootStack() {
             </View>
           )}
           {!autoSaveError && backupWarning && <Text accessibilityRole="alert" style={{padding:16, color:theme.expense, backgroundColor:theme.card, textAlign:'center'}}>{t('backup.internalWarning')}</Text>}
+          <UpdateProvider installed={appConfig.expo.version}>
           <Stack
               key={getProfileScope() ?? 'local'}
             screenOptions={{
@@ -211,6 +215,7 @@ function RootStack() {
               animation: isRTL ? 'slide_from_right' : 'slide_from_left',
             }}
           />
+          </UpdateProvider>
         </LockGate>
         {/*
           شاشة البداية خارج بوابة القفل عن قصد: داخل البوابة كانت تُفكّك وتُركّب من جديد
@@ -263,13 +268,13 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <I18nProvider>
-        <StoreProvider>
+        <MotionProvider><StoreProvider>
           <UndoProvider>
             <RootErrorBoundary>
               <KeyboardProvider><FontReady><RootStack /></FontReady></KeyboardProvider>
             </RootErrorBoundary>
           </UndoProvider>
-        </StoreProvider>
+        </StoreProvider></MotionProvider>
       </I18nProvider>
     </SafeAreaProvider>
   );

@@ -1,4 +1,6 @@
-import { AppIcon, resolveAppIconName } from './AppIcon';
+import { SheetHandle } from './SheetHandle';
+import { jadeHeader, elevationFor } from '../theme/design-tokens';
+import { AppIcon } from './AppIcon';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 /**
  * 👁️ `ReportPreviewModal` — معاينة التقرير قبل المشاركة (v3.9.1).
@@ -19,11 +21,11 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { Modal } from './AppModal';
 import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAppLayout, useTheme } from './ui';
+import { Btn, SoftButton, useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
 import { htmlToPreviewLines, textToPreviewLines } from '../lib/report-preview';
 import { useCloseOnAppStateLoss } from '../lib/app-state-close';
-import { borderWidth, radius, spacing, touch } from '../theme/design-tokens';
+import { borderWidth, radius, spacing } from '../theme/design-tokens';
 
 export interface ReportPreviewModalProps {
   visible: boolean;
@@ -135,15 +137,15 @@ export function ReportPreviewModal({
             backgroundColor: theme.card,
             borderTopLeftRadius: radius.modal,
             borderTopRightRadius: radius.modal,
-            borderTopWidth: borderWidth.selected,
+            borderWidth: 1, ...elevationFor(theme.name),
             borderColor: theme.border,
-            padding: spacing[4],
+            padding: 20,
             paddingBottom: insets.bottom + spacing[4],
             maxHeight: '92%',
             gap: spacing[3],
           }}
         >
-          {/* الترويسة: أيقونة + عنوان + إغلاق */}
+          <SheetHandle />
           <View style={[rowStyle, { alignItems: 'center', gap: spacing[2] }]}>
             <AppIcon name="file-text" color={theme.primary} size={22} />
             <Text
@@ -159,13 +161,8 @@ export function ReportPreviewModal({
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={closeLabel ?? t('reportPreview.close')}
-              style={({ pressed }) => ({
-                minWidth: touch.min,
-                minHeight: touch.min,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: radius.pill,
-                backgroundColor: theme.cardAlt,
+              hitSlop={6} style={({ pressed }) => ({
+                ...jadeHeader,
                 opacity: pressed ? 0.7 : 1,
               })}
             >
@@ -249,50 +246,10 @@ export function ReportPreviewModal({
 
           {/* زرّا الإرادة الصريحة: مشاركة / إغلاق */}
           <View style={[rowStyle, { gap: spacing[2] }]}>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel={closeLabel ?? t('reportPreview.close')}
-              style={({ pressed }) => ({
-                flex: 1,
-                minHeight: touch.comfortable,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: radius.button,
-                borderWidth: borderWidth.default,
-                borderColor: theme.cardBorder ?? theme.border,
-                backgroundColor: theme.cardAlt,
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <Text style={[textStyle, { color: theme.text, fontSize: 13.5, fontWeight: '800' }]}>
-                {closeLabel ?? t('reportPreview.close')}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={share}
-              disabled={sharing || lines.length === 0}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: sharing || lines.length === 0, busy: sharing }}
-              accessibilityLabel={actionLabel ?? t('reportPreview.share')}
-              style={({ pressed }) => ({
-                flex: 1,
-                minHeight: touch.comfortable,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: radius.button,
-                ...rowStyle, gap: 6,
-                backgroundColor: theme.primary,
-                borderWidth: borderWidth.selected,
-                borderColor: theme.border,
-                opacity: sharing || lines.length === 0 ? 0.55 : pressed ? 0.85 : 1,
-              })}
-            >
-              <AppIcon name={resolveAppIconName(actionIcon)} color={theme.onPrimary} size={19} />
-              <Text style={[textStyle, { flexShrink: 1, color: theme.onPrimary, fontSize: 14, fontWeight: '600' }]}>
-                {sharing ? t('reportPreview.sharing') : actionLabel ?? t('reportPreview.share')}
-              </Text>
-            </Pressable>
+            <SoftButton label={closeLabel ?? t('reportPreview.close')} style={{ flex: 1 }} small onPress={onClose} />
+            <Btn label={sharing ? t('reportPreview.sharing') : actionLabel ?? t('reportPreview.share')}
+              icon={actionIcon} small style={{ flex: 1 }} onPress={share}
+              busy={sharing} disabled={sharing || lines.length === 0} />
           </View>
         </View>
       </View>

@@ -110,17 +110,17 @@ describe('المحطة ١ — الرقم ورمز العملة في كتلتين
   it('التبويب النشِط: مؤشر علوي بلون اليشم وتسمية مستقلة عالية الوضوح', () => {
     const tabBar = read('src/components/TabBar.tsx');
     // الهوية المعتمدة v3.9.3: #ccfbf1 في الفاتح و#172554 في الداكن
-    expect(themeOf('light').activeSurface).toBe('#E0F1EE');
-    expect(themeOf('dark').activeSurface).toBe('#163B3B');
-    expect(themeOf('light').onActiveSurface).toBe('#09675E');
-    expect(themeOf('light').onActiveSurfaceLabel).toBe('#064E47');
-    expect(themeOf('dark').onActiveSurfaceLabel).toBe('#F0F5F9');
+    expect(themeOf('light').activeSurface).toBe('rgba(16, 185, 129, 0.18)');
+    expect(themeOf('dark').activeSurface).toBe('rgba(16, 185, 129, 0.18)');
+    expect(themeOf('light').onActiveSurface).toBe('#065F46');
+    expect(themeOf('light').onActiveSurfaceLabel).toBe('#065F46');
+    expect(themeOf('dark').onActiveSurfaceLabel).toBe('#6EE7B7');
     // لا رقم سداسي في الشريط: كل الألوان من الثيم
     expect(tabBar.includes("'#059669'")).toBe(false);
-    expect(tabBar).toContain('active ? theme.primary : theme.muted');
+    expect(tabBar).toContain('active ? theme.onActiveSurface ?? theme.primary : theme.muted');
     expect(tabBar).toContain('color={ink}');
-    expect(tabBar).toContain("fontWeight: active ? '600' : '500'");
-    expect(tabBar).toContain('top: 0, width: 30, height: 3');
+    expect(tabBar).toContain("fontWeight: active ? '700' : '500'");
+    expect(tabBar).toContain('backgroundColor: active ? theme.activeSurface');
     expect(tabBar).not.toContain('borderRadius: 999');
     // وترتيبها فيزيائي من اللغة (الرئيسية يميناً في العربية)
     expect(tabBar.includes('layout.rowStyle')).toBe(true);
@@ -291,8 +291,8 @@ describe('المحطة ٤ — الحركات: فلاتر أفقية وحالة �
     const ui = read('src/components/ui.tsx');
     expect(ui.includes('const activeBg = theme.activeSurface ?? theme.addSurface ?? accent;')).toBe(true);
     expect(ui.includes('const activeFg = theme.onActiveSurface ?? theme.onPrimary;')).toBe(true);
-    expect(themeOf('light').onActiveSurface).toBe('#09675E');
-    expect(themeOf('dark').onActiveSurface).toBe('#80D6C6');
+    expect(themeOf('light').onActiveSurface).toBe('#065F46');
+    expect(themeOf('dark').onActiveSurface).toBe('#6EE7B7');
   });
 });
 
@@ -306,8 +306,8 @@ describe('المحطة ٥ — الحسابات ونموذجها', () => {
     // الشريط القديم كان يركّب زرّي أرشفة/دمج تحت القائمة بعنوان صريح
     expect(accounts.includes('archiveMergeBar')).toBe(false);
     expect(accounts.includes('setMenuFor(menuOpen ? null : account.id)')).toBe(true);
-    // بطاقة موحّدة على السطح الملكي
-    expect(accounts.includes('<RoyalPanel')).toBe(true);
+    // يحافظ السطح الموحّد على إبراز الحساب المختار
+    expect(accounts).toContain('<JadeCard mode={theme.name} selected={highlighted}');
   });
 
   it('عدّاد «0 حساب» صار CountText لا نصّاً ملتصقاً', () => {
@@ -455,8 +455,8 @@ describe('المحطة ٧ — التقارير: ملخّص ملكي واحد و�
 
   it('أزرار الشهور بالهوية الملكية وهدف لمس 48dp', () => {
     expect(reports.includes('monthNavStyle')).toBe(true);
-    expect(reports).toContain('width: touch.min');
-    expect(reports).toContain('height: touch.min');
+    expect(reports).toContain('width: 36, height: 36');
+    expect(reports.match(/hitSlop=\{8\}/g)?.length).toBeGreaterThanOrEqual(2);
     expect(reports).toContain('name={prevArrow}');
     expect(reports).toContain('name={nextArrow}');
   });

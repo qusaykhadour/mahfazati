@@ -1,3 +1,6 @@
+import { ProtectedNotice } from '../components/ui';
+import { inkHero, roseAction } from '../theme/design-tokens';
+import { JadeCard, MotionPress } from '../components/JadeMotion';
 import { hasAccountPayments } from '../lib/payment-integrity';
 import { TransactionDetails, useTransactionSelection } from '../components/TransactionDetails';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
@@ -17,12 +20,10 @@ import {
   Empty,
   Header,
   MoneyText,
-  RoyalPanel,
   SectionTitle,
   Tag,
   radius,
   IconTile,
-  Divider,
   useAppLayout,
   useTheme,
 } from '../components/ui';
@@ -98,7 +99,8 @@ function ActionPill({
         borderRadius: radius.pill,
         borderWidth: 1,
         borderColor: theme.cardBorder ?? theme.border,
-        backgroundColor: danger ? theme.expenseSoft : theme.cardAlt,
+        backgroundColor: theme.cardAlt,
+        ...(danger && roseAction),
         opacity: pressed ? 0.7 : 1,
       })}
     >
@@ -261,25 +263,32 @@ export default function AccountsScreen() {
   const accountCard = (account: Account) => {
     const { balance, count: txs } = summaries.get(account.id)!;
     const menuOpen = menuFor === account.id;
+    const tone = account.currency === 'USD' ? 0 : account.currency === 'SYP' ? 1 : account.kind === 'bank' ? 2 : 3;
+    const accent = [theme.primary, theme.transfer, theme.gold, theme.income][tone];
     const highlighted = isMasterDetail && selectedAccount?.id === account.id;
     return (
-      <View style={[rowStyle, { alignItems: 'center', minHeight: 66, paddingHorizontal: 14,
-        backgroundColor: highlighted ? theme.primarySoft : 'transparent' }]}>
-        <Pressable onPress={() => pressAccount(account)} accessibilityRole="button"
-          style={({ pressed }) => [rowStyle, { gap: 10, paddingVertical: 9, flex: 1, minWidth: 0,
-            minHeight: 66, alignItems: 'center', opacity: pressed ? 0.7 : 1 }]}>
-          <IconTile name={accountGlyph(account.kind)} tone={account.kind === 'bank' ? 1 : account.kind === 'wallet' ? 2 : 0} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[textStyle, { color: highlighted ? theme.primary : theme.text, fontSize: 15, lineHeight: 22, fontWeight: '600' }]}>
-              {accountLabel(account)}
-            </Text>
-            <Text style={[textStyle, { color: theme.muted, fontSize: 13, lineHeight: 20 }]}>
-              {t(KIND_LABEL[account.kind])} · {currencyShortOf(account.currency)}{!hide && ' · ' + countLabel(txs, t('units.tx'), locale)}
+      <JadeCard mode={theme.name} selected={highlighted}
+        style={[rowStyle, { alignItems: 'center', minHeight: 96, paddingVertical: 8, paddingHorizontal: 12 }]}>
+        <View style={{ width: 4, height: '78%', backgroundColor: accent, borderRadius: 2 }} />
+        <MotionPress onPress={() => pressAccount(account)} accessibilityRole="button"
+          style={{ paddingHorizontal: 10, paddingVertical: 6, flex: 1, minWidth: 0, gap: 8 }}>
+          <View style={[rowStyle, { gap: 9, alignItems: 'center' }]}>
+            <IconTile name={accountGlyph(account.kind)} tone={tone} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[textStyle, { color: theme.text, fontSize: 16, fontWeight: '700' }]}>{accountLabel(account)}</Text>
+              <Text style={[textStyle, { color: theme.muted, fontSize: 12, lineHeight: 20 }]}>
+                {t(KIND_LABEL[account.kind])}{!hide && ' · ' + countLabel(txs, t('units.tx'), locale)}
+              </Text>
+            </View>
+            <Text accessibilityLabel={currencyShortOf(account.currency)}
+              style={{ color: accent, fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 4,
+                borderRadius: 9, backgroundColor: theme.cardAlt, borderWidth: 1, borderColor: theme.border }}>
+              {account.currency}
             </Text>
           </View>
           <MoneyText amount={balance} currency={account.currency} hidden={hide} fitNumber align="end"
-            style={{ maxWidth: '51%' }} textStyle={{ fontSize: isRail ? 17 : 15, fontWeight: '600' }} />
-        </Pressable>
+            textStyle={{ fontSize: isRail ? 23 : 21, fontWeight: '700' }} />
+        </MotionPress>
         <Pressable accessibilityRole="button" accessibilityLabel={t('accounts.options')} accessibilityHint={accountLabel(account)}
           accessibilityState={{ expanded: menuOpen }}
           onPress={() => {
@@ -290,7 +299,7 @@ export default function AccountsScreen() {
           style={{ width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
           <AppIcon name="ellipsis" size={18} color={theme.text} />
         </Pressable>
-      </View>
+      </JadeCard>
     );
   };
 
@@ -403,7 +412,7 @@ export default function AccountsScreen() {
             }} />
         </View>
         {hasAccountPayments(db, account.id) ?
-          <Text style={[textStyle, { color: theme.muted }]}>{t('accounts.paymentProtected')}</Text> : <>
+          <ProtectedNotice label={t('accounts.paymentProtected')} /> : <>
             <Btn label={t('accounts.merge')} icon="merge" variant="soft" onPress={() => openMerge(account.id)} />
             <Btn label={t('accounts.form.delete')} icon="trash2" variant="ghost" onPress={() => setConfirmRemoval(true)} />
           </>}
@@ -435,15 +444,15 @@ export default function AccountsScreen() {
   const header = <Header title={t('accounts.title')} right={<AddButton onPress={() => router.push('/account-form')} label={t('accounts.add')} />} />;
 
   const totalsRow = (
-    <RoyalPanel gap={2} style={{ padding: 16 }}>
+    <JadeCard mode={theme.name} hero style={{ gap: 7 }}>
       <View style={[rowStyle, { alignItems: 'center', justifyContent: 'space-between', gap: 8 }]}>
-        <Text style={[textStyle, { fontSize: 13, color: theme.muted }]}>{t('accounts.totalBalance')}</Text>
-        {!hide && <CountText count={activeAccounts.length} unit={t('units.account')} color={theme.muted} textStyle={{fontSize:13}} />}
+        <Text style={[textStyle, { fontSize: 13, color: inkHero.secondary }]}>{t('accounts.totalBalance')}</Text>
+        {!hide && <CountText count={activeAccounts.length} unit={t('units.account')} color={inkHero.secondary} textStyle={{fontSize:13}} />}
       </View>
-      <MoneyText amount={totalSyp} currency="SYP" hidden={hide} fitNumber textStyle={{ fontSize: 25, fontWeight: '600' }} />
-      <MoneyText amount={totalUsd} currency="USD" hidden={hide} color={theme.muted} fitNumber
+      <MoneyText animate color={inkHero.ink} amount={totalSyp} currency="SYP" hidden={hide} fitNumber textStyle={{ fontSize: 30, fontWeight: '600' }} />
+      <MoneyText amount={totalUsd} currency="USD" hidden={hide} color={inkHero.secondary} fitNumber
         textStyle={{ fontSize: 13, fontWeight: '600' }} />
-    </RoyalPanel>
+    </JadeCard>
   );
 
   /** نتيجة آخر دمج: العدد المنقول + تأكيد الحفظ في سجل التدقيق */
@@ -479,14 +488,9 @@ export default function AccountsScreen() {
         <Empty emoji="wallet" text={t('accounts.empty')} hint={t('accounts.emptyHint')} />
       </Card>
     ) : (
-      <Card style={{ padding: 0, borderRadius: 16, borderWidth: 1, overflow: 'hidden', gap: 0 }}>
-        {activeAccounts.map((account, index) => (
-          <React.Fragment key={account.id}>
-            {index > 0 && <Divider />}
-            {accountCard(account)}
-          </React.Fragment>
-        ))}
-      </Card>
+      <View style={{ gap: 10 }}>
+        {activeAccounts.map(account => <React.Fragment key={account.id}>{accountCard(account)}</React.Fragment>)}
+      </View>
     );
 
 

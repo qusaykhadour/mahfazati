@@ -51,11 +51,11 @@ const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
 /* exact final `npm test` figures — update together with README/CHANGELOG/assets */
-const EXPECTED_TESTS = 1806;
-const EXPECTED_SUITES = 113;
+const EXPECTED_TESTS = 1821;
+const EXPECTED_SUITES = 114;
 const EXPECTED_SKIPPED = 0;
-const RELEASE_DATE_EN = 'December 20, 2026';
-const RELEASE_DATE_AR = '٢٠ ديسمبر ٢٠٢٦';
+const RELEASE_DATE_EN = 'December 21, 2026';
+const RELEASE_DATE_AR = '٢١ ديسمبر ٢٠٢٦';
 const exportSource = read('src/lib/export.ts');
 const pinSource = read('src/lib/pin-crypto.ts');
 
@@ -79,8 +79,8 @@ const pinIterations = resolveIteration(['PIN_KDF_ROUNDS', 'PIN_KDF_ITERATIONS', 
 /* 1 — version sync between app.json and package.json */
 check('app.json expo.version equals package.json version', (problems) => {
   const lock = JSON.parse(read('package-lock.json'));
-  if (version !== '4.4.0' || lock.version !== version || lock.packages?.['']?.version !== version) {
-    problems.push('app.json and both root package-lock versions must match 4.4.0');
+  if (version !== '4.5.0' || lock.version !== version || lock.packages?.['']?.version !== version) {
+    problems.push('app.json and both root package-lock versions must match 4.5.0');
   }
   if (pkg.version !== version) {
     problems.push(`package.json version is "${pkg.version}" but app.json expo.version is "${version}"`);
@@ -96,7 +96,7 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
 
 /* 3 — the configured versionCode is documented outside the changelog */
 check(`android.versionCode is ${versionCode} and a non-CHANGELOG doc states it`, (problems) => {
-  if (versionCode !== 30) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 30`);
+  if (versionCode !== 31) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 31`);
   const mention = new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i');
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
     problems.push(`neither SECURITY.md nor README.md states \`versionCode\` ${versionCode}`);
@@ -123,7 +123,7 @@ check('docs/index.html and AGENTS.md match the release version, versionCode and 
     if (!new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i').test(text)) {
       problems.push(`${label} does not mention versionCode ${versionCode}`);
     }
-    if (/\b4\.3\.[012]\b/.test(text) || /versionCode[^0-9]{0,12}2[789]\b/i.test(text)) {
+    if (/\b4\.(?:3\.[012]|4\.0)\b/.test(text) || /versionCode[^0-9]{0,12}(?:2[789]|30)\b/i.test(text)) {
       problems.push(`${label} still contains a previous release identity`);
     }
   }
@@ -150,14 +150,14 @@ check('release candidate status, date and test totals agree across current docum
   };
   for (const [label, raw] of Object.entries(sources)) {
     const text = squashNumbers(raw);
-    if (!text.includes(version) || !/versionCode\D{0,12}30\b/i.test(text) ||
+    if (!text.includes(version) || !/versionCode\D{0,12}31\b/i.test(text) ||
         !/Release candidate|مرشّح للإصدار/i.test(text)) {
-      problems.push(`${label} must identify the 4.4.0 / 30 release candidate`);
+      problems.push(`${label} must identify the 4.5.0 / 31 release candidate`);
     }
-    if (!text.includes(RELEASE_DATE_EN) && !text.includes('2026-12-20')) {
+    if (!text.includes(RELEASE_DATE_EN) && !text.includes('2026-12-21')) {
       problems.push(`${label} has no current release date`);
     }
-    if (/unpublished|ready for preview|Download available (upon|once)|يتاح التنزيل عند نشر|غير منشور|(?:4\.4\.0|٤\.٤\.٠)[^\n]{0,60}(?:official release|has been published|تم نشره)/i.test(text)) {
+    if (/unpublished|ready for preview|Download available (upon|once)|يتاح التنزيل عند نشر|غير منشور|(?:4\.5\.0|٤\.٥\.٠)[^\n]{0,60}(?:official release|has been published|تم نشره)/i.test(text)) {
       problems.push(`${label} has contradictory release status`);
     }
     if (['README.md', 'CHANGELOG.md', 'docs/index.html', 'SECURITY.md', 'PRIVACY_POLICY.md',
@@ -171,7 +171,7 @@ check('release candidate status, date and test totals agree across current docum
   }
   for (const label of ['SECURITY.md', 'PRIVACY_POLICY.md']) {
     const header = sources[label].split('\n').slice(0, 7).join(' ');
-    if (!header.includes(RELEASE_DATE_EN) || !header.includes('20 ديسمبر 2026') ||
+    if (!header.includes(RELEASE_DATE_EN) || !header.includes('21 ديسمبر 2026') ||
         !header.includes('Release candidate') || !header.includes(version)) problems.push(`${label} header is stale`);
   }
 });

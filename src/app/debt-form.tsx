@@ -1,3 +1,4 @@
+import { ProtectedNotice } from '../components/ui';
 import { hasDebtPayments } from '../lib/payment-integrity';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { CurrencySheet } from '../components/ChoiceSheet';
@@ -88,7 +89,7 @@ export default function DebtFormScreen() {
           onChange={setDirection}
           options={[
             { value: 'owed', label: t('debts.kindOwed') },
-            { value: 'owing', label: t('debts.kindOwing') },
+            { value: 'owing', label: t('debts.kindOwing'), warm: true },
           ]}
         />
         <Field label={t("debts.form.person")} value={person} onChangeText={setPerson} placeholder={t("debts.form.personPh")} />
@@ -110,7 +111,7 @@ export default function DebtFormScreen() {
           placeholder="0"
           keyboardType="decimal-pad"
         />
-        {protectedDebt && <Text style={[textStyle, { color: theme.muted }]}>{t('debts.paymentProtected')}</Text>}
+        {protectedDebt && <ProtectedNotice label={t('debts.paymentProtected')} />}
         {/*
           🗓️ v3.9.1: موعد الاستحقاق من تقويم تفاعلي (يوم/شهر/سنة + شرائح سنوات
           سريعة 2026/2027/2028) بدل كتابة نصية. اختياري، وله زر «مسح».
@@ -158,7 +159,7 @@ export default function DebtFormScreen() {
       ) : null}
 
       <KeyboardActions>
-        <Btn label={existing ? t('debts.form.save') : t('debts.form.add')} onPress={save} />
+        <Btn variant={direction === 'owing' ? 'warm' : 'emerald'} label={existing ? t('debts.form.save') : t('debts.form.add')} onPress={save} />
       </KeyboardActions>
 
       {existing && !protectedDebt ? (

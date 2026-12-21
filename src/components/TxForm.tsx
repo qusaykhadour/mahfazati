@@ -1,3 +1,5 @@
+import { roseAction } from '../theme/design-tokens';
+import { ProtectedNotice } from './ui';
 import { isDebtPayment } from '../lib/payment-integrity';
 import { KeyboardActions } from './KeyboardScrollView';
 import { exchangeDifference } from '../lib/transfer-group';
@@ -17,7 +19,6 @@ import {
   Field,
   Screen,
   Segmented,
-  radius,
   useAppLayout,
   useTheme,
 } from './ui';
@@ -431,7 +432,7 @@ export function TxForm({
   if (protectedPayment) return (
     <Screen>
       <BackBar title={t('tab.debts')} onBack={() => router.back()} />
-      <Card><Text style={[textStyle, { color: theme.text }]}>{t('tx.paymentProtected')}</Text></Card>
+      <Card><ProtectedNotice label={t('tx.paymentProtected')} /></Card>
       <Btn label={t('tab.debts')} onPress={() => router.replace('/debts')} />
     </Screen>
   );
@@ -604,10 +605,7 @@ export function TxForm({
                           paddingHorizontal: 12,
                           alignItems: 'center',
                           justifyContent: 'center',
-                          borderRadius: radius.pill,
-                          borderWidth: 1,
-                          borderColor: theme.cardBorder ?? theme.border,
-                          backgroundColor: theme.expenseSoft,
+                          ...roseAction,
                           opacity: splitRows.length <= 1 ? 0.35 : pressed ? 0.7 : 1,
                         })}
                       >

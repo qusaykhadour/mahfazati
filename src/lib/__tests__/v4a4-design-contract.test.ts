@@ -2,7 +2,7 @@
  * 🔷 v4.0.0 / Phase 4A-4 — بوابة انحدار «دستور التصميم الموحّد + RTL».
  *
  * تحرس بنود المرحلة السبعة:
- *  ١) الهوية اللونية المعتمدة v3.9.3: Deep Teal في الفاتح وRoyal Sapphire في الداكن.
+ *  ١) الهوية اللونية المعتمدة في ٤٫٥٫٠ وتباين الأسطح بعد مزج الشفافية.
  *  ٢) ترتيب العملة «الرقم أولاً ثم مسافة صريحة ثم الرمز» + عدّاد عربي موحّد.
  *  ٣) قالب البطاقات الملكية الموحّد (حساب/ديون/مدخرات) وقائمة `⋮`.
  *  ٤) الإعدادات: أكورديون داخلي فعلّي، والجميع مغلق افتراضياً، وبلا إصدار مكرّر.
@@ -20,7 +20,7 @@ jest.mock('react-native', () => ({
 
 import fs from 'fs';
 import path from 'path';
-import { AA, colors, contrastRatio, lightColors, palette } from '../../theme/design-tokens';
+import { AA, actionTiles, sectionBadges, warmDebt, colors, contrastRatio, lightColors, palette } from '../../theme/design-tokens';
 import { themeOf } from '../theme';
 import { countLabel, formatMoney, moneyText, setMoneyLocale } from '../money';
 
@@ -43,24 +43,24 @@ beforeEach(() => {
 // ١) اللون الزمردي الموحّد
 // ────────────────────────────────────────────────────────────
 
-describe('الهوية المزدوجة — Deep Teal / Royal Sapphire', () => {
-  it('الوضع الداكن: أسطح Sapphire المعتمدة (bg #090d16 · card #111827 · border #1f2937)', () => {
+describe('الحبر واليشم في المظهرين', () => {
+  it('الأسطح الداكنة وحدودها الشفافة', () => {
     const dark = themeOf('dark');
     expect([colors.bg, colors.card, colors.modal, colors.cardElevated, colors.cardAlt, colors.border, colors.text, colors.muted]).toEqual([
-      '#0C141F', '#142130', '#142130', '#1D2D40', '#1D2D40', '#304355', '#F0F5F9', '#ADBDCC',
+      '#06110E', '#0D1F1A', '#0D1F1A', '#0D1F1A', '#122923', 'rgba(52, 211, 153, 0.16)', '#F0F5F9', '#BDD1C9',
     ]);
     expect([dark.bg, dark.card, dark.cardAlt, dark.border, dark.text, dark.muted]).toEqual([
-      '#0C141F', '#142130', '#1D2D40', '#304355', '#F0F5F9', '#ADBDCC',
+      '#06110E', '#0D1F1A', '#122923', 'rgba(52, 211, 153, 0.16)', '#F0F5F9', '#BDD1C9',
     ]);
   });
 
-  it('الوضع الفاتح: bg #f6f8f7 · card #ffffff · border #dbe4e2 · text #111827 · muted #5f6f6d', () => {
+  it('الأسطح الفاتحة وحدودها الشفافة', () => {
     expect([lightColors.bg, lightColors.card, lightColors.border, lightColors.text, lightColors.muted]).toEqual([
-      '#F5F7F9', '#FFFFFF', '#DCE3E9', '#122235', '#4E6173',
+      '#F2F7F5', '#FFFFFF', 'rgba(16, 185, 129, 0.22)', '#122235', '#4E6173',
     ]);
     const light = themeOf('light');
     expect([light.bg, light.card, light.border, light.text, light.muted]).toEqual([
-      '#F5F7F9', '#FFFFFF', '#DCE3E9', '#122235', '#4E6173',
+      '#F2F7F5', '#FFFFFF', 'rgba(16, 185, 129, 0.22)', '#122235', '#4E6173',
     ]);
   });
 
@@ -75,42 +75,56 @@ describe('الهوية المزدوجة — Deep Teal / Royal Sapphire', () => {
     expect(lightColors.link).toBe('#09675E');
     expect(colors.link).toBe('#80D6C6');
     // زر الإضافة
-    expect(colors.addSurface).toBe('#80D6C6');
-    expect(lightColors.addSurface).toBe('#09675E');
-    expect(themeOf('dark').addSurface).toBe('#80D6C6');
-    expect(themeOf('light').addSurface).toBe('#09675E');
-    expect(themeOf('light').onAddSurface).toBe('#FFFFFF');
+    expect(colors.addSurface).toBe('rgba(16, 185, 129, 0.20)');
+    expect(lightColors.addSurface).toBe('rgba(16, 185, 129, 0.16)');
+    expect(themeOf('dark').addSurface).toBe('rgba(16, 185, 129, 0.20)');
+    expect(themeOf('light').addSurface).toBe('rgba(16, 185, 129, 0.16)');
+    expect(themeOf('light').onAddSurface).toBe('#065F46');
     // كبسولة التبويب النشِط
-    expect(lightColors.activeSurface).toBe('#E0F1EE');
-    expect(colors.activeSurface).toBe('#163B3B');
-    expect(themeOf('light').activeSurface).toBe('#E0F1EE');
-    expect(themeOf('dark').activeSurface).toBe('#163B3B');
-    expect(themeOf('light').onActiveSurface).toBe('#09675E');
-    expect(themeOf('dark').onActiveSurface).toBe('#80D6C6');
-    expect(themeOf('light').onActiveSurfaceLabel).toBe('#064E47');
+    expect(lightColors.activeSurface).toBe('rgba(16, 185, 129, 0.18)');
+    expect(colors.activeSurface).toBe('rgba(16, 185, 129, 0.18)');
+    expect(themeOf('light').activeSurface).toBe('rgba(16, 185, 129, 0.18)');
+    expect(themeOf('dark').activeSurface).toBe('rgba(16, 185, 129, 0.18)');
+    expect(themeOf('light').onActiveSurface).toBe('#065F46');
+    expect(themeOf('dark').onActiveSurface).toBe('#6EE7B7');
+    expect(themeOf('light').onActiveSurfaceLabel).toBe('#065F46');
   });
 
-  it('نصّ الزر يحقق 3:1 (نصّ كبير/عنصر تحكّم) في الوضعين، وتسمية الكبسولة 6.73', () => {
+  it('تحقّق تباين النص فوق الخلفيات المركّبة في المظهرين', () => {
+    for (const name of ['light', 'dark'] as const) {
+      const c = name === 'light' ? lightColors : colors;
+      const warm = warmDebt[name];
+      for (const base of [c.bg, c.card, c.cardAlt, c.modal]) {
+        expect(contrastRatio(c.onAddSurface, c.addSurface, base)).toBeGreaterThanOrEqual(AA.normal);
+        expect(contrastRatio(c.onActiveSurface, c.activeSurface, base)).toBeGreaterThanOrEqual(AA.normal);
+        expect(contrastRatio(c.muted, base)).toBeGreaterThanOrEqual(AA.normal);
+        expect(contrastRatio(warm.ink, warm.fill, base)).toBeGreaterThanOrEqual(AA.normal);
+      }
+      for (const tile of Object.values(actionTiles)) {
+        expect(contrastRatio(tile[name], tile.fill, c.card)).toBeGreaterThanOrEqual(AA.normal);
+      }
+      for (const [light, dark, fill] of Object.values(sectionBadges)) {
+        expect(contrastRatio(name === 'dark' ? dark : light, fill, c.card)).toBeGreaterThanOrEqual(AA.normal);
+      }
+    }
     expect(contrastRatio('#FFFFFF', '#0D9488')).toBeGreaterThanOrEqual(AA['non-text']);
     expect(Number(contrastRatio('#FFFFFF', '#0D9488').toFixed(2))).toBe(3.74);
     expect(contrastRatio('#FFFFFF', '#3B82F6')).toBeGreaterThanOrEqual(AA['non-text']);
     expect(Number(contrastRatio('#FFFFFF', '#3B82F6').toFixed(2))).toBe(3.68);
     expect(Number(contrastRatio('#115E59', '#CCFBF1').toFixed(2))).toBe(6.73);
-    expect(contrastRatio(lightColors.addSurface, lightColors.card)).toBeGreaterThanOrEqual(
-      AA['non-text']
-    );
-    expect(colors.addBorder).toBe('#80D6C6');
-    expect(contrastRatio(colors.onAddSurface, colors.addSurface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(lightColors.onAddSurface, lightColors.addSurface, lightColors.bg)).toBeGreaterThanOrEqual(AA.normal);
+    expect(colors.addBorder).toBe('#34D399');
+    expect(contrastRatio(colors.onAddSurface, colors.addSurface, colors.card)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(colors.addBorder, colors.card)).toBeGreaterThanOrEqual(AA['non-text']);
   });
 
   it('بطاقة الرصيد: حبر ثابت في السطحين وقيم توافق لكل وضع كما اعتمدها المالك', () => {
-    expect(lightColors.balanceGradient).toEqual(['#103843', '#103843']);
-    expect(lightColors.balanceBorder).toBe('rgba(128,84,32,0.55)');
+    expect(lightColors.balanceGradient).toEqual(['#083327', '#0E5640', '#126B50']);
+    expect(lightColors.balanceBorder).toBe('rgba(52, 211, 153, 0.35)');
     expect(lightColors.onBalance).toBe('#FFFFFF');
-    expect(colors.balanceGradient).toEqual(['#103843', '#103843']);
-    expect(colors.balanceBorder).toBe('rgba(128,214,198,0.30)');
-    expect(colors.onBalance).toBe('#F0F5F9');
+    expect(colors.balanceGradient).toEqual(['#083327', '#0E5640', '#126B50']);
+    expect(colors.balanceBorder).toBe('rgba(52, 211, 153, 0.35)');
+    expect(colors.onBalance).toBe('#FFFFFF');
     // أبيض على #115e59 = 7.58 (AA)، وعلى #0d9488 = 3.74 (نص كبير فقط — موثّق)
     expect(Number(contrastRatio('#FFFFFF', '#115E59').toFixed(2))).toBe(7.58);
   });
@@ -219,17 +233,17 @@ describe('قالب البطاقة الملكية الموحّد', () => {
   it('`RoyalPanel` مصدر واحد للأسطح الملكية', () => {
     const ui = read('src/components/ui.tsx');
     expect(ui.includes('export function RoyalPanel(')).toBe(true);
-    // v3.9.3: البطاقات الملكية أسطح محايدة من الثيم (أبيض/#111827)
-    expect(ui.includes('const gradient = [theme.card, theme.card]')).toBe(true);
+    // تُختبر ألوان النص على خلفية البطاقة بعد مزج الشفافية
+    expect(ui.includes('const gradient = jadeSurfaces[theme.name].card')).toBe(true);
     expect(ui.includes('const edge = theme.cardBorder ?? theme.border;')).toBe(true);
     expect(ui.includes('export function useRoyalInk(')).toBe(true);
     expect(read('src/components/SavingsSection.tsx').includes('<RoyalPanel')).toBe(true);
-    expect(read('src/app/debts.tsx').includes('<RoyalPanel')).toBe(true);
+    expect(read('src/app/debts.tsx').includes('<JadeCard hero')).toBe(true);
   });
 
   it('بطاقة كل حساب بنفس القالب + قائمة خيارات ⋮ + زر إضافة واحد', () => {
     const accounts = read('src/app/accounts.tsx');
-    expect(accounts.includes('<RoyalPanel')).toBe(true);
+    expect(accounts.match(/<JadeCard mode=\{theme\.name\}/g)).toHaveLength(2);
     // ترويسة: شارة العملة + الاسم، رصيد بارز، وعدّاد حركات
     expect(accounts.includes('currencyShortOf(account.currency)')).toBe(true);
     expect(accounts.includes("countLabel(txs, t('units.tx'), locale)")).toBe(true);

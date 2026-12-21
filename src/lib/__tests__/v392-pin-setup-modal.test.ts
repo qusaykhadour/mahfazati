@@ -1,3 +1,4 @@
+import { jadeHeader } from '../../theme/design-tokens';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 /**
  * v3.9.2 — نافذة رمز القفل المركّزة (`PINSetupModal`).
@@ -33,8 +34,9 @@ describe('بنية نافذة الرمز', () => {
 
   it('زر الحفظ بارز وهدفا اللمس ≥ 48dp', () => {
     expect(modal).toContain('minHeight: Math.max(50, touch.min)');
-    expect(modal).toContain('width: touch.min');
-    expect(modal).toContain('height: touch.min');
+    expect(modal).toContain('...jadeHeader');
+    expect(modal).toContain('hitSlop={6}');
+    expect(Math.min(jadeHeader.width, jadeHeader.height) + 12).toBeGreaterThanOrEqual(48);
   });
 
   it('حقل التأكيد له تسمية وصول صريحة وحفظ فوري على Done', () => {

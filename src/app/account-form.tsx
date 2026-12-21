@@ -1,3 +1,4 @@
+import { ProtectedNotice } from '../components/ui';
 import { hasAccountPayments } from '../lib/payment-integrity';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { CurrencySheet } from '../components/ChoiceSheet';
@@ -167,7 +168,7 @@ export default function AccountFormScreen() {
           </View>
         ) : (
           <>
-            {protectedAccount ? <Text style={[textStyle, { color: theme.muted }]}>{t('accounts.paymentProtected')}</Text> : <Btn
+            {protectedAccount ? <ProtectedNotice label={t('accounts.paymentProtected')} /> : <Btn
               label={usedByTxs ? t('accounts.form.deleteWithTxs') : t('accounts.form.delete')}
               variant="ghost"
               onPress={() => setConfirmDelete(true)}

@@ -12,18 +12,19 @@ import { resolve } from 'node:path';
 jest.mock('expo-constants',()=>({expoConfig:{version:'4.1.1'}}));
 afterEach(()=>{ jest.restoreAllMocks(); setRateFetchImpl(null); setProfileScope(null); __reset(); });
 
-test('only exact HTTPS hosts are allowed for updates, other input goes to official releases',async()=>{
+test('update links require the exact official repo and a stable release tag',async()=>{
   for (const bad of ['http://github.com/x','https://github.com.foreign.test','https://github.com@foreign.test',
     'https://fake.github.io','https://user@github.com','https://github.com:5555','https://github.com/x%2Eapk']) {
     expect(isSafeWebUrl(bad)).toBe(false);
   }
   expect(isSafeWebUrl('https://github.com/qusaykhadour/mahfazati/releases')).toBe(true);
-  expect(isSafeWebUrl('https://github.io/')).toBe(true);
+  expect(isSafeWebUrl('https://github.io/')).toBe(false);
   jest.spyOn(Linking,'canOpenURL').mockResolvedValue(true);
   const open = jest.spyOn(Linking,'openURL').mockResolvedValue(undefined);
-  await openUpdatePage({source:'github',url:'https://foreign.test/path',notes:'',version:'8'});
-  expect(open).toHaveBeenCalledTimes(1);
-  expect(open).toHaveBeenCalledWith('https://github.com/qusaykhadour/mahfazati/releases');
+  expect(await openUpdatePage('8')).toBe(false);
+  expect(open).not.toHaveBeenCalled();
+  expect(await openUpdatePage('4.5.1')).toBe(true);
+  expect(open).toHaveBeenCalledWith('https://github.com/qusaykhadour/mahfazati/releases/tag/v4.5.1');
 });
 
 test('rejects missing and redirected rate responses before body parsing',async()=>{

@@ -125,10 +125,8 @@ describe('الإعدادات المجموعة — Phase 4A-3', () => {
     expect(advanced.includes("t('settings.about.copyright')")).toBe(true);
   });
 
-  it('بلا «تحقق من التحديثات» ولا زر Google Play ولا Linking', () => {
-    expect(settings.includes("t('update.title')")).toBe(false);
-    expect(settings.includes('runUpdateCheck')).toBe(false);
-    expect(settings.includes('checkForUpdates')).toBe(false);
+  it('delegates optional update checks to the shared controls and keeps store links out of Settings', () => {
+    expect(settings.includes('<UpdateControls />')).toBe(true);
     expect(settings.includes('playStoreUrl')).toBe(false);
     expect(settings.includes('openUpdatePage')).toBe(false);
     expect(settings.includes('Linking')).toBe(false);

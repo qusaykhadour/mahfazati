@@ -1,3 +1,4 @@
+import { JadeCard } from './JadeMotion';
 import { AppIcon } from './AppIcon';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 /**
@@ -17,7 +18,7 @@ import { View } from 'react-native';
 import { Text } from './AppText';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
-import { Card, Divider, MoneyText, useAppLayout, useTheme } from './ui';
+import { Divider, MoneyText, useAppLayout, useTheme } from './ui';
 import { fromSypMinor } from '../lib/money';
 import { loadUserWealth, type UserWealthSummary } from '../lib/user-wealth';
 
@@ -52,7 +53,7 @@ export function NetWorthCard() {
   const debtsMinor = summary ? fromSypMinor(summary.debtsNetSyp, primaryCurrency, db.settings) : 0;
 
   return (
-    <Card style={{ gap: 8 }}>
+    <JadeCard mode={theme.name} style={{ gap: 10 }}>
       <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
         <AppIcon name="landmark" color={theme.primary} size={20} />
         <Text
@@ -71,6 +72,7 @@ export function NetWorthCard() {
       */}
       <MoneyText
         amount={totalMinor}
+        animate
         currency={primaryCurrency}
         hidden={hidden}
         color={theme.text}
@@ -108,7 +110,7 @@ export function NetWorthCard() {
       <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection: writingDir }}>
         {t('home.wealth.debtsOnce')}
       </Text>
-    </Card>
+    </JadeCard>
   );
 }
 

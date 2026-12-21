@@ -1,3 +1,4 @@
+import { ProtectedNotice } from './ui';
 import { isDebtPayment } from '../lib/payment-integrity';
 import React, { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
@@ -82,7 +83,7 @@ function Entry({ tx, inline, onClose }: { tx: Tx; inline: boolean; onClose: () =
         })}
       </Card>
       {protectedPayment ? <>
-        <Text style={[textStyle, { color: theme.muted }]}>{t('tx.paymentProtected')}</Text>
+        <ProtectedNotice label={t('tx.paymentProtected')} />
         <Btn label={t('tab.debts')} onPress={() => { onClose(); router.push('/debts'); }} />
       </> : <Btn label={t('tx.editTitle')} icon="pencil" onPress={() => {
         onClose();

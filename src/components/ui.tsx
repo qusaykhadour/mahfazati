@@ -1,3 +1,8 @@
+import { Platform } from 'react-native';
+import { BalanceCounter, MotionPress } from './JadeMotion';
+import { ambientCanvas, sectionBadges, warmDebt, elevationFor, jadeHeader, jadeSurfaces, roseAction } from '../theme/design-tokens';
+import { CURRENCIES } from '../lib/money';
+import { useUpdates } from '../lib/update-state';
 import React from 'react';
 import {
   Pressable,
@@ -170,6 +175,11 @@ export function Row({
   );
 }
 
+export function AmbientCanvas({ mode }: { mode: Theme['name'] }) {
+  return mode === 'light' ? <LinearGradient pointerEvents="none" colors={ambientCanvas}
+    start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }} style={StyleSheet.absoluteFill} /> : null;
+}
+
 export function Screen({
   children,
   scroll = true,
@@ -234,6 +244,7 @@ export function Screen({
 
   const body = (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
+      <AmbientCanvas mode={theme.name} />
       <View style={{ flex: 1 }}>
         {scroll ? (
           /*
@@ -286,26 +297,31 @@ export function Screen({
  * `theme.cardElevation` يسمح للثيم بتجاوز الرقم بلا تعديل المكوّن.
  */
 export function cardShadow(theme: Theme): ViewStyle {
-  return { shadowColor: theme.shadow, shadowOpacity: 0, shadowRadius: 0, elevation: 0 };
+  return elevationFor(theme.name);
+}
+
+export function UpdateDot() {
+  const { version } = useUpdates();
+  const theme = useTheme();
+  return version ? <View pointerEvents="none" style={{ position: 'absolute', right: 7, top: 6,
+    width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: theme.bg,
+    backgroundColor: theme.primary }} /> : null;
 }
 
 export function SettingsButton({ onPress }: { onPress: () => void }) {
   const theme = useTheme();
   const { t } = useI18n();
+  const { version } = useUpdates();
   return (
     <Pressable
       onPress={onPress}
       hitSlop={10}
       accessibilityRole="button"
-      accessibilityLabel={t('settings.title')}
-      style={{
-        width: touch.min,
-        height: touch.min,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
+      accessibilityLabel={t(version ? 'update.settingsBadge' : 'settings.title')}
+      style={jadeHeader}
     >
       <AppIcon name="settings" size={20} color={theme.text} />
+      <UpdateDot />
     </Pressable>
   );
 }
@@ -349,7 +365,7 @@ export function Header({
         layout.rowStyle,
         {
           justifyContent: 'space-between',
-          minHeight: 65, gap: 2,
+          minHeight: 65, gap: 10,
         },
       ]}
     >
@@ -410,16 +426,7 @@ export function BackBar({ title, onBack }: { title: string; onBack: () => void }
         accessibilityRole="button"
         accessibilityLabel={t('common.back')}
         hitSlop={12}
-        style={{
-          width: touch.min,
-          height: touch.min,
-          borderRadius: radius.pill,
-          backgroundColor: theme.card,
-          borderWidth: borderWidth.default,
-          borderColor: theme.border,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
+        style={jadeHeader}
       >
         <AppIcon name={isRTL ? 'chevron-right' : 'chevron-left'} color={theme.text} />
       </Pressable>
@@ -444,18 +451,22 @@ export function BackBar({ title, onBack }: { title: string; onBack: () => void }
  * في الوضع الفاتح: خلفية #FFFFFF من الثيم + إطار 1px (`cardBorder` = #C8D5CE)
  * + ظلّ خفيف elevation 2 (انظر `cardShadow`). في الداكن: كما كان بلا تغيير.
  */
-export function IconTile({ name, tone = 0 }: { name: AppIconName; tone?: number }) {
+export function IconTile({ name, tone = 0, section }: { name: AppIconName; tone?: number; section?: string }) {
   const theme = useTheme();
   const palette = tilePalette[theme.name === 'light' ? 'light' : 'dark'];
-  const [ink, surface] = [
+  const index = !section ? tone % 5 : ['coins', 'refresh-cw', 'landmark'].includes(section) ? 3
+    : ['shield-check', 'lock-keyhole', 'activity', 'layers'].includes(section) ? 1
+    : ['list', 'chart-pie', 'bell'].includes(section) ? 2 : 0;
+  const badge = section && sectionBadges[section];
+  const [ink, surface] = badge ? [badge[theme.name === 'dark' ? 1 : 0], badge[2]] : [
     [theme.primary, theme.primarySoft],
     [theme.transfer, palette.info],
     [palette.goal, palette.goalSurface],
     [palette.warn, palette.warning],
     [theme.muted, theme.cardAlt],
-  ][tone % 5];
+  ][index];
   return (
-    <View style={{ width: 40, height: 40, borderRadius: radius.iconTile, backgroundColor: surface,
+    <View style={{ width: 38, height: 38, borderRadius: radius.iconTile, backgroundColor: surface,
       alignItems: 'center', justifyContent: 'center' }}>
       <AppIcon name={name} size={21} color={ink} />
     </View>
@@ -478,13 +489,12 @@ export function Card({
     <View
       style={[
         styles.card,
-        cardShadow(theme),
         {
           backgroundColor: tone === 'primary' ? theme.primary : theme.card,
           borderColor: tone === 'primary' ? theme.primary : (theme.cardBorder ?? theme.border),
           borderWidth: components.card.borderWidth,
         },
-        style,
+        cardShadow(theme), style,
         form ? { width: '100%', maxWidth: 540, alignSelf: 'center' } : null,
       ]}
     >
@@ -516,8 +526,7 @@ export function RoyalPanel({
 }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
-  /** السطح الملكي للبطاقات: أبيض في الفاتح، `#111827` في الداكن — من الثيم */
-  const gradient = [theme.card, theme.card] as readonly [string, string, ...string[]];
+  const gradient = jadeSurfaces[theme.name].card;
   const edge = theme.cardBorder ?? theme.border;
   return (
     <LinearGradient
@@ -605,7 +614,7 @@ export function SectionTitle({ children, right }: { children: React.ReactNode; r
  * `emerald` (v4.0.0 / Phase 4A-1): زيادة/إضافة موحّدة بلون الزمردي الملكي في
  * الوضعين — لا تعتمد `theme.primary` لأنه ذهبي في الداكن فيختلّ توحيد الهوية.
  */
-type BtnVariant = 'primary' | 'soft' | 'ghost' | 'danger' | 'emerald';
+type BtnVariant = 'primary' | 'soft' | 'ghost' | 'danger' | 'emerald' | 'warm';
 
 export function Btn({
   label,
@@ -615,6 +624,7 @@ export function Btn({
   disabled,
   style,
   small,
+  busy,
 }: {
   label: string;
   onPress: () => void;
@@ -623,64 +633,45 @@ export function Btn({
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   small?: boolean;
+  busy?: boolean;
 }) {
   const theme = useTheme();
   const layout = useAppLayout();
   const writingDirection = layout.writingDirection;
-  /** ghost: خلفية شفافة + إطار رفيع — قبل v3.7.1 كان بلا خلفية ولا إطار (غير مرئي) */
-  const ghost = variant === 'ghost';
-  // soft زرٌّ ثانوي بخلفية رملية/زمردية خفيفة (`cardAlt`) بدل خلفية البطاقة نفسها:
-  // في الوضع الفاتح كان أبيض على أبيض فيبدو غير مرئي، وفي الداكن كان باهتاً على البطاقة.
-  const bg =
-    variant === 'primary'
-      ? (theme.addSurface ?? theme.primary)
-      : variant === 'emerald'
-        ? (theme.addSurface ?? theme.primary)
-      : variant === 'soft'
-        ? theme.cardAlt
-        : variant === 'danger'
-          ? theme.expenseSoft
-          : 'transparent';
-  const fg =
-    variant === 'primary'
-      ? (theme.onAddSurface ?? theme.onPrimary)
-      : variant === 'emerald'
-        ? (theme.onAddSurface ?? theme.onPrimary)
-      : variant === 'danger'
-        ? theme.expense
-        : theme.text;
+  const palette = jadeSurfaces[theme.name];
+  const destructive = variant === 'danger' || icon === 'trash2' || icon === 'trash';
+  const primary = !destructive && (variant === 'primary' || variant === 'emerald');
+  const bg = primary ? theme.addSurface : palette.tint;
+  const warm = variant === 'warm' ? warmDebt[theme.name] : undefined;
+  const fg = warm ? warm.ink : primary ? (theme.onAddSurface ?? theme.onPrimary)
+    : destructive ? theme.expense : palette.label;
 
   return (
-    <Pressable
+    <MotionPress
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled === true }}
+      accessibilityState={{ disabled: disabled === true, busy }}
       accessibilityLabel={label}
-      style={({ pressed }) => [
+      style={[
         styles.btn,
         // ترتيب الأيقونة/النص يتبع اللغة: في العربية الأيقونة يمين النص
         layout.rowStyle,
         small && {
           paddingVertical: 10,
           paddingHorizontal: 14,
-          borderRadius: radius.input,
+          borderRadius: radius.button,
           minHeight: touch.min,
         },
-        variant === 'primary' && cardShadow(theme),
-        variant === 'emerald' && cardShadow(theme),
         {
-          backgroundColor: bg,
-          // soft وghost يحتاجان إطاراً مرئياً — ghost بلا خلفية ولا إطار = زرّ خفيّ
-          borderColor:
-            variant === 'primary' || variant === 'emerald'
-              ? (theme.addSurface ?? theme.primary)
-              : variant === 'soft' || ghost
-                ? theme.border
-                : bg,
-          opacity: disabled ? 0.45 : pressed ? 0.78 : 1,
+          backgroundColor: bg, borderWidth: primary ? 1.5 : 1,
+          borderColor: primary ? theme.addBorder : palette.edge,
+          opacity: disabled ? 0.55 : 1,
         },
         style,
+        primary && { minHeight: 50 },
+        warm && { minHeight: 50, backgroundColor: warm.fill, borderWidth: 1.5, borderColor: warm.border },
+        destructive && roseAction,
       ]}
     >
       {icon ? (
@@ -689,7 +680,7 @@ export function Btn({
       <Text
         style={{
           color: fg,
-          fontWeight: '600',
+          fontWeight: '700',
           fontSize: small ? 14 : 16,
           textAlign: 'center',
           writingDirection,
@@ -698,9 +689,23 @@ export function Btn({
       >
         {label}
       </Text>
-    </Pressable>
+    </MotionPress>
   );
 }
+
+export function ProtectedNotice({ label }: { label: string }) {
+  const theme = useTheme();
+  const { rowStyle, textStyle } = useAppLayout();
+  return <View style={[roseAction, rowStyle, { padding: 12, alignItems: 'center', gap: 10 }]}>
+    <AppIcon name="lock-keyhole" color={theme.expense} size={19} />
+    <Text style={[textStyle, { flex: 1, color: theme.expense, fontWeight: '600' }]}>{label}</Text>
+  </View>;
+}
+
+export function SoftButton(props: Omit<React.ComponentProps<typeof Btn>, 'variant'>) {
+  return <Btn {...props} variant="soft" />;
+}
+
 
 /**
  * ⊕ v4.0.0 / Phase 4A-1 — زر الإضافة الدائري الموحّد (`+`).
@@ -716,7 +721,7 @@ export function Btn({
 export function AddButton({
   onPress,
   label,
-  size = touch.min,
+  size = 40,
   glyph = '+',
   style,
 }: {
@@ -730,22 +735,14 @@ export function AddButton({
   const theme = useTheme();
   const layout = useAppLayout();
   return (
-    <Pressable
+    <MotionPress
       onPress={onPress}
       hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [
-        {
-          width: size,
-          height: size,
-          minWidth: touch.min,
-          minHeight: touch.min,
-          alignItems: 'center',
-          justifyContent: 'center',
-          opacity: pressed ? 0.78 : 1,
-        },
-        cardShadow(theme),
+      style={[
+        jadeHeader,
+        { width: size, height: size, flexShrink: 0 },
         style,
       ]}
     >
@@ -761,7 +758,7 @@ export function AddButton({
       >
         {glyph}
       </Text>}
-    </Pressable>
+    </MotionPress>
   );
 }
 
@@ -805,8 +802,8 @@ export function Field({
         accessibilityLabel={props.accessibilityLabel ?? label}
         style={[
           {
-            backgroundColor: light ? theme.card : theme.cardAlt,
-            borderColor: surfaceSchemes[light ? 'light' : 'dark'].controlBorder,
+            backgroundColor: theme.cardAlt,
+            borderColor: jadeSurfaces[theme.name].inset,
             color: theme.text,
             borderWidth: borderWidth.default,
             borderRadius: radius.input,
@@ -817,8 +814,10 @@ export function Field({
             textAlign: alignText,
             writingDirection,
           },
-          inputStyle,
-          focused ? { borderColor: surfaceSchemes[light ? 'light' : 'dark'].focus, borderWidth: borderWidth.focus } : null,
+          (props.keyboardType === 'decimal-pad' || props.keyboardType === 'numeric') &&
+          { fontSize: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
+        inputStyle,
+          focused ? { borderColor: surfaceSchemes[light ? 'light' : 'dark'].focus, borderWidth: 1.5 } : null,
         ]}
       />
     </KeyboardField>
@@ -830,6 +829,7 @@ export interface Option<T extends string> {
   label: string;
   emoji?: string;
   icon?: AppIconName;
+  warm?: boolean;
   /** Option-specific availability (e.g. an unenrolled biometric method). */
   disabled?: boolean;
 }
@@ -865,6 +865,7 @@ export function Segmented<T extends string>({
     >
       {options.map((option) => {
         const active = option.value === value;
+        const warm = active && option.warm ? warmDebt[theme.name] : undefined;
         const optionDisabled = disabled || option.disabled === true;
         return (
           <Pressable
@@ -884,24 +885,27 @@ export function Segmented<T extends string>({
                 // v3.8.1: هدف لمس 48dp (معيار Google Play Accessibility) — كان
                 // الضغط العمودي وحده يعطي ~37dp على الخط القياسي
                 minHeight: 48,
-                borderRadius: 10,
+                borderRadius: 12,
                 // 🔷 4A-4: التبويب النشِط زمردي ملكي موحّد (`#047857`) بنصّ أبيض —
                 // لا رمادي باهت ولا ذهب ولا خلفية بطاقة.
                 backgroundColor: active
                   ? (theme.activeSurface ?? theme.addSurface ?? theme.primary)
-                  : 'transparent',
+                  : theme.cardAlt,
+                borderWidth: active ? 1.5 : 1,
+                borderColor: active ? lightColors.addBorder : jadeSurfaces[theme.name].inset,
                 alignItems: 'center',
                 justifyContent: 'center',
               },
+              warm && { backgroundColor: warm.fill, borderColor: warm.border },
               optionDisabled ? { opacity: 0.45 } : null,
-              active && cardShadow(theme),
+
             ]}
           >
             {option.icon || option.emoji ? <AppIcon name={option.icon ?? resolveAppIconName(option.emoji!)} color={active ? (theme.onActiveSurface ?? theme.onPrimary) : theme.muted} /> : null}
             <Text
               style={{
-                color: active ? (theme.onActiveSurface ?? theme.onPrimary) : theme.muted,
-                fontWeight: active ? '600' : '500',
+                color: warm ? warm.ink : active ? (theme.onActiveSurface ?? theme.onPrimary) : theme.muted,
+                fontWeight: active ? '700' : '500',
                 fontSize: 14,
                 textAlign: 'center',
                 writingDirection,
@@ -956,10 +960,10 @@ export function Chip({
         // v3.8.1: هدف لمس 48dp (معيار Google Play Accessibility) — كان 40dp
         minHeight: 48,
         justifyContent: 'center',
-        borderRadius: 10,
-        borderWidth: borderWidth.default,
-        borderColor: active ? (theme.addBorder ?? accent) : theme.border,
-        backgroundColor: active ? activeBg : theme.card,
+        borderRadius: 12,
+        borderWidth: active ? 1.5 : 1,
+        borderColor: active ? lightColors.addBorder : jadeSurfaces[theme.name].inset,
+        backgroundColor: active ? activeBg : theme.cardAlt,
       }}
     >
       <Text
@@ -982,7 +986,7 @@ export function Empty({ emoji, text, hint }: { emoji: string; text: string; hint
   const theme = useTheme();
   const { writingDirection } = useDir();
   return (
-    <View style={{ alignItems: 'center', paddingVertical: 26, gap: 7 }}>
+    <View style={{ alignItems: 'center', paddingVertical: 26, paddingHorizontal: 10, gap: 7, borderRadius: radius.card, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card }}>
       <View
         style={{
           width: 58,
@@ -1085,8 +1089,10 @@ export function MoneyText({
   unitSize,
   style,
   textStyle,
+  animate = false,
 }: {
   amount: number;
+  animate?: boolean;
   currency: Currency;
   hidden?: boolean;
   sign?: boolean;
@@ -1111,6 +1117,14 @@ export function MoneyText({
   const parts = moneyTextParts(amount, currency, { hidden: hidden || privacy, sign, forceSign, prefix });
   const justify = align === 'center' ? 'center' : align === 'end' ? 'flex-end' : 'flex-start';
   const ink = color ?? theme.text;
+  const [available, setAvailable] = React.useState(0);
+  const preferred = StyleSheet.flatten(textStyle)?.fontSize ?? 14;
+  // RN Web ignores adjustsFontSizeToFit. Reserve the currency label before sizing the number.
+  const measure = Platform.OS === 'web' && fitNumber && !parts.hidden && parts.number.length > 6;
+  const digitWidth = measure ? [...parts.number].reduce((w, c) => w + (c === ',' || c === '.' ? 0.32 : 0.69), 0) : 0;
+  const reserved = (unitSize ?? preferred) * (parts.symbol.length * 0.78) + 7;
+  const fitted = measure && available ? Math.max(11, Math.min(preferred, Math.floor((available - reserved) / digitWidth))) : preferred;
+  const stacked = measure && available > 0 && available < reserved + digitWidth * 11;
 
   if (parts.hidden) {
     return (
@@ -1120,7 +1134,7 @@ export function MoneyText({
     );
   }
 
-  const numberNode = (
+  const digits = (
     <Text
       key="n"
       numberOfLines={numberOfLines}
@@ -1134,13 +1148,17 @@ export function MoneyText({
           fontVariant: ['tabular-nums'],
         },
         textStyle,
+        measure && { fontSize: fitted },
       ]}
     >
       {parts.number}
     </Text>
   );
+  const numberNode = animate && !prefix && !forceSign && !sign ?
+    <BalanceCounter key={'n-' + currency} amount={amount} decimals={CURRENCIES[currency].decimals}
+      style={[{ color: ink }, textStyle]}>{digits}</BalanceCounter> : digits;
   const symbolNode = (
-    <Text key="s" numberOfLines={numberOfLines} style={[{ color: ink }, textStyle, unitSize ? { fontSize: unitSize, lineHeight: Math.ceil(unitSize * 1.4) } : null]}>
+    <Text key="s" numberOfLines={numberOfLines} style={[{ color: ink }, textStyle, { flexShrink: 0 }, unitSize ? { fontSize: unitSize, lineHeight: Math.ceil(unitSize * 1.4) } : null]}>
       {parts.symbol}
     </Text>
   );
@@ -1149,10 +1167,13 @@ export function MoneyText({
 
   return (
     <View
+      key={measure ? 'measured' : 'regular'}
+      onLayout={measure ? event => setAvailable(Math.floor(event.nativeEvent.layout.width)) : undefined}
       style={[
         {
           direction: 'ltr',
           flexDirection: isRTL ? 'row-reverse' : 'row',
+          flexWrap: stacked ? 'wrap' : 'nowrap',
           alignItems: 'baseline',
           justifyContent: justify,
           gap: 4,
@@ -1268,7 +1289,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     // كل زر هدف لمس >= 48dp (touch.min)؛ الافتراضي 52dp (comfortable)
-    minHeight: touch.comfortable,
+    minHeight: 50,
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: radius.button,

@@ -77,9 +77,9 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
         style={{
           // الفاتح: cardAlt (#E6EEEA) + إطار cardBorder — لا أبيض على أبيض
           backgroundColor: theme.cardAlt,
-          borderRadius: 10,
+          borderRadius: 14,
           borderWidth: 1,
-          borderColor: theme.cardBorder ?? theme.border,
+          borderColor: theme.name === 'dark' ? theme.muted : theme.border,
           overflow: 'hidden',
           paddingVertical: 6,
         }}
@@ -95,7 +95,7 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
               x2={W - PAD}
               y2={PAD + ratio * (H - PAD * 2)}
               stroke={theme.muted}
-              strokeOpacity={0.32}
+              strokeOpacity={theme.name === 'dark' ? 0.55 : 0.32}
               strokeWidth={1}
             />
           ))}
@@ -114,8 +114,8 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
               key={d.month}
               x={PAD + i * stepX}
               y={H - 3}
-              fontSize={9.5}
-              fill={theme.muted}
+              fontSize={11}
+              fill={theme.text}
               textAnchor="middle"
             >
               {d.month.slice(5)}

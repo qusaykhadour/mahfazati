@@ -1,6 +1,9 @@
+import { jadePill } from '../theme/design-tokens';
+import { inkHero, warmDebt } from '../theme/design-tokens';
+import { JadeCard } from '../components/JadeMotion';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { subscribeAppLocked } from '../lib/lock-signal';
-import { AppIcon, resolveAppIconName } from '../components/AppIcon';
+import { AppIcon } from '../components/AppIcon';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
@@ -10,6 +13,7 @@ import { TabBar } from '../components/TabBar';
 import {
   AddButton,
   Btn,
+  SoftButton,
   Card,
   CountText,
   Empty,
@@ -17,14 +21,12 @@ import {
   Header,
   MoneyText,
   ProgressBar,
-  RoyalPanel,
+
   IconTile,
   SectionTitle,
   Segmented,
-  borderWidth,
-  radius,
   useAppLayout,
-  useRoyalInk,
+
   useTheme,
 } from '../components/ui';
 import {
@@ -85,39 +87,7 @@ function ActionPill({
   onPress: () => void;
   disabled?: boolean;
 }) {
-  const theme = useTheme();
-  const { rowStyle, textStyle } = useAppLayout();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [
-        rowStyle,
-        {
-          // 🎯 v3.9.2: هدف لمس 48dp (كان 40) — تذكير/تصدير/أرشفة دين
-          minHeight: 48,
-          minWidth: 48,
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 5,
-          paddingVertical: 8,
-          paddingHorizontal: 13,
-          borderRadius: radius.pill,
-          borderWidth: borderWidth.default,
-          borderColor: theme.cardBorder ?? theme.border,
-          backgroundColor: theme.cardAlt,
-          opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
-        },
-      ]}
-    >
-      {icon ? <AppIcon name={resolveAppIconName(icon)} color={theme.primary} size={20} /> : null}
-      <Text style={[textStyle, { color: theme.primary, fontSize: 12, fontWeight: '800', textAlign: 'center' }]}>
-        {label}
-      </Text>
-    </Pressable>
-  );
+  return <SoftButton label={label} icon={icon} onPress={onPress} disabled={disabled} small />;
 }
 
 /**
@@ -141,7 +111,7 @@ export default function DebtsScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const hide = db.settings.hideAmounts === true;
   /** ألوان النصّ فوق السطح الملكي الموحّد (بطاقة ملخّص الديون) */
-  const royalInk = useRoyalInk();
+
   /** معرّف الدين الذي يجري جدولة/إلغاء تذكيره الآن — يمنع النقر المزدوج */
   const [reminderBusyId, setReminderBusyId] = useState<string | null>(null);
 
@@ -518,13 +488,10 @@ export default function DebtsScreen() {
                         paddingHorizontal: 12,
                         paddingVertical: 8,
                         justifyContent: 'center',
-                        borderRadius: radius.pill,
-                        borderWidth: borderWidth.selected,
-                        borderColor: active ? theme.primary : theme.cardBorder ?? theme.border,
-                        backgroundColor: active ? theme.primarySoft : theme.cardAlt,
+                    ...jadePill(theme.name, active),
                       }}
                     >
-                      <Text style={[textStyle, { color: theme.text, fontSize: 12.5, fontWeight: '800' }]}>
+                  <Text style={[textStyle, { color: active ? theme.onActiveSurface : theme.text, fontSize: 12.5, fontWeight: '800' }]}>
                         {ref.account.name}
                       </Text>
                     </Pressable>
@@ -593,10 +560,7 @@ export default function DebtsScreen() {
         <View style={[rowStyle,{alignItems:'center',gap:10}]}>
           <Text style={[textStyle,{color:theme.muted,fontSize:13,flex:1}]}>{t('wallet.name')}</Text>
           {!settled ? (
-            <Pressable onPress={() => startPayment(entry)} accessibilityRole="button"
-              style={{minHeight:48, minWidth:48, justifyContent:'center'}}>
-              <Text style={[textStyle,{color:theme.primary,fontSize:14,fontWeight:'600'}]}>{t('debts.recordPayment')}</Text>
-            </Pressable>
+            <SoftButton label={t('debts.recordPayment')} small onPress={() => startPayment(entry)} />
           ) : !hide ? <Text style={[textStyle,{color:theme.primary}]}>{t('debts.settled')}</Text> : null}
         </View>
       </Card>
@@ -757,7 +721,7 @@ export default function DebtsScreen() {
       onChange={value => { setSelectedId(null); setDirection(value); }}
       options={[
         { value: 'owed', label: t('debts.owed') },
-        { value: 'owing', label: t('debts.owing') },
+        { value: 'owing', label: t('debts.owing'), warm: true },
       ]}
     />
   );
@@ -768,25 +732,26 @@ export default function DebtsScreen() {
    * بالليرة + المكافئ بالدولار + سطر ملاحظة، تماماً كبطاقة الحسابات والمدخرات.
    * الألوان من `useRoyalInk()` وحدها — لا لون يدوي هنا.
    */
+  const secondaryInk = isOwed ? inkHero.secondary : warmDebt.secondary;
   const totalCard = (
-    <RoyalPanel style={{ gap: 6 }}>
-      <Text style={[{ color: theme.muted, fontSize: 13, fontWeight: '400' }, textStyle]}>
+    <JadeCard hero warm={!isOwed} mode={theme.name} style={{ gap: 7 }}>
+      <Text style={[{ color: secondaryInk, fontSize: 13, fontWeight: '400' }, textStyle]}>
         {t('debts.totalRemaining', { who: isOwed ? t('debts.owed') : t('debts.owing') })}
       </Text>
       {/* 🔷 4B-6: الرصيد الرئيسي والمكافئ بالدولار عبر `MoneyText` — «0 ل.س» صحيحة */}
       <MoneyText
-        amount={totalSyp}
+        animate amount={totalSyp}
         currency="SYP"
         hidden={hide}
-        color={royalInk.figure}
+        color={inkHero.ink}
         fitNumber
-        textStyle={{ fontSize: 25, fontWeight: '600' }}
+        textStyle={{ fontSize: 30, fontWeight: '600' }}
       />
       <MoneyText
         amount={totalUsd}
         currency="USD"
         hidden={hide}
-        color={theme.muted}
+        color={secondaryInk}
         textStyle={{ fontSize: 15, fontWeight: '800' }}
       />
       {/*
@@ -797,22 +762,22 @@ export default function DebtsScreen() {
         <CountText
           count={list.length}
           unit={t('units.person')}
-          color={royalInk.note}
+          color={secondaryInk}
           textStyle={{ fontSize: 11.5 }}
         />
         {archivedList.length > 0 ? (
           <>
-            <Text style={[{ color: royalInk.note, fontSize: 11.5 }, textStyle]}>·</Text>
+            <Text style={[{ color: secondaryInk, fontSize: 11.5 }, textStyle]}>·</Text>
             <CountText
               count={archivedList.length}
               unit={t('units.archived')}
-              color={royalInk.note}
+              color={secondaryInk}
               textStyle={{ fontSize: 11.5 }}
             />
           </>
         ) : null}
       </View>
-    </RoyalPanel>
+    </JadeCard>
   );
 
   const reminderHint =
@@ -847,7 +812,7 @@ export default function DebtsScreen() {
     <Btn
       label={isOwed ? t('debts.addOwed') : t('debts.addOwing')}
       icon="plus"
-      variant="emerald"
+      variant={isOwed ? 'emerald' : 'warm'}
       onPress={() => router.push({ pathname: '/debt-form', params: { direction } })}
     />
   );

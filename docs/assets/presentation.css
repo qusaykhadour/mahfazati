@@ -1,12 +1,16 @@
 /* Presentation only; independent of application styles. */
 :root {
   color-scheme: light;
-  --bg: #F5F7F9;
+  --bg: #F7FAF8;
+  --canvas-end: #EFF6F2;
+  --cta: #065F46;
+  --glass: rgba(16,185,129,.16);
+  --rim: #10B981;
   --surface: #fff;
-  --tint: #ECF1F4;
+  --tint: #F7FBF9;
   --text: #122235;
   --muted: #4E6173;
-  --line: #DCE4EA;
+  --line: rgba(16,185,129,.22);
   --accent: #09675E;
   --ink: #09675E;
   --focus: #09675E;
@@ -19,31 +23,39 @@
 }
 :root[data-theme=dark] {
   color-scheme: dark;
-  --bg: #0C141F;
-  --surface: #142130;
-  --tint: #1D2D40;
+  --bg: #06110E;
+  --canvas-end: #06110E;
+  --cta: #6EE7B7;
+  --glass: rgba(16,185,129,.20);
+  --rim: #34D399;
+  --surface: #0D1F1A;
+  --tint: #122923;
   --text: #F0F5F9;
-  --muted: #ADBDCC;
-  --line: #2C3B4D;
+  --muted: #BDD1C9;
+  --line: rgba(52,211,153,.16);
   --accent: #80D6C6;
   --ink: #80D6C6;
   --focus: #80D6C6;
-  --soft: #1D2D40;
+  --soft: #122923;
   --shadow: 0 24px 64px -36px #0008;
 }
 @media(prefers-color-scheme:dark) {
   :root:not([data-theme=light]) {
     color-scheme: dark;
-    --bg: #0C141F;
-    --surface: #142130;
-    --tint: #1D2D40;
+    --bg: #06110E;
+  --canvas-end: #06110E;
+  --cta: #6EE7B7;
+  --glass: rgba(16,185,129,.20);
+  --rim: #34D399;
+    --surface: #0D1F1A;
+    --tint: #122923;
     --text: #F0F5F9;
-    --muted: #ADBDCC;
-    --line: #2C3B4D;
+    --muted: #BDD1C9;
+    --line: rgba(52,211,153,.16);
     --accent: #80D6C6;
     --ink: #80D6C6;
     --focus: #80D6C6;
-    --soft: #1D2D40;
+    --soft: #122923;
     --shadow: 0 24px 64px -36px #0008;
   }
 }
@@ -55,6 +67,7 @@ html {
   scroll-padding-top: 112px;
 }
 body {
+  background: linear-gradient(160deg, var(--bg), var(--canvas-end)) fixed;
   margin: 0;
   min-width: 280px;
 }
@@ -276,20 +289,13 @@ html[lang=ar] h1 {
 .button:hover {
   transform: translateY(-2px);
 }
-.primary {
-  background: var(--ink);
-  color: var(--surface);
-  border-color: var(--ink);
+.button.primary, .button.secondary {
+  color: var(--cta);
+  border-radius: 16px;
+  background: var(--glass);
+  border: 1.5px solid var(--rim);
 }
-:root[data-theme=dark] .primary {
-  background: #80D6C6;
-  color: #082824;
-  border-color: #80D6C6;
-}
-.secondary {
-  background: var(--surface);
-  color: var(--text);
-}
+.button.secondary { border: 1px solid var(--line); background: var(--soft); }
 .fineprint {
   font-size: 11px;
   color: var(--muted);

@@ -1,13 +1,22 @@
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { browserLedger, openWeb, sealWeb, WEB_PREFIX } from './web-ledger';
 import * as crypt from './crypt';
 import { KeyReadError, readKeyOrThrow } from './key-read-guard';
 
 export {
-  clearCryptState, deleteSecureKeyAsync, isEncryptedPayload, encryptRecovery,
+  clearCryptState, deleteSecureKeyAsync,
   demoteToFallback, getRecoveryStorageKey, RECOVERY_STORAGE_KEY, setCryptProfileScope,
   isFallbackCompatEnabled, setFallbackCompatEnabled, type CryptMode,
 } from './crypt';
+
+export function isEncryptedPayload(value: string) {
+  return (browserLedger() && value.startsWith(WEB_PREFIX)) || crypt.isEncryptedPayload(value);
+}
+
+export function encryptRecovery(text: string) {
+  return browserLedger() ? sealWeb(text, true) : crypt.encryptRecovery(text);
+}
 
 async function requireSeed() {
   const seed = await AsyncStorage.getItem('mahfazati.crypt.fallback.seed.v1');
@@ -28,6 +37,7 @@ async function preflight(opening: boolean) {
 }
 
 export async function encryptText(text: string) {
+  if (browserLedger()) return sealWeb(text);
   await preflight(false);
   const sealed = await crypt.encryptText(text);
   if (!crypt.isEncryptedPayload(sealed)) throw new KeyReadError();
@@ -35,11 +45,15 @@ export async function encryptText(text: string) {
 }
 
 export async function decryptText(payload: string) {
+  if (browserLedger() && payload.startsWith(WEB_PREFIX)) {
+    try { return await openWeb(payload); } catch { throw new KeyReadError(); }
+  }
   await preflight(true);
   return crypt.decryptText(payload);
 }
 
 export async function decryptRecovery(payload: string) {
+  if (browserLedger() && payload.startsWith(WEB_PREFIX)) return openWeb(payload, true);
   await requireSeed();
   return crypt.decryptRecovery(payload);
 }

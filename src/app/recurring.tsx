@@ -1,3 +1,5 @@
+import { jadeHeader, roseAction } from '../theme/design-tokens';
+import { jadePill } from '../theme/design-tokens';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { requestConfirm } from '../lib/confirm-queue';
@@ -113,16 +115,7 @@ export default function RecurringScreen() {
 
   const pickAccount = (id: string) => setAccountId(id);
 
-  /** زر أيقوني مرئي (خلفية + إطار) — بدل «✕» العاري السابق، وبهدف لمس 40dp */
-  const iconButton = {
-    width: 48, height: 48,
-    borderRadius: 999,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    backgroundColor: theme.cardAlt,
-    borderWidth: 1,
-    borderColor: theme.cardBorder ?? theme.border,
-  };
+  const iconButton = { ...jadeHeader, ...roseAction };
 
   return (
     <ResponsiveNavigation>
@@ -180,19 +173,14 @@ export default function RecurringScreen() {
                           }
                           accessibilityRole="button"
                           style={{
-                            minHeight: 48,
-                            justifyContent: 'center',
-                            backgroundColor: theme.primary,
-                            borderRadius: 12,
-                            paddingHorizontal: 12,
-                            paddingVertical: 6,
-                            borderWidth: 1,
-                            borderColor: theme.primary,
+                  minHeight: 50, justifyContent: 'center', backgroundColor: theme.addSurface,
+                  borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6,
+                  borderWidth: 1.5, borderColor: theme.addBorder,
                           }}
                         >
                           <Text
                             style={[
-                              { color: theme.onPrimary, fontWeight: '800', fontSize: 12 },
+                              { color: theme.onAddSurface, fontWeight: '800', fontSize: 12 },
                               textStyle,
                             ]}
                           >
@@ -273,7 +261,7 @@ export default function RecurringScreen() {
                         accessibilityLabel={t('common.delete')}
                         style={iconButton}
                       >
-                        <AppIcon name="close" color={theme.primary} size={20} />
+                  <AppIcon name="trash2" color={theme.expense} size={20} />
                       </Pressable>
                     </View>
                   </Card>
@@ -294,18 +282,13 @@ export default function RecurringScreen() {
                       flex: 1,
                       minHeight: 48,
                       justifyContent: 'center',
-                      borderRadius: 14,
-                      paddingVertical: 8,
-                      alignItems: 'center',
-                      backgroundColor: kind === k ? theme.primary : theme.cardAlt,
-                      borderWidth: 1,
-                      borderColor: kind === k ? theme.primary : theme.cardBorder ?? theme.border,
+                    paddingVertical: 8, alignItems: 'center', ...jadePill(theme.name, kind === k),
                     }}
                   >
                     <Text
                       style={[
                         {
-                          color: kind === k ? theme.onPrimary : theme.text,
+                          color: kind === k ? theme.onAddSurface : theme.text,
                           fontWeight: '800',
                           fontSize: 12.5,
                         },
@@ -332,15 +315,10 @@ export default function RecurringScreen() {
                     style={{
                       minHeight: 48,
                       justifyContent: 'center',
-                      backgroundColor: currency === c ? theme.primary : theme.cardAlt,
-                      borderRadius: 14,
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderWidth: 1,
-                      borderColor: currency === c ? theme.primary : theme.cardBorder ?? theme.border,
+                paddingHorizontal: 12, paddingVertical: 6, ...jadePill(theme.name, currency === c),
                     }}
                   >
-                    <Text style={[{ color: currency === c ? theme.onPrimary : theme.text, fontSize: 12.5 }, textStyle]}>
+                    <Text style={[{ color: currency === c ? theme.onAddSurface : theme.text, fontSize: 12.5 }, textStyle]}>
                       {c}
                     </Text>
                   </Pressable>
@@ -359,16 +337,10 @@ export default function RecurringScreen() {
                     style={{
                       minHeight: 48,
                       justifyContent: 'center',
-                      backgroundColor: accountId === a.id ? theme.primary : theme.cardAlt,
-                      borderRadius: 14,
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderWidth: 1,
-                      borderColor:
-                        accountId === a.id ? theme.primary : theme.cardBorder ?? theme.border,
+                paddingHorizontal: 12, paddingVertical: 6, ...jadePill(theme.name, accountId === a.id),
                     }}
                   >
-                    <Text style={[{ color: accountId === a.id ? theme.onPrimary : theme.text, fontSize: 12.5 }, textStyle]}>
+                    <Text style={[{ color: accountId === a.id ? theme.onAddSurface : theme.text, fontSize: 12.5 }, textStyle]}>
                       {shownName(a.id, a.name, locale)}
                     </Text>
                   </Pressable>

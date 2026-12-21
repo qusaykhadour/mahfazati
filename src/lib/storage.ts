@@ -6,6 +6,7 @@ import {
   assertLedgerWritable, commitRecords, isLedgerLocked, lockLedger, markLedgerVerified, withLedgerWrite,
 } from './ledger-commit';
 import { Platform } from 'react-native';
+import { browserLedger, eraseWebKey } from './web-ledger';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Account, AppliedRate, Budget, Category, Currency, CurrencyRates, Debt, Goal, RateMarket, RatePoint, RateQuote, ReceiptRef, RecurringRule, Settings, Tx, TxSplit, DB } from './types';
 import { CURRENCY_ORDER, assertMoneyMinor } from './money';
@@ -1242,6 +1243,9 @@ export async function purgeAll(): Promise<void> {
   // القاعدة: التحقق هو الحكم. بلا تعداد سليم للقراءة الثانية لا يمكن ادّعاء أي شيء
   if (leftover === null) throw new PurgeVerificationError('unverifiable', [], failures);
   if (leftover.length > 0) throw new PurgeVerificationError('leftover-keys', leftover, failures);
+  if (browserLedger()) {
+    try { await eraseWebKey(); } catch { throw new PurgeVerificationError('unverifiable', [], ['web-key']); }
+  }
   if (repositoryFailed) throw new PurgeVerificationError('repository-purge-failed', [], failures);
   // `enumerationFailed` وحده لا يفشل المسح: القراءة الثانية أثبتت غياب كل مفتاح تطبيق
 }

@@ -1,3 +1,5 @@
+import { jadeHeader, roseAction } from '../theme/design-tokens';
+import { jadePill } from '../theme/design-tokens';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { requestConfirm } from '../lib/confirm-queue';
@@ -154,18 +156,9 @@ export default function BudgetsScreen() {
                           hitSlop={8}
                           accessibilityRole="button"
                           accessibilityLabel={t('common.delete')}
-                          style={{
-                            width: 48,
-                            height: 48,
-                            borderRadius: 999,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            backgroundColor: theme.cardAlt,
-                            borderWidth: 1,
-                            borderColor: theme.cardBorder ?? theme.border,
-                          }}
+                style={{ ...jadeHeader, ...roseAction }}
                         >
-                          <AppIcon name="trash2" color={theme.muted} size={20} />
+                <AppIcon name="trash2" color={theme.expense} size={20} />
                         </Pressable>
                       </View>
                       {/*
@@ -249,19 +242,16 @@ export default function BudgetsScreen() {
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                       style={{
-                        backgroundColor: active ? theme.primary : theme.cardAlt,
-                        borderRadius: 14,
+                    ...jadePill(theme.name, active),
                         paddingHorizontal: 10,
                         paddingVertical: 6,
                         minHeight: 48,
                         justifyContent: 'center',
-                        borderWidth: 1,
-                        borderColor: active ? theme.primary : theme.cardBorder ?? theme.border,
                       }}
                     >
                       <Text
                         style={[
-                          { color: active ? theme.onPrimary : theme.text, fontSize: 12.5 },
+                          { color: active ? theme.onAddSurface : theme.text, fontSize: 12.5 },
                           textStyle,
                         ]}
                       >

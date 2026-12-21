@@ -1,3 +1,6 @@
+import { jadeHeader } from '../theme/design-tokens';
+import { MotionPress } from '../components/JadeMotion';
+import { jadeSurfaces } from '../theme/design-tokens';
 import { wholePercentages } from '../lib/whole-percentages';
 import { AppIcon, resolveAppIconName } from '../components/AppIcon';
 import React, { useMemo, useState } from 'react';
@@ -17,7 +20,6 @@ import {
   RoyalPanel,
   Screen,
   SectionTitle,
-  touch,
   useAppLayout,
 } from '../components/ui';
 import { moneyText, fromSypMinor } from '../lib/money';
@@ -145,13 +147,7 @@ export default function ReportsScreen() {
    * وهدف لمس 48dp. الشكل واحد للزرّين في اللغتين، والسهم داخل عزل اتجاهي كي
    * لا ينقلبه bidi.
    */
-  const monthNavStyle = {
-    width: touch.min,
-    height: touch.min,
-    borderRadius: 12,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  };
+  const monthNavStyle = { ...jadeHeader, width: 36, height: 36, borderRadius: 12 };
 
   /** زر «الشهر السابق» (shiftMonth −1) */
   const prevMonthButton = (
@@ -226,7 +222,7 @@ export default function ReportsScreen() {
 
   return (
     <ResponsiveNavigation>
-      <View style={{ flex: 1, backgroundColor: theme.bg }}>
+      <View style={{ flex: 1 }}>
       <Screen>
         <View
           style={{
@@ -239,14 +235,14 @@ export default function ReportsScreen() {
         <View style={[rowStyle,{flexDirection:twoColumns?rowStyle.flexDirection:'column', gap:twoColumns?24:18}]}>
           <View style={{gap:18,width:twoColumns?384:undefined,flexShrink:1,minWidth:twoColumns?320:0}}>
         <Header title={t('reports.title')} right={
-          <Pressable onPress={exportMonthlyPdf} accessibilityRole="button" accessibilityLabel={t('pdf.monthly')}
-            style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-            <AppIcon name="file-down" color={theme.text} size={22} />
-          </Pressable>
+          <MotionPress onPress={exportMonthlyPdf} accessibilityRole="button" accessibilityLabel={t('pdf.monthly')}
+          hitSlop={6} style={jadeHeader}>
+            <AppIcon name="file-down" color={jadeSurfaces[theme.name].label} size={22} />
+          </MotionPress>
         } />
 
         {/* «الشهر السابق» يميناً في العربية (أول ابن في صف rtl يظهر يميناً) وبالعكس بالإنجليزية */}
-        <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
+          <Card style={[rowStyle, { alignItems: 'center', gap: 12, padding: 14 }]}>
           {prevMonthButton}
           <View style={{ flex: 1, alignItems: 'center', gap: 1 }}>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15, textAlign: 'center', writingDirection: writingDir }}>
@@ -257,7 +253,7 @@ export default function ReportsScreen() {
             </Text>
           </View>
           {nextMonthButton}
-        </View>
+          </Card>
 
         {reportError ? (
           <Text style={{ color: theme.expense, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
@@ -271,7 +267,13 @@ export default function ReportsScreen() {
               <React.Fragment key={index}>
                 {index===1 && <View style={{width:1,backgroundColor:theme.border}} />}
                 <View style={{flex:1,minWidth:0,gap:3}}>
-                  <Text style={[textStyle,{color:theme.muted,fontSize:13}]}>{t(index ? 'reports.expense':'reports.income')}</Text>
+                <View style={[rowStyle, { alignItems: 'center', gap: 6 }]}>
+                  <AppIcon name={index ? 'arrow-down-left' : 'arrow-up-right'} size={18}
+                    color={index ? theme.expense : theme.income} />
+                  <Text style={[textStyle,{color:theme.text,fontWeight:'600',fontSize:13,flexShrink:1}]}>
+                    {t(index ? 'reports.expense':'reports.income')}
+                  </Text>
+                </View>
                   <MoneyText amount={value} currency="SYP" hidden={hide} fitNumber
                     textStyle={{fontWeight:'600',fontSize:16}} />
                   {!hide && <MoneyText amount={fromSypMinor(value,'USD',db.settings)} currency="USD" fitNumber
@@ -281,7 +283,9 @@ export default function ReportsScreen() {
             ))}
           </View>
           <Divider />
-          <View style={[rowStyle,{alignItems:'center',gap:10}]}>
+            <View style={[rowStyle, { alignItems:'center', gap:10, padding:12, borderRadius:16, borderWidth:1,
+              borderColor: hide ? theme.border : net < 0 ? theme.expense : theme.income,
+              backgroundColor: hide ? theme.cardAlt : net < 0 ? theme.expenseSoft : theme.incomeSoft }]}>
             <Text style={[textStyle,{color:theme.text,fontSize:13}]}>{t('reports.net')}</Text>
             <MoneyText amount={net} currency="SYP" hidden={hide} fitNumber align="end" style={{flex:1}}
               sign={net>0} color={hide?theme.muted:net<0?theme.expense:theme.income}
@@ -361,7 +365,7 @@ export default function ReportsScreen() {
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
             {t('reports.compareSub')}
           </Text>
-          <View style={{ ...rowStyle, gap: 8 }}>
+          <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
             {[
               {
                 key: 'income',
@@ -381,7 +385,7 @@ export default function ReportsScreen() {
                 <View
                   key={row.key}
                   style={{
-                    flex: 1,
+                    flexGrow: 1, flexBasis: 100,
                     gap: 3,
                     paddingVertical: 9,
                     paddingHorizontal: 10,
@@ -408,7 +412,7 @@ export default function ReportsScreen() {
             })}
             <View
               style={{
-                flex: 1,
+                flexGrow: 1, flexBasis: 190, flexShrink: 1,
                 gap: 3,
                 paddingVertical: 9,
                 paddingHorizontal: 10,
@@ -419,15 +423,15 @@ export default function ReportsScreen() {
               <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection: writingDir }}>
                 {t('reports.netChange')}
               </Text>
-                  <MoneyText
-                    amount={compare.netChangeMinor}
-                    currency="SYP"
-                    hidden={hide}
-                    sign
-                    color={compare.netChangeMinor >= 0 ? theme.income : theme.expense}
-                    fitNumber
-                    textStyle={{ fontWeight: '900', fontSize: 13 }}
-                  />
+              <MoneyText
+                amount={compare.netChangeMinor}
+                currency="SYP"
+                hidden={hide}
+                sign
+                color={compare.netChangeMinor >= 0 ? theme.income : theme.expense}
+                fitNumber
+                textStyle={{ fontWeight: '900', fontSize: 13 }}
+              />
             </View>
           </View>
 
@@ -446,25 +450,27 @@ export default function ReportsScreen() {
                     <AppIcon name={resolveAppIconName(row.emoji)} color={theme.primary} size={20} />
                     <Text
                       style={{ color: theme.text, fontSize: 12.5, flex: 1, textAlign: alignText, writingDirection: writingDir }}
-                      numberOfLines={1}
+                      numberOfLines={2}
                     >
                       {shownName(row.categoryId, row.name, locale)}
                     </Text>
-                    <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
-                      {moneyText(row.currentMinor, 'SYP', { hidden: hide })}
-                    </Text>
-                    <Text
-                      style={{
-                        color: label == null ? theme.muted : row.deltaMinor > 0 ? theme.expense : theme.income,
-                        fontSize: 11,
-                        fontWeight: '800',
-                        minWidth: 46,
-                        textAlign: alignText,
-                        writingDirection: writingDir,
-                      }}
-                    >
-                      {label ?? t('reports.newCategory')}
-                    </Text>
+                    <View style={{ maxWidth: '65%', gap: 2, alignItems: locale === 'ar' ? 'flex-start' : 'flex-end' }}>
+                      <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
+                        {moneyText(row.currentMinor, 'SYP', { hidden: hide })}
+                      </Text>
+                      <Text
+                        style={{
+                          color: label == null ? theme.muted : row.deltaMinor > 0 ? theme.expense : theme.income,
+                          fontSize: 11,
+                          fontWeight: '800',
+                          minWidth: 46,
+                          textAlign: alignText,
+                          writingDirection: writingDir,
+                        }}
+                      >
+                        {label ?? t('reports.newCategory')}
+                      </Text>
+                    </View>
                   </View>
                 );
               })}
@@ -526,7 +532,7 @@ export default function ReportsScreen() {
                   </View>
 
                   {/* دخل / مصروف / صافي السنة بالليرة — يحترم وضع إخفاء المبالغ */}
-                  <View style={{ ...rowStyle, gap: 6 }}>
+                  <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 6 }}>
                     {[
                       { key: 'income', label: t('reports.income'), value: row.incomeSypMinor, tone: theme.income },
                       { key: 'expense', label: t('reports.expense'), value: row.expenseSypMinor, tone: theme.expense },
@@ -535,7 +541,7 @@ export default function ReportsScreen() {
                       <View
                         key={cell.key}
                         style={{
-                          flex: 1,
+                          flexGrow: 1, flexBasis: 170, flexShrink: 1,
                           gap: 2,
                           paddingVertical: 7,
                           paddingHorizontal: 8,

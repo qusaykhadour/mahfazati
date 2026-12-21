@@ -6,6 +6,7 @@ module.exports = {
   roots: ['<rootDir>/src', '<rootDir>/plugins'],
   testMatch: ['**/__tests__/**/*.test.ts?(x)'],
   moduleNameMapper: {
+    '^react-native-reanimated$': '<rootDir>/src/__mocks__/reanimated.ts',
     '^react-native$': 'react-native-web',
     '^expo-crypto$': '<rootDir>/src/__mocks__/expo-crypto.ts',
     '^expo-secure-store$': '<rootDir>/src/__mocks__/expo-secure-store.ts',

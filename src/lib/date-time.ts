@@ -256,7 +256,8 @@ export function formatPickerValue(
   monthName: string,
   mode: CalendarMode
 ): string {
-  const date = `${parts.day} ${monthName} ${parts.year}`;
+  const month = monthName.endsWith(' ' + parts.year) ? monthName : monthName + ' ' + parts.year;
+  const date = `${parts.day} ${month}`;
   return mode === 'datetime' ? `${date} · ${pad2(parts.hour)}:${pad2(parts.minute)}` : date;
 }
 

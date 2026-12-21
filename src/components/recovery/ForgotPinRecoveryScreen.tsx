@@ -410,7 +410,7 @@ export function ForgotPinRecoveryScreen({
   }, [finish, onCancel, step]);
 
   const fieldBase = {
-    backgroundColor: theme.name === 'light' ? theme.card : theme.cardAlt,
+    backgroundColor: theme.cardAlt,
     borderColor: theme.cardBorder ?? theme.border,
     color: theme.text,
     borderWidth: borderWidth.default,
@@ -425,7 +425,7 @@ export function ForgotPinRecoveryScreen({
   };
 
   const pinFieldBase = {
-    backgroundColor: theme.name === 'light' ? theme.card : theme.cardAlt,
+    backgroundColor: theme.cardAlt,
     borderColor: theme.cardBorder ?? theme.border,
     color: theme.text,
     borderWidth: borderWidth.default,

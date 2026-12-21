@@ -1,3 +1,6 @@
+import { jadePill } from '../theme/design-tokens';
+import { SheetHandle } from './SheetHandle';
+import { jadeHeader, elevationFor, lightColors } from '../theme/design-tokens';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 /**
  * 🗓️ `UnifiedDateTimePicker` — التقويم التفاعلي الموحّد للتاريخ والوقت (v3.9.1).
@@ -207,7 +210,7 @@ export function UnifiedDateTimePicker({
               fontVariant: ['tabular-nums'],
             },
           ]}
-          numberOfLines={1}
+          numberOfLines={2}
         >
           {fieldText}
         </Text>
@@ -256,13 +259,12 @@ export function UnifiedDateTimePicker({
               maxHeight: '92%',
               backgroundColor: theme.card,
               borderRadius: radius.modal,
-              borderWidth: borderWidth.selected,
-              borderColor: theme.primary,
-              padding: calendar.innerPadding,
+            borderWidth: 1, borderColor: theme.border, ...elevationFor(theme.name),
+            padding: Math.min(20, calendar.innerPadding),
               gap: spacing[3],
             }}
           >
-            {/* الترويسة: العنوان + إغلاق */}
+          <SheetHandle />
             <View style={[rowStyle, { alignItems: 'center', gap: spacing[2] }]}>
               <Text
                 style={[
@@ -276,13 +278,8 @@ export function UnifiedDateTimePicker({
                 onPress={close}
                 accessibilityRole="button"
                 accessibilityLabel={t('datePicker.close')}
-                style={({ pressed }) => ({
-                  minWidth: touch.min,
-                  minHeight: touch.min,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: radius.pill,
-                  backgroundColor: theme.cardAlt,
+              hitSlop={6} style={({ pressed }) => ({
+                ...jadeHeader,
                   opacity: pressed ? 0.7 : 1,
                 })}
               >
@@ -339,10 +336,7 @@ export function UnifiedDateTimePicker({
                           paddingHorizontal: spacing[3],
                           alignItems: 'center',
                           justifyContent: 'center',
-                          borderRadius: radius.pill,
-                          borderWidth: borderWidth.selected,
-                          borderColor: active ? theme.primary : theme.cardBorder ?? theme.border,
-                          backgroundColor: active ? theme.primarySoft : theme.cardAlt,
+                        ...jadePill(theme.name, active),
                         }}
                       >
                         <Text
@@ -399,13 +393,13 @@ export function UnifiedDateTimePicker({
                           minHeight: touch.min,
                           alignItems: 'center',
                           justifyContent: 'center',
-                          borderRadius: radius.button,
+                          borderRadius: 12,
                           borderWidth: isSelected ? borderWidth.selected : 1,
                           borderColor: isSelected
-                            ? theme.primary
+                            ? lightColors.addBorder
                             : theme.cardBorder ?? theme.border,
                           backgroundColor: isSelected
-                            ? theme.primary
+                            ? theme.activeSurface
                             : disabledCell
                               ? 'transparent'
                               : theme.cardAlt,
@@ -414,7 +408,7 @@ export function UnifiedDateTimePicker({
                       >
                         <Text
                           style={{
-                            color: isSelected ? theme.onPrimary : theme.text,
+                              color: isSelected ? theme.onActiveSurface : theme.text,
                             fontSize: CELL_FONT,
                             fontWeight: isSelected ? '900' : '700',
                             fontVariant: ['tabular-nums'],
@@ -572,16 +566,16 @@ export function UnifiedDateTimePicker({
                   accessibilityLabel={t('datePicker.confirm')}
                   style={{
                     flex: 1,
-                    minHeight: touch.comfortable,
+                minHeight: 50,
                     alignItems: 'center',
                     justifyContent: 'center',
                     borderRadius: radius.button,
-                    backgroundColor: theme.primary,
-                    borderWidth: borderWidth.selected,
-                    borderColor: theme.primary,
+                backgroundColor: theme.addSurface,
+                borderWidth: borderWidth.selected,
+                borderColor: theme.addBorder,
                   }}
                 >
-                  <Text style={[textStyle, { color: theme.onPrimary, fontSize: 13.5, fontWeight: '900' }]}>
+              <Text style={[textStyle, { color: theme.onAddSurface, fontSize: 13.5, fontWeight: '900' }]}>
                     {t('datePicker.confirm')}
                   </Text>
                 </Pressable>

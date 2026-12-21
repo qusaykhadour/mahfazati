@@ -1,3 +1,5 @@
+import { SheetHandle } from './SheetHandle';
+import { jadeHeader, elevationFor } from '../theme/design-tokens';
 import { KeyboardActions } from './KeyboardScrollView';
 import { AppIcon } from './AppIcon';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
@@ -268,11 +270,11 @@ export function PINSetupModal({
               borderRadius: radius.modal,
               borderWidth: borderWidth.default,
               borderColor: theme.border,
-              padding: spacing[4],
+            padding: 20, ...elevationFor(theme.name),
               gap: spacing[3],
             }}
           >
-            {/* الترويسة: عنوان العملية + إغلاق بهدف لمس ≥ 48dp */}
+          <SheetHandle />
             <View style={[rowStyle, { alignItems: 'center', gap: spacing[2] }]}>
               <AppIcon name="lock-keyhole" color={theme.primary} size={24} />
               <Text
@@ -288,15 +290,8 @@ export function PINSetupModal({
                 disabled={busy || envelopeRetry}
                 accessibilityRole="button"
                 accessibilityLabel={t('common.close')}
-                style={({ pressed }) => ({
-                  width: touch.min,
-                  height: touch.min,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: radius.pill,
-                  backgroundColor: theme.cardAlt,
-                  borderWidth: borderWidth.default,
-                  borderColor: theme.cardBorder ?? theme.border,
+              hitSlop={6} style={({ pressed }) => ({
+                ...jadeHeader,
                   opacity: pressed ? 0.7 : 1,
                 })}
               >

@@ -66,11 +66,12 @@ export function CollapsibleSection({
   }, [onToggle]);
 
   return (
-    <Card style={[{ gap: 0, padding: 0, borderRadius: 16, borderWidth: 1, overflow: 'hidden' }, style]}>
+    <Card style={[{ gap: 0, padding: 0, borderRadius: 18, borderWidth: 1, overflow: 'hidden' }, style]}>
       <Pressable
         onPress={handleToggle}
         accessibilityRole="button"
         accessibilityState={{ expanded: !collapsed }}
+        aria-expanded={!collapsed}
         accessibilityHint={title}
         // هدف لمس أوسع عمودياً بلا تغيير الشكل: الترويسة قد تقع قرب شريط الإيماءات
         hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
@@ -88,7 +89,7 @@ export function CollapsibleSection({
         })}
       >
         {icon ? (
-          <IconTile name={resolveAppIconName(icon)} />
+          <IconTile name={resolveAppIconName(icon)} section={icon} />
         ) : null}
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={[textStyle, { color: theme.text, fontWeight: '600', fontSize: 15 }]}>

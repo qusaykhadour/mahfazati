@@ -1,3 +1,4 @@
+import { colors, lightColors, radius } from '../theme/design-tokens';
 import React from 'react';
 import { Platform, ScrollView, TextInput, View, useWindowDimensions, type ScrollViewInstance, type ScrollViewProps,
   type TextInputProps, type ViewProps } from 'react-native';
@@ -32,14 +33,19 @@ export const KeyboardInput = React.forwardRef<Input, TextInputProps & { keyboard
     const owner = React.useContext(OwnerContext);
     const field = React.useContext(FieldContext);
     const input = React.useRef<Input>(null);
+    const [focused, setFocused] = React.useState(false);
     React.useImperativeHandle(ref, () => input.current!, []);
     return (
       <TextInput {...props} ref={input}
+        style={[props.style, { borderRadius: radius.input, borderWidth: 1.5 },
+          focused && { borderColor: colors.focus, outlineColor: lightColors.focus, outlineWidth: 1, outlineStyle: 'solid' }]}
         onFocus={event => {
+          setFocused(true);
           if (input.current) owner?.focus({ field: field?.current ?? null, input: input.current, group: keyboardGroup });
           onFocus?.(event);
         }}
         onBlur={event => {
+          setFocused(false);
           if (input.current) owner?.blur(input.current);
           onBlur?.(event);
         }}
