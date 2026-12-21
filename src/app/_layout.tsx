@@ -6,6 +6,7 @@ import { Text } from '../components/AppText';
 import React from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, View } from 'react-native';
 import { useFonts } from 'expo-font';
+import * as SplashScreen from 'expo-splash-screen';
 import { localFonts } from '../theme/local-fonts';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -44,12 +45,47 @@ import { useEffect, useMemo } from 'react';
  */
 function noop(): void {}
 
-function FontReady({ children }: { children: React.ReactNode }) {
+// Expo Router normally hides the native splash. Keep a separate deadline for
+// native hide, fonts and the JS intro, independent of wallet/auth readiness.
+function hideImmediately() {
+  try { SplashScreen.hide(); } catch { /* Router may already have dismissed it. */ }
+}
+
+function Startup() {
   const [loaded, error] = useFonts(localFonts);
+  const fontsSettled = loaded || !!error;
+  const [expired, setExpired] = React.useState(false);
+  const hidden = React.useRef(false);
   const theme = useStore().theme;
-  if (error) throw error;
-  if (!loaded) return <View style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center' }}><ActivityIndicator color={theme.primary} /></View>;
-  return <>{children}</>;
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (!hidden.current) hideImmediately();
+      setExpired(true);
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!fontsSettled || expired || hidden.current) return;
+    let active = true;
+    void (async () => {
+      try {
+        await SplashScreen.hideAsync();
+        hidden.current = true;
+      } catch {
+        // A rejected native call must not abort the React tree.
+      } finally {
+        if (active && !hidden.current) hideImmediately();
+      }
+    })();
+    return () => { active = false; };
+  }, [fontsSettled, expired]);
+
+  if (!fontsSettled && !expired) {
+    return <View style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center' }}><ActivityIndicator color={theme.primary} /></View>;
+  }
+  return <RootStack introExpired={expired} />;
 }
 
 // Register the UI independently from native SQLite availability.
@@ -59,7 +95,7 @@ registerPinBootstrap(async () => {
   await bootstrapCore(handle);
 });
 
-function RootStack() {
+function RootStack({ introExpired }: { introExpired: boolean }) {
   const { t } = useI18n();
   const backupWarning = React.useSyncExternalStore(subscribeBackupWarning, hasBackupWarning, () => false);
   const theme = useStore().theme;
@@ -164,7 +200,7 @@ function RootStack() {
     if (pending) clearTimeout(pending.timer);
     const timer = setTimeout(() => {
       pendingSync.current = null;
-      void refreshNotifications(db);
+      void refreshNotifications(db).catch(() => undefined);
     }, 2000);
     pendingSync.current = { signature: notifySignature, timer };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -222,7 +258,7 @@ function RootStack() {
           مع كل قفل/فتح، فتُعيد حركاتها ومؤقّتها — وهو ما ظهر على الجهاز كـ«تعليق على
           شاشة البداية». هنا تُركّب مرة واحدة لكل عملية وتختفي نهائياً بعد ~١٫٦ ثانية.
         */}
-        <SplashIntro />
+        {!introExpired && <SplashIntro />}
         {/*
           🈯 نافذة اللغة الأولى: تظهر فقط بعد الجاهزية وقبل اختيار اللغة، فوق شاشة
           البداية (zIndex 900 مقابل 100 لها) فلا تحجب تلاشيها ولا تمنع انتهاء مؤقتها.
@@ -271,7 +307,7 @@ export default function RootLayout() {
         <MotionProvider><StoreProvider>
           <UndoProvider>
             <RootErrorBoundary>
-              <KeyboardProvider><FontReady><RootStack /></FontReady></KeyboardProvider>
+              <KeyboardProvider><Startup /></KeyboardProvider>
             </RootErrorBoundary>
           </UndoProvider>
         </StoreProvider></MotionProvider>

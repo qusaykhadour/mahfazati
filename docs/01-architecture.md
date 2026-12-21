@@ -1,6 +1,6 @@
-# Mahfazati v4.5.0 — Architecture Overview
+# Mahfazati v4.5.1 — Architecture Overview
 
-> Release candidate `v4.5.0` · `versionCode 31` · 2026-12-21. Publication requires owner approval.
+> Release candidate `v4.5.1` · `versionCode 32` · 2026-12-22. Publication requires owner approval.
 
 ## Runtime and navigation
 

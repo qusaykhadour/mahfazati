@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**مرشّح للإصدار · Release candidate** · v4.5.0 · versionCode 31
+**مرشّح للإصدار · Release candidate** · v4.5.1 · versionCode 32
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**آخر تحديث · Last updated** · 21 ديسمبر 2026 · December 21, 2026
+**آخر تحديث · Last updated** · 22 ديسمبر 2026 · December 22, 2026
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -188,7 +188,7 @@ Since `v4.3.0` the `.mfz` backup defaults to the **app PIN** when a PIN is set; 
 
 | Version | Supported |
 |---|---|
-| 4.5.x | Release candidate 4.5.0 / build 31 requires owner approval, signing and package verification before distribution. |
+| 4.5.x | Release candidate 4.5.1 / build 32 requires owner approval, signing and package verification before distribution. |
 | 4.1.x | Previous release line. Upgrade to 4.2.2. |
 | 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
 | 3.8.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
@@ -269,7 +269,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
 - `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
-- **1,821 tests passed** across 114 suites, with 0 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
+- **1,830 tests passed** across 115 suites, with 0 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 - **v3.8.0:** data-extraction rules exclude every app domain from cloud backup and device transfer at build time (`plugins/withDataExtractionRules.js`, zero new permissions, fail-safe); the optional key envelope wraps the database keys under PIN + device key without ever replacing them (`keyEnvelopeV1`, opt-in); SAF backups are written atomically with verify-after-write; the session cache is RAM-only and flushed synchronously on lock; and the statistical assistant is 100% offline. Precise wording in section 10.8.
@@ -485,7 +485,7 @@ The following descriptions are version-specific. The figures are asserted by `np
 
 ## 11. SQLite infrastructure and the live ledger · بنية SQLite والدفتر الحي
 
-**الحالة في 4.5.0:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
+**الحالة في 4.5.1:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
 
 الأقسام 11.1–11.6 التالية تصف عقود **نواة SQLite** عند استدعائها، وخطة ترحيلها؛ ولا تصف محرك الحفظ الحالي للواجهة. The UI ledger still uses the encrypted AsyncStorage payload; the following column/row and migration details apply to SQLite infrastructure only.
 

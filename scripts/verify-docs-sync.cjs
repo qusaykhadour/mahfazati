@@ -51,11 +51,11 @@ const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
 /* exact final `npm test` figures — update together with README/CHANGELOG/assets */
-const EXPECTED_TESTS = 1821;
-const EXPECTED_SUITES = 114;
+const EXPECTED_TESTS = 1830;
+const EXPECTED_SUITES = 115;
 const EXPECTED_SKIPPED = 0;
-const RELEASE_DATE_EN = 'December 21, 2026';
-const RELEASE_DATE_AR = '٢١ ديسمبر ٢٠٢٦';
+const RELEASE_DATE_EN = 'December 22, 2026';
+const RELEASE_DATE_AR = '٢٢ ديسمبر ٢٠٢٦';
 const exportSource = read('src/lib/export.ts');
 const pinSource = read('src/lib/pin-crypto.ts');
 
@@ -79,8 +79,8 @@ const pinIterations = resolveIteration(['PIN_KDF_ROUNDS', 'PIN_KDF_ITERATIONS', 
 /* 1 — version sync between app.json and package.json */
 check('app.json expo.version equals package.json version', (problems) => {
   const lock = JSON.parse(read('package-lock.json'));
-  if (version !== '4.5.0' || lock.version !== version || lock.packages?.['']?.version !== version) {
-    problems.push('app.json and both root package-lock versions must match 4.5.0');
+  if (version !== '4.5.1' || lock.version !== version || lock.packages?.['']?.version !== version) {
+    problems.push('app.json and both root package-lock versions must match 4.5.1');
   }
   if (pkg.version !== version) {
     problems.push(`package.json version is "${pkg.version}" but app.json expo.version is "${version}"`);
@@ -96,7 +96,7 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
 
 /* 3 — the configured versionCode is documented outside the changelog */
 check(`android.versionCode is ${versionCode} and a non-CHANGELOG doc states it`, (problems) => {
-  if (versionCode !== 31) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 31`);
+  if (versionCode !== 32) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 32`);
   const mention = new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i');
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
     problems.push(`neither SECURITY.md nor README.md states \`versionCode\` ${versionCode}`);
@@ -123,7 +123,7 @@ check('docs/index.html and AGENTS.md match the release version, versionCode and 
     if (!new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i').test(text)) {
       problems.push(`${label} does not mention versionCode ${versionCode}`);
     }
-    if (/\b4\.(?:3\.[012]|4\.0)\b/.test(text) || /versionCode[^0-9]{0,12}(?:2[789]|30)\b/i.test(text)) {
+    if (/\b4\.(?:3\.[012]|4\.0|5\.0)\b/.test(text) || /versionCode[^0-9]{0,12}(?:2[789]|3[01])\b/i.test(text)) {
       problems.push(`${label} still contains a previous release identity`);
     }
   }
@@ -150,14 +150,14 @@ check('release candidate status, date and test totals agree across current docum
   };
   for (const [label, raw] of Object.entries(sources)) {
     const text = squashNumbers(raw);
-    if (!text.includes(version) || !/versionCode\D{0,12}31\b/i.test(text) ||
+    if (!text.includes(version) || !/versionCode\D{0,12}32\b/i.test(text) ||
         !/Release candidate|مرشّح للإصدار/i.test(text)) {
-      problems.push(`${label} must identify the 4.5.0 / 31 release candidate`);
+      problems.push(`${label} must identify the 4.5.1 / 32 release candidate`);
     }
-    if (!text.includes(RELEASE_DATE_EN) && !text.includes('2026-12-21')) {
+    if (!text.includes(RELEASE_DATE_EN) && !text.includes('2026-12-22')) {
       problems.push(`${label} has no current release date`);
     }
-    if (/unpublished|ready for preview|Download available (upon|once)|يتاح التنزيل عند نشر|غير منشور|(?:4\.5\.0|٤\.٥\.٠)[^\n]{0,60}(?:official release|has been published|تم نشره)/i.test(text)) {
+    if (/unpublished|ready for preview|Download available (upon|once)|يتاح التنزيل عند نشر|غير منشور|(?:4\.5\.1|٤\.٥\.١)[^\n]{0,60}(?:official release|has been published|تم نشره)/i.test(text)) {
       problems.push(`${label} has contradictory release status`);
     }
     if (['README.md', 'CHANGELOG.md', 'docs/index.html', 'SECURITY.md', 'PRIVACY_POLICY.md',
@@ -171,7 +171,7 @@ check('release candidate status, date and test totals agree across current docum
   }
   for (const label of ['SECURITY.md', 'PRIVACY_POLICY.md']) {
     const header = sources[label].split('\n').slice(0, 7).join(' ');
-    if (!header.includes(RELEASE_DATE_EN) || !header.includes('21 ديسمبر 2026') ||
+    if (!header.includes(RELEASE_DATE_EN) || !header.includes('22 ديسمبر 2026') ||
         !header.includes('Release candidate') || !header.includes(version)) problems.push(`${label} header is stale`);
   }
 });
@@ -470,7 +470,29 @@ if (!store.listing || !store.csv) {
 }
 
 
-/* 13 — SVG assets: stale version or test count inside any SVG fails the gate */
+/* The 4.5.1 hotfix preserves the owner's 19 reference illustrations byte-for-byte
+ * (apart from checkout line endings). Only these exact files retain 4.5.0 labels. */
+const referenceArtwork = new Set([
+  'assets/banners/architecture-ar-dark.svg',
+  'assets/banners/architecture-ar-light.svg',
+  'assets/banners/architecture-dark.svg',
+  'assets/banners/architecture-light.svg',
+  'assets/banners/hero-dark.svg',
+  'assets/banners/hero-light.svg',
+  'assets/brand/hero-banner-dark.svg',
+  'assets/brand/hero-banner-light.svg',
+  'assets/brand/security-architecture.svg',
+  'docs/assets/architecture-flow.svg',
+  'docs/assets/banners/architecture-dark.svg',
+  'docs/assets/banners/architecture-light.svg',
+  'docs/assets/banners/hero-dark.svg',
+  'docs/assets/banners/hero-light.svg',
+  'docs/assets/brand/hero-banner-dark.svg',
+  'docs/assets/brand/hero-banner-light.svg',
+  'docs/assets/brand/security-architecture.svg',
+  'docs/assets/hero-banner.svg',
+  'docs/assets/highlights-cards.svg',
+]);
 const decodeXml = (text) =>
   text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, entity) => {
     const lower = entity.toLowerCase();
@@ -530,7 +552,12 @@ const SVG_COUNT_RULES = [
     pattern: /(?<![0-9])(\d+)\s+مجموعة(?:\s+اختبار)?/gi,
   },
 ];
-check('SVG assets match release version/test counts and paired copies stay identical', (problems) => {
+check('Reference artwork is intact, other SVG metadata is current and paired copies stay identical', (problems) => {
+  const snapshot = [...referenceArtwork].map(file => [file, read(file).replace(/\r\n/g, '\n')]);
+  const digest = require('node:crypto').createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+  if (digest !== 'e0e3afffc629565fddcdaf588d1bec203058c37ba6d3d3d4c5e75e51271b42b1') {
+    problems.push('Reference artwork differs from the approved 4.5.0 snapshot');
+  }
   const roots = ['docs/assets', 'assets'];
   const svgFiles = [];
   for (const root of roots) walkSvg(path.join(ROOT, root), svgFiles);
@@ -541,6 +568,7 @@ check('SVG assets match release version/test counts and paired copies stay ident
   for (const abs of svgFiles) {
     const rel = path.relative(ROOT, abs).split(path.sep).join('/');
     const raw = fs.readFileSync(abs, 'utf8');
+    if (referenceArtwork.has(rel)) continue;
     const text = squashNumbers(svgVisibleText(raw));
     const seen = new Set();
     const report = (message) => {

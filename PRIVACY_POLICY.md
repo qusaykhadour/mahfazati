@@ -1,13 +1,13 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**مرشّح للإصدار · Release candidate** · v4.5.0 · versionCode 31
-**آخر تحديث · Last updated** · 21 ديسمبر 2026 · December 21, 2026
+**مرشّح للإصدار · Release candidate** · v4.5.1 · versionCode 32
+**آخر تحديث · Last updated** · 22 ديسمبر 2026 · December 22, 2026
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
-**٤٫٥٫٠** فحص التحديثات التلقائي مفعّل افتراضياً. يمكنك إيقافه في الإعدادات ضمن «حول التطبيق والتحديثات». يجري طلب قراءة عام عند فتح التطبيق أو العودة إليه، مرة كل ٢٤ ساعة على الأكثر. يبقى زر التحقق اليدوي متاحاً. لا يرسل الطلب معرّفاً أو معلومات المحفظة أو بيانات تتبّع. يرى غيت هب عنوان الاتصال وترويسات الشبكة المعتادة. يحفظ الجهاز التفضيل وتوقيت الفحص والتأجيل ورقم الإصدار المتاح. يفتح زر التنزيل صفحة الإصدار في المتصفح الخارجي فقط.
+**٤٫٥٫١** فحص التحديثات التلقائي مفعّل افتراضياً. يمكنك إيقافه في الإعدادات ضمن «حول التطبيق والتحديثات». يجري طلب قراءة عام عند فتح التطبيق أو العودة إليه، مرة كل ٢٤ ساعة على الأكثر. يبقى زر التحقق اليدوي متاحاً. لا يرسل الطلب معرّفاً أو معلومات المحفظة أو بيانات تتبّع. يرى غيت هب عنوان الاتصال وترويسات الشبكة المعتادة. يحفظ الجهاز التفضيل وتوقيت الفحص والتأجيل ورقم الإصدار المتاح. يفتح زر التنزيل صفحة الإصدار في المتصفح الخارجي فقط.
 
-**4.5.0** Automatic update checks are on by default. Disable them in Settings → About & Updates. On launch or resume the app may make one public GET per 24 hours. Manual checks remain available. GitHub receives normal network metadata such as IP address and HTTP headers. No telemetry, identifier or wallet data is sent. The preference, check and dismissal times and available version stay on this device. Download Update opens the official release page in the external browser only.
+**4.5.1** Automatic update checks are on by default. Disable them in Settings → About & Updates. On launch or resume the app may make one public GET per 24 hours. Manual checks remain available. GitHub receives normal network metadata such as IP address and HTTP headers. No telemetry, identifier or wallet data is sent. The preference, check and dismissal times and available version stay on this device. Download Update opens the official release page in the external browser only.
 
 **٤٫٤٫٠** يحتفظ التطبيق على الجهاز بسجل تراجع مشفّر أثناء حفظ الدفعات واستعادة المساحات. يستخدمه بعد الانقطاع لاسترداد الحالة السابقة أو إكمال التنظيف. تبقى فهارس البحث في ذاكرة الجلسة. لا تضيف هذه التغييرات جهة استقبال أو صلاحية جديدة.
 
@@ -717,4 +717,4 @@ Android releases enable V1 (JAR), V2 and V3 signing and require verification bef
 
 The layout uses local field and window coordinates. It does not record or transmit typed text.
 
-[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,821 tests passed · 114 suites · 0 skipped.
+[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,830 tests passed · 115 suites · 0 skipped.

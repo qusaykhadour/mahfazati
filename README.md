@@ -23,10 +23,10 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 [الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
 
-![v4.5.0](https://img.shields.io/badge/Version-v4.5.0-09675E?style=flat-square)
+![v4.5.1](https://img.shields.io/badge/Version-v4.5.1-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-1%2C821_passed-09675E?style=flat-square)
-![Build 31](https://img.shields.io/badge/Android-Build_31-103843?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-1%2C830_passed-09675E?style=flat-square)
+![Build 32](https://img.shields.io/badge/Android-Build_32-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB check](https://img.shields.io/badge/Android-16KB_Check-103843?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
@@ -44,13 +44,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**مرشّح للإصدار 4.5.0 · versionCode 31.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**مرشّح للإصدار 4.5.1 · versionCode 32.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
 [أحدث إصدار منشور لأندرويد](https://github.com/qusaykhadour/mahfazati/releases/latest) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases)
 
-آخر تحديث 21 ديسمبر 2026.
+آخر تحديث 22 ديسمبر 2026.
 
 > **خصوصية التجربة** — استخدم بيانات وهمية فقط. تعود المحفظة التجريبية إلى حالتها الأولى عند إعادة تحميل الصفحة. النسخ والتشفير والبصمة محاكاة للواجهة.
 
@@ -60,9 +60,11 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 تتعلق شارة **Android 16KB Check** بفحوص محاذاة الحزمة في مسار البناء. يتطلب تأكيد توافق النسخة المرشّحة فحص الحزمة الموقّعة.
 
-### ما الذي يقدّمه الإصدار 4.5.0؟
+### ما الذي يقدّمه الإصدار 4.5.1؟
 
-| المجال | ما تغيّر في ٤.٥.٠ | الأثر |
+يعالج هذا التصحيح تعليق بدء التشغيل على أندرويد بإعادة ربط مكتبتَي الحركة. لا تتجاوز مهلة الشعار قفل المحفظة. تبقى الرسوم المرجعية بأرقام الإصدار السابق.
+
+| المجال | ما تغيّر في ٤.٥.١ | الأثر |
 |---|---|---|
 | بطاقات الأموال | تدرج لوني وحافة موحّدة للرصيد والثروة والحسابات | تمييز أوضح للأرقام وأزرار ثانوية أخف |
 | الحركة | عدّاد رصيد واستجابة ضغط مع احترام تقليل الحركة | يبقى المبلغ مخفياً عند تفعيل الخصوصية |
@@ -92,11 +94,11 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
-### ضوابط الأمان في الإصدار ٤.٥.٠
+### ضوابط الأمان في الإصدار ٤.٥.١
 
-نتيجة الاختبارات للإصدار ٤.٥.٠: **١٬٨٢١ اختبارًا** في ١١٤ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل.
+نتيجة الاختبارات للإصدار ٤.٥.١: **١٬٨٣٠ اختبارًا** في ١١٥ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل.
 
-| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٥.٠ |
+| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٥.١ |
 |---|---|---|
 | **سلامة الحزمة** | التحقق من التوقيع قبل التثبيت | تُفحص الحزمة المبنية بحثاً عن `META-INF/MANIFEST.MF` ونتيجة `apksigner` لمخططي V1 وV2 قبل الرفع. |
 | **توافق صفحات 16KB** | التحقق من الحزم قبل الرفع | يفحص CI كل ملف `APK` مبني بالأمر `zipalign -c -P 16 -v 4` إضافة إلى مقاطع `LOAD` للمكتبات الأصلية. |
@@ -158,13 +160,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Release candidate 4.5.0 · versionCode 31.** [Release notes and historical changelog](CHANGELOG.md).
+**Release candidate 4.5.1 · versionCode 32.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
 [Live Interactive Demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en) · [Latest published Android release](https://github.com/qusaykhadour/mahfazati/releases/latest) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases)
 
-Updated December 21, 2026.
+Updated December 22, 2026.
 
 > **Demo privacy** — Use fictional data only. Reload to reset the sample wallet. Backups, encryption and biometrics are simulated.
 
@@ -174,9 +176,11 @@ Updated December 21, 2026.
 
 The **Android 16KB Check** badge refers to alignment checks in the build workflow. Confirmation for this candidate requires the signed package.
 
-### What is in 4.5.0?
+### What is in 4.5.1?
 
-| Area | What changed in 4.5.0 | Impact |
+This patch restores native animation linking on Android and bounds splash delays without bypassing wallet authentication. Reference artwork retains the previous release figures.
+
+| Area | What changed in 4.5.1 | Impact |
 |---|---|---|
 | Balance cards | Shared Ink & Jade gradients and soft actions | Consistent account and wealth surfaces |
 | Motion | Spring presses and a balance counter | Respects system reduced motion and hidden amounts |
@@ -208,11 +212,11 @@ The **Android 16KB Check** badge refers to alignment checks in the build workflo
 
 Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
-### Security controls in v4.5.0
+### Security controls in v4.5.1
 
-Test result for 4.5.0: **1,821 tests passed** across 114 suites, with 0 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints.
+Test result for 4.5.1: **1,830 tests passed** across 115 suites, with 0 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints.
 
-| Control | Banking practice | Mahfazati v4.5.0 |
+| Control | Banking practice | Mahfazati v4.5.1 |
 |---|---|---|
 | **Package integrity** | Verify signatures before installation | The built package is checked for `META-INF/MANIFEST.MF` and V1/V2 `apksigner` results before upload. |
 | **16 KB page alignment** | Verify packages before upload | CI runs `zipalign -c -P 16 -v 4` on every built `APK`, alongside the native-library `LOAD` segment check. |
@@ -238,7 +242,7 @@ This comparison describes common banking controls. Mahfazati records personal fi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.5.0 storage: store.tsx and storage.ts persist the live encrypted AsyncStorage payload; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
+  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.5.1 storage: store.tsx and storage.ts persist the live encrypted AsyncStorage payload; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
 </picture>
 
 ### Everyday use and documentation

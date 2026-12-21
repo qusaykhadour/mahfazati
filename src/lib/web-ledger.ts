@@ -2,8 +2,11 @@
 import { Platform } from 'react-native';
 
 // A DOM shim in a test runner is not an installation of the web app.
-export const browserLedger = () => Platform.OS === 'web' && typeof window !== 'undefined' &&
-  typeof document !== 'undefined' && window.document === document && process.env.NODE_ENV !== 'test';
+export function browserLedger(): boolean {
+  // Hermes provides a window alias. Never probe DOM or storage on native.
+  if (Platform.OS !== 'web' || process.env.NODE_ENV === 'test') return false;
+  return typeof window !== 'undefined' && typeof document !== 'undefined' && window.document === document;
+}
 
 // AsyncStorage on web uses window.localStorage. Keep its ciphertext separate from
 // the non-exportable browser key and serialize first use across tabs in IndexedDB.
@@ -22,6 +25,7 @@ function openStore(): Promise<IDBDatabase> {
 }
 
 async function storedKey(candidate?: CryptoKey, erase = false): Promise<CryptoKey | undefined> {
+  if (!browserLedger()) throw Error('browser-storage-unavailable');
   const db = await openStore();
   try {
     return await new Promise((resolve, reject) => {
@@ -47,6 +51,7 @@ export async function eraseWebKey() {
 }
 
 async function browserKey(create: boolean) {
+  if (!browserLedger()) throw Error('browser-storage-unavailable');
   const local = window.localStorage;
   let key = await storedKey();
   if (!key) {

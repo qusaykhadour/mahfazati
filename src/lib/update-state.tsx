@@ -1,5 +1,6 @@
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { withinDeadline } from './startup-deadline';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { checkForUpdates, isNewerVersion, DAY, openUpdatePage } from './update-checker';
@@ -47,7 +48,7 @@ export function UpdateProvider({ installed, children }: { installed: string; chi
 
   useEffect(() => {
     let alive = true;
-    Promise.all([AUTO, LATER, LAST, CACHE].map(key => AsyncStorage.getItem(key))).then(
+    void withinDeadline(() => Promise.all([AUTO, LATER, LAST, CACHE].map(key => AsyncStorage.getItem(key))), 2000).then(
       ([enabled, hiddenAt, checkedAt, cached]) => {
         if (!alive) return;
         setAuto(enabled === null || enabled === 'true');
@@ -65,12 +66,15 @@ export function UpdateProvider({ installed, children }: { installed: string; chi
 
   const check = React.useCallback(async (manual: boolean) => {
     if (running.current || !loaded || (!manual && (!auto || !due(last.current)))) return;
-    const controller = new AbortController();
+    let controller: AbortController;
+    try { controller = new AbortController(); }
+    catch { if (manual) setPhase('offline'); return; }
     running.current = controller;
     setPhase('checking');
     try {
       last.current = Date.now();
-      await AsyncStorage.setItem(LAST, String(last.current));
+      await withinDeadline(() => AsyncStorage.setItem(LAST, String(last.current)), 2000);
+      if (controller.signal.aborted) return;
       const result = await checkForUpdates(installed, controller.signal);
       if (controller.signal.aborted) return;
       if (result.status === 'offline') {
@@ -80,7 +84,7 @@ export function UpdateProvider({ installed, children }: { installed: string; chi
       const next = result.status === 'available' ? result.version : undefined;
       setVersion(next);
       setPhase(next ? 'idle' : 'current');
-      await AsyncStorage.setItem(CACHE, next ?? '');
+      await withinDeadline(() => AsyncStorage.setItem(CACHE, next ?? ''), 2000);
     } catch {
       if (!controller.signal.aborted) setPhase(manual ? 'saveFailed' : 'idle');
     } finally {
@@ -92,8 +96,10 @@ export function UpdateProvider({ installed, children }: { installed: string; chi
     if (!loaded) return;
     const refresh = () => { setNow(Date.now()); void check(false); };
     refresh();
-    const sub = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
-    return () => sub?.remove();
+    try {
+      const sub = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+      return () => sub?.remove();
+    } catch { /* Manual checks still work without foreground events. */ }
   }, [check, loaded]);
 
   useEffect(() => {

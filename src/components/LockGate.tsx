@@ -2,7 +2,7 @@ import { PINSetupModal } from './PINSetupModal';
 import { LockAction } from './LockAction';
 import { AppIcon } from './AppIcon';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
 import { usePathname } from 'expo-router';
 import { Btn, useAppLayout, useTheme } from './ui';
@@ -542,7 +542,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
          * إعادة إنشاء `MainActivity` التي تُسببها نافذة البصمة النظامية على MIUI؛
          * أما الفتح برمز PIN فلا يُستأنف أبداً: الإقلاع البارد يعيد شاشة القفل دائماً.
          */
-        const active = await getActiveUser().catch(() => null);
+        const active = await withTimeout(getActiveUser(), USER_GATE_TIMEOUT_MS, null);
         if (!current()) return;
         if (appActiveRef.current && boot.ownerId && boot.ownerId === active?.id && shouldRestoreUnlockOnColdStart(boot)) {
           markSessionUnlocked(boot.ownerId);
@@ -566,7 +566,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     gateRetryRef.current = () => { void checkGate(null); };
     const initialGeneration = gateReadGeneration.current;
     void (async () => {
-      const boot = await registerBoot().catch(() => null);
+      const boot = await withTimeout(registerBoot(), USER_GATE_TIMEOUT_MS, null);
       if (!alive || !mountedRef.current || initialGeneration !== gateReadGeneration.current) return;
       if (boot?.bootLoop) setManualOnly(true);
       await checkGate(boot);
@@ -1207,6 +1207,19 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   /** قبل معرفة شرط البوابة (أو أثناء قراءة قفل الجهاز): غطاء معتم قصير فلا يظهر محتوى أحد */
   const showBootCover = !ready || !bootReady || !bootChecked || shouldKeepUserGateBootCover(gateProbe) || gateCounterCover;
   /** هل يغطي أي غطاء ملء الشاشة محتوى التطبيق الآن؟ (يُخفي شريط التراجع بلا تفكيكه) */
+  // A stalled critical read must never become an implicit unlock. Allow a
+  // deliberate restart instead of starting concurrent ledger/key migrations.
+  const firstBoot = useRef(true);
+  const [bootDelayed, setBootDelayed] = useState(false);
+  useEffect(() => {
+    if (!showBootCover) {
+      firstBoot.current = false;
+      setBootDelayed(false);
+    }
+    if (!firstBoot.current) return;
+    const timer = setTimeout(() => setBootDelayed(true), 2500);
+    return () => clearTimeout(timer);
+  }, [showBootCover]);
   const appCovered = showGate || showBootCover || lockCardVisible || recoveryOpen;
 
   /* ---------- اختصارات المشغّل: استئناف الوجهة بعد الفتح فقط ---------- */
@@ -1354,7 +1367,17 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             elevation: 70,
           }}
         >
-          <BrandLogo size={64} />
+          {bootDelayed && gateProbe.status !== 'unavailable' ? (
+            <View style={{ padding: 24, gap: 12, maxWidth: 440 }}>
+              <Text accessibilityRole="alert" style={[layout.textStyle, { color: theme.text, textAlign: 'center' }]}>
+                {t('lock.bootDelayed')}
+              </Text>
+              <Btn label={t('errors.retry')} onPress={() => {
+                if (Platform.OS === 'web') window.location.reload();
+                else void import('expo').then(mod => mod.reloadAppAsync('startup-retry')).catch(() => undefined);
+              }} />
+            </View>
+          ) : <BrandLogo size={64} />}
           {gateProbe.status === 'unavailable' ? (
             <View style={{ padding: 24, gap: 12, maxWidth: 440 }}>
               <Text accessibilityRole="alert" style={[layout.textStyle, { color: theme.text, textAlign: 'center' }]}>

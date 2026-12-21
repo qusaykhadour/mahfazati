@@ -3,7 +3,8 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View,
   type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { FadeInDown, ReduceMotion, useAnimatedProps, useAnimatedStyle,
-  useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+  useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { withinDeadline } from '../lib/startup-deadline';
 import { LinearGradient } from 'expo-linear-gradient';
 import { warmDebt, elevationFor, jadeSurfaces, radius, typography } from '../theme/design-tokens';
 
@@ -13,19 +14,24 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const NumberInput = Animated.createAnimatedComponent(TextInput);
 
 export function MotionProvider({ children }: React.PropsWithChildren) {
-  const initial = useReducedMotion();
-  const [reduced, setReduced] = useState(initial);
+  const [reduced, setReduced] = useState(true);
   useEffect(() => {
     let mounted = true;
     let changed = false;
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
-      changed = true;
-      setReduced(value);
-    });
-    void AccessibilityInfo.isReduceMotionEnabled().then(value => {
-      if (mounted && !changed) setReduced(value);
-    }).catch(() => { if (mounted && !changed) setReduced(true); });
-    return () => { mounted = false; sub.remove(); };
+    let sub: { remove(): void } | undefined;
+    try {
+      sub = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
+        changed = true;
+        if (mounted) setReduced(value);
+      });
+    } catch { /* The one-time query can still succeed. */ }
+    void withinDeadline(() => AccessibilityInfo.isReduceMotionEnabled(), 1000)
+      .then(value => { if (mounted && !changed) setReduced(value); })
+      .catch(() => { /* Keep motion disabled when accessibility is unavailable. */ });
+    return () => {
+      mounted = false;
+      try { sub?.remove(); } catch { /* Native listener already detached. */ }
+    };
   }, []);
   return <Reduced.Provider value={reduced}>{children}</Reduced.Provider>;
 }
