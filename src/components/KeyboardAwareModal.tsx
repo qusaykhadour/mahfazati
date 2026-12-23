@@ -1,12 +1,17 @@
 import { SheetHandle } from './SheetHandle';
-import { jadeHeader, elevationFor } from '../theme/design-tokens';
+import { jadeHeader, elevationFor, motion } from '../theme/design-tokens';
 import { KeyboardScrollView } from './KeyboardScrollView';
 import { inkScrim } from '../theme/design-tokens';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { useReducedMotionSetting } from './JadeMotion';
+import { shouldDismissSheet } from '../lib/swipe-policy';
 import { AppIcon } from './AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React from 'react';
 import {
   Pressable,
+  StyleSheet,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -39,6 +44,11 @@ export interface KeyboardAwareModalProps {
   title?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /**
+   * تفعيل السحب بالمقبض ودخول الصفيحة النابضي — v4.6.0 / M1.
+   * يُستعمل في صفائح الإضافة/التعديل/الحذف/التفاصيل المحددة فقط، لا في الـ52 سطحاً.
+   */
+  interactive?: boolean;
 }
 
 /** زر الإغلاق: هدف لمس >= 48dp عبر hitSlop مع الحفاظ على الحجم البصري الصغير */
@@ -65,14 +75,50 @@ export function KeyboardAwareModal({
   title,
   children,
   footer,
+  interactive = false,
 }: KeyboardAwareModalProps): React.JSX.Element | null {
   const theme = useTheme();
   const layout = useAppLayout();
   const { t } = useI18n();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotionSetting();
   const sheet = width < 600 && presentation === 'sheet';
   const full = width < 600 && presentation === 'full';
+  const dragEnabled = interactive && !full;
+  const dragY = useSharedValue(0);
+  const enterY = useSharedValue(0);
+  const scrim = useSharedValue(1);
+  const closeRef = React.useRef(onClose);
+  closeRef.current = onClose;
+  const requestClose = React.useCallback(() => { closeRef.current(); }, []);
+
+  React.useEffect(() => {
+    dragY.value = 0;
+    if (!visible || !interactive) { enterY.value = 0; scrim.value = 1; return; }
+    if (reduced) { enterY.value = 0; scrim.value = 1; return; }
+    enterY.value = 24;
+    scrim.value = 0;
+    enterY.value = withSpring(0, { ...motion.spring, reduceMotion: ReduceMotion.System });
+    scrim.value = withTiming(1, { duration: motion.duration.base, reduceMotion: ReduceMotion.System });
+  }, [visible, interactive, reduced, dragY, enterY, scrim]);
+
+  const pan = React.useMemo(() => Gesture.Pan()
+    .enabled(dragEnabled)
+    .onUpdate((event) => { dragY.value = Math.max(0, event.translationY); })
+    .onEnd((event) => {
+      if (shouldDismissSheet(event.translationY, event.velocityY)) {
+        if (reduced) { dragY.value = 0; runOnJS(requestClose)(); return; }
+        dragY.value = withTiming(900, { duration: motion.duration.fast, reduceMotion: ReduceMotion.System }, () => {
+          runOnJS(requestClose)();
+        });
+        return;
+      }
+      dragY.value = reduced ? 0 : withSpring(0, { ...motion.spring, reduceMotion: ReduceMotion.System });
+    }), [dragEnabled, reduced, dragY, requestClose]);
+
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: enterY.value + dragY.value }] }));
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
 
   if (!visible) return null;
 
@@ -80,11 +126,13 @@ export function KeyboardAwareModal({
     <Modal
       visible
       transparent
-      animationType="fade"
+      animationType={interactive ? 'none' : 'fade'}
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <View style={{ flex: 1, direction: layout.dir, backgroundColor: inkScrim }}>
+      <View style={{ flex: 1, direction: layout.dir }}>
+        {interactive ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: inkScrim }, scrimStyle]} /> : null}
+        {!interactive ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: inkScrim }]} /> : null}
         {/* خلفية معتمة: نقرة واحدة خارج البطاقة تُغلق — التسمية من i18n لا نصّ صلب */}
         <Pressable
           style={{ flex: 1 }}
@@ -105,8 +153,8 @@ export function KeyboardAwareModal({
             paddingVertical: sheet || full ? 0 : 16,
           }}
         >
-          <View
-            style={{
+          <Animated.View
+            style={[{
               direction: layout.dir,
               width: '100%',
               maxWidth: presentation === 'dialog' ? 440 : presentation === 'full' ? 600 : 540,
@@ -123,9 +171,16 @@ export function KeyboardAwareModal({
               borderColor: theme.border,
               overflow: 'hidden',
             ...elevationFor(theme.name),
-            }}
+            }, interactive ? sheetStyle : null]}
           >
-          {!full && <SheetHandle inset />}
+          {!full && dragEnabled ? (
+            <GestureDetector gesture={pan}>
+              <View accessibilityRole="button" accessibilityLabel={t('sheet.dragHandle')}
+                style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+                <SheetHandle />
+              </View>
+            </GestureDetector>
+          ) : (!full ? <View style={{ minHeight: 48, justifyContent: 'center' }}><SheetHandle /></View> : null)}
             {/* الترويسة: العنوان على جهة البداية + زر إغلاق ✕ على الجهة المقابلة */}
             <View
               style={{
@@ -180,7 +235,7 @@ export function KeyboardAwareModal({
                 {footer}
               </View>
             ) : null}
-          </View>
+          </Animated.View>
         </View>
       </View>
     </Modal>

@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**مرشّح للإصدار · Release candidate** · v4.5.1 · versionCode 32
+**مرشّح للإصدار · Release candidate** · v4.6.0 · versionCode 33
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**آخر تحديث · Last updated** · 22 ديسمبر 2026 · December 22, 2026
+**آخر تحديث · Last updated** · 23 ديسمبر 2026 · December 23, 2026
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -188,7 +188,8 @@ Since `v4.3.0` the `.mfz` backup defaults to the **app PIN** when a PIN is set; 
 
 | Version | Supported |
 |---|---|
-| 4.5.x | Release candidate 4.5.1 / build 32 requires owner approval, signing and package verification before distribution. |
+| 4.6.x | Release candidate 4.6.0 / build 33 requires owner approval, signing and package verification before distribution. |
+| 4.5.x | Previous release candidate 4.5.1 / build 32; upgrade to 4.6.0 after the owner approves the new signed package. |
 | 4.1.x | Previous release line. Upgrade to 4.2.2. |
 | 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
 | 3.8.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
@@ -269,7 +270,9 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
 - `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
-- **1,830 tests passed** across 115 suites, with 0 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization and frozen-FX-rate regressions, run on every push.
+- **1,915 tests passed** across 124 suites, with 0 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization, frozen-FX-rate regressions, the M3 row-level SQLite live-ledger migration/parity suite and M4 contracts for the unified hero surface, NBSP/bidi currency separation and render-time safety, run on every push.
+- **v4.6.0 M3:** `src/db/live-ledger.ts` is an opt-in per-space row-level SQLite live ledger behind `mahfazati.ledger.source.v1` (default `async`). It reuses the existing field-level encryption, row MACs, WAL and repositories, never modifies the source `AsyncStorage` payload, and can be rolled back by flipping the flag. The default remains `store.tsx` → `storage.ts` → encrypted `AsyncStorage` payload. Frozen crypto modules are untouched.
+- **v4.6.0 M4:** when `hideAmounts` is true, the render tree contains exactly `•••••` before any numeric text or counter mounts; real amounts are excluded from text, animated props, accessibility labels/hints and undo messages. Hardware stays optional (`android:required="false"`), files stay SAF-only with no `MANAGE_EXTERNAL_STORAGE`, and the PIN remains independent of biometrics.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 - **v3.8.0:** data-extraction rules exclude every app domain from cloud backup and device transfer at build time (`plugins/withDataExtractionRules.js`, zero new permissions, fail-safe); the optional key envelope wraps the database keys under PIN + device key without ever replacing them (`keyEnvelopeV1`, opt-in); SAF backups are written atomically with verify-after-write; the session cache is RAM-only and flushed synchronously on lock; and the statistical assistant is 100% offline. Precise wording in section 10.8.
@@ -283,8 +286,8 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 
 - التطبيق محلي بالكامل: لا خادم، لا حساب، لا تتبّع، ولا جمع بيانات.
 - كل ما يُكتب على القرص مشفّر AES-256 مع مصادقة HMAC-SHA256، والمفتاح داخل Android Keystore ولا يغادر الجهاز.
-- **الدفتر الحي**: `store.tsx` → `storage.ts` يقرأ ويكتب حمولة مشفّرة في `AsyncStorage`. طبقة `expo-sqlite` و`WAL` موجودة للتهيئة والمخطط والهجرات ونواة المغلف؛ ليست الدفتر الحي. مستودعاتها تتضمن تشفير الحقول و`row_mac`، بلا SQLCipher؛ هذه خصائص البنية وليست إثبات نقل دفتر الواجهة.
-- **نطاق الترحيل**: نواة الترحيل تتضمن التحقق من الأعداد والأرصدة والتراجع، لكن الواجهة لم تنتقل إلى مستودعات SQLite. تفاصيل القسم ١١ تخص هذه النواة ولا تعني حصول ترحيل تلقائي لدفتر المستخدم.
+- **الدفتر الحي**: المسار الافتراضي `store.tsx` → `storage.ts` يقرأ ويكتب حمولة مشفّرة في `AsyncStorage` (AES-256-CTR + HMAC-SHA256). أضاف `v4.6.0` (M3) دفتراً صفّياً محلياً اختيارياً في `SQLite` (`src/db/live-ledger.ts`) خلف علم ميزة لكل مساحة (`mahfazati.ledger.source.v1`، الافتراضي `async`) لا يُفعَّل إلا بعد ترحيل idempotent قابل للاستئناف ومطابقة مالية كاملة، ويُرجع بقلب العلم إلى `async` دون المساس بحمولة `AsyncStorage` المصدر. طبقة `expo-sqlite` و`WAL` الأساسية للتهيئة والمخطط والهجرات ونواة المغلف وحدها **ليست الدفتر الحي**؛ مستودعاتها تتضمن تشفير الحقول و`row_mac`، بلا SQLCipher.
+- **نطاق الترحيل**: ترحيل M3 يطبّق دفعاتٍ من خمس مئة سجل مع نقطة تحقق قابلة للاستئناف، ونسخة طوارئ مشفّرة قبل أول كتابة، ومقارنة أعداد ومعرّفات وأرصدة `BigInt` لكل حساب وعملة والتقسيمات والروابط والإعدادات؛ أي فرق غير مفسّر يُبقي العلم على `async` والمصدر سليماً. الافتراضي يبقى `async`، والترحيل لا يحدث تلقائياً بلا عبور البوابة المتحقّقة.
 - **القفل المزدوج**: رمز ٤–٦ أرقام يُخزَّن **تجزئة PBKDF2-HMAC-SHA256 فقط** (**100,000 دورة** وملح عشوائي ١٦ بايت داخل SecureStore المدعوم بالـ Keystore)، مع بصمة اختيارية، وعدّاد محاولات في SecureStore وقفل **تصاعدي**: ٥ محاولات خاطئة ← ٣٠ ثانية ← دقيقتان ← ١٠ دقائق. سجلّ قديم بـ4000 دورة يُقبل ثم يُرقّى تلقائياً إلى 100,000. الرمز لا يُخزَّن ولا يُسجَّل ولا يخرج من الجهاز. القفل يحمي **باب التطبيق**، لا مفتاح قاعدة البيانات.
 - **قفل التطبيق برمز PIN لا يشترط وجود بصمة على الجهاز (3.7.2)**: يمكن ضبط الرمز وتفعيل القفل على أي جهاز حتى لو لم يكن فيه مستشعر بصمة أو لم تُسجَّل بصمة؛ البصمة **خيار ثانوي** يُعرض فقط إن توفّرت وكانت مسجّلة، وغيابها لا يمنع الحماية إطلاقاً (`computeLockAvailability`).
 - **إضافات 3.8.0 (كلها محلية وصفر صلاحيات جديدة)**: (١) **مغلّف مفاتيح اختياري صريح** (تفعّل دعم `keyEnvelopeV1` في الإصدار ٤.٢.٠ دون ترحيل تلقائي) يلفّ مفاتيح قاعدة `SQLite` بمفتاح مشتق من الرمز + مفتاح جهاز في `SecureStore` عبر `HKDF`، والتغليف `AES-256-CTR` + `HMAC-SHA256` — والمفاتيح الأصلية لا تُستبدل أبداً فيبقى التراجع ممكناً، ولا اعتماد على البصمة في أي مسار. (٢) **قواعد استخراج بيانات** (`plugins/withDataExtractionRules.js`) تستثني صراحةً كل نطاقات التطبيق من النسخ السحابي ومن النقل بالكابل على أندرويد 12 فأحدث — صفر بيانات تُنسخ أو تُنقل، و`allowBackup=false` يبقى الحاجز الأول. (٣) **كاتب نسخ ذرّي عبر `SAF`** لا يستبدل نسخة قديمة إلا بعد كتابة جديدة والتحقق منها (ترويسة + `HMAC`)، ومفتاح النسخة يُقرأ من خزانة الجلسة ويربط بحقبة الفتح ويُمحى فوراً عند القفل. (٤) **تذكير نسخ حتمي محلي** بتراجع ٣ ← ٧ ← ١٤ يوماً لا يظهر إذا كان المجلد غير قابل للكتابة. (٥) **كاش جلسة ذاكري** يُفرغ مزامنةً عند القفل والخلفية وتبديل المساحة — لا سرّ مفكوك التشفير يبقى بعد القفل. (٦) **منسّق أسعار متعدد المصادر** بإجماع وسيط وحساب `BigInt` فقط، وحارس إعادة تقييم **لا يطبق شيئاً تلقائياً** — التأكيد صريح منك. (٧) **مساعد إحصائي محلي 100%** بلا إنترنت ولا رفع ولا خدمة خارجية، حتمي بايت-بايت مع دليل `txIds` لكل نتيجة. التفاصيل في القسم ١٠.٨.
@@ -306,6 +309,13 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 ---
 
 ## 10. Security standard · معيار الأمان
+
+### 10.21 v4.6.0 · Motion, the opt-in row-level SQLite ledger and the hidden-amount mask
+
+- **Row-level SQLite live ledger (M3):** `src/db/live-ledger.ts` writes one semantic diff — the transaction row, its encrypted splits, transfer-group rows and related metadata — inside a single SQLite transaction. A single writer queue per space and a monotonically increasing revision compared inside the transaction reject late writes (`LiveLedgerConflictError`). The snapshot is not advanced and success is returned only after the commit. The flag `mahfazati.ledger.source.v1` is per space, defaults to `async`, and becomes `sqlite` only after a migration in state `verified` plus a full re-verification of the same source fingerprint; rollback is a flag flip only. The source `db.v2` encrypted payload is never modified. Physical row ids `L:<spaceId>:<logicalId>` isolate spaces under schema 0040's global primary key without changing any user-visible id. Migration is resumable (checkpoint `next_index`), idempotent and batched in batches of five hundred; an encrypted emergency copy is taken before the first write and failure keeps the flag on `async`. The three frozen crypto files are consumed unchanged.
+- **Hidden amounts (M4):** when `hideAmounts` is true, the literal `•••••` replaces every amount in the render tree before any numeric text or counter mounts; real values are excluded from text nodes, animated props, accessibility labels/hints and undo messages. No blur, opacity or overlay is the security boundary. Exported PDF/CSV still requires PIN/biometric proof and remains plaintext after export.
+- **Motion render safety (M4):** shared-value reads/writes are kept out of component render. The navigation capsule reset moved into `useEffect`; the capsule store is recreated on session change, so strict-mode double rendering cannot write to shared values during render. The balance hero surface is one solid ink colour with a translucent emerald border/outer shadow; there are no inner clipped gradient rectangles.
+- **Privacy and platform invariants (unchanged):** files use SAF only; `MANAGE_EXTERNAL_STORAGE` and broad storage permissions are absent/blocked. Hardware remains optional with `android:required="false"` for fingerprint, biometrics, camera, telephony and camera autofocus. PIN works without biometrics; no `CAMERA` or QR. No new network scope, telemetry or data collection.
 
 ### 10.20 v4.4.0 · Recovery and export boundaries
 
@@ -485,9 +495,9 @@ The following descriptions are version-specific. The figures are asserted by `np
 
 ## 11. SQLite infrastructure and the live ledger · بنية SQLite والدفتر الحي
 
-**الحالة في 4.5.1:** الدفتر الحي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ ليست الدفتر الحي. **لا يثبت وجود `schema.ts` تفعيل المستودعات لدفتر الواجهة أو انتقال بيانات المستخدم.**
+**الحالة في 4.6.0:** الدفتر الحي الافتراضي ما زال حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` → `storage.ts`. أضاف `3.5.0` طبقة `expo-sqlite` للتهيئة والمخطط والمستودعات والهجرات، وتستخدمها نواة المغلف؛ وحدها **ليست الدفتر الحي**. أضاف `v4.6.0` (M3) **دفتراً صفّياً محلياً اختيارياً** في `SQLite` (`src/db/live-ledger.ts`) خلف علم ميزة لكل مساحة (`mahfazati.ledger.source.v1`، الافتراضي `async`)، لا يُفعَّل إلا بعد ترحيل بحالة `verified` ومطابقة مالية كاملة، ويُرجع بقلب العلم إلى `async` مع إبقاء المصدر دون تعديل. **وجود `schema.ts` وحده لا يثبت تفعيل المستودعات لدفتر الواجهة ولا انتقال بيانات المستخدم.**
 
-الأقسام 11.1–11.6 التالية تصف عقود **نواة SQLite** عند استدعائها، وخطة ترحيلها؛ ولا تصف محرك الحفظ الحالي للواجهة. The UI ledger still uses the encrypted AsyncStorage payload; the following column/row and migration details apply to SQLite infrastructure only.
+الأقسام 11.1–11.6 التالية تصف عقود **نواة SQLite** عند استدعائها، وخطة الترحيل؛ ويُكملها M3 بدفتر صفّي اختياري كما في `docs/08-sqlite-architecture.md`. The default UI ledger still uses the encrypted AsyncStorage payload; the following column/row and migration details apply to the SQLite engine, and the opt-in M3 row-level live ledger reuses them unchanged.
 
 ### 11.1 المحرّك أولاً — القياسي وحده · The engine, and what is deliberately absent
 
@@ -529,7 +539,7 @@ The following descriptions are version-specific. The figures are asserted by `np
 
 - الترحيل يتم داخل **معاملة واحدة** (`BEGIN IMMEDIATE` … `COMMIT`): إما تُنقل كل الكيانات أو لا شيء.
 - **تحقق بـ`BigInt`**: تُقارن الأرصدة المعاد حسابها من المصدر مع الأرصدة المعاد حسابها من SQLite، إضافةً إلى عدد الصفوف في كل جدول — بأعداد صحيحة كاملة بلا حساب عائم.
-- **ضمن نواة الترحيل فقط** يبقى مصدر JSON دون حذف. أما مسار الواجهة الحالي فيستمر بقراءة حمولة AsyncStorage المشفّرة وكتابتها، وليس نسخة للقراءة فقط.
+- **مصدر JSON المُشفّر يبقى دون حذف**. المسار الافتراضي `async` يستمر بقراءة حمولة `AsyncStorage` المشفّرة وكتابتها؛ وبعد ترحيل M3 المتحقّق يصبح المصدر للقراءة/الطوارئ فقط ولا يُحدَّث، أما الكتابة الصفّية فتذهب إلى `live-ledger.ts` داخل معاملة `SQLite` واحدة لكل عملية. الرجوع بقلب العلم يعيد القراءة من اللقطة الأصلية التي لم تُمسّ.
 - **حالة الترحيل محفوظة** (`migration_state`) مع بصمة المصدر والهدف، فإعادة الفتح تعرف تماماً أين توقّف الترحيل.
 
 ### 11.5 الانقطاع والتراجع · Crash and rollback guarantees
@@ -541,9 +551,9 @@ The following descriptions are version-specific. The figures are asserted by `np
 | أثناء النسخ (داخل المعاملة) | SQLite يُرجِع المعاملة تلقائياً؛ لا يظهر نصف نقل |
 | بعد النسخ وقبل التحقق | يُعاد التحقق؛ وإن فشل تُهمَل القاعدة الجديدة ويبقى JSON |
 | بعد التحقق وقبل التفعيل | يُفعَّل SQLite فقط إن طابقت بصمة المصدر |
-| بعد تفعيل نواة الترحيل | تعتمد النواة هدف SQLite؛ ربط دفتر الواجهة بهذا الهدف عمل مستقل لم يُنجز بعد |
+| بعد تفعيل M3 المتحقّق | تعتمد المساحة على الدفتر الصفّي؛ أي كتابات لاحقة تذهب إلى `live-ledger.ts` وتُقفل بمراجعة تصاعدية، والرجوع بقلب العلم إلى `async` |
 
-التراجع لا يحتاج إعادة كتابة JSON لأنه لم يُحذف أصلاً — وهذا هو سبب بقائه في `3.5.0`.
+التراجع لا يحتاج إعادة كتابة JSON لأنه لم يُحذف أصلاً — وهذا هو سبب بقائه في `3.5.0` واستمراره في `v4.6.0`. **حدّ الرجوع المسجَّل:** قلب العلم إلى `async` يقرأ لقطة ما قبل الترحيل، لذلك لا تظهر الحركات التي كُتبت في المسار الصفّي بعد التفعيل حتى إعادة الترحيل/الدمج؛ صفوفها تبقى مشفّرة في `SQLite`.
 
 ### 11.6 16 كيلوبايت و`arm64-v8a` · Page size and ABI
 

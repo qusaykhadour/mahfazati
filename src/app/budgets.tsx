@@ -1,4 +1,5 @@
 import { jadeHeader, roseAction } from '../theme/design-tokens';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { jadePill } from '../theme/design-tokens';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
@@ -196,7 +197,7 @@ export default function BudgetsScreen() {
                             fontVariant: ['tabular-nums'],
                           }}
                         >
-                          {hidden ? '••••' : `(${pct}%)`}
+                          {hidden ? HIDDEN_AMOUNT : `(${pct}%)`}
                         </Text>
                       </View>
                       {/* المتبقي في الشهر — بلون المصروف عند تجاوز السقف */}

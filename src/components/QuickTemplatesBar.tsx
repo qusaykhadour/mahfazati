@@ -1,4 +1,5 @@
 import { AppIcon, resolveAppIconName } from './AppIcon';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from './AppText';
@@ -77,7 +78,7 @@ export function QuickTemplatesBar() {
   const askDelete = (template: Template) => {
     void requestConfirm({
       title: t('templates.delete'),
-      message: hideAmounts ? '••••' : template.name,
+      message: hideAmounts ? HIDDEN_AMOUNT : template.name,
       confirmLabel: t('templates.delete'),
       cancelLabel: t('tx.cancel'),
       danger: true,
@@ -128,7 +129,7 @@ export function QuickTemplatesBar() {
                   if (nativeEvent.actionName === 'delete') askDelete(template);
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={`${hideAmounts ? "••••" : template.name} · ${t('templates.use')}`}
+                accessibilityLabel={`${hideAmounts ? HIDDEN_AMOUNT : template.name} · ${t('templates.use')}`}
                 style={({ pressed }) => [
                   {
                     width: 136,
@@ -149,7 +150,7 @@ export function QuickTemplatesBar() {
                   numberOfLines={1}
                   style={{ color: theme.text, fontWeight: '600', fontSize: 14, ...textStyle }}
                 >
-                  {hideAmounts ? '••••' : template.name}
+                  {hideAmounts ? HIDDEN_AMOUNT : template.name}
                 </Text>
                 <Text
                   numberOfLines={1}

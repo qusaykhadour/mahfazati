@@ -221,6 +221,9 @@ export function assertRowId(value: unknown, field = 'id'): string {
   if (typeof value !== 'string') throw new InvalidRowDataError(field, 'not-string');
   const clean = value.trim();
   if (!clean) throw new InvalidRowDataError(field, 'empty');
-  if (clean.length > 128) throw new InvalidRowDataError(field, 'too-long');
+  // 256: يترك مجالاً لمعرّف SQLite الفيزيائي «L:<spaceId>:<logicalId>» في الدفتر
+  // الصفّي (v4.6.0 / M3) الذي يعزل المساحات رغم أن المخطط القديم يعرّف id كمفتاح
+  // أساس عالمي. المعرّفات المنطقية نفسها تبقى بسقف 64 في التحقق من النماذج.
+  if (clean.length > 256) throw new InvalidRowDataError(field, 'too-long');
   return clean;
 }

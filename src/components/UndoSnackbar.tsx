@@ -17,6 +17,7 @@ import { isSessionUnlocked } from '../lib/lock-guard';
 import { useAppLayout } from './ui';
 import { UNDO_WINDOW_MS, useUndo } from '../context/UndoContext';
 import { colors, shadows } from '../theme/design-tokens';
+import { hapticDeleteOrUndo } from '../lib/haptics';
 
 /**
  * شريط التراجع العائم (Undo Snackbar).
@@ -194,7 +195,7 @@ export function UndoSnackbar(): React.JSX.Element | null {
         </Text>
 
         <Pressable
-          onPress={undo}
+          onPress={() => { hapticDeleteOrUndo(); undo(); }}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={t('undo.button')}

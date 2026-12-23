@@ -1,9 +1,12 @@
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 import React from 'react';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { AccessibilityInfo, Platform } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import * as SplashScreen from 'expo-splash-screen';
@@ -11,6 +14,7 @@ import { useFonts } from 'expo-font';
 import { browserLedger, webLedgerReady } from '../web-ledger';
 import { encryptText } from '../guarded-crypt';
 import { useUpdates } from '../update-state';
+import { MotionProvider } from '../../components/JadeMotion';
 
 
 const mockRoute = jest.fn();
@@ -96,13 +100,32 @@ async function advance(ms: number) {
   await act(async () => { await jest.advanceTimersByTimeAsync(ms); });
 }
 
-test('Android actually links both native animation packages, independent of Jest mocks', () => {
+test('Android actually links motion, gesture and haptics packages, independent of Jest mocks', () => {
   const cli = join(process.cwd(), 'node_modules/expo-modules-autolinking/bin/expo-modules-autolinking.js');
+  const env = { ...process.env, EXPO_NO_DOTENV: '1' };
+  const manifest = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
+  const excluded: string[] = manifest.expo?.autolinking?.exclude ?? [];
+  const installed = (name: string) => JSON.parse(
+    readFileSync(join(process.cwd(), 'node_modules', name, 'package.json'), 'utf8'),
+  ).version;
+  for (const module of ['react-native-reanimated', 'react-native-worklets', 'react-native-gesture-handler', 'expo-haptics']) {
+    expect(manifest.dependencies[module]).toBeDefined();
+    expect(excluded).not.toContain(module);
+  }
   const config = JSON.parse(execFileSync(process.execPath, [cli, 'react-native-config', '--platform', 'android', '--json'],
-    { encoding: 'utf8', env: { ...process.env, EXPO_NO_DOTENV: '1' } }));
-  for (const [module, name] of [['react-native-reanimated', 'ReanimatedPackage'], ['react-native-worklets', 'WorkletsPackage']]) {
+    { encoding: 'utf8', env }));
+  for (const [module, name] of [
+    ['react-native-reanimated', 'ReanimatedPackage'],
+    ['react-native-worklets', 'WorkletsPackage'],
+    ['react-native-gesture-handler', 'RNGestureHandlerPackage'],
+  ]) {
     expect(config.dependencies[module]?.platforms?.android?.packageImportPath).toContain(name);
   }
+  const expo = JSON.parse(execFileSync(process.execPath, [cli, 'resolve', '--platform', 'android', '--json'],
+    { encoding: 'utf8', env }));
+  const haptics = expo.modules.find((module: { packageName?: string }) => module.packageName === 'expo-haptics');
+  expect(haptics?.packageVersion).toBe(installed('expo-haptics'));
+  expect(haptics?.projects?.[0]?.sourceDir).toContain(join('node_modules', 'expo-haptics', 'android'));
 }, 30000);
 
 test.each(['android', 'ios'])('%s window alias never selects browser storage', async os => {
@@ -120,6 +143,11 @@ test.each(['android', 'ios'])('%s window alias never selects browser storage', a
 test('stalled Android fonts release the native splash and route at 2500 ms', async () => {
   jest.mocked(useFonts).mockReturnValue([false, null]);
   await mount();
+  const gestureRoot = root!.root.findByType(GestureHandlerRootView);
+  expect(root!.root.findAllByType(GestureHandlerRootView)).toHaveLength(1);
+  expect(gestureRoot.props.style).toEqual({ flex: 1 });
+  expect(gestureRoot.findAllByType(SafeAreaProvider).length).toBeGreaterThan(0);
+  expect(gestureRoot.findAllByType(MotionProvider)).toHaveLength(1);
   await advance(2499);
   expect(mockRoute).not.toHaveBeenCalled();
   await advance(1);
@@ -164,6 +192,7 @@ test('synchronous native setup exceptions keep optional services off and the rou
   await mount();
   expect(mockRoute).toHaveBeenCalledWith('/onboarding');
   expect(mockStack).toHaveBeenLastCalledWith(expect.objectContaining({ loaded: true, autoUpdateCheckEnabled: false }));
+  expect(root!.root.findAllByType(MotionProvider)).toHaveLength(1);
 });
 
 test('unmount cancels the startup watchdog before a late native completion', async () => {

@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { subscribeAppLocked } from '../lib/lock-signal';
 
 /**
  * نظام التراجع العام (Undo) — نافذة واحدة فقط، ٥ ثوانٍ.
@@ -188,6 +189,8 @@ const UndoContext = createContext<UndoApi | null>(null);
  */
 export function UndoProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const current = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  // v4.6.0 / M1 — القفل أو الخلفية يغلق فرصة التراجع فوراً فلا تعود بعد الفتح.
+  useEffect(() => subscribeAppLocked(() => dismiss()), []);
   const value = useMemo<UndoApi>(() => ({ undo, dismiss, current }), [current]);
   return <UndoContext.Provider value={value}>{children}</UndoContext.Provider>;
 }

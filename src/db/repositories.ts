@@ -1144,6 +1144,54 @@ class SQLiteTransactionRepository implements TransactionRepository {
     });
   }
 
+  /**
+   * كتابة صف حركة **كما هو** (M3 — الدفتر الصفّي).
+   *
+   * بعكس `insert`/`update` لا يُعاد توليد صفوف مجموعة التحويل ولا تُرفض الصفوف
+   * المرتبطة: المستدعي (live-ledger) يمرّر الحالة الكاملة للحركة ومجموعتها في
+   * فرق واحد، فيجب أن يُكتب كل صف بمعرّفه وبصمته بلا أي اشتقاق إضافي. يعيد
+   * استخدام نفس `buildRow` (نفس التشفير وrow MAC) داخل معاملة قائمة.
+   */
+  async upsertExact(spaceId: SpaceId, tx: Tx): Promise<void> {
+    const keys = await this.keys(spaceId);
+    const id = assertRowId(tx.id, 'tx.id');
+    await withTransaction(this.db, async (db) => {
+      const existing = await db.getFirstAsync<Row>(
+        'SELECT * FROM transactions WHERE space_id = ? AND id = ?',
+        [spaceId, id]
+      );
+      if (existing) await assertRowMac(keys, 'transactions', macTransaction(existing));
+      const createdAt = existing ? num(existing, 'created_at_ms') ?? this.now() : this.now();
+      const row = await this.buildRow(keys, spaceId, tx, createdAt);
+      if (existing) {
+        const excluded = ['id', 'space_id', 'created_at_ms'];
+        await db.runAsync(
+          updateSql('transactions', TX_COLUMNS, excluded, ['id', 'space_id']),
+          updateValues(TX_COLUMNS, excluded, row, [id, spaceId])
+        );
+        if (tx.splits?.length) await this.writeSplits(db, keys, spaceId, id, tx.splits);
+        else await db.runAsync('DELETE FROM transaction_splits WHERE space_id = ? AND tx_id = ?', [spaceId, id]);
+        return;
+      }
+      await db.runAsync(insertSql('transactions', TX_COLUMNS), toValues(TX_COLUMNS, row));
+      if (tx.splits?.length) await this.writeSplits(db, keys, spaceId, id, tx.splits);
+    });
+  }
+
+  /** حذف صف حركة واحد (مع أجزاء تقسيمه) بعد التحقق من بصمته */
+  async deleteExact(spaceId: SpaceId, id: string): Promise<void> {
+    const keys = await this.keys(spaceId);
+    await withTransaction(this.db, async (db) => {
+      const row = await db.getFirstAsync<Row>(
+        'SELECT * FROM transactions WHERE space_id = ? AND id = ?',
+        [spaceId, id]
+      );
+      if (!row) return;
+      await assertRowMac(keys, 'transactions', macTransaction(row));
+      await deleteTxRow(db, spaceId, id);
+    });
+  }
+
   async listByAccount(spaceId: SpaceId, accountId: string, limit: number): Promise<Tx[]> {
     const keys = await this.keys(spaceId);
     const rows = await this.db.getAllAsync<Record<string, unknown>>(
@@ -2110,6 +2158,17 @@ class SQLiteExchangeRateAdapter implements ExchangeRateAdapter {
     await this.writeEnvelope(keys, spaceId, envelope);
   }
 
+  /**
+   * استبدال الإعدادات كاملةً (M3 — الدفتر الصفّي): لا دمج ولا حقول افتراضية
+   * متبقية من القراءة السابقة، فيبقى التطابق مع المصدر دقيقاً حتى عند حذف مفتاح.
+   */
+  async replaceSettings(spaceId: SpaceId, settings: Settings): Promise<void> {
+    const keys = await this.keys(spaceId);
+    const envelope = await this.readEnvelope(keys, spaceId);
+    envelope.settings = settings;
+    await this.writeEnvelope(keys, spaceId, envelope);
+  }
+
   /** يقرأ قواعد الحركات المتكررة المحفوظة داخل مغلّف الإعدادات */
   async getRecurringRules(spaceId: SpaceId): Promise<RecurringRule[]> {
     const keys = await this.keys(spaceId);
@@ -2284,6 +2343,30 @@ export function createRepositories(
   };
 }
 
+/**
+ * كاتب الصفوف المفردة للدفتر الصفّي (M3): يستهلك نفس `buildRow` ونفس
+ * التشفير/البصمات، لكنه يكتب/يحذف **صفاً واحداً بمعرّفه** دون أي إعادة اشتقاق
+ * لمجموعة التحويل. يُستدعى داخل معاملة `live-ledger` الواحدة (withTransaction
+ * لا يعشّش) فيبقى كل الفرق ذرّياً.
+ */
+export interface LiveTransactionWriter {
+  upsertExact(spaceId: SpaceId, tx: Tx): Promise<void>;
+  deleteExact(spaceId: SpaceId, id: string): Promise<void>;
+}
+
+export function createLiveTransactionWriter(
+  handle: SqliteHandle,
+  opts: RepositoryOptions = {}
+): LiveTransactionWriter {
+  const resolveKeys = opts.resolveKeys ?? loadSpaceCryptoKeys;
+  const now = opts.now ?? Date.now;
+  const repository = new SQLiteTransactionRepository(handle, resolveKeys, now);
+  return {
+    upsertExact: (spaceId, tx) => repository.upsertExact(spaceId, tx),
+    deleteExact: (spaceId, id) => repository.deleteExact(spaceId, id),
+  };
+}
+
 /** يقرأ قواعد الحركات المتكررة لمساحة (مغلّف الإعدادات المشفّر) */
 export async function loadRecurringRules(
   handle: SqliteHandle,
@@ -2303,6 +2386,17 @@ export async function saveRecurringRules(
 ): Promise<void> {
   const adapter = new SQLiteExchangeRateAdapter(handle, async () => keys, Date.now);
   await adapter.setRecurringRules(spaceId, rules);
+}
+
+/** استبدال إعدادات المساحة كاملةً (بلا دمج) — للدفتر الصفّي والهجرة الدقيقة */
+export async function replaceSpaceSettings(
+  handle: SqliteHandle,
+  keys: SpaceCryptoKeys,
+  spaceId: string,
+  settings: Settings
+): Promise<void> {
+  const adapter = new SQLiteExchangeRateAdapter(handle, async () => keys, Date.now);
+  await adapter.replaceSettings(spaceId, settings);
 }
 
 /** إعادة تصدير الأنواع المفيدة للمستدعين */

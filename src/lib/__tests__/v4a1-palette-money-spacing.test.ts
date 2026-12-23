@@ -32,6 +32,8 @@ const read = (rel: string): string => fs.readFileSync(path.join(ROOT, rel), 'utf
 /** حدود العزل التي يستهلكها `moneyText` (LRI…PDI) */
 const LRI = '\u2066';
 const PDI = '\u2069';
+/** v4.6.0 / M4 — المسافة غير القابلة للكسر بين الرقم والرمز العربي */
+const NBSP = '\u00A0';
 /** المحتوى المنطقي بين العزلين */
 const inner = (text: string): string =>
   text.startsWith(LRI) && text.endsWith(PDI) ? text.slice(1, -1) : text;
@@ -97,8 +99,9 @@ describe('moneyText — صيغة العرض الاتجاهية', () => {
     // الكتلة كاملة معزولة LTR فلا يعيد bidi ترتيبها داخل سطر عربي
     expect([text.startsWith(LRI), text.endsWith(PDI)]).toEqual([true, true]);
     // 🔷 4A-4: الترتيب البصري مكتوب في النصّ نفسه — لا اعتماد على قلب bidi
-    expect(inner(text)).toBe('0 ل.س');
-    expect(moneyText(125000, 'SYP')).toBe(`${LRI}125,000 ل.س${PDI}`);
+    expect(inner(text)).toBe(`0${NBSP}ل.س`);
+    expect(inner(text).includes('\u00A0')).toBe(true);
+    expect(moneyText(125000, 'SYP')).toBe(`${LRI}125,000${NBSP}ل.س${PDI}`);
   });
 
   it('عربي/دولار: الرمز قبل الرقم بلا مسافة («$0.00») ومع «≈» تبقى ملتصقة', () => {
@@ -131,19 +134,19 @@ describe('moneyText — صيغة العرض الاتجاهية', () => {
   });
 
   it('وضع الإخفاء لا يحمل رمز عملة ولا رقماً', () => {
-    expect(moneyText(125000, 'SYP', { hidden: true })).toBe('••••');
-    expect(moneyText(125000, 'USD', { hidden: true })).toBe('••••');
+  expect(moneyText(125000, 'SYP', { hidden: true })).toBe('•••••');
+  expect(moneyText(125000, 'USD', { hidden: true })).toBe('•••••');
   });
 
   it('إشارة الحركة تُلصق بالرقم داخل العزل (+ دخل / − مصروف)', () => {
-    expect(inner(moneyText(125000, 'SYP', { forceSign: '+' }))).toBe('+125,000 ل.س');
-    expect(inner(moneyText(125000, 'SYP', { forceSign: '-' }))).toBe('-125,000 ل.س');
+    expect(inner(moneyText(125000, 'SYP', { forceSign: '+' }))).toBe(`+125,000${NBSP}ل.س`);
+    expect(inner(moneyText(125000, 'SYP', { forceSign: '-' }))).toBe(`-125,000${NBSP}ل.س`);
     expect(inner(moneyText(125000, 'USD', { forceSign: '-' }))).toBe('-$1,250.00');
     expect(inner(moneyText(125000, 'USD', { forceSign: '+' }))).toBe('+$1,250.00');
   });
 
   it('القيمة السالبة تُبقي إشارتها ولا تتضاعف', () => {
-    expect(inner(moneyText(-125000, 'SYP'))).toBe('-125,000 ل.س');
+    expect(inner(moneyText(-125000, 'SYP'))).toBe(`-125,000${NBSP}ل.س`);
     expect(inner(moneyText(-125000, 'USD'))).toBe('-$1,250.00');
     expect(inner(moneyText(-125000, 'USD', { forceSign: '-' }))).toBe('-$1,250.00');
   });
@@ -153,7 +156,7 @@ describe('moneyText — صيغة العرض الاتجاهية', () => {
     expect(inner(moneyText(0, 'SYP', { locale: 'en' }))).toBe('0 SYP');
     setMoneyLocale('en');
     expect(inner(moneyText(0, 'SYP'))).toBe('0 SYP');
-    expect(inner(moneyText(0, 'SYP', { locale: 'ar' }))).toBe('0 ل.س');
+    expect(inner(moneyText(0, 'SYP', { locale: 'ar' }))).toBe(`0${NBSP}ل.س`);
   });
 });
 
@@ -169,7 +172,7 @@ describe('formatMoney — العقد الخام لملفات CSV/PDF', () => {
     expect(raw.includes(PDI)).toBe(false);
     expect(formatMoney(0, 'SYP')).toBe('0 ل.س');
     expect(formatMoney(500, 'USD', { sign: true })).toBe('+5.00 $');
-    expect(formatMoney(1500, 'SYP', { hidden: true })).toBe('••••');
+  expect(formatMoney(1500, 'SYP', { hidden: true })).toBe('•••••');
   });
 
   it('moneyParts هو الأساس الوحيد: body + symbol يطابقان formatMoney', () => {

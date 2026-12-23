@@ -1,6 +1,6 @@
-# Mahfazati v4.5.1 — Architecture Overview
+# Mahfazati v4.6.0 — Architecture Overview
 
-> Release candidate `v4.5.1` · `versionCode 32` · 2026-12-22. Publication requires owner approval.
+> Release candidate `v4.6.0` · `versionCode 33` · 2026-12-23. Publication requires owner approval.
 
 ## Runtime and navigation
 
@@ -13,11 +13,11 @@
 
 ## Data and security boundaries
 
-- Offline-first personal finance data stays on the device. There is no account service, sync backend, analytics, or financial-data upload.
-- The live UI ledger follows `store.tsx` → `storage.ts`: an encrypted payload in AsyncStorage, serialized as a complete ledger on save. AES-256-CTR and HMAC-SHA256 protect that payload.
-- Standard `expo-sqlite` with WAL supplies initialization/schema, repositories, migrations and the key-envelope core. Its field-level encryption is infrastructure; SQLite is not the live ledger. SQLCipher is not used. A schema file does not establish migration of the UI records.
+- Offline-first personal finance data stays on the device. There is no account service, sync backend, analytics, or financial-data upload. Hidden amounts render literally as `•••••` before any numeric text or counter mounts; the real amount is absent from text, animated props and accessibility labels.
+- The live UI ledger follows `store.tsx` → `storage.ts`: the default remains an encrypted payload in AsyncStorage, serialized as a complete ledger on save. AES-256-CTR and HMAC-SHA256 protect that payload. `v4.6.0` M3 adds a **feature-flagged** row-level SQLite live ledger (`src/db/live-ledger.ts`) that is used per space only after a verified, resumable and idempotent migration with full financial parity (ids, BigInt balances per account/currency, splits, transfer/payment links, settings). The flag lives in `mahfazati.ledger.source.v1` (default `async`); the AsyncStorage ledger payload is never modified and rollback is a flag flip. Web stays on the existing adapter.
+- Standard `expo-sqlite` with WAL supplies initialization/schema, repositories, migrations and the key-envelope core. The row-level live ledger reuses the same field-level encryption, row MACs, WAL and repositories; schema 0040's global ids are isolated physically per space with a stored prefix that is stripped on read. SQLCipher is not used, and the frozen `src/db/sqlite-crypto.ts` is consumed unchanged.
 - Key material is protected by Android Keystore-backed storage. PIN and optional biometrics remain separate; backup and recovery paths retain their existing formats.
-- Frozen crypto modules remain unchanged in `v4.1.0` (zero diff): `src/lib/crypt.ts`, `src/lib/pin-crypto.ts`, and `src/db/sqlite-crypto.ts`.
+- Frozen crypto modules remain unchanged in `v4.6.0` (zero diff): `src/lib/crypt.ts`, `src/lib/pin-crypto.ts`, and `src/db/sqlite-crypto.ts`.
 
 ## Search and exchange rates
 
@@ -35,6 +35,7 @@
 ## Presentation layer
 
 - 22 screens and 52 modal/sheet surfaces share one window stack: `src/lib/modal-layers.ts` gives confirmation and scrim ownership to the top window only, closes the child before its parent, restores focus, traps `Tab` on web and honours reduced motion.
+- `v4.6.0` adds the motion system (`motion` tokens, sliding navigation capsule, 35 ms stagger, tabular balance counter, haptic map, interactive sheets, swipe actions and grip-based account reordering). `v4.6.0` M4 unifies the hero Ink Card as one solid surface with a soft peripheral emerald glow, keeps shared-value access out of render, and separates numbers from the Arabic currency symbol with `U+00A0` plus per-part bidi isolation. Reduce Motion is read live through `MotionProvider`; the platform constraints stay SAF-only files and optional hardware (`android:required="false"`).
 - Decorative SVG stays out of the accessibility tree on both targets: `accessible={Platform.OS === 'web' ? undefined : false}` plus `aria-hidden` on web, because `react-native-svg` spreads remaining props onto the DOM `<svg>`.
 - Money math never leaves integer units: wealth aggregation is `BigInt` end to end (half-away-from-zero rounding), and displayed shares use the largest-remainder method (`src/lib/whole-percentages.ts`) so they total exactly 100%.
 - The static site (`docs/index.html`) and the interactive preview (`docs/demo.html`) use bundled styles, scripts and fonts — no external resource, cookie or analytics.

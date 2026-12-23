@@ -1,7 +1,11 @@
 import { jadePill, jadeHeader } from '../theme/design-tokens';
+import { StaggerItem } from '../components/JadeMotion';
+import { FloatingAddButton } from '../components/FloatingAddButton';
 import { searchIndex } from '../lib/wallet-runtime';
 import { flags as coreFlags } from '../core/flags';
 import { TransactionDetails, useTransactionSelection } from '../components/TransactionDetails';
+import { SwipeableTransactionRow } from '../components/SwipeableTransactionRow';
+import { isDebtPayment } from '../lib/payment-integrity';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { AppIcon, resolveAppIconName } from '../components/AppIcon';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -157,7 +161,9 @@ function TxRow({
   const { isRTL, rowStyle, textStyle } = useAppLayout();
   const align = textStyle.textAlign;
   const { t, locale } = useI18n();
-  const db = useStore().db;
+  const router = useRouter();
+  const store = useStore();
+  const db = store.db;
   const hidden = db.settings.hideAmounts === true;
   const category = tx.kind === 'transfer' ? undefined : categoryById(db, tx.categoryId);
   const title =
@@ -185,9 +191,17 @@ function TxRow({
   /** اتجاه الكتابة الصريح: يمنع bidi من قلب التاريخ والأرقام داخل السطر العربي */
   const writingDir = textStyle.writingDirection;
 
+  const swipeEnabled = !selectMode && !isDebtPayment(tx) && !store.ledgerBlocked && store.ready;
   return (
+    <SwipeableTransactionRow
+      enabled={swipeEnabled}
+      rtl={isRTL}
+      onEdit={() => router.push({ pathname: '/tx-edit', params: { id: tx.transferGroupId ?? tx.id } })}
+      onDelete={() => store.removeTx(tx.id)}
+    >
+    {(guardPress) => (
     <Pressable
-      onPress={onPress}
+      onPress={guardPress(onPress)}
       accessibilityRole={selectMode ? 'checkbox' : 'button'}
       accessibilityState={selectMode ? { checked: selected } : undefined}
       onLongPress={onLongPress}
@@ -243,6 +257,8 @@ function TxRow({
         </Text>
       </View>
     </Pressable>
+    )}
+    </SwipeableTransactionRow>
   );
 }
 
@@ -303,6 +319,13 @@ export default function TransactionsScreen() {
   const page = useMemo(() => paginateTxs(results, 0, limit), [results, limit]);
   /** 🗓️ مجموعات يومية بعناوين «حركات اليوم / الأمس / التاريخ» — الأحدث أولاً */
   const blocks = useMemo(() => txRenderBlocks(groupTxsByDay(page.items, locale)), [page.items, locale]);
+  /** v4.6.0 / M2 — ترتيب ظهور الحركات المرئية (أول 8 فقط يتدرّج، والبقية فوراً). */
+  const rowIndexById = useMemo(() => {
+    const map = new Map<string, number>();
+    let order = 0;
+    for (const group of blocks) for (const tx of group.txs) map.set(tx.id, order++);
+    return map;
+  }, [blocks]);
   const active = activeFilterCount(filter);
   /**
    * 🔷 Phase 4B-8 — هل هناك فلتر فعلي مُطبَّق الآن؟
@@ -668,7 +691,7 @@ export default function TransactionsScreen() {
       <FlatList
         keyboardShouldPersistTaps="handled"
         renderScrollComponent={props => <KeyboardScrollView {...props} bottomOverlay={pane.bottomOverlay} />}
-        contentContainerStyle={pane.content}
+        contentContainerStyle={[pane.content, !selectMode && { paddingBottom: Number(pane.content.paddingBottom ?? 0) + 72 }]}
         showsVerticalScrollIndicator={false}
         data={blocks}
         initialNumToRender={INITIAL_TX_BLOCKS}
@@ -713,14 +736,16 @@ export default function TransactionsScreen() {
               {group.txs.map((tx, index) => (
                 <View key={tx.id}>
                   {index > 0 || !group.first ? <Divider /> : null}
-                  <TxRow
-                    tx={tx}
-                    selectMode={selectMode}
-                    selected={selected.includes(tx.id)}
-                    highlighted={isMasterDetail && selectedId === tx.id}
-                    onLongPress={() => enterSelect(tx.id)}
-                    onPress={() => pressTx(tx.id)}
-                  />
+                  <StaggerItem entryKey={`tx:${tx.id}`} index={rowIndexById.get(tx.id) ?? 99}>
+                    <TxRow
+                      tx={tx}
+                      selectMode={selectMode}
+                      selected={selected.includes(tx.id)}
+                      highlighted={isMasterDetail && selectedId === tx.id}
+                      onLongPress={() => enterSelect(tx.id)}
+                      onPress={() => pressTx(tx.id)}
+                    />
+                  </StaggerItem>
                 </View>
               ))}
             </Card>
@@ -750,7 +775,10 @@ export default function TransactionsScreen() {
     );
 
     return (
-      <ResponsiveNavigation>
+      <ResponsiveNavigation overlay={!selectMode ? (
+        <FloatingAddButton label={t('common.add')}
+          onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })} />
+      ) : null}>
         <MasterDetailView
           master={list}
           detail={<PaneScroll contentStyle={{ justifyContent: 'flex-start' }}>{isMasterDetail ? detail : null}</PaneScroll>}

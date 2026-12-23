@@ -1,11 +1,11 @@
-import { jadePill } from '../theme/design-tokens';
-import { inkHero, warmDebt } from '../theme/design-tokens';
+import { breakpoints, getTypeScale, inkHero, jadePill, motion } from '../theme/design-tokens';
 import { JadeCard } from '../components/JadeMotion';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { subscribeAppLocked } from '../lib/lock-signal';
 import { AppIcon } from '../components/AppIcon';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { Text } from '../components/AppText';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -90,6 +90,33 @@ function ActionPill({
   return <SoftButton label={label} icon={icon} onPress={onPress} disabled={disabled} small />;
 }
 
+/** v4.6.0 — أقواس الحبر الزخرفية بنفس هندسة بطاقة الرئيسية (`RoyalBalanceCard`). */
+const SUMMARY_WAVES = Array.from({ length: 22 }, (_, i) =>
+  `M${-110 + 6 * i} 210 C ${60 + 6 * i} ${180 - 5 * i},${-35 + 6 * i} ${30 - 4 * i},${245 + 6 * i} ${-25 - 4 * i}`);
+
+const SummaryWaves = React.memo(function SummaryWaves() {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}>
+      <Svg width="100%" height="100%" viewBox="0 0 360 200" preserveAspectRatio="none"
+        accessible={Platform.OS === 'web' ? undefined : false} aria-hidden>
+        {SUMMARY_WAVES.map(d => <Path key={d} d={d} stroke={inkHero.wave} strokeWidth={0.75} opacity={0.14} fill="none" />)}
+      </Svg>
+    </View>
+  );
+});
+
+/** شارة العدد الزمردية الخفيفة: توازن عنوان الملخص على الطرف المقابل مثل زر العين في الرئيسية. */
+const SUMMARY_BADGE = {
+  alignItems: 'center',
+  justifyContent: 'center',
+  minHeight: 30,
+  paddingHorizontal: 10,
+  borderRadius: 999,
+  borderWidth: 1,
+  borderColor: `${motion.emeraldGlow}47`,
+  backgroundColor: `${motion.emeraldGlow}1A`,
+} as const;
+
 /**
  * شاشة الديون.
  *
@@ -105,7 +132,9 @@ export default function DebtsScreen() {
   const { db, theme, setDebtArchived, updateDebt, switchProfile, reloadActiveProfile } = useStore();
   const { t, locale } = useI18n();
   const router = useRouter();
-  const { isMasterDetail } = useResponsiveLayout();
+  const { isMasterDetail, width } = useResponsiveLayout();
+  const wideSummary = width >= breakpoints.mediumMin;
+  const summaryType = getTypeScale(width);
   const [direction, setDirection] = useState<DebtDirection>('owed');
   /** الدين المعروض في عمود التفاصيل (وضع اللوحي فقط) */
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -732,50 +761,66 @@ export default function DebtsScreen() {
    * بالليرة + المكافئ بالدولار + سطر ملاحظة، تماماً كبطاقة الحسابات والمدخرات.
    * الألوان من `useRoyalInk()` وحدها — لا لون يدوي هنا.
    */
-  const secondaryInk = isOwed ? inkHero.secondary : warmDebt.secondary;
+  const secondaryInk = inkHero.secondary;
   const totalCard = (
-    <JadeCard hero warm={!isOwed} mode={theme.name} style={{ gap: 7 }}>
-      <Text style={[{ color: secondaryInk, fontSize: 13, fontWeight: '400' }, textStyle]}>
-        {t('debts.totalRemaining', { who: isOwed ? t('debts.owed') : t('debts.owing') })}
-      </Text>
+    <JadeCard hero mode={theme.name} style={{
+      overflow: 'hidden', backgroundColor: inkHero.surface, justifyContent: 'center', gap: 7,
+      paddingHorizontal: wideSummary ? 24 : 20, paddingTop: wideSummary ? 20 : 13,
+      paddingBottom: wideSummary ? 12 : 8,
+    }}>
+      <SummaryWaves />
+      <View style={[rowStyle, { alignItems: 'center', justifyContent: 'space-between', gap: 8 }]}>
+        <Text style={[textStyle, { color: secondaryInk, flex: 1, fontSize: 14, fontWeight: '500' }]}>
+          {t('debts.totalRemaining', { who: isOwed ? t('debts.owed') : t('debts.owing') })}
+        </Text>
+        {/*
+          🔷 4B-6: العدّاد الوحيد للشخص في الشاشة يبقى **داخل** بطاقة الملخّص
+          (`0 شخص`)، في شارة زمردية تقابل العنوان مثل زر العين في الرئيسية؛
+          عدد المؤرشف يظهر فقط إن وُجد.
+        */}
+        <View style={[rowStyle, SUMMARY_BADGE, { gap: 6 }]}>
+          <CountText
+            count={list.length}
+            unit={t('units.person')}
+            color={secondaryInk}
+            textStyle={{ fontSize: 12, fontWeight: '600' }}
+          />
+          {archivedList.length > 0 ? (
+            <>
+              <Text style={[{ color: secondaryInk, fontSize: 12 }, textStyle]}>·</Text>
+              <CountText
+                count={archivedList.length}
+                unit={t('units.archived')}
+                color={secondaryInk}
+                textStyle={{ fontSize: 12, fontWeight: '600' }}
+              />
+            </>
+          ) : null}
+        </View>
+      </View>
       {/* 🔷 4B-6: الرصيد الرئيسي والمكافئ بالدولار عبر `MoneyText` — «0 ل.س» صحيحة */}
-      <MoneyText
-        animate amount={totalSyp}
-        currency="SYP"
-        hidden={hide}
-        color={inkHero.ink}
-        fitNumber
-        textStyle={{ fontSize: 30, fontWeight: '600' }}
-      />
-      <MoneyText
-        amount={totalUsd}
-        currency="USD"
-        hidden={hide}
-        color={secondaryInk}
-        textStyle={{ fontSize: 15, fontWeight: '800' }}
-      />
-      {/*
-        🔷 4B-6: العدّاد الوحيد للشخص في الشاشة يبقى **داخل** بطاقة الملخّص
-        (`0 شخص`)، وقد حُذف السطر المكرر أسفلها. عدد المؤرشف يظهر فقط إن وُجد.
-      */}
-      <View style={{ ...rowStyle, alignItems: 'baseline', gap: 8 }}>
-        <CountText
-          count={list.length}
-          unit={t('units.person')}
-          color={secondaryInk}
-          textStyle={{ fontSize: 11.5 }}
+      <View style={{ minHeight: wideSummary ? 96 : 78, justifyContent: 'center' }}>
+        <MoneyText
+          animate align="start"
+          amount={totalSyp}
+          currency="SYP"
+          hidden={hide}
+          color={inkHero.ink}
+          fitNumber
+          unitSize={18}
+          style={{ width: '100%' }}
+          textStyle={{ ...summaryType.balance, fontWeight: '600' }}
         />
-        {archivedList.length > 0 ? (
-          <>
-            <Text style={[{ color: secondaryInk, fontSize: 11.5 }, textStyle]}>·</Text>
-            <CountText
-              count={archivedList.length}
-              unit={t('units.archived')}
-              color={secondaryInk}
-              textStyle={{ fontSize: 11.5 }}
-            />
-          </>
-        ) : null}
+        <MoneyText
+          align="start" prefix="≈ "
+          amount={totalUsd}
+          currency="USD"
+          hidden={hide}
+          color={secondaryInk}
+          fitNumber
+          style={{ width: '100%' }}
+          textStyle={{ fontSize: 15, lineHeight: 21, fontWeight: '500' }}
+        />
       </View>
     </JadeCard>
   );

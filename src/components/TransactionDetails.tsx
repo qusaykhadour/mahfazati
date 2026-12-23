@@ -96,7 +96,7 @@ function Entry({ tx, inline, onClose }: { tx: Tx; inline: boolean; onClose: () =
     </View>
   );
   if (mode === 'delete' && !protectedPayment) return (
-    <KeyboardAwareModal visible presentation="dialog" title={t('tx.delete')} onClose={closeChild}>
+    <KeyboardAwareModal visible interactive presentation="sheet" title={t('tx.delete')} onClose={closeChild}>
       <DetailRow label={kind} value={stamp} />
           {tx.transferGroupId && <Text style={[textStyle,{color:theme.text}]}>{t('tx.deleteGroup')}</Text>}
       <Btn label={t('tx.confirmDelete')} variant="danger" onPress={() => { removeTx(tx.id); onClose(); }} />

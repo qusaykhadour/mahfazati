@@ -1,3 +1,20 @@
+import { motion } from '../theme/design-tokens';
+
+/**
+ * v4.6.0 / M2 — نقطة الحركة الموحّدة لكل النوافذ المسجّلة هنا.
+ * الدخول: مقياس نابض من 0.96 (`motion.spring`) + تلاشٍ `motion.duration.fast`.
+ * الخروج: `motion.duration.fast` (أسرع من الدخول دائماً).
+ * Reduce Motion: يُتجاهل كل ما سبق وتُثبَّت الحالة النهائية فوراً.
+ */
+export const modalMotion = {
+  enterScale: 0.96,
+  enterOffset: 24,
+  spring: motion.spring,
+  fadeOut: { duration: motion.duration.fast },
+  fadeIn: { duration: motion.duration.fast },
+  exit: { duration: motion.duration.fast },
+} as const;
+
 /** Native windows own their confirmation and privacy overlays while open. */
 const layers: Array<{ id: string }> = [];
 const subscribers = new Set<() => void>();

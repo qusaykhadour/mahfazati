@@ -1,10 +1,14 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { MotionPress } from '../components/JadeMotion';
+import { MotionPress, StaggerItem } from '../components/JadeMotion';
+import { FloatingAddButton } from '../components/FloatingAddButton';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { actionTiles, elevationFor, jadeHeader, jadeSurfaces } from '../theme/design-tokens';
 import { UpdateBanner } from '../components/Updates';
 import { UpdateDot } from '../components/ui';
 import { useUpdates } from '../lib/update-state';
 import { TransactionDetails, useTransactionSelection } from '../components/TransactionDetails';
+import { SwipeableTransactionRow } from '../components/SwipeableTransactionRow';
+import { isDebtPayment } from '../lib/payment-integrity';
 import React from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { Text } from '../components/AppText';
@@ -67,10 +71,11 @@ function shownName(id: string, storedName: string, locale: string): string {
 
 function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
   const theme = useTheme();
-  const { rowStyle, textStyle } = useAppLayout();
+  const { isRTL, rowStyle, textStyle } = useAppLayout();
   const alignText = textStyle.textAlign;
   const writingDirection = textStyle.writingDirection;
-  const db = useStore().db;
+  const store = useStore();
+  const db = store.db;
   const { t, locale } = useI18n();
   const txHidden = db.settings.hideAmounts === true;
   const category = tx.kind === 'transfer' ? undefined : categoryById(db, tx.categoryId);
@@ -96,9 +101,17 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
       ? `${accountLabel(tx.accountId)} ${locale==='ar'?'←':'→'} ${accountLabel(tx.toAccountId)}`
       : accountLabel(tx.accountId);
 
+  const swipeEnabled = !isDebtPayment(tx) && !store.ledgerBlocked && store.ready;
   return (
+    <SwipeableTransactionRow
+      enabled={swipeEnabled}
+      rtl={isRTL}
+      onEdit={() => router.push({ pathname: '/tx-edit', params: { id: tx.transferGroupId ?? tx.id } })}
+      onDelete={() => store.removeTx(tx.id)}
+    >
+    {(guardPress) => (
     <Pressable
-      onPress={onPress}
+      onPress={guardPress(onPress)}
       style={({ pressed }) => ({
         ...rowStyle,
         alignItems: 'center',
@@ -142,6 +155,8 @@ function TxRow({ tx, onPress }: { tx: Tx; onPress: () => void }) {
         align="end" fitNumber style={{ maxWidth: '57%' }} textStyle={{ fontWeight: '600', fontSize: 15 }}
       />
     </Pressable>
+    )}
+    </SwipeableTransactionRow>
   );
 }
 
@@ -401,7 +416,10 @@ export default function HomeScreen() {
   );
 
   return (
-    <ResponsiveNavigation>
+    <ResponsiveNavigation overlay={
+      <FloatingAddButton label={t('common.add')}
+        onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })} />
+    }>
       <View style={{ flex: 1 }}>
       <Screen>
         <View
@@ -410,6 +428,7 @@ export default function HomeScreen() {
             maxWidth: contentMaxWidth > 0 ? contentMaxWidth : undefined,
             alignSelf: 'center',
             gap: 18,
+            paddingBottom: 72,
           }}
         >
         <View style={[rowStyle, { flexDirection: isMasterDetail ? rowStyle.flexDirection : 'column', gap: isMasterDetail ? 24 : 18 }]}>
@@ -444,29 +463,37 @@ export default function HomeScreen() {
           </Pressable>
         </View>
         <UpdateBanner />
-        <RoyalBalanceCard />
+        <StaggerItem entryKey="home:hero" index={0}>
+          <RoyalBalanceCard />
+        </StaggerItem>
 
         <View style={{ ...rowStyle, gap: 10 }}>
-          <QuickAction
-            icon="arrow-up-right"
-            label={t('home.expense')}
-            kind="expense"
-            onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })}
-          />
-          <QuickAction
-            icon="arrow-down-left"
-            label={t('home.income')}
-            kind="income"
-            onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'income' } })}
-          />
-          <QuickAction
-            icon="arrow-right-left"
-            label={t('home.transfer')}
-            kind="transfer"
-            onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'transfer' } })}
-          />
+          <StaggerItem entryKey="home:quick:expense" index={1} style={{ flex: 1 }}>
+            <QuickAction
+              icon="arrow-up-right"
+              label={t('home.expense')}
+              kind="expense"
+              onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })}
+            />
+          </StaggerItem>
+          <StaggerItem entryKey="home:quick:income" index={2} style={{ flex: 1 }}>
+            <QuickAction
+              icon="arrow-down-left"
+              label={t('home.income')}
+              kind="income"
+              onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'income' } })}
+            />
+          </StaggerItem>
+          <StaggerItem entryKey="home:quick:transfer" index={3} style={{ flex: 1 }}>
+            <QuickAction
+              icon="arrow-right-left"
+              label={t('home.transfer')}
+              kind="transfer"
+              onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'transfer' } })}
+            />
+          </StaggerItem>
         </View>
-            {!isMasterDetail && monthlyNews}
+            {!isMasterDetail && <StaggerItem entryKey="home:monthly" index={4}>{monthlyNews}</StaggerItem>}
             <SectionTitle right={
               <Pressable onPress={() => router.push('/transactions')} accessibilityRole="button"
                 style={{minHeight:48,minWidth:48,justifyContent:'center'}}>
@@ -490,17 +517,19 @@ export default function HomeScreen() {
             todayTxs.map((tx, index) => (
               <View key={tx.id}>
                 {index > 0 ? <Divider /> : null}
-                <TxRow
-                  tx={tx}
-                  onPress={() => setDetailId(tx.id)}
-                />
+                <StaggerItem entryKey={`home:tx:${tx.id}`} index={5 + index}>
+                  <TxRow
+                    tx={tx}
+                    onPress={() => setDetailId(tx.id)}
+                  />
+                </StaggerItem>
               </View>
             ))
           )}
             </Card>
           </View>
           <View style={{ width:isMasterDetail?384:undefined, minWidth:isMasterDetail?320:0, flexShrink:1, gap:18 }}>
-            {isMasterDetail && monthlyNews}
+            {isMasterDetail && <StaggerItem entryKey="home:monthly" index={4}>{monthlyNews}</StaggerItem>}
             <QuickTemplatesBar />
         <CollapsibleSection
           id="budgets"
@@ -530,7 +559,7 @@ export default function HomeScreen() {
                     {t('budgets.strip')}
                   </Text>
                   <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
-                    {hide ? '••••' : budgetRows(db).length > 0
+                    {hide ? HIDDEN_AMOUNT : budgetRows(db).length > 0
                       ? t('budgets.stripSummary', {
                           over: budgetRows(db).filter((r) => r.level === 'over').length,
                           warn: budgetRows(db).filter((r) => r.level === 'warn').length,
@@ -580,8 +609,8 @@ export default function HomeScreen() {
                  * العملة في `<Text>` ثالث صريح — فلا شيء يعيد ترتيب نفسه.
                  */
                 const unit = currencySymbolOf('SYP', locale);
-                const upText = hide ? '••••' : formatNumber(sens.up, 'SYP');
-                const downText = hide ? '••••' : formatNumber(sens.down, 'SYP');
+                const upText = hide ? HIDDEN_AMOUNT : formatNumber(sens.up, 'SYP');
+                const downText = hide ? HIDDEN_AMOUNT : formatNumber(sens.down, 'SYP');
                 return (
                   <View key={r.currency} style={{ marginTop: 10, gap: 4 }}>
                     {/* السطر ١: العملة ثم النسبة ثم «من ثروتك» — ثلاث كتل منفصلة */}

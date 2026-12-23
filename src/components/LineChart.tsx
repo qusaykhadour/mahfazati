@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { View } from 'react-native';
 import { Text } from './AppText';
 import type { LayoutChangeEvent } from 'react-native';
@@ -40,7 +41,7 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
   const { t } = useI18n();
   const [measured, setMeasured] = useState(0);
 
-  if (hide) return <Text style={{ color: theme.muted, textAlign: 'center', padding: 24 }}>••••</Text>;
+  if (hide) return <Text style={{ color: theme.muted, textAlign: 'center', padding: 24 }}>{HIDDEN_AMOUNT}</Text>;
 
   const W = Math.round(Math.min(MAX_W, Math.max(MIN_W, measured || 320)));
   const max = Math.max(1, ...data.map((d) => Math.max(d.incomeMinor, d.expenseMinor)));
@@ -68,7 +69,7 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
           ]}
           numberOfLines={1}
         >
-          {hide ? '••••' : moneyText(max, 'SYP')}
+          {hide ? HIDDEN_AMOUNT : moneyText(max, 'SYP')}
         </Text>
       </View>
 

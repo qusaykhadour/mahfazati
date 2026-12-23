@@ -272,6 +272,9 @@
   "tx.save": "Save transaction",
   "tx.confirmDelete": "Confirm delete",
   "tx.cancel": "Cancel",
+  "tx.discardTitle": "Unsaved changes",
+  "tx.discardMessage": "Closing the sheet will discard what you typed.",
+  "tx.discardConfirm": "Close without saving",
   "tx.delete": "Delete transaction",
   "lock.fingerprint": "your fingerprint",
   "lock.unlockWith": "Unlock your wallet with {label}",
@@ -1352,5 +1355,11 @@
   "accounts.paymentProtected": "This account contains debt payments. You can archive it, but cannot delete or merge it.",
   "debts.paymentProtected": "This debt has payments linked to an account. Record additional payments in Debts. You can archive the debt instead of deleting it.",
   "tx.deleteGroup": "This deletes the transfer and all linked exchange and commission entries.",
-  "tx.fxPosted": "Net deposit to the receiving account {amt}"
+  "tx.fxPosted": "Net deposit to the receiving account {amt}",
+  "swipe.edit": "Edit",
+  "swipe.delete": "Delete",
+  "sheet.dragHandle": "Sheet close handle",
+  "accounts.reorderHandle": "Account reorder handle",
+  "accounts.moveUp": "Move up",
+  "accounts.moveDown": "Move down"
 }

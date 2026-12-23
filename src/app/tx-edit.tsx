@@ -27,5 +27,5 @@ export default function TxEditScreen() {
     );
   }
 
-  return <TxForm initial={tx} />;
+  return <TxForm initial={tx} sheet />;
 }

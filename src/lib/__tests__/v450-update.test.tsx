@@ -174,10 +174,10 @@ test('balance frame formatting handles signs, grouping, integer and fractional c
   expect(counterDigits(0, 0)).toBe('0');
 });
 
-test('reduced motion suppresses spring presses and tracks live system changes', async () => {
+test('reduced motion defaults safely, suppresses spring presses and tracks live system changes', async () => {
   let update!: (on: boolean) => void;
   const remove = jest.fn();
-  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockRejectedValue(Error('motion unavailable'));
   const subscribe = jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation((_key, cb) => {
     update = cb as (on: boolean) => void;
     return { remove };
@@ -193,6 +193,10 @@ test('reduced motion suppresses spring presses and tracks live system changes', 
   await act(async () => update(false));
   press();
   expect(spring).toHaveBeenCalledWith(0.97, expect.any(Object));
+  spring.mockClear();
+  await act(async () => update(true));
+  press();
+  expect(spring).not.toHaveBeenCalled();
   await act(async () => root?.unmount());
   root = undefined;
   expect(remove).toHaveBeenCalled();

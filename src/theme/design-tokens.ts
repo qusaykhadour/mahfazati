@@ -650,14 +650,17 @@ export const gradients = {
 } as const;
 
 // ── Motion ───────────────────────────────────────────────────
-// كل الحركات تُلغى عند تفعيل Reduce Motion — القيم هنا مرجع لا إلزام.
+// v4.6.0 · المدد بالملّي ثانية للتلاشي واللون، والنابض مستقل عنها.
 export const motion = {
-  duration: { instant: 80, fast: 140, normal: 220, slow: 320, sheet: 380 } as const,
-  spring: {
-    responsive: { damping: 22, stiffness: 260, mass: 0.9 },
-    gentle: { damping: 24, stiffness: 180, mass: 1 },
-  },
+  spring: { stiffness: 260, damping: 22, mass: 1 },
+  duration: { fast: 220, base: 250, slow: 280 },
+  stagger: { step: 35, maxItems: 8 },
+  press: { scale: 0.97 },
+  radius: { card: 20 },
+  emeraldGlow: palette.income.text,
 } as const;
+
+export type MotionSpring = typeof motion.spring;
 
 // ── Breakpoints & Layout ─────────────────────────────────────
 // compact < 600dp | medium 600..1199dp | expanded >= 1200dp

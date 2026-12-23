@@ -32,6 +32,10 @@ import { hydrateLock, saveUserLock } from './user-lock';
 import { autoSaveDB, getProfileScope, type AutoSaveError } from './storage';
 import { restoreRows, runRule, withoutAccount } from './wallet-changes';
 import { pushUndo, dismiss as dismissUndo } from '../context/UndoContext';
+import { accountsWithOrder } from './account-reorder';
+import { hapticTxSaved } from './haptics';
+import { isLiveLedgerSupported } from './ledger-source';
+import { purgeLiveLedgerSpace } from '../db/live-ledger';
 
 export function newId(prefix = 'id'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -70,6 +74,11 @@ interface StoreValue {
   removeTx: (id: string) => void;
   addAccount: (input: Omit<Account, 'id'>) => void;
   updateAccount: (id: string, patch: Partial<Account>) => void;
+  /**
+   * إعادة ترتيب الحسابات النشطة فقط — v4.6.0 / M1.
+   * تحديث وظيفي واحد على أحدث حالة للمساحة، مثل patch، دون replaceDB (فلا يُلغي التراجع).
+   */
+  reorderAccounts: (orderedActiveIds: string[]) => void;
   removeAccount: (id: string) => void;
   addDebt: (input: Omit<Debt, 'id'>) => void;
   updateDebt: (id: string, patch: Partial<Debt>) => void;
@@ -132,6 +141,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [saveFailure, setSaveFailure] = useState<{ scope: string | null; error: AutoSaveError }>();
   const [retry, setRetry] = useState(0);
   const pendingSave = useRef<Promise<void>>(Promise.resolve());
+  /**
+   * 🔔 v4.6.0 / M3 — رجعة «حُفظت الحركة» لا تُطلق إلا بعد نجاح الالتزام الدائم
+   * (SQLite الصفّي أو AsyncStorage حسب العلم). نتذكّر آخر مصفوفة حركات أُكِّدت
+   * في الحفظ، وطلباً صريحاً من addTx/updateTx؛ فلا رجعة للتحميل الأول ولا للتراجع
+   * ولا عند فشل الكتابة.
+   */
+  const txSaveRequested = useRef(false);
+  const lastSavedTxBaseline = useRef<DB['txs'] | null>(null);
+  const lastSaveScope = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     let alive = true;
@@ -171,12 +189,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ready || !writableRef.current || switchingProfileRef.current) return;
     const scope = getProfileScope();
+    if (lastSaveScope.current !== scope) {
+      lastSaveScope.current = scope;
+      lastSavedTxBaseline.current = db.txs;
+      txSaveRequested.current = false;
+    }
     let current = true;
     // تسلسل الكتابات يمنع انتهاء حفظ قديم بعد حفظ أحدث. نتجاوز اللقطات المنتظرة التي استُبدلت.
     pendingSave.current = pendingSave.current.then(async () => {
       if (!current || getProfileScope() !== scope || !writableRef.current) return;
       const result = await autoSaveDB(db);
       if (current && getProfileScope() === scope) {
+        if (result.ok && db.txs !== lastSavedTxBaseline.current) {
+          const requested = txSaveRequested.current;
+          lastSavedTxBaseline.current = db.txs;
+          txSaveRequested.current = false;
+          // بعد نجاح الالتزام الدائم فقط — web no-op وفشل الرجعة لا يعطل الحفظ
+          if (requested) hapticTxSaved();
+        }
         setSaveFailure(previous => {
           if (result.ok) return undefined;
           if (previous?.scope === scope && previous.error === result.error) return previous;
@@ -301,6 +331,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setProfileScope(plan.nextActiveId);
         // ٣) الحذف: فهرس + مفاتيح البيانات
         await deleteSpace(spaceId);
+        // إزالة صفوف الدفتر الصفّي لهذه المساحة (إن وُجدت) — لا تلمس مساحة أخرى.
+        // ننتظر النسخ الخلفية أولاً كي لا يُعاد إنشاء مفاتيح بعد حذفها.
+        try {
+          const { flushLiveSecondaryBackups } = await import('./storage');
+          await flushLiveSecondaryBackups();
+        } catch {
+          // أفضل جهد — الحذف لا يفشل بسبب نسخة خلفية
+        }
+        if (isLiveLedgerSupported()) {
+          try {
+            await purgeLiveLedgerSpace(spaceId);
+          } catch {
+            // فشل تنظيف SQLite لا يُبطل حذف المساحة (يبقى صفاً مشفّراً بلا مفتاح)
+          }
+        }
         if (plan.nextActiveId) await setActiveProfileId(plan.nextActiveId);
 
         // ٤) قراءة المخزون الناتج — وفرض علم الترحيب الصحيح من القرار لا من المخزون
@@ -355,6 +400,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             assertMoneyMinor(split.amount, `tx.split.amount:${id}:${split.id}`);
           }
         }
+        if (inScope()) txSaveRequested.current = true;
         patch((current) => {
           // لقطة سعر مجمّدة: أرقام التقارير القديمة لا تتغير بعد تحديث جدول الأسعار
           const tx: Tx = { ...input, id };
@@ -374,6 +420,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           for (const split of next.splits) {
             assertMoneyMinor(split.amount, `tx.split.amount:${id}:${split.id}`);
           }
+        }
+        const target = db.txs.find((row) => row.id === id);
+        if (target && !target.linkedTransferRole && !isDebtPayment(target) && inScope()) {
+          txSaveRequested.current = true;
         }
         patch((current) => {
             const tx=current.txs.find(row=>row.id===id);
@@ -412,6 +462,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ...current,
           accounts: current.accounts.map((a) => (a.id === id ? { ...a, ...next } : a)),
         })),
+      reorderAccounts: (orderedActiveIds) =>
+        patch((current) => {
+          const accounts = accountsWithOrder(current.accounts, orderedActiveIds);
+          return accounts === current.accounts ? current : { ...current, accounts: accounts as Account[] };
+        }),
       removeAccount: (id) => {
         const account = db.accounts.find(a => a.id === id);
         if (!account || !inScope() || hasAccountPayments(db, id)) return;

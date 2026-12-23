@@ -5,6 +5,7 @@ import { KeyboardActions } from './KeyboardScrollView';
 import { exchangeDifference } from '../lib/transfer-group';
 import { ChoiceSheet } from './ChoiceSheet';
 import { KeyboardAwareModal } from './KeyboardAwareModal';
+import { requestConfirm } from '../lib/confirm-queue';
 import { AppIcon, resolveAppIconName } from './AppIcon';
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
@@ -77,10 +78,15 @@ export function TxForm({
   initial,
   defaultKind = 'expense',
   prefill,
+  sheet = false,
+  onSheetClose,
 }: {
   initial?: Tx;
   defaultKind?: TxKind;
   prefill?: Partial<Tx>;
+  /** v4.6.0 / M1 — عرض النموذج داخل صفيحة تفاعلية قابلة للسحب والإغلاق */
+  sheet?: boolean;
+  onSheetClose?: () => void;
 }) {
   const { db, addTx, updateTx, removeTx } = useStore();
   const protectedPayment = isDebtPayment(initial) ||
@@ -159,6 +165,50 @@ export function TxForm({
   const cancelSplit = () => {
     if (beforeSplit) { setSplitMode(beforeSplit.active); setSplitRows(beforeSplit.rows); }
     setBeforeSplit(null);
+  };
+
+  const title = initial ? t('tx.editTitle') : t('tx.newTitle');
+  const draftSignature = JSON.stringify({
+    kind, amount, accountId, toAccountId, commission, rateInput, toAmount, categoryId,
+    note, date, splitMode, splitRows, receiptRemoved, receiptUri: receiptUri ? true : false,
+  });
+  const baselineRef = React.useRef<string | null>(null);
+  if (baselineRef.current === null) baselineRef.current = draftSignature;
+  const draftDirty = draftSignature !== baselineRef.current;
+  const askingRef = React.useRef(false);
+  const requestClose = React.useCallback(() => {
+    if (askingRef.current) return;
+    const leave = () => {
+      if (onSheetClose) onSheetClose();
+      else router.back();
+    };
+    if (!draftDirty) { leave(); return; }
+    askingRef.current = true;
+    void requestConfirm({
+      title: t('tx.discardTitle'),
+      message: t('tx.discardMessage'),
+      confirmLabel: t('tx.discardConfirm'),
+      cancelLabel: t('tx.cancel'),
+      danger: true,
+    }).then((confirmed) => {
+      askingRef.current = false;
+      if (confirmed) leave();
+    }).catch(() => { askingRef.current = false; });
+  }, [draftDirty, onSheetClose, router, t]);
+  const frameView = (content: React.ReactNode, footer: React.ReactNode, heading = title) => {
+    if (sheet) {
+      return (
+        <KeyboardAwareModal visible interactive presentation="sheet" title={heading} onClose={requestClose} footer={footer}>
+          {content}
+        </KeyboardAwareModal>
+      );
+    }
+    return (
+      <Screen form keyboardAvoiding footer={footer}>
+        <BackBar title={heading} onBack={() => router.back()} />
+        {content}
+      </Screen>
+    );
   };
   const accountOptions = activeAccounts.map(item => ({
     value:item.id, label:shownName(item.id,item.name,locale)+' · '+CURRENCIES[item.currency].symbol,
@@ -429,38 +479,61 @@ export function TxForm({
     return sharePdf(preview.html, preview.fileName);
   };
 
-  if (protectedPayment) return (
-    <Screen>
-      <BackBar title={t('tab.debts')} onBack={() => router.back()} />
-      <Card><ProtectedNotice label={t('tx.paymentProtected')} /></Card>
-      <Btn label={t('tab.debts')} onPress={() => router.replace('/debts')} />
-    </Screen>
-  );
-
-  if (activeAccounts.length === 0) {
+  if (protectedPayment) {
+    const content = (
+      <>
+        <Card><ProtectedNotice label={t('tx.paymentProtected')} /></Card>
+        <Btn label={t('tab.debts')} onPress={() => router.replace('/debts')} />
+      </>
+    );
+    if (sheet) {
+      return (
+        <KeyboardAwareModal visible interactive presentation="sheet" title={t('tab.debts')} onClose={requestClose}>
+          {content}
+        </KeyboardAwareModal>
+      );
+    }
     return (
       <Screen>
-        <BackBar title={t('tx.newTitle')} onBack={() => router.back()} />
-        <Card>
-          <Empty emoji="wallet" text={t("tx.needAccountFirst")} hint={t("tx.needAccountHint")} />
-        </Card>
-        <Btn label={t("tx.addAccount")} onPress={() => router.replace('/account-form')} />
+        <BackBar title={t('tab.debts')} onBack={() => router.back()} />
+        {content}
       </Screen>
     );
   }
 
-  return (
-    // v3.8.1: keyboardAvoiding — زر الحفظ يبقى مرئياً فوق الكيبورد/شريط الإيماءات
-    /*
-     * 🔒 v3.9.3 — الشريط الثابت: زر الحفظ (وبيان الخطأ) خارج منطقة التمرير.
-     * في v3.9.2 كان زر «حفظ الحركة» آخر عنصر داخل المحتوى، فيقع تحت حدّ الشاشة في
-     * نموذج التحويل على الهاتف (y≈2399/2400) وعلى التابلت (تحت 1600px)، وكان
-     * تمرير النموذج لا ينجح دائماً ⇒ التحويل مستحيل (لقطات 104–110، 186–198).
-     */
-    <Screen
-      form
-      keyboardAvoiding
-      footer={
+  if (activeAccounts.length === 0) {
+    const content = (
+      <>
+        <Card>
+          <Empty emoji="wallet" text={t("tx.needAccountFirst")} hint={t("tx.needAccountHint")} />
+        </Card>
+        <Btn label={t("tx.addAccount")} onPress={() => router.replace('/account-form')} />
+      </>
+    );
+    if (sheet) {
+      return (
+        <KeyboardAwareModal visible interactive presentation="sheet" title={title} onClose={requestClose}>
+          {content}
+        </KeyboardAwareModal>
+      );
+    }
+    return (
+      <Screen>
+        <BackBar title={title} onBack={() => router.back()} />
+        {content}
+      </Screen>
+    );
+  }
+
+  // v3.8.1: keyboardAvoiding — زر الحفظ يبقى مرئياً فوق الكيبورد/شريط الإيماءات
+  /*
+   * 🔒 v3.9.3 — الشريط الثابت: زر الحفظ (وبيان الخطأ) خارج منطقة التمرير.
+   * في v3.9.2 كان زر «حفظ الحركة» آخر عنصر داخل المحتوى، فيقع تحت حدّ الشاشة في
+   * نموذج التحويل على الهاتف (y≈2399/2400) وعلى التابلت (تحت 1600px)، وكان
+   * تمرير النموذج لا ينجح دائماً ⇒ التحويل مستحيل (لقطات 104–110، 186–198).
+   * v4.6.0 / M1: النموذج نفسه يُعاد استخدامه داخل الصفيحة التفاعلية عبر `sheet`.
+   */
+  const footerNode = (
         <>
           {error ? (
             <Text
@@ -486,10 +559,10 @@ export function TxForm({
             disabled={!splitValid}
           />
         </>
-      }
-    >
-      <BackBar title={initial ? t('tx.editTitle') : t('tx.newTitle')} onBack={() => router.back()} />
+  );
 
+  const body = (
+    <>
       <Segmented
         value={kind}
         onChange={(next) => {
@@ -791,6 +864,8 @@ export function TxForm({
           <Btn icon="trash2" label={t("tx.delete")} variant="ghost" onPress={() => setConfirmDelete(true)} />
         )
       ) : null}
-    </Screen>
+    </>
   );
+
+  return frameView(body, footerNode);
 }

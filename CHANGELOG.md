@@ -1,11 +1,34 @@
 # Changelog
 
+## [4.6.0] — 2026-12-23 · versionCode 33 · Release candidate
+
+### محفظتي v4.6.0 · ٢٣ ديسمبر ٢٠٢٦ · نظام الحركة والأداء
+
+- **المرحلة M0 — التأسيس:** أُعيد تفعيل `react-native-gesture-handler` و`expo-haptics` عبر إكسوب، وحُذف الاستبعاد من الربط الأصلي، ووُلِّف كل مزوّدي الجذر بـ`GestureHandlerRootView`. أُضيفت رموز الحركة الموحّدة في `src/theme/design-tokens.ts` (`motion.spring` و`motion.duration` و`motion.stagger` و`motion.press` و`motion.radius.card` و`motion.emeraldGlow`) وبقيت Reanimated وWorklets مرتبطتين.
+- **المرحلة M1 — الإيماءات واللمس:** سحب صفوف الحركات للتعديل/الحذف مع اتجاه دلالي من لغة التطبيق، عتبة ٣٥٪ واندفاع سريع وتراجع ذرّي لخمس ثوانٍ، إعادة ترتيب الحسابات بالمقبض مع إجراءات وصول بديلة، صفائح تفاعلية قابلة للسحب، وخريطة رجعات لمسیة بحدّ ١٥٠ ملّي ثانية ولا شيء منها على الويب. لا حذف صامت ولا كتابة قبل الإفلات.
+- **المرحلة M2 — الحركة البصرية:** كبسولة تنقّل منزلقة تُقاس من التخطيط الفعلي في RTL/LTR وتقفز فوراً عند تقليل الحركة؛ دخول متدرّج ٣٥ms لأول ٨ عناصر في جلسة الفتح فقط؛ عدّاد رصيد جدولي؛ توحيد دخول النوافذ مع بقاء النافذة العليا وحدها متحركة؛ زر إضافة عائم؛ واحترام حي لتقليل الحركة عبر `MotionProvider`. كل نشاط رقمي يحترم `hideAmounts` من أول إطار.
+- **المرحلة M3 — الدفتر الصفّي في SQLite:** `src/db/live-ledger.ts` يطبّق فرقاً دلالياً داخل معاملة SQLite واحدة لكل عملية، بطابور كاتب واحد لكل مساحة ومراجعة تصاعدية ترفض الكتابة المتأخرة. التفعيل لكل مساحة خلف علم `mahfazati.ledger.source.v1` (الافتراضي `async`) لا يحدث إلا بعد ترحيل بحالة `verified` ومطابقة مالية كاملة (معرّفات، أرصدة بـ`BigInt` لكل حساب وعملة، تقسيمات، روابط تحويل ودفع، إعدادات وترتيب). الترحيل بدفعات ٥٠٠ حركة قابل للاستئناف وidempotent، ونسخة طوارئ مشفّرة تُؤخذ قبل أول كتابة، والرجوع بقلب العلم فقط؛ حمولة `AsyncStorage` المشفّرة المصدر لا تُمسّ.
+- **المرحلة M4 — صقل المعاينة والإغلاق:** سطح بطاقة الرصيد الحبرية موحّد بلا أي تدرّج داخلي أو مستطيل زخرفي مقصوص في الرئيسية والحسابات والديون، مع هالة زمردية محيطية خفيفة (`motion.emeraldGlow`) وحدود شفافة ونصف قطر `motion.radius.card = 20`، وتباين نصوص يحقق WCAG AA. نُقلت كتابة `sharedValue` خارج التصيير في مزوّد كبسولة التنقل (متوافق مع Strict Mode)، وفُصل الرقم عن رمز العملة العربية بمسافة غير قابلة للكسر `U+00A0` وعزل bidi لكلٍّ منهما في `money.ts` و`MoneyText`.
+- **التحقق المحلي:** 1,915 tests passed across 124 suites, 0 skipped. بوابات `tsc --noEmit` و`lint` و`check:i18n` و`check:docs` و`check:headers` و`git diff --exit-code main` للملفات المجمّدة الثلاثة خضراء. قياس الحفظ الصفّي داخل بيئة الاختبار (fake-sqlite، ٢٠٠٠ حركة، ٣٠ تكراراً): `p50 = 8.4ms` و`p95 = 13.3ms`؛ وليس قياساً على جهاز.
+- **معاينة الويب الحية:** من الترحيب إلى الرئيسية والتبويبات والعربية والوضع الداكن: 0 أخطاء و**0 تحذيرات Reanimated** (بقيت 3 تحذيرات منصّية غير ذات صلة)؛ وDOM بطاقة الرئيسية سطح حبري صافٍ بنصف قطر 20px وظل زمردي محيطي وبلا تدرّج داخلي.
+- **ما لم يُنفَّذ بعد:** بناء `Release APK` سحابياً وتجربته على الهاتف ولوحي `Redmi Pad 2` (`1280×800` و`800×1280`)، قياس p95 الحقيقي عند ٥٠٬٠٠٠ حركة ومصفوفة الأحجام، اختبارات القتل/الامتلاء على جهاز، ودورة النسخ `.mfz` ذهاباً وإياباً مع `4.5.1`. هذه البوابات معلّقة للمالك، ولم يُنفَّذ commit أو push أو tag أو نشر.
+
+### Mahfazati v4.6.0 · December 23, 2026 · Motion and performance
+
+- **M0 — foundation:** re-enabled `react-native-gesture-handler` and `expo-haptics` through Expo, removed the native autolinking exclusion and wrapped the root in `GestureHandlerRootView`. Added the single motion token contract in `src/theme/design-tokens.ts` (`motion.spring`, `motion.duration`, `motion.stagger`, `motion.press`, `motion.radius.card`, `motion.emeraldGlow`); Reanimated and Worklets remain linked.
+- **M1 — gestures and touch:** semantic swipe-to-edit/delete on transaction rows, 35% threshold plus fast-fling rule, five-second atomic undo, grip-based account reordering with accessibility actions, draggable interactive sheets and a central haptics map (150 ms minimum gap, web no-op). No silent deletion and no write before release.
+- **M2 — motion polish:** measured sliding navigation capsule for RTL/LTR with an instant jump under Reduce Motion; 35 ms staggered entry for the first eight items of a reveal session only; tabular balance counter; unified modal entrance with only the top layer moving; floating add button; live Reduce Motion support through `MotionProvider`. Every numeric surface respects `hideAmounts` from the first frame.
+- **M3 — row-level SQLite live ledger:** `src/db/live-ledger.ts` applies one semantic diff inside one SQLite transaction per operation, with a single writer queue per space and a monotonic revision that rejects late writes. Activation is per space behind `mahfazati.ledger.source.v1` (default `async`) only after a `verified` migration with full financial parity (ids, per-account/currency BigInt balances, splits, transfer/payment links, settings and order). Migration runs in 500-row batches, is resumable and idempotent, takes an encrypted pre-migration backup before the first write, and rolls back by a flag flip; the encrypted `AsyncStorage` source payload is never modified.
+- **M4 — preview polish and closeout:** one solid hero-ink balance surface with no inner clipped gradient rectangles on Home, Accounts and Debts, a soft peripheral emerald glow (`motion.emeraldGlow`) with a translucent border and `motion.radius.card = 20`, and AA text contrast. Moved the navigation-capsule shared-value reset out of render (Strict Mode safe) and separated the number from the Arabic currency symbol with a non-breaking space `U+00A0` and per-part bidi isolation in `money.ts` and `MoneyText`.
+- **Local verification:** 1,915 tests passed across 124 suites, 0 skipped. `tsc --noEmit`, `lint`, `check:i18n`, `check:docs`, `check:headers` and `git diff --exit-code main` for the three frozen crypto files are green. The in-test row-level measurement (fake-sqlite, 2,000 movements, 30 iterations) is `p50 = 8.4ms`, `p95 = 13.3ms`; it is not a device measurement.
+- **Not yet executed:** cloud `Release APK` build and phone/`Redmi Pad 2` runs (1280×800 and 800×1280), real-device p95 at 50,000 movements and the full size matrix, kill/fill device tests, and the `.mfz` backup round-trip with 4.5.1. These owner gates remain pending; no commit, push, tag or publication was performed.
+
 ## [4.5.1] — 2026-12-22 · versionCode 32 · Release candidate
 
 - إعادة ربط حزمتَي الحركة الأصليتين على أندرويد بعد تعليق الإصدار السابق عند الشعار قبل رسم أول إطار. أضيف اختبار يفحص حزم الربط الفعلية بمعزل عن محاكاة الاختبارات.
 - مهلة ٢٫٥ ثانية لإخفاء الشعار وتجاوز انتظار الخطوط. لا تسمح المهلة بالدخول إلى المحفظة، ويظل المحتوى محجوباً إذا تأخر التحقق.
 - عزل تخزين المتصفح عن المنصات الأصلية، وضبط مهلات فحص تفضيلات التحديث وتقليل الحركة.
-- Local verification confirmed 1,830 tests passed across 115 suites, 0 skipped. Signed Android verification is pending for both fresh installs and biometric upgrades.
+- Local verification confirmed 1,911 tests passed across 123 suites, 0 skipped. Signed Android verification is pending for both fresh installs and biometric upgrades.
 
 ## [4.5.0] — 2026-12-21 · versionCode 31 · Release candidate
 

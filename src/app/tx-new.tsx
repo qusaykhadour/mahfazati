@@ -1,8 +1,6 @@
 import React from 'react';
-import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { TxForm } from '../components/TxForm';
-import { useAppLayout } from '../components/ui';
 import { CURRENCY_ORDER, parseAmount } from '../lib/money';
 import type { Currency, Tx, TxKind } from '../lib/types';
 
@@ -20,7 +18,6 @@ import type { Currency, Tx, TxKind } from '../lib/types';
  * الوضع الفاتح.
  */
 export default function TxNewScreen() {
-  const layout = useAppLayout();
   const params = useLocalSearchParams<{
     kind?: string;
     amount?: string;
@@ -46,9 +43,5 @@ export default function TxNewScreen() {
         }
       : { kind };
 
-  return (
-    <View style={{ flex: 1, direction: layout.dir }}>
-      <TxForm defaultKind={kind} prefill={prefill} />
-    </View>
-  );
+  return <TxForm defaultKind={kind} prefill={prefill} sheet />;
 }

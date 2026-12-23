@@ -42,6 +42,24 @@ import {
   applyLanguagePrefsToSettings,
   isLanguageChosen,
 } from './language-prefs';
+import {
+  LEDGER_SOURCE_KEY,
+  LEGACY_LEDGER_SPACE,
+  getLedgerSource,
+  isLiveLedgerSupported,
+  type LedgerSource,
+} from './ledger-source';
+import {
+  activateLiveLedger,
+  commitLiveLedger,
+  commitLiveLedgers,
+  migrateLiveLedger,
+  purgeAllLiveLedgers,
+  readLiveLedger,
+  rollbackLiveLedger,
+  type LiveMigrationReport,
+} from '../db/live-ledger';
+import { ensureSpaceCryptoKeys } from '../db/sqlite-crypto';
 
 /** مفتاح البيانات القديم (مستخدم واحد) — يبقى مصدر ترحيل أول شخصية */
 export const LEGACY_KEY = 'mahfazati.db.v1';
@@ -769,6 +787,17 @@ async function joinOwnedLedger(initial:LoadResult, primary:string): Promise<Load
 
 async function loadDBInner(): Promise<LoadResult> {
   scheduleBootCacheCleanup();
+  const liveSpace = getProfileScope() ?? LEGACY_LEDGER_SPACE;
+  if (await isSqliteLedgerActive(liveSpace)) {
+    try {
+      const db = await readLiveLedger(liveSpace, { resolveKeys: ensureSpaceCryptoKeys });
+      if (!db) return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
+      return { db, ok: true };
+    } catch {
+      // Fail-closed: قراءة SQLite فاشلة لا تسقط صامتاً إلى نسخة AsyncStorage قديمة
+      return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
+    }
+  }
   try {
     const raw = await AsyncStorage.getItem(activeKey);
     if (raw === null && !isLedgerLocked(getProfileScope())) return { db: freshDB(), ok: true };
@@ -856,6 +885,53 @@ async function ownsSpace(spaceId: string): Promise<boolean> {
   return !!owner && profiles.some(row => row.id === spaceId && row.userId === owner);
 }
 
+/** هل الدفتر الحي لهذه المساحة على SQLite؟ (الويب يبقى دائماً على المحوّل الحالي) */
+async function isSqliteLedgerActive(spaceId: string): Promise<boolean> {
+  if (!isLiveLedgerSupported()) return false;
+  return (await getLedgerSource(spaceId)) === 'sqlite';
+}
+
+/**
+ * نسخ احتياطية ثانوية (مفتاح الاسترجاع + اللقطة اليومية) للمسار الصفّي.
+ * تُنفَّذ **بعد** التزام SQLite وخارج معاملته في سلسلة خلفية لا تحجب نجاح الحفظ،
+ * مع الاحتفاظ بنفس الصيغة القانونية وتحذير الفشل المستقل.
+ */
+const liveSecondaryQueues = new Map<string, Promise<void>>();
+
+function scheduleLiveSecondaryBackup(
+  spaceId: string,
+  profileId: string | null,
+  recoveryKey: string,
+  snapshot: DB
+): void {
+  if (!isLiveLedgerSupported()) return;
+  const previous = liveSecondaryQueues.get(spaceId) ?? Promise.resolve();
+  const next = previous
+    .then(async () => {
+      try {
+        const json = JSON.stringify(snapshot);
+        await AsyncStorage.setItem(recoveryKey, await encryptRecovery(json));
+      } catch {
+        noteBackupResult(profileId, true);
+      }
+      try {
+        await saveDailyBackup(snapshot, profileId);
+      } catch {
+        noteBackupResult(profileId, true);
+      }
+    })
+    .catch(() => undefined);
+  liveSecondaryQueues.set(spaceId, next);
+  void next.then(() => {
+    if (liveSecondaryQueues.get(spaceId) === next) liveSecondaryQueues.delete(spaceId);
+  });
+}
+
+/** ينتظر اكتمال النسخ الاحتياطية الخلفية — للاختبارات والمسح الشامل */
+export async function flushLiveSecondaryBackups(): Promise<void> {
+  await Promise.all([...liveSecondaryQueues.values()]);
+}
+
 export async function saveDB(db: DB): Promise<void> {
   const scope = getProfileScope();
   assertLedgerWritable(scope);
@@ -873,6 +949,16 @@ async function persistDB(db: DB): Promise<void> {
   const dataKey = activeKey;
   const profileId = activeProfileId;
   const recoveryKey = getRecoveryStorageKey();
+  const liveSpace = profileId ?? LEGACY_LEDGER_SPACE;
+  if (await isSqliteLedgerActive(liveSpace)) {
+    if (liveSpace !== (getProfileScope() ?? LEGACY_LEDGER_SPACE)) throw Error('space-changed');
+    if (profileId && !(await ownsSpace(profileId))) throw Error('space-forbidden');
+    // المسار الصفّي: لا تسلسل ولا تشفير للدفتر كاملاً هنا — فرق واحد داخل معاملة.
+    await commitLiveLedger(liveSpace, db, { resolveKeys: ensureSpaceCryptoKeys });
+    // النسخ اليومي/بطاقة الاسترجاع تُصدَّر من الذاكرة بعد الالتزام، خارج المعاملة.
+    scheduleLiveSecondaryBackup(liveSpace, profileId, recoveryKey, db);
+    return;
+  }
   // A queued autosave can predate a payment committed from another screen.
   const raw = await AsyncStorage.getItem(dataKey);
   if (raw !== null) {
@@ -918,6 +1004,118 @@ export async function autoSaveDB(db: DB): Promise<
   }
 }
 
+/* ============ M3: ترحيل الدفتر الحي إلى SQLite (بعلم ميزة) ============ */
+
+/** المصدر الفعّال للمساحة النشطة (async افتراضياً، sqlite بعد ترحيل متحقَّق) */
+export async function getActiveLedgerSource(): Promise<LedgerSource> {
+  return getLedgerSource(getProfileScope() ?? LEGACY_LEDGER_SPACE);
+}
+
+async function writeEncryptedPreMigrationBackup(source: DB): Promise<string> {
+  const key = activeProfileId
+    ? profileDataKey(activeProfileId, 'ledger.pre-migration.v1')
+    : 'mahfazati.ledger.pre-migration.v1';
+  const json = JSON.stringify(source);
+  const payload = await encryptText(json);
+  await AsyncStorage.setItem(key, payload);
+  if ((await AsyncStorage.getItem(key)) !== payload) throw Error('pre-migration-backup-unverified');
+  return key;
+}
+
+/**
+ * ترحيل المساحة النشطة من حمولة AsyncStorage المشفّرة إلى الدفتر الصفّي.
+ * لا يقلب علم الميزة: التفعيل خطوة منفصلة تشترط حالة `verified` وبصمة مصدر مطابقة.
+ * يرمي فقط عند فشل الكتابة غير المتوقع — النتيجة العادية `ok:false` مع سبب.
+ */
+export async function migrateActiveSpaceToSqliteLedger(): Promise<LiveMigrationReport> {
+  const scope = getProfileScope();
+  const spaceId = scope ?? LEGACY_LEDGER_SPACE;
+  const blocked = (reason: string): LiveMigrationReport => ({
+    ok: false,
+    phase: 'blocked',
+    reason,
+    resumed: false,
+    sourceHash: '',
+    batchSize: 500,
+    batches: 0,
+    backupKey: null,
+  });
+  if (!isLiveLedgerSupported()) return blocked('sqlite-ledger-web-unsupported');
+  if (await isSqliteLedgerActive(spaceId)) return blocked('already-sqlite');
+  const loaded = await loadDB({ explicitReload: true });
+  if (!loaded.ok) return blocked('source-unreadable');
+  const source = loaded.db;
+
+  let backupKey: string | null = null;
+  try {
+    backupKey = await writeEncryptedPreMigrationBackup(source);
+  } catch (error) {
+    return {
+      ...blocked('backup-failed'),
+      reason: `backup-failed:${error instanceof Error ? error.name : 'unknown'}`,
+      phase: 'failed',
+    };
+  }
+  // لقطة يومية من نفس الصيغة القانونية (خارج أي معاملة حفظ) — أفضل جهد
+  try {
+    await saveDailyBackup(source, scope);
+  } catch {
+    noteBackupResult(scope, true);
+  }
+
+  let userId = `u-${spaceId}`;
+  let spaceName = spaceId;
+  try {
+    const profiles = await listProfiles();
+    const profile = profiles.find((row) => row.id === scope);
+    if (profile) {
+      userId = profile.userId;
+      spaceName = profile.name;
+    }
+  } catch {
+    // أسماء العرض ليست شرطاً للترحيل — المعرّفات المالية هي الحاكمة
+  }
+
+  return migrateLiveLedger({
+    spaceId,
+    source,
+    resolveKeys: ensureSpaceCryptoKeys,
+    writeEmergencyBackup: async () => backupKey,
+    userId,
+    spaceName,
+  });
+}
+
+/**
+ * يفعّل SQLite للمساحة النشطة بعد نجاح الترحيل والمطابقة فقط، ثم تبدأ القراءة
+ * والكتابة الصفّية في الاستدعاءات التالية. لا يُغيّر الحالة إن فشل التحقق.
+ * ملاحظة: بعد النجاح يجب إعادة تحميل المخزن (`reloadActiveProfile`) كي يحمل
+ * نفس شكل التواريخ/الكائنات الذي يقرأه المسار الصفّي؛ لا تُستدعى تلقائياً هنا.
+ */
+export async function activateSqliteLedgerAfterVerification(): Promise<{
+  ok: boolean;
+  reason?: string;
+}> {
+  const spaceId = getProfileScope() ?? LEGACY_LEDGER_SPACE;
+  if (!isLiveLedgerSupported()) return { ok: false, reason: 'sqlite-ledger-web-unsupported' };
+  if (await isSqliteLedgerActive(spaceId)) return { ok: true };
+  const loaded = await loadDB({ explicitReload: true });
+  if (!loaded.ok) return { ok: false, reason: 'source-unreadable' };
+  const result = await activateLiveLedger(spaceId, loaded.db, {
+    resolveKeys: ensureSpaceCryptoKeys,
+  });
+  return { ok: result.ok, reason: result.reason };
+}
+
+/**
+ * الرجوع الفوري إلى حمولة AsyncStorage (المصدر لم يُمسّ).
+ * يجب أن يعقبه إعادة تحميل المخزن كي يعود إلى لقطة المصدر قبل أي حفظ جديد.
+ */
+export async function rollbackSqliteLedgerToAsync(): Promise<void> {
+  const spaceId = getProfileScope() ?? LEGACY_LEDGER_SPACE;
+  await rollbackLiveLedger(spaceId, { resolveKeys: ensureSpaceCryptoKeys });
+}
+
 /* ============ مساحة أخرى بلا تغيير النطاق العام (v3.9.1) ============ */
 
 /**
@@ -935,6 +1133,11 @@ export async function readSpaceDBSnapshot(spaceId: string): Promise<LoadResult> 
   if (typeof spaceId !== 'string' || !spaceId) return { db: freshDB(), ok: false };
   try {
     if (!await ownsSpace(spaceId)) return {db:freshDB(),ok:false,error:'space-forbidden'};
+    if (await isSqliteLedgerActive(spaceId)) {
+      const db = await readLiveLedger(spaceId, { resolveKeys: ensureSpaceCryptoKeys });
+      if (!db) return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
+      return { db, ok: true };
+    }
     const raw = await AsyncStorage.getItem(profileDataKey(spaceId, 'db.v2'));
     if (!raw) return { db: freshDB(), ok: true };
     const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
@@ -952,14 +1155,44 @@ export async function readSpaceDBSnapshot(spaceId: string): Promise<LoadResult> 
  */
 export async function writeSpaceDB(spaceId: string, next: DB): Promise<void> {
   assertLedgerWritable(spaceId);
+  if (await isSqliteLedgerActive(spaceId)) {
+    return withLedgerWrite(async () => {
+      assertLedgerWritable(spaceId);
+      if (typeof spaceId !== 'string' || !spaceId) throw Error('space-id-missing');
+      if (!await ownsSpace(spaceId)) throw Error('space-forbidden');
+      assertDbMoneyMinor(next);
+      await commitLiveLedger(spaceId, next, { resolveKeys: ensureSpaceCryptoKeys });
+      scheduleLiveSecondaryBackup(spaceId, spaceId, profileDataKey(spaceId, 'recovery.v1'), next);
+    });
+  }
   return withLedgerWrite(() => persistSpaceDB(spaceId, next));
 }
 
 /** Call inside withLedgerWrite after reading both current snapshots. */
 export async function commitPaymentSpaces(spaces: Map<string, DB>): Promise<void> {
+  const liveSpaces = new Map<string, DB>();
+  const asyncSpaces = new Map<string, DB>();
+  for (const [id, db] of spaces) {
+    if (await isSqliteLedgerActive(id)) liveSpaces.set(id, db);
+    else asyncSpaces.set(id, db);
+  }
+  if (liveSpaces.size > 0) {
+    for (const [id, db] of liveSpaces) {
+      assertLedgerWritable(id);
+      if (!await ownsSpace(id)) throw Error('space-forbidden');
+      assertDbMoneyMinor(db);
+    }
+    // كل المساحات على SQLite ⇒ COMMIT واحد ذرّي عبر كل الصفوف.
+    await commitLiveLedgers(liveSpaces, { resolveKeys: ensureSpaceCryptoKeys });
+    for (const [id, db] of liveSpaces) {
+      scheduleLiveSecondaryBackup(id, id, profileDataKey(id, 'recovery.v1'), db);
+    }
+    if (asyncSpaces.size === 0) return;
+  }
+  if (asyncSpaces.size === 0) return;
   const writes = new Map<string, string>();
   const recovery = new Map<string, string>();
-  for (const [id, db] of spaces) {
+  for (const [id, db] of asyncSpaces) {
     assertLedgerWritable(id);
     if (!await ownsSpace(id)) throw Error('space-forbidden');
     assertDbMoneyMinor(db);
@@ -967,11 +1200,11 @@ export async function commitPaymentSpaces(spaces: Map<string, DB>): Promise<void
     writes.set(profileDataKey(id, 'db.v2'), await encryptText(json));
     recovery.set(profileDataKey(id, 'recovery.v1'), await encryptRecovery(json));
   }
-  for (const id of spaces.keys()) {
+  for (const id of asyncSpaces.keys()) {
     assertLedgerWritable(id);
     if (!await ownsSpace(id)) throw Error('space-forbidden');
   }
-  await commitRecords(new Map([...writes, ...recovery]), [...spaces.keys()]);
+  await commitRecords(new Map([...writes, ...recovery]), [...asyncSpaces.keys()]);
 }
 
 async function persistSpaceDB(spaceId: string, next: DB): Promise<void> {
@@ -1050,6 +1283,7 @@ const PURGE_KNOWN_KEYS: readonly string[] = [
   'mahfazati.rates.autofetch.v1',
   'mahfazati.update.lastcheck.v1',
   'mahfazati.update.auto.v1',
+  LEDGER_SOURCE_KEY,
 ];
 
 /** لواحق مفاتيح المساحة الواحدة — تُستعمل في المسار الاحتياطي فقط */
@@ -1062,6 +1296,7 @@ const PURGE_PROFILE_SUFFIXES: readonly string[] = [
   'db.pre-restore.v1',
   'migration.v2',
   'db.pre-migration.v1',
+  'ledger.pre-migration.v1',
 ];
 
 /** سبب فشل التحقق بعد المسح — يفرّق بين بقاء مفاتيح وتعذّر التحقق أصلاً */
@@ -1207,11 +1442,25 @@ export async function purgeAll(): Promise<void> {
   const spaceId = activeProfileId;
 
   let repositoryFailed = false;
+  // انتظار النسخ الخلفية للدفتر الصفّي كي لا تكتب مفاتيح بعد المسح
+  try {
+    await flushLiveSecondaryBackups();
+  } catch {
+    // أفضل جهد — التحقق أدناه هو الحكم
+  }
   try {
     await runRepositoryPurge(spaceId);
   } catch {
     repositoryFailed = true;
     failures.push('repository-purge');
+  }
+  if (isLiveLedgerSupported()) {
+    try {
+      await purgeAllLiveLedgers();
+    } catch {
+      repositoryFailed = true;
+      failures.push('repository-purge');
+    }
   }
 
   try {
