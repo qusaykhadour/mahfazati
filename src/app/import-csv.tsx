@@ -1,4 +1,5 @@
 import { AppIcon } from '../components/AppIcon';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Text } from '../components/AppText';
@@ -122,7 +123,7 @@ export default function ImportCsvScreen() {
         <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
           <AppIcon name="file-spreadsheet" color={theme.primary} size={22} />
           <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, ...textStyle }} numberOfLines={1}>
-            {db.settings.hideAmounts && fileName ? '••••' : fileName || t('csv.noFile')}
+            {db.settings.hideAmounts && fileName ? HIDDEN_AMOUNT : fileName || t('csv.noFile')}
           </Text>
         </View>
         <Btn

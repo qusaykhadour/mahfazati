@@ -1,4 +1,5 @@
 import { AppIcon } from './AppIcon';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import React, { useId, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Text } from './AppText';
@@ -127,7 +128,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
   const change = seriesChangePct(series);
   const geo = useMemo(() => buildGeometry(series, W), [series, W]);
 
-  if (hide) return <Text style={{ color: theme.muted, textAlign: 'center', padding: 24 }}>••••</Text>;
+  if (hide) return <Text style={{ color: theme.muted, textAlign: 'center', padding: 24 }}>{HIDDEN_AMOUNT}</Text>;
 
   // الليرة بلا سعر صرف (١/١ دائماً) — الواجهة الأم تمنعها، ونعالجها هنا بهدوء
   if (currency === 'SYP' || !geo) {
@@ -188,7 +189,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
             ]}
             numberOfLines={1}
           >
-            {hide ? '••••' : formatRate(last.buy)}
+            {hide ? HIDDEN_AMOUNT : formatRate(last.buy)}
           </Text>
         </View>
         <View style={{ alignItems: isRTL ? 'flex-end' : 'flex-start', gap: 3 }}>
@@ -218,7 +219,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
                   { writingDirection: 'ltr' },
                 ]}
               >
-                {hide ? '••••' : `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`}
+                {hide ? HIDDEN_AMOUNT : `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`}
               </Text>
             </View>
           )}
@@ -348,7 +349,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
             </Text>
             <Text style={[{ color: theme.text, fontSize: 12, fontWeight: '800' }, textStyle]}>
               {hide
-                ? '••••'
+                ? HIDDEN_AMOUNT
                 : t('settings.rates.buySell', {
                     buy: formatRate(focus.buy),
                     sell: formatRate(focus.sell),
@@ -363,13 +364,13 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
         <Text style={[{ flex: 1, color: theme.muted, fontSize: 10.5 }, textStyle]}>
           {`${t('rateHistory.high')} `}
           <Text style={{ color: theme.text, fontWeight: '800' }}>
-            {hide ? '••••' : formatRate(geo.maxBuy)}
+            {hide ? HIDDEN_AMOUNT : formatRate(geo.maxBuy)}
           </Text>
         </Text>
         <Text style={[{ flex: 1, color: theme.muted, fontSize: 10.5 }, textStyle]}>
           {`${t('rateHistory.low')} `}
           <Text style={{ color: theme.text, fontWeight: '800' }}>
-            {hide ? '••••' : formatRate(geo.minBuy)}
+            {hide ? HIDDEN_AMOUNT : formatRate(geo.minBuy)}
           </Text>
         </Text>
       </View>

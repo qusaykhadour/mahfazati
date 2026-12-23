@@ -1,9 +1,13 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**مرشّح للإصدار · Release candidate** · v4.5.1 · versionCode 32
-**آخر تحديث · Last updated** · 22 ديسمبر 2026 · December 22, 2026
+**مرشّح للإصدار · Release candidate** · v4.6.0 · versionCode 33
+**آخر تحديث · Last updated** · 23 ديسمبر 2026 · December 23, 2026
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
+
+**٤٫٦٫٠** يضيف دفتراً صفّياً محلياً في `SQLite` خلف علم ميزة لكل مساحة (`mahfazati.ledger.source.v1`، الافتراضي `async`) لا يُفعَّل إلا بعد ترحيل متحقَّق ومطابقة مالية كاملة، ويبقى الدفتر الافتراضي حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` و`storage.ts`. كما يصبح قناع المبالغ المخفية `•••••` حرفياً في شجرة العرض قبل تركيب أي نصّ أو عدّاد رقمي، ويُستبعد الرقم الحقيقي من النصوص وخصائص الوصول. الملفات تبقى عبر `SAF` فقط، والعتاد (البصمة/الوجه، الكاميرا، الهاتف) اختياري `android:required="false"`. **لا نوع بيانات جديد يُجمع أو يُشارك، ولا صلاحية جديدة، ولا نطاق شبكة جديد.**
+
+**4.6.0** adds a local row-level `SQLite` live ledger behind a per-space feature flag (`mahfazati.ledger.source.v1`, default `async`), activated only after a verified migration with full financial parity; the default ledger remains an encrypted payload in `AsyncStorage` through `store.tsx` and `storage.ts`. Hidden amounts now render literally as `•••••` in the render tree before any numeric text or counter mounts, and the real value is excluded from text and accessibility props. Files stay on `SAF` only, and hardware (biometrics/face, camera, telephony) stays optional with `android:required="false"`. **No new data type is collected or shared, no new permission and no new network scope.**
 
 **٤٫٥٫١** فحص التحديثات التلقائي مفعّل افتراضياً. يمكنك إيقافه في الإعدادات ضمن «حول التطبيق والتحديثات». يجري طلب قراءة عام عند فتح التطبيق أو العودة إليه، مرة كل ٢٤ ساعة على الأكثر. يبقى زر التحقق اليدوي متاحاً. لا يرسل الطلب معرّفاً أو معلومات المحفظة أو بيانات تتبّع. يرى غيت هب عنوان الاتصال وترويسات الشبكة المعتادة. يحفظ الجهاز التفضيل وتوقيت الفحص والتأجيل ورقم الإصدار المتاح. يفتح زر التنزيل صفحة الإصدار في المتصفح الخارجي فقط.
 
@@ -44,7 +48,7 @@
 
 - **محلياً على جهازك فقط** — داخل مساحة التطبيق الخاصة والمعزولة عن بقية التطبيقات.
 - **مشفّرة بالكامل** بمعيار **AES-256** (وضع CTR مع مصادقة HMAC-SHA256) قبل الكتابة على القرص؛ لا تُكتب أي بيانات مالية بصيغة مقروءة أبداً.
-- **الدفتر الحي**: `store.tsx` → `storage.ts` يحفظ حمولة مشفّرة في `AsyncStorage` داخل صندوق التطبيق الخاص. أما `expo-sqlite` و`WAL` وتشفير الحقول فهي بنية تهيئة ومخطط وهجرات ونواة المغلف؛ ليست الدفتر الحي. وجود المخطط لا يعني انتقال سجلات الواجهة إلى SQLite.
+- **الدفتر الحي**: `store.tsx` → `storage.ts` يحفظ حمولة مشفّرة في `AsyncStorage` داخل صندوق التطبيق الخاص، وهو الافتراضي. في `v4.6.0` يمكن تفعيل دفتر صفّي محلي في `SQLite` (`src/db/live-ledger.ts`) لكل مساحة خلف علم `mahfazati.ledger.source.v1` (الافتراضي `async`)، ولا يُفعَّل إلا بعد ترحيل idempotent قابل للاستئناف ومطابقة مالية كاملة، والرجوع بقلب العلم إلى `async`؛ لذلك بنية `expo-sqlite` و`WAL` وتشفير الحقول وحدها **ليست الدفتر الحي**، ولا نستخدم `SQLCipher`، وتبقى حمولة `AsyncStorage` المصدر دون تعديل. التخزين الصفّي محلي داخل صندوق التطبيق الخاص ولا يُرسل إلى أي جهة.
 - **لا نستخدم SQLCipher إطلاقاً**، ولا نضيف أي مكتبة تشفير أو قاعدة بيانات أصلية جديدة: التشفير كله داخل التطبيق بمكتبات إكسبو المعتمدة.
 - **ما لا يتغيّر بهذا:** البيانات **لا تُرفع إلى أي مكان**، ولا مزامنة سحابية، ولا خادم يستقبل الملف. ملف القاعدة يبقى على جهازك، والمفاتيح (`…sqlite.enc` / `…sqlite.mac` / `…sqlite.keyid`) **لا تغادر `SecureStore`** ولا تُرسل إلينا.
 - **المفتاح محفوظ داخل Android Keystore** في الجهاز، ولا يخرج منه ولا يُرسَل إلينا.
@@ -134,12 +138,15 @@ profileId / profileName / exportedAt
 | `VIBRATE` | تنبيهات محلية | لا تُرسل خارج الجهاز |
 | `POST_NOTIFICATIONS` | تنبيهات الديون والمتكررات | محلية بالكامل، قابلة للإيقاف |
 
+العتاد اختياري بالكامل: البصمة/الوجه والكاميرا والهاتف وميزة التركيز التلقائي للكاميرا تُعلن في البيان بـ`android:required="false"`، فلا يُستبعد جهاز بلا مستشعر ولا يُشترط مستشعر لفتح التطبيق برمز `PIN`.
+
 **صلاحيات محجوبة عمداً** (غير موجودة في التطبيق أصلاً، وتُزال وقت البناء): الكاميرا · الميكروفون · التخزين الخارجي (`READ`/`WRITE_EXTERNAL_STORAGE`) · النافذة العائمة · **الوصول الشامل للملفات (`MANAGE_EXTERNAL_STORAGE`)** · الموقع · جهات الاتصال · الرسائل · سجل المكالمات · الإعلانات.
 
 اختيار صورة الإيصال يتم عبر **منتقي صور النظام** الذي يمنح التطبيق الصورة المختارة فقط، دون صلاحية وصول دائم إلى معرض الصور. ومجلد «محفظتي» يُمنح عبر **SAF** بلا أي صلاحية في المانيفست (القسم ٦).
 
 ### ٩. تصدير PDF ووضع إخفاء المبالغ
 
+- **قناع العرض**: عند تفعيل إخفاء المبالغ يُستبدل كل مبلغ في شجرة العرض حرفياً بـ`•••••` **قبل** تركيب أي نصّ رقمي أو عدّاد متحرك، ويُستبعد الرقم الحقيقي من النصوص والخصائص المتحركة وعناوين إمكانية الوصول وتلميحاتها ورسائل التراجع. لا نعتمد على التمويه أو الشفافية أو أي طبقة تغطية فوق الرقم. الحجب يشمل بطاقة الرصيد والثروة وصفوف الحركات وتفاصيلها والحسابات والديون والادخار والموازنات والتقارير ورسومها.
 - ملفات `PDF` تُولَّد **محلياً على جهازك** بواسطة `expo-print` — لا رفع، ولا تحويل على خادم، ولا خدمة خارجية.
 - عند تفعيل **وضع إخفاء المبالغ**، لا يُنتج التطبيق ملفاً يحمل أرقاماً حقيقية بصمت: **يطلب إثباتاً بالرمز أو البصمة على شاشة تأكيد مخصّصة أولاً**، والمبالغ تبقى مخفية في المعاينة وفي شاشة التأكيد، وإن رفضت أو فشل التحقق فلا يُصدَّر شيء ولا يُكتب ملف مؤقت. الحارس وطبقة الخصوصية يعملان **على الجهاز فقط** ولا يُرفع أي شيء ولا تُستدعى أي خدمة خارجية.
 - بعد الإنشاء: يُشارَك الملف عبر نافذة مشاركة النظام، وقد تُحفظ نسخة داخل مجلد «محفظتي» **إن كنت قد منحت المجلد**؛ ثم يُحذف الملف المؤقت من كاش التطبيق **فوراً** في كتلة `finally`، حتى لا يبقى PDF مالي صريح في مساحة التطبيق.
@@ -352,7 +359,7 @@ The app does not collect or transmit off your device — directly or on your beh
 
 - **Locally on your device only**, inside the app's private, sandboxed storage.
 - **Fully encrypted** with **AES-256** (CTR mode with HMAC-SHA256 authentication) before anything is written to disk; financial data is never stored in readable form.
-- **Live ledger**: `store.tsx` → `storage.ts` persists an encrypted payload in `AsyncStorage` inside the private app sandbox. Standard `expo-sqlite`, `WAL` and column-level encryption belong to initialization/schema, migrations and key-envelope infrastructure; SQLite is not the live ledger. Schema existence does not establish migration of UI records.
+- **Live ledger**: `store.tsx` → `storage.ts` persists an encrypted payload in `AsyncStorage` inside the private app sandbox, and that is the default. `v4.6.0` can enable a local row-level `SQLite` live ledger (`src/db/live-ledger.ts`) per space behind `mahfazati.ledger.source.v1` (default `async`), activated only after a resumable, idempotent migration with full financial parity; rollback is a flag flip to `async`. Standard `expo-sqlite`, `WAL` and column-level encryption are infrastructure and, on their own, are **not the live ledger**. `SQLCipher` is not used, the source `AsyncStorage` payload is never modified, and the row-level store stays inside the private app sandbox with no transmission to any party.
 - **SQLCipher is not used at all**, and no new native database or crypto library is added: all encryption happens inside the app with Expo's own modules.
 - **What does not change:** nothing is uploaded anywhere, there is no cloud sync, and no server ever receives the file. The database file stays on your device, and its keys (`…sqlite.enc` / `…sqlite.mac` / `…sqlite.keyid`) **never leave `SecureStore`** and are never sent to us.
 - **The key is held in the device's Android Keystore**, never exported and never sent to us.
@@ -444,8 +451,11 @@ The app **works fully offline**. The only network use is reading a public rate p
 
 Picking a receipt photo uses the **system photo picker**, which hands the app only the image you chose — no permanent access to your gallery. The `Mahfazati` folder is granted through **SAF** with no manifest permission at all (section 5).
 
+Hardware is entirely optional: fingerprint/face, camera, telephony and camera autofocus are declared with `android:required="false"`, so a device without a sensor is not excluded and no sensor is required to unlock with a `PIN`.
+
 ### 8. PDF exports and hidden amounts
 
+- **Render mask**: with hidden amounts enabled, every amount is replaced in the render tree with exactly `•••••` **before** any numeric text or animated counter mounts, and the real value is excluded from text, animated props, accessibility labels/hints and undo messages. No blur, opacity or overlay above the number is used. Masking covers the balance/wealth card, transaction rows and details, accounts, debts, savings, budgets, reports and charts.
 - `PDF` files are generated **locally on your device** by `expo-print` — no upload, no server-side rendering, no external service.
 - With **hidden amounts** mode on, the app does not silently produce a file (PDF or CSV) containing real numbers: it requires **PIN or biometric proof on a dedicated confirmation screen first**, keeps the amounts masked in the preview, and exports nothing — and leaves no temporary file — if you decline or the proof fails. The guard and the privacy overlay are **on-device only**; nothing is uploaded.
 - After creation the file is shared through the system share sheet and may be copied into the `Mahfazati` folder **if you granted it**; the temporary cache file is then **deleted immediately** in a `finally` block, so no plaintext financial PDF lingers in app storage.
@@ -717,4 +727,4 @@ Android releases enable V1 (JAR), V2 and V3 signing and require verification bef
 
 The layout uses local field and window coordinates. It does not record or transmit typed text.
 
-[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,830 tests passed · 115 suites · 0 skipped.
+[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,915 tests passed · 124 suites · 0 skipped.

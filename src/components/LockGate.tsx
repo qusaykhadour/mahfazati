@@ -1,6 +1,16 @@
 import { PINSetupModal } from './PINSetupModal';
 import { LockAction } from './LockAction';
 import { AppIcon } from './AppIcon';
+import Animated, {
+  ReduceMotion,
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { NavCapsuleProvider } from './NavCapsule';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
@@ -14,6 +24,9 @@ import ForgotPinRecoveryScreen from './recovery/ForgotPinRecoveryScreen';
 import { applyRecoveredSpaceKeyAndPin, hasRecoveryKey } from '../security/recovery';
 import { getProfileScope } from '../lib/storage';
 import { notifyAppLocked, subscribePinChanged } from '../lib/lock-signal';
+import { hapticAuthError, hapticAuthSuccess } from '../lib/haptics';
+import { StaggerSessionProvider, useReducedMotionSetting } from './JadeMotion';
+import { motion } from '../theme/design-tokens';
 import { probeUserGate, shouldKeepUserGateBootCover, type UserGateProbe } from '../lib/user-gate-probe';
 import {
   biometricFirst,
@@ -200,6 +213,19 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   // اتجاه الأقصوصة/النصوص/الأزرار من لغة التطبيق وحدها — لا من لغة الجهاز.
   // (تغييرات بصرية فقط: منطق القفل وحارساته لم يُمَس.)
   const layout = useAppLayout();
+  /* ---------- v4.6.0 / M2: حركة فتح القفل واهتزاز الخطأ (بعد التحقق فقط) ---------- */
+  const reducedMotion = useReducedMotionSetting();
+  const reducedMotionRef = useRef(reducedMotion);
+  useEffect(() => { reducedMotionRef.current = reducedMotion; }, [reducedMotion]);
+  const [unlockBurst, setUnlockBurst] = useState(false);
+  const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shakeX = useSharedValue(0);
+  const burstProgress = useSharedValue(0);
+  const burstGlow = useSharedValue(0);
+  const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }));
+  const burstFadeStyle = useAnimatedStyle(() => ({ opacity: 1 - burstProgress.value }));
+  const burstScaleStyle = useAnimatedStyle(() => ({ transform: [{ scale: 0.8 + 0.35 * burstProgress.value }] }));
+  const burstGlowStyle = useAnimatedStyle(() => ({ opacity: burstGlow.value }));
   const enabled = db.settings.lockEnabled === true;
   /**
    * 🔒 v3.9.2 — مهلة القفل التلقائي من الإعدادات (الغياب = «فوري عند الخلفية»).
@@ -693,6 +719,75 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   }, [enabled, bootChecked, bootReady, ownerId]);
 
   /**
+   * v4.6.0 / M2 — اهتزاز خطأ الرمز: ≤ 3 دورات ضمن `motion.duration.fast`.
+   * يُستدعى فقط بعد أن يرفض `verifyPin` الرمز. Reduce Motion: بلا اهتزاز
+   * (يكفي تغيّر اللون/الأيقونة في رسالة الخطأ).
+   */
+  const triggerShake = useCallback(() => {
+    if (reducedMotionRef.current) {
+      shakeX.value = 0;
+      return;
+    }
+    // floor: 6 × 36ms = 216ms ≤ motion.duration.fast (220ms) — ثلاث دورات كاملة.
+    const step = Math.floor(motion.duration.fast / 6);
+    const timing = (toValue: number) => withTiming(toValue, {
+      duration: step,
+      reduceMotion: ReduceMotion.System,
+    });
+    shakeX.value = withSequence(
+      timing(-8), timing(8), timing(-6), timing(6), timing(-3), timing(0),
+    );
+  }, [shakeX]);
+
+  /**
+   * v4.6.0 / M2 — ومضة نجاح واحدة: شارة القفل تتلاشى وتتسع بنابض `motion.spring`
+   * مع ومضة `motion.emeraldGlow` واحدة ≤ `motion.duration.slow`، ثم يُزال الغطاء
+   * ليبدأ دخول المحتوى المتدرّج. تبدأ بعد نجاح التحقق فقط (`handleUnlocked`).
+   */
+  const startUnlockBurst = useCallback(() => {
+    if (reducedMotionRef.current) return;
+    if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+    setUnlockBurst(true);
+    burstProgress.value = 0;
+    burstGlow.value = 0;
+    burstProgress.value = withSpring(1, motion.spring);
+    const half = Math.round(motion.duration.slow / 2);
+    burstGlow.value = withSequence(
+      withTiming(0.42, { duration: half, reduceMotion: ReduceMotion.System }),
+      withTiming(0, { duration: motion.duration.slow - half, reduceMotion: ReduceMotion.System }),
+    );
+    burstTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) setUnlockBurst(false);
+    }, motion.duration.slow + 60);
+  }, [burstGlow, burstProgress]);
+
+  useEffect(() => {
+    if (!reducedMotion) return;
+    // تقليل الحركة أثناء أي حركة جارية: استقرار فوري بلا انتظار مؤقّت.
+    cancelAnimation(shakeX);
+    shakeX.value = 0;
+    burstProgress.value = 1;
+    burstGlow.value = 0;
+    if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+    if (unlockBurst) setUnlockBurst(false);
+  }, [reducedMotion, shakeX, burstProgress, burstGlow, unlockBurst]);
+
+  useEffect(() => () => {
+    if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+  }, []);
+
+  // إعادة القفل/تبديل المساحة: يُزال غطاء النجاح فوراً ولا تُستأنف حركة ناقصة.
+  useEffect(() => {
+    if (!lockRequested) return;
+    if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+    cancelAnimation(burstProgress);
+    cancelAnimation(burstGlow);
+    burstProgress.value = 1;
+    burstGlow.value = 0;
+    setUnlockBurst(false);
+  }, [lockRequested, burstProgress, burstGlow]);
+
+  /**
    * مسار النجاح الموحّد (رمز أو بصمة): جلسة مفتوحة + فتح مستمر + إغلاق الطبقة.
    * يُستدعى دائماً بعد التحقق فقط، فلا يوجد مسار «فتح بلا تحقق».
    *
@@ -709,6 +804,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     markSessionUnlocked(activeUserIdRef.current);
     markUserSessionUnlocked(activeUserIdRef.current);
     trace(method === 'pin' ? 'AUTH_OK_PIN' : 'AUTH_OK');
+    hapticAuthSuccess();
+    startUnlockBurst();
     void persistUnlock(Date.now(), method, activeUserIdRef.current);
     setManualOnly(false);
     setFailedOnce(false);
@@ -729,7 +826,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     } catch {
       // بيئة بلا مؤقتات (اختبارات): لا شيء نفعله
     }
-  }, []);
+  }, [startUnlockBurst]);
 
   /**
    * محاولة الفتح بالبصمة — دالة ثابتة (useCallback بلا اعتماديات) تقرأ كل شيء من refs،
@@ -850,6 +947,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       setAttempts(state);
       setPin('');
       setNowTick(Date.now());
+      hapticAuthError();
+      triggerShake();
       if (state.lockedUntil > Date.now()) {
         trace('PIN_LOCK');
         setPinMsg({ kind: 'locked', n: Math.ceil((state.lockedUntil - Date.now()) / 1000) });
@@ -859,6 +958,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       }
     } catch {
       trace('PIN_FAIL');
+      hapticAuthError();
+      triggerShake();
       if (mountedRef.current) setPinMsg({ kind: 'wrong', n: Math.max(0, PIN_MAX_ATTEMPTS - 1) });
     } finally {
       pinBusyRef.current = false;
@@ -867,7 +968,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       authEndedAtRef.current = Date.now();
       if (mountedRef.current) setPinBusy(false);
     }
-  }, [handleUnlocked, pin]);
+  }, [handleUnlocked, pin, triggerShake]);
 
   /* ---------- 🗝️ مسار استرداد «نسيت رمز PIN؟» (WS-H2) ---------- */
 
@@ -1322,10 +1423,16 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     setLocked(true);
   };
 
+  const revealSessionKey = `${ownerId ?? 'local'}:${getProfileScope()}`;
+  const revealActive = !appCovered && !unlockBurst;
   return (
     <View style={{ flex: 1 }}>
       <LockAction.Provider value={enabled ? lockFromRail : null}>
-        <ProtectedContent covered={appCovered}>{children}</ProtectedContent>
+        <StaggerSessionProvider sessionKey={revealSessionKey} active={revealActive}>
+          <NavCapsuleProvider sessionKey={revealActive ? `open:${revealSessionKey}` : 'covered'}>
+            <ProtectedContent covered={appCovered}>{children}</ProtectedContent>
+          </NavCapsuleProvider>
+        </StaggerSessionProvider>
       </LockAction.Provider>
 
       {/* 👥 بوابة المستخدمين: طبقة مطلقة معتمة فوق المحتوى المركّب — لا تفكيك */}
@@ -1459,7 +1566,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
           ) : pinSet === null && !lockAvailability.biometricOffered ? (
             <Btn label={t('lock.readRetry')} onPress={() => refreshPin()} />
           ) : pinSet === true ? (
-            <View style={{ alignItems: 'center', gap: 12, alignSelf: 'stretch' }}>
+            <Animated.View style={[{ alignItems: 'center', gap: 12, alignSelf: 'stretch' }, shakeStyle]}>
               {/* نقاط الرمز: ستّ نقاط، الممتلئ منها = عدد الأرقام المُدخلة.
                   ترتيب النقاط ثابت LTR فيزيائياً مثل صفوف الأرقام أدناه. */}
               <View
@@ -1603,7 +1710,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
                   style={{ alignSelf: 'stretch' }}
                 />
               ) : null}
-            </View>
+            </Animated.View>
           ) : (
             <>
               <Text
@@ -1671,6 +1778,49 @@ export function LockGate({ children }: { children: React.ReactNode }) {
             onComplete={closeRecovery}
           />
         </View>
+      ) : null}
+
+      {/*
+        ✨ v4.6.0 / M2 — ومضة نجاح الفتح: تظهر فقط بعد `handleUnlocked` (تحقق فعلي).
+        شارة القفل تتلاشى وتتسع بنابض `motion.spring`، مع ومضة `motion.emeraldGlow`
+        واحدة ≤ `motion.duration.slow`. بعدها يُزال الغطاء فيبدأ التدرّج 35ms للمحتوى.
+        Reduce Motion: لا تُعرض إطلاقاً (كشف فوري).
+      */}
+      {unlockBurst ? (
+        <Animated.View
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              zIndex: 75, elevation: 75, backgroundColor: theme.bg,
+              alignItems: 'center', justifyContent: 'center',
+            },
+            burstFadeStyle,
+          ]}
+        >
+          <Animated.View
+            style={[
+              {
+                position: 'absolute', width: 168, height: 168, borderRadius: 999,
+                backgroundColor: motion.emeraldGlow,
+              },
+              burstGlowStyle,
+            ]}
+          />
+          <Animated.View
+            style={[
+              {
+                width: 88, height: 88, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
+                backgroundColor: theme.card, borderWidth: 1.5, borderColor: motion.emeraldGlow,
+              },
+              burstScaleStyle,
+            ]}
+          >
+            <AppIcon name="lock-keyhole" color={motion.emeraldGlow} size={36} />
+          </Animated.View>
+        </Animated.View>
       ) : null}
 
       {/*

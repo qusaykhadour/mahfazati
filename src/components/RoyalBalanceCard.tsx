@@ -15,6 +15,7 @@ import { decimalRatio, minorFactor, rateQuote, safeMinor } from '../lib/money';
 import { countActiveAccounts } from '../lib/account-count';
 import { isolateBidi } from '../lib/rtl';
 import { breakpoints, inkHero, components, getTypeScale, touch } from '../theme/design-tokens';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import type { Currency, DB, Settings } from '../lib/types';
 
 /* ==================== جمع BigInt للمال ==================== */
@@ -232,7 +233,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
   return (
     <JadeCard hero mode={theme.name} style={{
       overflow: 'hidden', backgroundColor: inkHero.surface,
-      borderRadius: components.balanceCard.radius, justifyContent: 'center',
+      justifyContent: 'center',
       minHeight: tablet ? components.balanceCard.minimumHeightTablet : components.balanceCard.minimumHeightPhone,
       paddingHorizontal: tablet ? 24 : 20, paddingTop: tablet ? 20 : 13, paddingBottom: tablet ? 12 : 8,
     }}>
@@ -252,7 +253,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
       <View style={{ minHeight: 96, justifyContent: 'center' }}>
         <View accessibilityElementsHidden={hidden}
             importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
-          {hidden ? <Text style={[textStyle, { ...base, color: inkHero.ink }]}>••••</Text> : (
+          {hidden ? <Text style={[textStyle, { ...base, color: inkHero.ink }]}>{HIDDEN_AMOUNT}</Text> : (
           <>
             {(['primary', 'secondary'] as const).map(slot => {
               const first = slot === 'primary';
@@ -290,7 +291,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
       <View style={[rowStyle, { minHeight: 48, borderTopWidth: 1, borderTopColor: inkHero.divider,
         marginTop: 13, alignItems: 'center', justifyContent: 'space-between', gap: 6 }]}>
         <Text style={[textStyle, { color: inkHero.footer, fontSize: 13, flexShrink: 1 }]}>
-          {hidden ? '••••' : t(activeAccounts === 1 ? 'home.oneAccount' : 'home.accountsCount', { n: isolateBidi(String(activeAccounts)) })}
+          {hidden ? HIDDEN_AMOUNT : t(activeAccounts === 1 ? 'home.oneAccount' : 'home.accountsCount', { n: isolateBidi(String(activeAccounts)) })}
         </Text>
         <Pressable accessibilityRole="button" onPress={() => setDetail(true)}
           style={[rowStyle, { alignItems: 'center', minHeight: 48, gap: 7 }]}>
@@ -299,7 +300,7 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
         </Pressable>
       </View>
       <KeyboardAwareModal title={t('home.currencyDetails')} presentation="sheet" visible={detail} onClose={() => setDetail(false)}>
-        {hidden ? <Text style={[textStyle, { color: theme.text }]}>••••</Text> : (
+        {hidden ? <Text style={[textStyle, { color: theme.text }]}>{HIDDEN_AMOUNT}</Text> : (
           <>
             {wealth.rows.map(row => (
               <View key={row.code} style={[rowStyle, { justifyContent: 'space-between', minHeight: 52,

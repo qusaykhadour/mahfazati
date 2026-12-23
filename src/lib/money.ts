@@ -1,4 +1,5 @@
 import type { AppliedRate, Currency, RateMarket, RateQuote, Settings } from './types';
+import { HIDDEN_AMOUNT } from './privacy';
 
 export const CURRENCIES: Record<
   Currency,
@@ -217,7 +218,7 @@ export function formatMoney(
   opts?: { sign?: boolean; hidden?: boolean }
 ): string {
   const parts = moneyParts(minor, currency, opts);
-  if (parts.hidden) return '••••';
+  if (parts.hidden) return HIDDEN_AMOUNT;
   return `${parts.body} ${parts.symbol}`;
 }
 
@@ -231,7 +232,7 @@ export function formatMoney(
  *   - `moneyText` للعرض في الواجهة: يضيف عزل اتجاه (LRI…PDI) كما سيأتي.
  */
 export interface MoneyParts {
-  /** هل المبلغ مقنّع (`••••`)؟ عندها لا معنى للأجزاء الأخرى */
+/** هل المبلغ مقنّع (`•••••`)؟ عندها لا معنى للأجزاء الأخرى */
   hidden: boolean;
   /** الرقم بالأرقام اللاتينية مع الإشارة إن طُلبت (بلا رمز عملة) */
   body: string;
@@ -266,6 +267,13 @@ export function moneyParts(
 /** حدود عزل ثنائي الاتجاه: LRI…PDI — كتلةٌ واحدة لا يعيد bidi ترتيبها */
 const LRI = '\u2066';
 const PDI = '\u2069';
+
+/**
+ * مسافة غير قابلة للكسر (U+00A0) بين الرقم ورمز العملة العربية.
+ * v4.6.0 / M4: تمنع التصاق «0» بـ«ل.س» في الوزن العريض، ولا تسمح لكسر
+ * المبلغ على سطرين بين الرقم ورمزه. لا تُستخدم في `formatMoney` الخام للتصدير.
+ */
+export const MONEY_NBSP = '\u00A0';
 
 /**
  * 🔷 v4.0.0 / Phase 4A-4 — عزل كتلة بصيغة LTR.
@@ -321,7 +329,7 @@ export function countLabel(
  *
  * قاعدة التركيب (واحدة في كل الشاشات — 🔷 4A-4: **الرقم أولاً ثم مسافة صريحة ثم
  * رمز العملة**، ولا يُعتمد على ترتيب bidi الداخلي):
- *  - رمز عربي (ل.س): `0 ل.س` · `125,000 ل.س` · `+125,000 ل.س`
+ *  - رمز عربي (ل.س): `0\u00A0ل.س` · `125,000\u00A0ل.س` · `+125,000\u00A0ل.س`
  *  - رمز نقدي لاتيني ($ € ¥ ₺): يُكتب قبل الرقم بلا مسافة ⇒ `$0.00`
  *  - كود لاتيني (SYP في الإنجليزية): يُكتب بعد الرقم بمسافة ⇒ `0 SYP`
  *  - وضع الإخفاء: `••••` وحده بلا أي رمز عملة (لا تسريب للعملة أيضاً)
@@ -347,7 +355,7 @@ export function moneyText(
 ): string {
   const parts = moneyParts(minor, currency, opts);
   const lead = opts?.prefix ?? '';
-  if (parts.hidden) return `${lead}••••`;
+  if (parts.hidden) return `${lead}${HIDDEN_AMOUNT}`;
   /** الرقم بلا إشارة — الإشارة تُضاف مرة واحدة في التركيب أدناه */
   const absDigits = parts.body.replace(/^[-+]/, '');
   /** الإشارة الفعلية: السالب أولاً، ثم الإشارة الصريحة، ثم `sign` الاختياري */
@@ -356,7 +364,8 @@ export function moneyText(
   const inner = parts.arabicSymbol
     // 🔷 4A-4: الرقم أولاً ثم مسافة صريحة ثم الرمز ⇒ يُرسم «1,250 ل.س» دائماً،
     // ولا يُعتمد على قلب bidi للكتلة كي يظهر الترتيب الصحيح.
-    ? `${sign}${absDigits} ${parts.symbol}`
+    // v4.6.0 / M4: NBSP غير قابل للكسر بين الرقم والرمز العربي داخل العزل.
+    ? `${sign}${absDigits}${MONEY_NBSP}${parts.symbol}`
     : parts.symbolSign
       // رمز نقدي لاتيني يُكتب قبل الرقم بلا مسافة ⇒ «-$1,250.00»
       ? `${sign}${parts.symbol}${absDigits}`
@@ -419,6 +428,35 @@ export function moneyTextParts(
     number: `${opts?.prefix ?? ''}${sign}${absDigits}`,
     symbol: parts.symbol,
     symbolFirst: parts.symbolSign,
+  };
+}
+
+export interface MoneyDisplayParts extends MoneySplitParts {
+  /**
+   * الفاصل غير القابل للكسر بين الرقم والرمز العربي. يُرسم عقدة نصية مستقلة
+   * في `MoneyText`؛ فارغ للرموز اللاتينية وللوضع المخفي.
+   */
+  separator: string;
+}
+
+/**
+ * v4.6.0 / M4 — أجزاء `MoneyText` المرسومة كعقدتين منفصلتين مع عزل اتجاه لكلٍّ:
+ * الرقم داخل LRI…PDI والرمز داخل LRI…PDI، وبينهما U+00A0 لرمز عربي.
+ * العزل المزدوج يمنع محرّك bidi من ضمّ «0» إلى «ل.س» في الخط العريض على الويب
+ * وأندرويد، والفاصل غير القابل للكسر يحفظ فراغاً حقيقياً بين الكتلتين.
+ * لا تغيير على `moneyTextParts` أو على النصّ الخام للتصدير (`formatMoney`).
+ */
+export function moneyDisplayParts(parts: MoneySplitParts): MoneyDisplayParts {
+  if (parts.hidden) {
+    return { hidden: true, number: '', symbol: '', symbolFirst: false, separator: '' };
+  }
+  const arabicSymbol = /[\u0600-\u06FF]/.test(parts.symbol);
+  return {
+    hidden: false,
+    number: `${LRI}${parts.number}${PDI}`,
+    symbol: `${LRI}${parts.symbol}${PDI}`,
+    separator: arabicSymbol && !parts.symbolFirst ? MONEY_NBSP : '',
+    symbolFirst: parts.symbolFirst,
   };
 }
 

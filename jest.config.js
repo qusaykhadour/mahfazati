@@ -7,6 +7,7 @@ module.exports = {
   testMatch: ['**/__tests__/**/*.test.ts?(x)'],
   moduleNameMapper: {
     '^react-native-reanimated$': '<rootDir>/src/__mocks__/reanimated.ts',
+    '^react-native-gesture-handler$': '<rootDir>/src/__mocks__/react-native-gesture-handler.tsx',
     '^react-native$': 'react-native-web',
     '^expo-crypto$': '<rootDir>/src/__mocks__/expo-crypto.ts',
     '^expo-secure-store$': '<rootDir>/src/__mocks__/expo-secure-store.ts',

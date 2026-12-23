@@ -1,4 +1,5 @@
 import { jadePill, jadeHeader } from '../theme/design-tokens';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { KeyboardActions } from './KeyboardScrollView';
 import { RateChart } from './RateChart';
 import { AppIcon } from './AppIcon';
@@ -263,7 +264,7 @@ export function RateCard() {
               style={[{ color: theme.muted, fontSize: 12, flexShrink: 1 }, textStyle]}
               numberOfLines={1}
             >
-              {hide ? '••••' : lastText}
+              {hide ? HIDDEN_AMOUNT : lastText}
             </Text>
           </View>
         </Pressable>
@@ -424,7 +425,7 @@ export function RateCard() {
                   }}
                   numberOfLines={1}
                 >
-                  {hide ? '••••' : converted > 0 ? isolateBidi(moneyText(converted, to)) : '—'}
+                  {hide ? HIDDEN_AMOUNT : converted > 0 ? isolateBidi(moneyText(converted, to)) : '—'}
                 </Text>
               </View>
               {hide ? (

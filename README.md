@@ -23,10 +23,10 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 [الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
 
-![v4.5.1](https://img.shields.io/badge/Version-v4.5.1-09675E?style=flat-square)
+![v4.6.0](https://img.shields.io/badge/Version-v4.6.0-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-1%2C830_passed-09675E?style=flat-square)
-![Build 32](https://img.shields.io/badge/Android-Build_32-103843?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-1%2C915_passed-09675E?style=flat-square)
+![Build 33](https://img.shields.io/badge/Android-Build_33-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB check](https://img.shields.io/badge/Android-16KB_Check-103843?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
@@ -44,13 +44,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**مرشّح للإصدار 4.5.1 · versionCode 32.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**مرشّح للإصدار 4.6.0 · versionCode 33.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
 [أحدث إصدار منشور لأندرويد](https://github.com/qusaykhadour/mahfazati/releases/latest) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases)
 
-آخر تحديث 22 ديسمبر 2026.
+آخر تحديث 23 ديسمبر 2026.
 
 > **خصوصية التجربة** — استخدم بيانات وهمية فقط. تعود المحفظة التجريبية إلى حالتها الأولى عند إعادة تحميل الصفحة. النسخ والتشفير والبصمة محاكاة للواجهة.
 
@@ -60,28 +60,17 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 تتعلق شارة **Android 16KB Check** بفحوص محاذاة الحزمة في مسار البناء. يتطلب تأكيد توافق النسخة المرشّحة فحص الحزمة الموقّعة.
 
-### ما الذي يقدّمه الإصدار 4.5.1؟
+### ما الذي يقدّمه الإصدار 4.6.0؟
 
-يعالج هذا التصحيح تعليق بدء التشغيل على أندرويد بإعادة ربط مكتبتَي الحركة. لا تتجاوز مهلة الشعار قفل المحفظة. تبقى الرسوم المرجعية بأرقام الإصدار السابق.
+إصدار «الحركة والأداء»: نظام حركة موحّد من رموز التصميم، ودفتر حفظ صفّي محلي في SQLite خلف علم ميزة، مع إصلاحات المعاينة البصرية والكونسول في المرحلة الأخيرة. المرجع الكامل هو [سجل التغييرات](CHANGELOG.md) و[تقرير القياس](REPORT.md).
 
-| المجال | ما تغيّر في ٤.٥.١ | الأثر |
+| المجال | ما تغيّر في ٤.٦.٠ | الأثر |
 |---|---|---|
-| بطاقات الأموال | تدرج لوني وحافة موحّدة للرصيد والثروة والحسابات | تمييز أوضح للأرقام وأزرار ثانوية أخف |
-| الحركة | عدّاد رصيد واستجابة ضغط مع احترام تقليل الحركة | يبقى المبلغ مخفياً عند تفعيل الخصوصية |
-| التحديثات | فحص تلقائي اختياري مرة كل ٢٤ ساعة مع فحص يدوي في الإعدادات | تفتح صفحة الإصدار الرسمية في المتصفح، دون تنزيل داخل التطبيق |
-| الحقول | يتحرك الحقل مع عنوانه عند التركيز | يمكنك مراجعة اسم الحقل وأنت تكتب |
-| الحفظ | تبقى أزرار الإجراء فوق لوحة المفاتيح | يستجيب الزر من الضغطة الأولى |
-| التوقيع | تفعيل مخططات V1 وV2 وV3 صراحةً في بناء الإصدار | تحسين توافق التثبيت مع أجهزة أندرويد ومنها HyperOS |
-| التحقق قبل النشر | فحص وجود `META-INF/MANIFEST.MF` وتوقيع V1 وV2 قبل نشر الإصدار | لا يُنشر ملف موقّع بـV2 وحده |
-| الدفتر | حسابات وحركات المستخدم في عرض واحد | تبقى السجلات السابقة محفوظة دون مبدّل مساحات |
-| الرصيد | اختيار عملتين مختلفتين وتحديث الأسعار من البطاقة | يُحفظ الاختيار دون تغيير عملة الحساب |
-| التحويل | إدخال السعر الفعلي أو الصافي المستلم | يُسجّل الفرق بعملة الوجهة دون خصم ثانٍ |
-| القفل | مفتاح للرمز وآخر للبصمة أو الوجه | العودة للرمز عند الإلغاء أو بعد ثلاثة إخفاقات |
-| الحفظ | إزالة اقتطاع السجل عند إعادة التحميل | تنبيه وإعادة محاولة عند تعذّر الحفظ |
-| الاتصال | تثبيت مفاتيح شهادات مصدر الأسعار على أندرويد | لا يتغير آخر سعر صالح عند فشل الاتصال |
-| اشتقاق الرمز | حساب الرمز في مهمة أصلية خارج خيط الواجهة | لا تتجمّد الواجهة أثناء التحقق، ويبقى المحرك المفسح بديلاً عند غياب الوحدة |
-| قيود التحويل | قيدان مستقلان لفرق التصريف والعمولة ضمن مجموعة التحويل | وسم `affectsBalance: false` يمنع الخصم المزدوج ويحفظ اتساق التراجع والدمج |
-| التابلت والواجهة | توسيع الشريط الجانبي الإنجليزي وتنبيه الويب وحصر تظليل بطاقة الحسابات | مساحة أوسع للتسميات، وتنبيه حفظ واضح، وتحديد نظيف داخل حدود البطاقة |
+| الحركة والإيماءات (M0–M1) | تفعيل `react-native-gesture-handler` و`expo-haptics`، رموز حركة موحّدة، سحب للتعديل/الحذف، إعادة ترتيب الحسابات بالمقبض، تراجع ذرّي، صفائح تفاعلية | تفاعل أسرع على خيط الواجهة مع احترام RTL/LTR وتقليل الحركة |
+| الحركة البصرية (M2) | كبسولة تنقّل منزلقة، دخول متدرّج 35ms لأول ٨ عناصر، عدّاد رصيد جدولي، توحيد دخول النوافذ، زر إضافة عائم | تجربة أكثر هدوءاً مع بقاء تركيز القفل والطبقات محفوظاً |
+| الحفظ الصفّي (M3) | دفتر `src/db/live-ledger.ts` في SQLite خلف علم `mahfazati.ledger.source.v1` (الافتراضي `async`)، ترحيل idempotent قابل للاستئناف بمطابقة مالية كاملة، ورجوع بقلب العلم | حفظ صفّي أسرع بعد الترحيل المتحقّق، مع بقاء مصدر `AsyncStorage` المشفّر دون تغيير |
+| صقل المعاينة (M4) | سطح حبري موحّد بلا مستطيلات داخلية، هالة زمردية محيطية خفيفة، إزالة كتابة قيم الحركة أثناء التصيير، فصل الرقم عن «ل.س» بمسافة غير قابلة للكسر وعزل bidi | بطاقات رصيد أنظف في المظهرين، وكونسول بلا تحذيرات Reanimated، ومبالغ عربية أوضح |
+| التنظيف والإغلاق | رفع الإصدار إلى `4.6.0` (`versionCode 33`)، تحديث الوثائق، `REPORT.md`، وأرشفة ملفات التخطيط المؤقتة | مرشّح إصدار مكتمل محلياً وجاهز للبناء السحابي والتحقق على الأجهزة |
 
 
 ### اختر طريقة التجربة
@@ -94,11 +83,11 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
-### ضوابط الأمان في الإصدار ٤.٥.١
+### ضوابط الأمان في الإصدار ٤.٦.٠
 
-نتيجة الاختبارات للإصدار ٤.٥.١: **١٬٨٣٠ اختبارًا** في ١١٥ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل.
+نتيجة الاختبارات للإصدار ٤.٦.٠: **١٬٩١٥ اختبارًا** في ١٢٤ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل، وطبقة الحفظ الصفّي في SQLite (M3) خلف علم ميزة افتراضي `async`، واختبارات M4 للبطاقة الموحّدة وفصل العملة وسلامة التصيير.
 
-| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٥.١ |
+| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٠ |
 |---|---|---|
 | **سلامة الحزمة** | التحقق من التوقيع قبل التثبيت | تُفحص الحزمة المبنية بحثاً عن `META-INF/MANIFEST.MF` ونتيجة `apksigner` لمخططي V1 وV2 قبل الرفع. |
 | **توافق صفحات 16KB** | التحقق من الحزم قبل الرفع | يفحص CI كل ملف `APK` مبني بالأمر `zipalign -c -P 16 -v 4` إضافة إلى مقاطع `LOAD` للمكتبات الأصلية. |
@@ -114,7 +103,9 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 ### الأمان وحدوده
 
-- **الدفتر الحي:** المسار `store.tsx` → `storage.ts` يحفظ حمولة مشفّرة في `AsyncStorage` بواسطة AES-256-CTR وHMAC-SHA256. أما `expo-sqlite` وWAL وتشفير الحقول فهي بنية تهيئة ومخطط وهجرات ونواة المغلف؛ ليست الدفتر الحي. لا نستخدم SQLCipher، ووجود المخطط لا يثبت ترحيل سجلات الواجهة.
+- **الدفتر الحي:** المسار `store.tsx` → `storage.ts` يحفظ حمولة مشفّرة في `AsyncStorage` بواسطة AES-256-CTR وHMAC-SHA256، وهو الافتراضي. أضاف `v4.6.0` (M3) دفتراً صفّياً محلياً في SQLite (`src/db/live-ledger.ts`) خلف علم ميزة لكل مساحة (`mahfazati.ledger.source.v1`، الافتراضي `async`) لا يُستعمل إلا بعد ترحيل idempotent قابل للاستئناف ومطابقة مالية كاملة، والرجوع بقلب العلم؛ لذلك بنية `expo-sqlite` وWAL وتشفير الحقول وحدها **ليست الدفتر الحي**، ولا نستخدم SQLCipher، ولم تُمسّ حمولة `AsyncStorage` المصدر.
+- **إخفاء المبالغ:** عند `hideAmounts` يُستبدل كل مبلغ في شجرة العرض حرفياً بـ`•••••` قبل تركيب أي نص أو عدّاد رقمي، ويُستبعد الرقم الحقيقي من النصوص وخصائص الوصول ورسائل التراجع؛ لا يُعتمد على التمويه أو طبقة تغطية.
+- **الملفات والعتاد:** الملفات عبر منتقي النظام و`SAF` فقط، بلا `MANAGE_EXTERNAL_STORAGE` ولا صلاحيات تخزين واسعة؛ والعتاد (البصمة/الوجه، الكاميرا، الهاتف) اختياري `android:required="false"`، و`PIN` مستقل عن البصمة.
 - **حماية المفاتيح:** تخزين مدعوم بـAndroid Keystore. رمز الدخول مستقل عن البصمة الاختيارية؛ التشفير يفشل مغلقاً ولا يتحول إلى نص صريح.
 - **نسخ احتياطية:** حاوية مشفّرة تُشفَّر افتراضياً برمز `PIN` التطبيق (بعد التحقق منه فعلياً عبر `verifyPin`) مع خيار عبارة مرور مستقلة؛ تغيير الرمز لاحقاً لا يعيد تشفير النسخ القديمة فاحتفظ بالرمز السابق أو أنشئ نسخة جديدة. ملفات التقارير PDF وCSV صريحة، وتصبح حمايتها مسؤوليتك بعد تصديرها. الحد الأقصى لتصدير الحركات المحددة هو 300 حركة.
 - **مفتاح الطوارئ:** ٤٠ محرفاً مع تدقيق إدخال، يُعرض لتكتبه وتحفظه. ليس نسخة احتياطية لدفترك، ولا يملك المطوّر مفتاحاً رئيسياً لاستعادته.
@@ -160,13 +151,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Release candidate 4.5.1 · versionCode 32.** [Release notes and historical changelog](CHANGELOG.md).
+**Release candidate 4.6.0 · versionCode 33.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
 [Live Interactive Demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en) · [Latest published Android release](https://github.com/qusaykhadour/mahfazati/releases/latest) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases)
 
-Updated December 22, 2026.
+Updated December 23, 2026.
 
 > **Demo privacy** — Use fictional data only. Reload to reset the sample wallet. Backups, encryption and biometrics are simulated.
 
@@ -176,28 +167,17 @@ Updated December 22, 2026.
 
 The **Android 16KB Check** badge refers to alignment checks in the build workflow. Confirmation for this candidate requires the signed package.
 
-### What is in 4.5.1?
+### What is in 4.6.0?
 
-This patch restores native animation linking on Android and bounds splash delays without bypassing wallet authentication. Reference artwork retains the previous release figures.
+The motion-and-performance release: one motion system driven by design tokens, a feature-flagged row-level SQLite live ledger, and the final visual/console polish. Full detail lives in the [changelog](CHANGELOG.md) and [REPORT.md](REPORT.md).
 
-| Area | What changed in 4.5.1 | Impact |
+| Area | What changed in 4.6.0 | Impact |
 |---|---|---|
-| Balance cards | Shared Ink & Jade gradients and soft actions | Consistent account and wealth surfaces |
-| Motion | Spring presses and a balance counter | Respects system reduced motion and hidden amounts |
-| Updates | Optional daily checks and a manual check in Settings | Opens the official GitHub release page in the external browser |
-| Fields | Scroll the label and input together | Keep the field name in view as you type |
-| Actions | Keep the active form’s controls above the keyboard | Save on the first tap |
-| Signing | Explicitly enable V1, V2 and V3 schemes in the release build | Improved installer compatibility for Android devices including HyperOS |
-| Pre-release verification | Check `META-INF/MANIFEST.MF` and V1/V2 signatures before publishing a release | A V2-only APK can no longer ship |
-| Ledger | Accounts and activity in one view per user | Original records are retained |
-| Balance | Two distinct display currencies and an in-card refresh | Saved independently of account currencies |
-| Transfers | Enter the rate or the net amount received | The destination variance is recorded without a second debit |
-| Lock | Separate PIN and biometric switches | PIN fallback on cancellation or after three failed prompts |
-| Storage | No history cut-off on reload | Visible save failure with retry |
-| Network | Android certificate key pins for the rate provider | Last valid rates survive connection failures |
-| PIN derivation | Derive the PIN in a native background task | The UI thread stays responsive, with the software engine as fallback |
-| Transfer entries | Separate FX spread and commission entries in one transfer group | `affectsBalance: false` prevents double debits and keeps undo and merge consistent |
-| Tablet & UI | Wider English tablet rail, web alert and contained account-card highlight | More room for labels, a visible save alert and selection clipped to the card |
+| Motion and gestures (M0–M1) | Enabled `react-native-gesture-handler` and `expo-haptics`, one motion token set, swipe to edit/delete, grip-based account reordering, atomic undo, interactive sheets | UI-thread interaction that respects RTL/LTR and system Reduce Motion |
+| Motion polish (M2) | Sliding navigation capsule, 35 ms stagger for the first 8 items, tabular balance counter, unified modal entrance, floating add button | Calmer motion with lock and layer ownership preserved |
+| Row-level storage (M3) | `src/db/live-ledger.ts` in SQLite behind `mahfazati.ledger.source.v1` (default `async`), idempotent resumable migration with full financial parity, rollback by flag flip | Faster per-row saves after verified migration while the encrypted `AsyncStorage` source stays untouched |
+| Preview polish (M4) | One solid hero-ink surface with no inner rectangles, a soft peripheral emerald glow, no shared-value access during render, and an NBSP + bidi isolation between the number and «ل.س» | Cleaner balance cards in both themes, a Reanimated-warning-free console, and clearer Arabic amounts |
+| Cleanup and closeout | Version `4.6.0` (`versionCode 33`), synchronized docs, `REPORT.md`, archived planning files | Release candidate complete locally and ready for the cloud build/device gate |
 
 
 ### Explore the wallet
@@ -212,11 +192,11 @@ This patch restores native animation linking on Android and bounds splash delays
 
 Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
-### Security controls in v4.5.1
+### Security controls in v4.6.0
 
-Test result for 4.5.1: **1,830 tests passed** across 115 suites, with 0 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints.
+Test result for 4.6.0: **1,915 tests passed** across 124 suites, with 0 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints, the feature-flagged row-level SQLite live ledger (M3) is covered, and M4 adds contracts for the unified hero surface, currency separation and render-time safety.
 
-| Control | Banking practice | Mahfazati v4.5.1 |
+| Control | Banking practice | Mahfazati v4.6.0 |
 |---|---|---|
 | **Package integrity** | Verify signatures before installation | The built package is checked for `META-INF/MANIFEST.MF` and V1/V2 `apksigner` results before upload. |
 | **16 KB page alignment** | Verify packages before upload | CI runs `zipalign -c -P 16 -v 4` on every built `APK`, alongside the native-library `LOAD` segment check. |
@@ -232,7 +212,9 @@ This comparison describes common banking controls. Mahfazati records personal fi
 
 ### Security and its boundaries
 
-- **Live ledger:** `store.tsx` → `storage.ts` persists an encrypted payload in `AsyncStorage` with AES-256-CTR and HMAC-SHA256. Standard `expo-sqlite`, WAL and field-level encryption belong to initialization/schema, migrations and key-envelope infrastructure; SQLite is not the live ledger. No SQLCipher. A schema file alone does not prove migration of UI records.
+- **Live ledger:** `store.tsx` → `storage.ts` persists an encrypted payload in `AsyncStorage` with AES-256-CTR and HMAC-SHA256, and that remains the default. `v4.6.0` M3 adds a feature-flagged row-level SQLite live ledger (`src/db/live-ledger.ts`, flag `mahfazati.ledger.source.v1`, default `async`) used per space only after a verified, resumable and idempotent migration with full financial parity; rollback is a flag flip. Standard `expo-sqlite`, WAL and field-level encryption remain initialization/schema, migration and key-envelope infrastructure; taken alone they are **not the live ledger**. No SQLCipher, and the source `AsyncStorage` payload is never modified.
+- **Hidden amounts:** when `hideAmounts` is true, every amount is replaced in the render tree with exactly `•••••` before any numeric text or counter mounts; the real value is excluded from text, accessibility props and undo messages. No blur or overlay is used.
+- **Files and hardware:** files use the system picker and `SAF` only, with no `MANAGE_EXTERNAL_STORAGE` or broad storage permissions; hardware (biometrics, camera, telephony) stays optional with `android:required="false"`, and the PIN is independent of biometrics.
 - **Key protection:** Keystore-backed storage; PIN and optional biometrics are independent. Encryption fails closed instead of writing plaintext.
 - **Backups:** encrypted containers default to the **app PIN** (verified with `verifyPin` before encryption), with an optional independent backup passphrase; changing the PIN does not re-encrypt old backups, so keep the previous PIN or create a new backup. PDF and CSV reports are plaintext; protect them after export. Selected-movement exports are capped at 300 movements.
 - **Emergency recovery:** a 40-character printed secret with input checks. It is not a backup of your ledger; the developer holds no master key.
@@ -242,7 +224,7 @@ This comparison describes common banking controls. Mahfazati records personal fi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.5.1 storage: store.tsx and storage.ts persist the live encrypted AsyncStorage payload; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
+  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.0 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
 </picture>
 
 ### Everyday use and documentation

@@ -272,6 +272,9 @@
   "tx.save": "حفظ الحركة",
   "tx.confirmDelete": "تأكيد الحذف",
   "tx.cancel": "إلغاء",
+  "tx.discardTitle": "تغييرات غير محفوظة",
+  "tx.discardMessage": "إغلاق الصفيحة سيتجاهل ما كتبته ولم يُحفظ بعد.",
+  "tx.discardConfirm": "إغلاق بدون حفظ",
   "tx.delete": "حذف الحركة",
   "lock.fingerprint": "بصمة إصبعك",
   "lock.unlockWith": "افتح محفظتك ب{label}",
@@ -1352,5 +1355,11 @@
   "accounts.paymentProtected": "يتضمن الحساب دفعات ديون. يمكنك أرشفته، ولا يمكن حذفه أو دمجه.",
   "debts.paymentProtected": "لهذا الدين دفعات مرتبطة بحساب. سجّل أي دفعة جديدة من شاشة الديون. يمكنك أرشفة الدين بدلاً من حذفه.",
   "tx.deleteGroup": "سيُحذف التحويل مع جميع قيود الصرف والعمولة المرتبطة به.",
-  "tx.fxPosted": "صافي الإيداع في الحساب المستلم {amt}"
+  "tx.fxPosted": "صافي الإيداع في الحساب المستلم {amt}",
+  "swipe.edit": "تعديل",
+  "swipe.delete": "حذف",
+  "sheet.dragHandle": "مقبض إغلاق الصفيحة",
+  "accounts.reorderHandle": "مقبض إعادة ترتيب الحساب",
+  "accounts.moveUp": "نقل لأعلى",
+  "accounts.moveDown": "نقل لأسفل"
 }

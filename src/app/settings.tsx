@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { webLedgerReady } from '../lib/web-ledger';
 import { jadeHeader, roseAction } from '../theme/design-tokens';
 import { jadePill } from '../theme/design-tokens';
@@ -1764,7 +1765,7 @@ export default function SettingsScreen() {
               style={{ minHeight:48, ...rowStyle, alignItems: 'center', gap: 8, paddingVertical: 2 }}
             >
               <Text style={{ flex: 1, color: theme.text, fontWeight: '800', fontSize: 13, textAlign: alignText, writingDirection: writingDir }}>
-                {db.settings.hideAmounts ? '••••' : ratesSummary}
+                {db.settings.hideAmounts ? HIDDEN_AMOUNT : ratesSummary}
               </Text>
               {stale ? (
                 <AppIcon name="triangle-alert" color={theme.expense} size={20} />

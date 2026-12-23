@@ -1,3 +1,4 @@
+import 'react-native-gesture-handler';
 import appConfig from '../../app.json';
 import { MotionProvider } from '../components/JadeMotion';
 import { UpdateProvider } from '../lib/update-state';
@@ -5,6 +6,7 @@ import { KeyboardProvider, KeyboardViewport } from '../components/KeyboardViewpo
 import { Text } from '../components/AppText';
 import React from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { localFonts } from '../theme/local-fonts';
@@ -302,16 +304,18 @@ function RootStack({ introExpired }: { introExpired: boolean }) {
 
 export default function RootLayout() {
   return (
-    <SafeAreaProvider>
-      <I18nProvider>
-        <MotionProvider><StoreProvider>
-          <UndoProvider>
-            <RootErrorBoundary>
-              <KeyboardProvider><Startup /></KeyboardProvider>
-            </RootErrorBoundary>
-          </UndoProvider>
-        </StoreProvider></MotionProvider>
-      </I18nProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <I18nProvider>
+          <MotionProvider><StoreProvider>
+            <UndoProvider>
+              <RootErrorBoundary>
+                <KeyboardProvider><Startup /></KeyboardProvider>
+              </RootErrorBoundary>
+            </UndoProvider>
+          </StoreProvider></MotionProvider>
+        </I18nProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

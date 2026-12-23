@@ -1,5 +1,6 @@
 import { jadeHeader } from '../theme/design-tokens';
-import { MotionPress } from '../components/JadeMotion';
+import { MotionPress, StaggerItem } from '../components/JadeMotion';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { jadeSurfaces } from '../theme/design-tokens';
 import { wholePercentages } from '../lib/whole-percentages';
 import { AppIcon, resolveAppIconName } from '../components/AppIcon';
@@ -91,7 +92,7 @@ export default function ReportsScreen() {
 
   const compare = useMemo(() => monthlyCompare(db, month), [db, month]);
   const pctLabel = (value: number | null) =>
-    hide ? '••••' : value == null ? null : `${value > 0 ? '+' : ''}${value}%`;
+    hide ? HIDDEN_AMOUNT : value == null ? null : `${value > 0 ? '+' : ''}${value}%`;
 
   /**
    * مقارنة السنوات: قراءة 10 سنوات مرة واحدة لكل تغيّر في عدد الحركات.
@@ -242,6 +243,7 @@ export default function ReportsScreen() {
         } />
 
         {/* «الشهر السابق» يميناً في العربية (أول ابن في صف rtl يظهر يميناً) وبالعكس بالإنجليزية */}
+          <StaggerItem entryKey="reports:month" index={0}>
           <Card style={[rowStyle, { alignItems: 'center', gap: 12, padding: 14 }]}>
           {prevMonthButton}
           <View style={{ flex: 1, alignItems: 'center', gap: 1 }}>
@@ -254,6 +256,7 @@ export default function ReportsScreen() {
           </View>
           {nextMonthButton}
           </Card>
+          </StaggerItem>
 
         {reportError ? (
           <Text style={{ color: theme.expense, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
@@ -261,6 +264,7 @@ export default function ReportsScreen() {
           </Text>
         ) : null}
 
+        <StaggerItem entryKey="reports:summary" index={1}>
         <RoyalPanel style={{ gap: 12, padding: 16 }}>
           <View style={[rowStyle, {gap:12}]}>
             {([income,expense] as const).map((value,index) => (
@@ -292,7 +296,9 @@ export default function ReportsScreen() {
               textStyle={{fontSize:16,fontWeight:'600'}} />
           </View>
         </RoyalPanel>
+        </StaggerItem>
         {!hide && hasData ? (
+          <StaggerItem entryKey="reports:categories" index={2}>
           <Card style={{gap:10}}>
             <SectionTitle right={<Text style={{color:theme.primary,fontSize:13,fontVariant:['tabular-nums']}}>
               {percentages.reduce((sum,value)=>sum+value,0)}%
@@ -317,16 +323,20 @@ export default function ReportsScreen() {
               </View>
             ))}
           </Card>
+          </StaggerItem>
         ) : hide ? null : (
           <Card><Empty emoji="chart-pie" text={t('reports.noExpenses')} hint={t('reports.noExpensesHint')} /></Card>
         )}
           </View>
           <View style={{gap:18,flex:twoColumns?1:undefined,minWidth:twoColumns?400:0}}>
+            <StaggerItem entryKey="reports:trend" index={3}>
             <Card style={{gap:14}}>
               <SectionTitle>{isolateBidi(t('reports.trend'))}</SectionTitle>
               <LineChart data={monthlySeries(db, 6)} hide={db.settings.hideAmounts === true} />
             </Card>
+            </StaggerItem>
         <SectionTitle>{t('reports.ratesTitle')}</SectionTitle>
+        <StaggerItem entryKey="reports:rates" index={4}>
         <Card style={{ gap: 10 }}>
           <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
             {(['USD', 'EUR', 'TRY', 'CNY'] as Currency[]).map((code) => (
@@ -345,6 +355,7 @@ export default function ReportsScreen() {
             hide={hide}
           />
         </Card>
+        </StaggerItem>
         <Text
           style={{
             color: theme.muted,
@@ -361,6 +372,7 @@ export default function ReportsScreen() {
         >
           {t('reports.compareTitle')}
         </SectionTitle>
+        <StaggerItem entryKey="reports:compare" index={5}>
         <Card style={{ gap: 11 }}>
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
             {t('reports.compareSub')}
@@ -477,14 +489,16 @@ export default function ReportsScreen() {
             </>
           ) : null}
         </Card>
+        </StaggerItem>
         {/* ===== مقارنة السنوات: آخر 10 سنوات مالية بعملة الأساس (الليرة) ===== */}
         <SectionTitle>{t('analytics.title')}</SectionTitle>
+        <StaggerItem entryKey="reports:years" index={6}>
         <Card style={{ gap: 12 }}>
           <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
             {t('analytics.note')}
           </Text>
 
-          {hide ? <Text style={{ color: theme.muted }}>••••</Text> : yearRows.length === 0 ? (
+          {hide ? <Text style={{ color: theme.muted }}>{HIDDEN_AMOUNT}</Text> : yearRows.length === 0 ? (
             <Text style={{ color: theme.muted, fontSize: 12, textAlign: alignText, writingDirection: writingDir }}>
               {t('reports.noExpensesHint')}
             </Text>
@@ -615,9 +629,11 @@ export default function ReportsScreen() {
             })
           )}
         </Card>
+        </StaggerItem>
         {!hide && incomeSlices.length > 0 ? (
           <>
             <SectionTitle>{t('reports.incomeSources')}</SectionTitle>
+            <StaggerItem entryKey="reports:incomeSources" index={7}>
             <Card style={{ gap: 8 }}>
               {incomeSlices.map((slice) => (
                 <View
@@ -636,6 +652,7 @@ export default function ReportsScreen() {
                 </View>
               ))}
             </Card>
+            </StaggerItem>
           </>
         ) : null}
           </View>

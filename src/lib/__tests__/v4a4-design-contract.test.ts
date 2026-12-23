@@ -160,17 +160,17 @@ describe('الحبر واليشم في المظهرين', () => {
 
 describe('moneyText — الرقم أولاً ثم مسافة صريحة ثم الرمز', () => {
   it('الليرة: «0 ل.س» و«+0 ل.س» و«1,250 ل.س»', () => {
-    expect(inner(moneyText(0, 'SYP'))).toBe('0 ل.س');
-    expect(inner(moneyText(0, 'SYP', { forceSign: '+' }))).toBe('+0 ل.س');
-    expect(inner(moneyText(125000, 'SYP'))).toBe('125,000 ل.س');
-    expect(inner(moneyText(125000, 'SYP', { forceSign: '-' }))).toBe('-125,000 ل.س');
+    expect(inner(moneyText(0, 'SYP'))).toBe('0\u00A0ل.س');
+    expect(inner(moneyText(0, 'SYP', { forceSign: '+' }))).toBe('+0\u00A0ل.س');
+    expect(inner(moneyText(125000, 'SYP'))).toBe('125,000\u00A0ل.س');
+    expect(inner(moneyText(125000, 'SYP', { forceSign: '-' }))).toBe('-125,000\u00A0ل.س');
   });
 
   it('الكتابة نفسها بترتيبها البصري — بلا اعتماد على قلب bidi', () => {
     const text = moneyText(0, 'SYP');
     expect(text.indexOf('0')).toBeLessThan(text.indexOf('ل.س'));
     // مسافة صريحة بين الرقم والرمز
-    expect(inner(text)).toBe('0 ل.س');
+    expect(inner(text)).toBe('0\u00A0ل.س');
     expect(inner(text)).not.toBe('ل.س 0');
     expect(inner(text).includes('0ل.س')).toBe(false);
   });

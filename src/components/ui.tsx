@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
-import { BalanceCounter, MotionPress } from './JadeMotion';
+import { BalanceCounter, MotionPress, useReducedMotionSetting } from './JadeMotion';
+import Animated, { ReduceMotion, interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { ambientCanvas, sectionBadges, warmDebt, elevationFor, jadeHeader, jadeSurfaces, roseAction } from '../theme/design-tokens';
 import { CURRENCIES } from '../lib/money';
 import { useUpdates } from '../lib/update-state';
@@ -24,7 +25,8 @@ import { useI18n } from '../lib/i18n';
 import { useScreenInsets } from './useScreenInsets';
 import { useStore } from '../lib/store';
 import { themeOf, type Theme } from '../lib/theme';
-import { countTextParts, moneyTextParts } from '../lib/money';
+import { countTextParts, moneyDisplayParts, moneyTextParts } from '../lib/money';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import type { Currency } from '../lib/types';
 import { phoneTabOverlay, screenBottomPadding } from '../lib/keyboard-insets';
 import { KeyboardField } from './KeyboardScrollView';
@@ -939,6 +941,7 @@ export function Chip({
 }) {
   const theme = useTheme();
   const { writingDirection } = useDir();
+  const reduced = useReducedMotionSetting();
   const accent = color ?? theme.primary;
   /**
    * 🔷 4A-4: القرص النشِط واحد في كل الشاشات — زمردي `#047857` ونصّه أبيض.
@@ -947,8 +950,20 @@ export function Chip({
    */
   const activeBg = theme.activeSurface ?? theme.addSurface ?? accent;
   const activeFg = theme.onActiveSurface ?? theme.onPrimary;
+  // v4.6.0 / M2 — انتقال التحديد بنابض `motion.spring` (لون الخلفية والحد).
+  const selected = useSharedValue(active === true ? 1 : 0);
+  React.useEffect(() => {
+    selected.value = reduced
+      ? (active ? 1 : 0)
+      : withSpring(active ? 1 : 0, { ...motion.spring, reduceMotion: ReduceMotion.System });
+  }, [active, reduced, selected]);
+  const selectedStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(selected.value, [0, 1], [theme.cardAlt, activeBg]),
+    borderColor: interpolateColor(selected.value, [0, 1], [jadeSurfaces[theme.name].inset, lightColors.addBorder]),
+  }));
   return (
-    <Pressable
+    <Animated.View style={[{ borderRadius: 12, borderWidth: active ? 1.5 : 1 }, selectedStyle]}>
+    <MotionPress
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: active === true }}
@@ -961,9 +976,6 @@ export function Chip({
         minHeight: 48,
         justifyContent: 'center',
         borderRadius: 12,
-        borderWidth: active ? 1.5 : 1,
-        borderColor: active ? lightColors.addBorder : jadeSurfaces[theme.name].inset,
-        backgroundColor: active ? activeBg : theme.cardAlt,
       }}
     >
       <Text
@@ -978,7 +990,8 @@ export function Chip({
       >
         {label}
       </Text>
-    </Pressable>
+    </MotionPress>
+    </Animated.View>
   );
 }
 
@@ -1114,22 +1127,25 @@ export function MoneyText({
   const theme = useTheme();
   const { isRTL } = useAppLayout();
   const privacy = useStore().db.settings.hideAmounts === true;
-  const parts = moneyTextParts(amount, currency, { hidden: hidden || privacy, sign, forceSign, prefix });
+  const rawParts = moneyTextParts(amount, currency, { hidden: hidden || privacy, sign, forceSign, prefix });
+  // v4.6.0 / M4 — كل كتلة معزولة bidi، والرمز العربي يفصله NBSP عن الرقم.
+  const parts = moneyDisplayParts(rawParts);
   const justify = align === 'center' ? 'center' : align === 'end' ? 'flex-end' : 'flex-start';
   const ink = color ?? theme.text;
   const [available, setAvailable] = React.useState(0);
   const preferred = StyleSheet.flatten(textStyle)?.fontSize ?? 14;
   // RN Web ignores adjustsFontSizeToFit. Reserve the currency label before sizing the number.
-  const measure = Platform.OS === 'web' && fitNumber && !parts.hidden && parts.number.length > 6;
-  const digitWidth = measure ? [...parts.number].reduce((w, c) => w + (c === ',' || c === '.' ? 0.32 : 0.69), 0) : 0;
-  const reserved = (unitSize ?? preferred) * (parts.symbol.length * 0.78) + 7;
+  const measure = Platform.OS === 'web' && fitNumber && !parts.hidden && rawParts.number.length > 6;
+  const digitWidth = measure ? [...rawParts.number].reduce((w, c) => w + (c === ',' || c === '.' ? 0.32 : 0.69), 0) : 0;
+  // القياس يعتمد على الرمز الخام كي لا تدخل محارف العزل غير المرئية في الحجز.
+  const reserved = (unitSize ?? preferred) * (rawParts.symbol.length * 0.78) + 7;
   const fitted = measure && available ? Math.max(11, Math.min(preferred, Math.floor((available - reserved) / digitWidth))) : preferred;
   const stacked = measure && available > 0 && available < reserved + digitWidth * 11;
 
   if (parts.hidden) {
     return (
       <View style={[{ direction: 'ltr', flexDirection: isRTL ? 'row-reverse' : 'row', justifyContent: justify }, style]}>
-        <Text style={[{ fontWeight: '800' }, textStyle, { color: theme.muted }]}>••••</Text>
+        <Text style={[{ fontWeight: '800' }, textStyle, { color: theme.muted }]}>{HIDDEN_AMOUNT}</Text>
       </View>
     );
   }
@@ -1156,14 +1172,22 @@ export function MoneyText({
   );
   const numberNode = animate && !prefix && !forceSign && !sign ?
     <BalanceCounter key={'n-' + currency} amount={amount} decimals={CURRENCIES[currency].decimals}
-      style={[{ color: ink }, textStyle]}>{digits}</BalanceCounter> : digits;
+      hidden={hidden || privacy} style={[{ color: ink }, textStyle]}>{digits}</BalanceCounter> : digits;
   const symbolNode = (
     <Text key="s" numberOfLines={numberOfLines} style={[{ color: ink }, textStyle, { flexShrink: 0 }, unitSize ? { fontSize: unitSize, lineHeight: Math.ceil(unitSize * 1.4) } : null]}>
       {parts.symbol}
     </Text>
   );
+  const separatorNode = parts.separator ? (
+    <Text key="sep" numberOfLines={1} style={[{ color: ink }, textStyle, { flexShrink: 0 },
+      unitSize ? { fontSize: unitSize, lineHeight: Math.ceil(unitSize * 1.4) } : null]}>
+      {parts.separator}
+    </Text>
+  ) : null;
   /** في الإنجليزية فقط يُقدَّم الرمز النقدي ($ € ¥ ₺) على الرقم */
-  const children = !isRTL && parts.symbolFirst ? [symbolNode, numberNode] : [numberNode, symbolNode];
+  const children = !isRTL && parts.symbolFirst
+    ? [symbolNode, numberNode]
+    : separatorNode ? [numberNode, separatorNode, symbolNode] : [numberNode, symbolNode];
 
   return (
     <View

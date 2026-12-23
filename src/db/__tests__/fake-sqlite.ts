@@ -34,6 +34,9 @@ const PRIMARY_KEYS: Record<string, string[]> = {
   schema_migrations: ['version'],
   app_settings: ['space_id'],
   migration_state: ['id'],
+  live_ledger_state: ['space_id'],
+  live_ledger_meta: ['space_id'],
+  live_ledger_migration: ['space_id'],
 };
 
 /* ==================== محلّل شروط بسيط ==================== */

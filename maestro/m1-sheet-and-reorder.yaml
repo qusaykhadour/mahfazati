@@ -1,0 +1,32 @@
+# M1 · فتح صفيحة تفاعلية وإغلاقها بالسحب + إعادة ترتيب الحسابات بالمقبض.
+# التشغيل: maestro test maestro/m1-sheet-and-reorder.yaml
+# بيانات اصطناعية فقط. لا تمسح بيانات المستخدم الحقيقية.
+appId: com.mahfazati.app
+name: m1 sheet and account reorder
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "$"
+    timeout: 20000
+# تبويب الحسابات
+- tapOn:
+    point: "74%,97%"
+- extendedWaitUntil:
+    visible: "$"
+    timeout: 10000
+# سحب مقبض أول بطاقة إلى الأسفل (مقبض على يسار/يمين البطاقة حسب اللغة)
+- swipe:
+    start: "88%,30%"
+    end: "88%,70%"
+    duration: 500
+# فتح تفاصيل حركة من الرئيسية ثم صفيحة الحذف
+- tapOn:
+    point: "50%,97%"
+- extendedWaitUntil:
+    visible: "$"
+    timeout: 10000
+- tapOn:
+    point: "50%,60%"
+- extendedWaitUntil:
+    visible: "$"
+    timeout: 5000

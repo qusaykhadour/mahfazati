@@ -1,0 +1,31 @@
+# M1 · سحب حركة للحذف ثم التراجع — بيانات اصطناعية فقط.
+# التشغيل: maestro test maestro/m1-swipe-undo.yaml
+# يفترض حساباً واحداً وحركة مصروف واحدة على الأقل. العربية RTL افتراضياً:
+# السحب لليمين يكشف الحذف (الطرف التابع). للإنجليزية اعكس اتجاه السحب.
+appId: com.mahfazati.app
+name: m1 swipe delete undo
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "$"
+    timeout: 20000
+# فتح تبويب الحركات
+- tapOn:
+    point: "50%,97%"
+- extendedWaitUntil:
+    visible: "$"
+    timeout: 10000
+# سحب الصف الأول لليمين عبر العتبة (35% من عرض الصف) ثم إفلات
+- swipe:
+    start: "30%,45%"
+    end: "85%,45%"
+    duration: 400
+# شريط التراجع يظهر بعد الحذف (الزر النصي «تراجع»)
+- extendedWaitUntil:
+    visible: ".*(تراجع|Undo).*"
+    timeout: 3000
+- tapOn: ".*(تراجع|Undo).*"
+# الصف يعود بعد التراجع
+- extendedWaitUntil:
+    visible: "$"
+    timeout: 3000

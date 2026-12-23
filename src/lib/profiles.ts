@@ -79,6 +79,7 @@ export const SPACE_KEY_SUFFIXES = [
   'db.pre-restore.v1',
   'migration.v2',
   'db.pre-migration.v1',
+  'ledger.pre-migration.v1',
   'pre-ledger.v1',
 ] as const;
 

@@ -74,7 +74,7 @@ describe('parseAmount / numberToMinor (أعداد صحيحة بالأصغر وح
 describe('formatMoney / formatNumber / percent', () => {
   it('يطابق مخرجات مونتير الخيال والأرقام', () => {
     expect(formatMoney(125000, 'USD')).toBe('1,250.00 $');
-    expect(formatMoney(1500, 'SYP', { hidden: true })).toBe('••••');
+    expect(formatMoney(1500, 'SYP', { hidden: true })).toBe('•••••');
     expect(formatMoney(500, 'USD', { sign: true })).toBe('+5.00 $');
     expect(formatNumber(125000, 'USD')).toBe('1,250.00');
   });
