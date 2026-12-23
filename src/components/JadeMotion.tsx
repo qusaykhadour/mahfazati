@@ -1,5 +1,5 @@
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View,
   type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { ReduceMotion, cancelAnimation, useAnimatedProps, useAnimatedStyle,
@@ -62,7 +62,7 @@ export function MotionPress({ style, children, ...props }: Omit<React.ComponentP
 }
 
 /* ------------------------------------------------------------------ *
- * v4.6.0 / M2 — Stagger 35ms (أول 8 عناصر فقط، دخول أول لكل جلسة فتح)
+ * v4.6.0 / M2 — Stagger 45ms (أول 8 عناصر فقط، جلسة فتح لكل مسار/تركيز)
  * ------------------------------------------------------------------ */
 
 interface StaggerSession {
@@ -70,47 +70,49 @@ interface StaggerSession {
 }
 
 const StaggerSessionContext = createContext<StaggerSession | null>(null);
+/** هل مزوّد الجلسة الأب نشِط؟ (يمنع تسجيل العناصر تحت غطاء القفل.) */
+const StaggerActiveContext = createContext(true);
 
 /**
- * يعيش فوق `Stack` (داخل `LockGate`) فيبقى عبر تبديل التبويبات وإعادة التركيب،
- * ويُصفَّر عند القفل أو تبديل المساحة لأن المفتاح يتغيّر. العنصر يُسجّل نفسه مرة
- * واحدة في الجلسة، فلا يتكرر التدرّج عند العودة إلى التبويب أو تحديث السعر.
+ * جلسة ادّعاء جديدة تُبنى تلقائياً عند تغيّر `sessionKey` أو عند انتقال
+ * `active` من false إلى true. لا تُقرأ/تُكتب أي حالة مشتركة أثناء التصيير.
  */
 export function StaggerSessionProvider({ sessionKey, active = true, children }: React.PropsWithChildren<{
   sessionKey: string;
   /** false أثناء غطاء القفل/ومضة الفتح: لا تسجيل ولا حركة قبل كشف المحتوى فعلاً. */
   active?: boolean;
 }>) {
-  const sessionRef = useRef<{ key: string; seen: Set<string>; wasActive: boolean }>({
-    key: sessionKey, seen: new Set<string>(), wasActive: false,
-  });
-  if (sessionRef.current.key !== sessionKey) {
-    sessionRef.current = { key: sessionKey, seen: new Set<string>(), wasActive: false };
-  }
-  if (active && !sessionRef.current.wasActive) {
-    // جلسة كشف جديدة (بعد القفل/الفتح أو تبديل المساحة): الكل يعود مرشّحاً للدخول.
-    sessionRef.current = { key: sessionKey, seen: new Set<string>(), wasActive: true };
-  }
-  if (!active) sessionRef.current.wasActive = false;
-  const session = sessionRef.current;
-  const value = useMemo<StaggerSession | null>(() => active ? {
-    claim(key: string) {
-      if (session.seen.has(key)) return false;
-      session.seen.add(key);
-      return true;
-    },
-  } : null, [session, active]);
-  return <StaggerSessionContext.Provider value={value}>{children}</StaggerSessionContext.Provider>;
+  const session = useMemo<StaggerSession | null>(() => {
+    if (!active) return null;
+    const seen = new Set<string>();
+    const record = {
+      sessionKey,
+      claim(key: string) {
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      },
+    };
+    return record;
+  }, [sessionKey, active]);
+  return (
+    <StaggerActiveContext.Provider value={active}>
+      <StaggerSessionContext.Provider value={session}>{children}</StaggerSessionContext.Provider>
+    </StaggerActiveContext.Provider>
+  );
 }
 
-/** أقصى إزاحة رأسية لدخول العنصر — ≤ 12dp وفق §4.2. */
-export const STAGGER_ENTRY_OFFSET = 12;
+/** أقصى إزاحة رأسية لدخول العنصر — من رموز الحركة الموحّدة. */
+export const STAGGER_ENTRY_OFFSET = motion.stagger.offset;
 
 /**
- * غلاف دخول متدرّج: تلاشٍ `motion.duration.fast` + إزاحة رأسية 12dp بنابض
- * `motion.spring`. يتخطى العنصرُ التدرّج كلياً إذا كان `index` خارج أول
- * `motion.stagger.maxItems`، أو إذا رآه المستخدم سابقاً في جلسة الفتح نفسها،
+ * غلاف دخول متدرّج: تلاشٍ `motion.duration.fast` + إزاحة رأسية `motion.stagger.offset`
+ * بنابض `motion.stagger.spring`. يتخطى العنصرُ التدرّج كلياً إذا كان `index` خارج
+ * أول `motion.stagger.maxItems`، أو إذا رآه المستخدم سابقاً في جلسة الفتح نفسها،
  * أو إذا كان تقليل الحركة مفعّلاً (وصول فوري بلا انتقال).
+ *
+ * آمن مع Strict Mode: الادّعاء والحركة يحدثان داخل تأثير التخطيط فقط، ولا تُقرأ
+ * أو تُكتب `sharedValue.value` أثناء التصيير؛ القيم الابتدائية تُحسب من منطق نقي.
  */
 export function StaggerItem({ entryKey, index, style, children }: React.PropsWithChildren<{
   entryKey: string;
@@ -119,64 +121,153 @@ export function StaggerItem({ entryKey, index, style, children }: React.PropsWit
 }>) {
   const reduced = useReducedMotionSetting();
   const session = useContext(StaggerSessionContext);
-  const claimedFor = useRef<StaggerSession | null>(null);
-  const [claimedDelay, setClaimedDelay] = useState<number | null>(null);
-  const sessionChanged = claimedFor.current !== null && claimedFor.current !== session;
-  if (sessionChanged) claimedFor.current = null;
-  const resetting = sessionChanged || session === null;
-  const previousDelay = resetting ? null : claimedDelay;
-  if (resetting && claimedDelay !== null) setClaimedDelay(null);
-  let activeDelay = previousDelay;
-  if (
-    activeDelay === null &&
-    claimedFor.current !== session &&
-    !reduced &&
-    session &&
-    index >= 0 &&
-    index < motion.stagger.maxItems
-  ) {
-    claimedFor.current = session;
-    if (session.claim(entryKey)) activeDelay = index * motion.stagger.step;
-  }
-  if (activeDelay !== previousDelay) setClaimedDelay(activeDelay);
-  const animate = activeDelay !== null && !reduced;
-  const opacity = useSharedValue(animate ? 0 : 1);
-  const lift = useSharedValue(animate ? STAGGER_ENTRY_OFFSET : 0);
+  const inRange = index >= 0 && index < motion.stagger.maxItems;
+  const candidate = !reduced && session !== null && inRange;
+  const opacity = useSharedValue(candidate ? 0 : 1);
+  const lift = useSharedValue(candidate ? motion.stagger.offset : 0);
+  const claimRef = useRef<{ session: StaggerSession; delay: number | null } | null>(null);
+  const settledByReduceRef = useRef<StaggerSession | null>(null);
 
-  useEffect(() => {
-    if (!animate || activeDelay === null) {
+  useLayoutEffect(() => {
+    cancelAnimation(opacity);
+    cancelAnimation(lift);
+    if (reduced || !session) {
+      // عند إيقاف الحركة بعد بدء الادّعاء: استقرّ نهائياً ولا تُعِد الحركة عند إلغاء التفضيل.
+      if (reduced && session && claimRef.current?.session === session) {
+        settledByReduceRef.current = session;
+      }
       opacity.value = 1;
       lift.value = 0;
-      return;
+      return undefined;
     }
+    if (settledByReduceRef.current === session) {
+      opacity.value = 1;
+      lift.value = 0;
+      return undefined;
+    }
+    let info = claimRef.current;
+    if (!info || info.session !== session) {
+      info = (!inRange || !session.claim(entryKey))
+        ? { session, delay: null }
+        : { session, delay: index * motion.stagger.step };
+      claimRef.current = info;
+    }
+    if (info.delay === null) {
+      opacity.value = 1;
+      lift.value = 0;
+      return undefined;
+    }
+    const delay = info.delay;
     opacity.value = 0;
-    lift.value = STAGGER_ENTRY_OFFSET;
-    opacity.value = withDelay(activeDelay, withTiming(1, {
+    lift.value = motion.stagger.offset;
+    opacity.value = withDelay(delay, withTiming(1, {
       duration: motion.duration.fast,
       reduceMotion: ReduceMotion.System,
     }));
-    lift.value = withDelay(activeDelay, withSpring(0, { ...motion.spring, reduceMotion: ReduceMotion.System }));
+    lift.value = withDelay(delay, withSpring(0, {
+      ...motion.stagger.spring,
+      reduceMotion: ReduceMotion.System,
+    }));
     return () => {
       cancelAnimation(opacity);
       cancelAnimation(lift);
     };
-  }, [animate, activeDelay, opacity, lift, session]);
-
-  // عند تفعيل تقليل الحركة أثناء الانتظار: استقرّ فوراً ولا تعد الحركة عند إلغائه.
-  useEffect(() => {
-    if (reduced && claimedDelay !== null) {
-      opacity.value = 1;
-      lift.value = 0;
-      claimedFor.current = session;
-      setClaimedDelay(null);
-    }
-  }, [reduced, claimedDelay, opacity, lift, session]);
+  }, [reduced, session, entryKey, index, inRange, opacity, lift]);
 
   const animated = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: [{ translateY: lift.value }],
   }));
   return <Animated.View style={[style, animated]}>{children}</Animated.View>;
+}
+
+/* ------------------------------------------------------------------ *
+ * v4.6.0 — انتقال الشاشة عند التركيز/العودة إلى التبويب
+ * ------------------------------------------------------------------ */
+
+type RouterHooks = { useIsFocused?: () => boolean; usePathname?: () => string };
+let routerHooks: RouterHooks | null = null;
+try {
+  // تحميل متسامح: بعض اختبارات الوحدة لا تحاكي expo-router (تحميله الحقيقي يتطلب أصولاً أصلية).
+  routerHooks = require('expo-router') as RouterHooks;
+} catch {
+  routerHooks = null;
+}
+const fallbackIsFocused = () => true;
+const fallbackPathname = () => '/';
+const useIsFocusedSafe: () => boolean = routerHooks?.useIsFocused ?? fallbackIsFocused;
+const usePathnameSafe: () => string = routerHooks?.usePathname ?? fallbackPathname;
+
+/**
+ * غلاف انتقال الشاشة: تلاشٍ 0→1 وإزاحة رأسية `motion.screen.offset`→0 بمدة
+ * `motion.duration.base` عند كل اكتساب تركيز (بما فيه العودة إلى تبويب)، ويعيد
+ * الضبط إلى الحالة المخفية عند فقد التركيز. يلفّ الأبناء بمزوّد جلسة تدرّج
+ * مفتاحه المسار وفراغه هو التركيز، فيُعاد التدرّج عند كل عودة بلا إعادة تركيب.
+ * تقليل الحركة: استقرار فوري بلا انتقال، مع احترام التغيير الحي.
+ */
+export function ScreenTransition({ children, style, testID }: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}): React.JSX.Element {
+  const reduced = useReducedMotionSetting();
+  const parentActive = useContext(StaggerActiveContext);
+  const focusedRaw = useIsFocusedSafe();
+  const pathname = usePathnameSafe() ?? '/';
+  const isFocused = focusedRaw !== false;
+  const animateIn = isFocused && !reduced;
+  const opacity = useSharedValue(animateIn ? 0 : 1);
+  const translateY = useSharedValue(animateIn ? motion.screen.offset : 0);
+  const wasFocused = useRef(isFocused);
+  const prevPathname = useRef(pathname);
+  const mounted = useRef(false);
+
+  useLayoutEffect(() => {
+    const first = !mounted.current;
+    mounted.current = true;
+    const focusGained = isFocused && !wasFocused.current;
+    const routeChanged = prevPathname.current !== pathname;
+    wasFocused.current = isFocused;
+    prevPathname.current = pathname;
+    cancelAnimation(opacity);
+    cancelAnimation(translateY);
+    if (!isFocused) {
+      opacity.value = 0;
+      translateY.value = motion.screen.offset;
+      return;
+    }
+    if (reduced) {
+      opacity.value = 1;
+      translateY.value = 0;
+      return;
+    }
+    if (!first && !focusGained && !routeChanged) return;
+    opacity.value = 0;
+    translateY.value = motion.screen.offset;
+    opacity.value = withTiming(1, {
+      duration: motion.duration.base,
+      reduceMotion: ReduceMotion.System,
+    });
+    translateY.value = withTiming(0, {
+      duration: motion.duration.base,
+      reduceMotion: ReduceMotion.System,
+    });
+  }, [isFocused, reduced, pathname, opacity, translateY]);
+
+  useLayoutEffect(() => () => {
+    cancelAnimation(opacity);
+    cancelAnimation(translateY);
+  }, [opacity, translateY]);
+
+  const animated = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
+  }));
+  return (
+    <StaggerSessionProvider sessionKey={pathname} active={isFocused && parentActive}>
+      <Animated.View testID={testID} style={[style, animated]}>{children}</Animated.View>
+    </StaggerSessionProvider>
+  );
 }
 
 export function JadeCard({ mode, children, style, hero, warm, selected }: React.PropsWithChildren<{

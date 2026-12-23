@@ -132,7 +132,8 @@ export function TabBar() {
       return { ...previous, [route]: { x, y, width: w, height: h } };
     });
   }, []);
-  const activeRoute = TAB_ITEMS.find((item) => pathname === item.route)?.route ?? TAB_ITEMS[0]?.route ?? '';
+  const isTabActive = (route: string) => pathname === route || (pathname === '/savings' && route === '/accounts');
+  const activeRoute = TAB_ITEMS.find((item) => isTabActive(item.route))?.route ?? TAB_ITEMS[0]?.route ?? '';
   const capsule = useNavCapsuleStore();
   const signature = `bar:${isRTL ? 'rtl' : 'ltr'}:${locale}:${width}x${height}`;
   useNavCapsuleTransition(capsule, { activeKey: activeRoute, rects, signature, reduced });
@@ -148,7 +149,7 @@ export function TabBar() {
       <Animated.View pointerEvents="none"
         style={[capsuleBaseStyle(theme.activeSurface ?? theme.addSurface ?? theme.primary, theme.addBorder), capsuleStyle]} />
       {TAB_ITEMS.map(item => {
-        const active = pathname === item.route;
+        const active = isTabActive(item.route);
         const label = t(item.key);
         return (
           <TabButton
@@ -160,7 +161,8 @@ export function TabBar() {
             layout={layout}
             onLayout={(event) => onItemLayout(item.route, event)}
             onPress={() => {
-              if (!active) hapticTabSwitch();
+              if (active) return;
+              hapticTabSwitch();
               router.replace(item.route);
             }}
           />

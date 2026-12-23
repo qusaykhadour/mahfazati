@@ -23,10 +23,10 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 [الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
 
-![v4.6.0](https://img.shields.io/badge/Version-v4.6.0-09675E?style=flat-square)
+![v4.6.1](https://img.shields.io/badge/Version-v4.6.1-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-1%2C915_passed-09675E?style=flat-square)
-![Build 33](https://img.shields.io/badge/Android-Build_33-103843?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-1%2C924_passed-09675E?style=flat-square)
+![Build 34](https://img.shields.io/badge/Android-Build_34-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB check](https://img.shields.io/badge/Android-16KB_Check-103843?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
@@ -44,7 +44,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**مرشّح للإصدار 4.6.0 · versionCode 33.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**مرشّح للإصدار 4.6.1 · versionCode 34.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
@@ -60,17 +60,19 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 تتعلق شارة **Android 16KB Check** بفحوص محاذاة الحزمة في مسار البناء. يتطلب تأكيد توافق النسخة المرشّحة فحص الحزمة الموقّعة.
 
-### ما الذي يقدّمه الإصدار 4.6.0؟
+### ما الذي يقدّمه الإصدار 4.6.1؟
 
-إصدار «الحركة والأداء»: نظام حركة موحّد من رموز التصميم، ودفتر حفظ صفّي محلي في SQLite خلف علم ميزة، مع إصلاحات المعاينة البصرية والكونسول في المرحلة الأخيرة. المرجع الكامل هو [سجل التغييرات](CHANGELOG.md) و[تقرير القياس](REPORT.md).
+إصدار «الحركة والأداء» مع إصلاح انتقالات التنقّل: نظام حركة موحّد من رموز التصميم، ودفتر حفظ صفّي محلي في SQLite خلف علم ميزة، وانتقالات شاشات بتلاشٍ هادئ مع إعادة تدرّج عند التركيز وستارة ناعمة للنوافذ. المرجع الكامل هو [سجل التغييرات](CHANGELOG.md) و[تقرير القياس](REPORT.md).
 
-| المجال | ما تغيّر في ٤.٦.٠ | الأثر |
+| المجال | ما تغيّر في ٤.٦.١ | الأثر |
 |---|---|---|
+| انتقالات التنقّل | `animation: 'fade'` و`animationTypeForReplace: 'push'` في `_layout.tsx`، تجاهل النقر على التبويب النشط، وتوحيد `/savings` مع `/accounts` | تنقّل بتلاشٍ هادئ من دون انزلاق أفقي أو حركة مزدوجة |
+| إعادة التدرّج والنوافذ | جلسة تدرّج جديدة عند كل تركيز عبر `ScreenTransition`، وستارة `KeyboardAwareModal` `200ms` منفصلة عن الصفيحة النابضة | ظهور أكثر حيوية للشاشات ونوافذ أهدأ مع احترام تقليل الحركة |
 | الحركة والإيماءات (M0–M1) | تفعيل `react-native-gesture-handler` و`expo-haptics`، رموز حركة موحّدة، سحب للتعديل/الحذف، إعادة ترتيب الحسابات بالمقبض، تراجع ذرّي، صفائح تفاعلية | تفاعل أسرع على خيط الواجهة مع احترام RTL/LTR وتقليل الحركة |
-| الحركة البصرية (M2) | كبسولة تنقّل منزلقة، دخول متدرّج 35ms لأول ٨ عناصر، عدّاد رصيد جدولي، توحيد دخول النوافذ، زر إضافة عائم | تجربة أكثر هدوءاً مع بقاء تركيز القفل والطبقات محفوظاً |
+| الحركة البصرية (M2) | كبسولة تنقّل منزلقة، دخول متدرّج 35ms لأول 8 عناصر، عدّاد رصيد جدولي، توحيد دخول النوافذ، زر إضافة عائم | تجربة أكثر هدوءاً مع بقاء تركيز القفل والطبقات محفوظاً |
 | الحفظ الصفّي (M3) | دفتر `src/db/live-ledger.ts` في SQLite خلف علم `mahfazati.ledger.source.v1` (الافتراضي `async`)، ترحيل idempotent قابل للاستئناف بمطابقة مالية كاملة، ورجوع بقلب العلم | حفظ صفّي أسرع بعد الترحيل المتحقّق، مع بقاء مصدر `AsyncStorage` المشفّر دون تغيير |
 | صقل المعاينة (M4) | سطح حبري موحّد بلا مستطيلات داخلية، هالة زمردية محيطية خفيفة، إزالة كتابة قيم الحركة أثناء التصيير، فصل الرقم عن «ل.س» بمسافة غير قابلة للكسر وعزل bidi | بطاقات رصيد أنظف في المظهرين، وكونسول بلا تحذيرات Reanimated، ومبالغ عربية أوضح |
-| التنظيف والإغلاق | رفع الإصدار إلى `4.6.0` (`versionCode 33`)، تحديث الوثائق، `REPORT.md`، وأرشفة ملفات التخطيط المؤقتة | مرشّح إصدار مكتمل محلياً وجاهز للبناء السحابي والتحقق على الأجهزة |
+| التنظيف والإغلاق | رفع الإصدار إلى `4.6.1` (`versionCode 34`)، تحديث الوثائق، `REPORT.md`، وأرشفة ملفات التخطيط المؤقتة | مرشّح إصدار مكتمل محلياً وجاهز للبناء السحابي والتحقق على الأجهزة |
 
 
 ### اختر طريقة التجربة
@@ -83,11 +85,11 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
-### ضوابط الأمان في الإصدار ٤.٦.٠
+### ضوابط الأمان في الإصدار ٤.٦.١
 
-نتيجة الاختبارات للإصدار ٤.٦.٠: **١٬٩١٥ اختبارًا** في ١٢٤ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل، وطبقة الحفظ الصفّي في SQLite (M3) خلف علم ميزة افتراضي `async`، واختبارات M4 للبطاقة الموحّدة وفصل العملة وسلامة التصيير.
+نتيجة الاختبارات للإصدار ٤.٦.١: **١٬٩٢٤ اختبارًا** في ١٢٥ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل، وطبقة الحفظ الصفّي في SQLite (M3) خلف علم ميزة افتراضي `async`، واختبارات M4 للبطاقة الموحّدة وفصل العملة وسلامة التصيير، واختبارات إصلاح انتقالات v4.6.1.
 
-| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٠ |
+| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.١ |
 |---|---|---|
 | **سلامة الحزمة** | التحقق من التوقيع قبل التثبيت | تُفحص الحزمة المبنية بحثاً عن `META-INF/MANIFEST.MF` ونتيجة `apksigner` لمخططي V1 وV2 قبل الرفع. |
 | **توافق صفحات 16KB** | التحقق من الحزم قبل الرفع | يفحص CI كل ملف `APK` مبني بالأمر `zipalign -c -P 16 -v 4` إضافة إلى مقاطع `LOAD` للمكتبات الأصلية. |
@@ -151,7 +153,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Release candidate 4.6.0 · versionCode 33.** [Release notes and historical changelog](CHANGELOG.md).
+**Release candidate 4.6.1 · versionCode 34.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
@@ -167,17 +169,19 @@ Updated December 23, 2026.
 
 The **Android 16KB Check** badge refers to alignment checks in the build workflow. Confirmation for this candidate requires the signed package.
 
-### What is in 4.6.0?
+### What is in 4.6.1?
 
-The motion-and-performance release: one motion system driven by design tokens, a feature-flagged row-level SQLite live ledger, and the final visual/console polish. Full detail lives in the [changelog](CHANGELOG.md) and [REPORT.md](REPORT.md).
+The motion-and-performance release with smoother navigation transitions: one motion system driven by design tokens, a feature-flagged row-level SQLite live ledger, gentle screen fade transitions with focus stagger and a softer modal backdrop. Full detail lives in the [changelog](CHANGELOG.md) and [REPORT.md](REPORT.md).
 
-| Area | What changed in 4.6.0 | Impact |
+| Area | What changed in 4.6.1 | Impact |
 |---|---|---|
+| Navigation transitions | `animation: 'fade'` and `animationTypeForReplace: 'push'` in `_layout.tsx`, active-tab taps ignored, `/savings` normalized to `/accounts` | Calm cross-fade navigation with no horizontal slide or double animation |
+| Focus stagger and sheets | A fresh reveal session on every focus through `ScreenTransition`, and a 200 ms `KeyboardAwareModal` backdrop separate from the spring-driven sheet | Livelier screen entry and calmer sheets while honoring Reduce Motion |
 | Motion and gestures (M0–M1) | Enabled `react-native-gesture-handler` and `expo-haptics`, one motion token set, swipe to edit/delete, grip-based account reordering, atomic undo, interactive sheets | UI-thread interaction that respects RTL/LTR and system Reduce Motion |
 | Motion polish (M2) | Sliding navigation capsule, 35 ms stagger for the first 8 items, tabular balance counter, unified modal entrance, floating add button | Calmer motion with lock and layer ownership preserved |
 | Row-level storage (M3) | `src/db/live-ledger.ts` in SQLite behind `mahfazati.ledger.source.v1` (default `async`), idempotent resumable migration with full financial parity, rollback by flag flip | Faster per-row saves after verified migration while the encrypted `AsyncStorage` source stays untouched |
 | Preview polish (M4) | One solid hero-ink surface with no inner rectangles, a soft peripheral emerald glow, no shared-value access during render, and an NBSP + bidi isolation between the number and «ل.س» | Cleaner balance cards in both themes, a Reanimated-warning-free console, and clearer Arabic amounts |
-| Cleanup and closeout | Version `4.6.0` (`versionCode 33`), synchronized docs, `REPORT.md`, archived planning files | Release candidate complete locally and ready for the cloud build/device gate |
+| Cleanup and closeout | Version `4.6.1` (`versionCode 34`), synchronized docs, `REPORT.md`, archived planning files | Release candidate complete locally and ready for the cloud build/device gate |
 
 
 ### Explore the wallet
@@ -192,11 +196,11 @@ The motion-and-performance release: one motion system driven by design tokens, a
 
 Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
-### Security controls in v4.6.0
+### Security controls in v4.6.1
 
-Test result for 4.6.0: **1,915 tests passed** across 124 suites, with 0 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints, the feature-flagged row-level SQLite live ledger (M3) is covered, and M4 adds contracts for the unified hero surface, currency separation and render-time safety.
+Test result for 4.6.1: **1,924 tests passed** across 125 suites, with 0 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints, the feature-flagged row-level SQLite live ledger (M3) is covered, and M4 adds contracts for the unified hero surface, currency separation and render-time safety, alongside the v4.6.1 transition-fix contracts.
 
-| Control | Banking practice | Mahfazati v4.6.0 |
+| Control | Banking practice | Mahfazati v4.6.1 |
 |---|---|---|
 | **Package integrity** | Verify signatures before installation | The built package is checked for `META-INF/MANIFEST.MF` and V1/V2 `apksigner` results before upload. |
 | **16 KB page alignment** | Verify packages before upload | CI runs `zipalign -c -P 16 -v 4` on every built `APK`, alongside the native-library `LOAD` segment check. |
@@ -224,7 +228,7 @@ This comparison describes common banking controls. Mahfazati records personal fi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.0 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
+  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.1 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
 </picture>
 
 ### Everyday use and documentation

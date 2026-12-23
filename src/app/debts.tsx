@@ -1,5 +1,5 @@
 import { breakpoints, getTypeScale, inkHero, jadePill, motion } from '../theme/design-tokens';
-import { JadeCard } from '../components/JadeMotion';
+import { JadeCard, ScreenTransition } from '../components/JadeMotion';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { subscribeAppLocked } from '../lib/lock-signal';
 import { AppIcon } from '../components/AppIcon';
@@ -898,6 +898,7 @@ export default function DebtsScreen() {
   // Payment and report preview keep their position across rotation.
     return (
       <ResponsiveNavigation>
+        <ScreenTransition style={{ flex: 1 }}>
         <MasterDetailView
           master={
             <PaneScroll>
@@ -937,6 +938,7 @@ export default function DebtsScreen() {
             </PaneScroll>
           }
         />
+        </ScreenTransition>
         {!isMasterDetail && selectedDebt && !paymentFor && !debtPreview && (
           <KeyboardAwareModal visible presentation="sheet" title={selectedDebt.debt.person} onClose={() => setSelectedId(null)}>
             {debtDetail(selectedDebt)}

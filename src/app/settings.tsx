@@ -16,6 +16,7 @@ import { Text } from '../components/AppText';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
+import { ScreenTransition } from '../components/JadeMotion';
 import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation, useResponsiveLayout } from '../components/ResponsiveNavigation';
 import { CollapsibleSection } from '../components/CollapsibleSection';
@@ -1575,6 +1576,7 @@ export default function SettingsScreen() {
   return (
     <ResponsiveNavigation>
       <View style={{ flex: 1 }}>
+      <ScreenTransition style={{ flex: 1 }}>
       {/*
         تمرير واعٍ بلوحة المفاتيح بدل ScrollView العادي: حقول الرمز/الأسعار
         تبقى ظاهرة فوق اللوحة. الإطار الآمن والخلفية من `Screen` بلا تمرير داخلي
@@ -3077,6 +3079,7 @@ export default function SettingsScreen() {
           </KeyboardAwareModal>
         </AppKeyboardContainer>
       </Screen>
+      </ScreenTransition>
       <TabBar />
       {/*
         🗝️ شاشة إنشاء/تدوير مفتاح الطوارئ — ملء الشاشة، تُركّب فقط بعد قراءة

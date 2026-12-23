@@ -1,5 +1,5 @@
 import { jadeHeader } from '../theme/design-tokens';
-import { MotionPress, StaggerItem } from '../components/JadeMotion';
+import { MotionPress, ScreenTransition, StaggerItem } from '../components/JadeMotion';
 import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { jadeSurfaces } from '../theme/design-tokens';
 import { wholePercentages } from '../lib/whole-percentages';
@@ -224,6 +224,7 @@ export default function ReportsScreen() {
   return (
     <ResponsiveNavigation>
       <View style={{ flex: 1 }}>
+      <ScreenTransition style={{ flex: 1 }}>
       <Screen>
         <View
           style={{
@@ -659,6 +660,7 @@ export default function ReportsScreen() {
         </View>
         </View>
       </Screen>
+      </ScreenTransition>
       <TabBar />
       {/*
         👁️ المعاينة قبل المشاركة: لا تُفتح نافذة المشاركة النظامية إلا من زر

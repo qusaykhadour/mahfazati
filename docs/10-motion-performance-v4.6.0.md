@@ -2,7 +2,8 @@
 
 > **مواصفات 22 ديسمبر 2026 · التأسيس المرجعي**
 > أُعدّ الفرع ورموز §2 وخريطة §13. تفعيل المكتبات وربط الواجهات واختبارات الأجهزة أعمال لاحقة تبدأ من المتبقي في M0. يبقى رقم الإصدار في `app.json` دون تغيير حتى M4.
-> المستهدف: v4.6.0 · versionCode 33 · خط الأساس: v4.5.1 (versionCode 32)
+> **تحديث v4.6.1 (23 ديسمبر 2026 · versionCode 34):** إصلاح انتقالات التنقّل: `animation: 'fade'` مع `animationTypeForReplace: 'push'` في `_layout.tsx`، تجاهل النقر على التبويب النشط وتوحيد `/savings` مع `/accounts`، جلسة تدرّج جديدة عند كل تركيز عبر `ScreenTransition`، وستارة `KeyboardAwareModal` (`200ms`) منفصلة عن الصفيحة النابضة. أُضيف `v460-hotfix-transitions.test.tsx` والنتيجة 1,924 اختباراً عبر 125 مجموعة، 0 متخطّاة.
+> المستهدف الأصلي: v4.6.0 · versionCode 33 · خط الأساس: v4.5.1 (versionCode 32)
 > المالك: Qusay Khadour · المنفّذ: وكيل البرمجة المحلي (DeepSeek Harness)
 > بيئة العمل: `D:\AGENTS PROJECTS\DEEPAI CODE\Mahfazati` · الفرع: `feat/v4.6.0-motion-performance`
 > المرجعية: هذا المستند + `AGENTS.md` + `docs/01-architecture.md` + `docs/design-constitution.md` + `ROADMAP.md`

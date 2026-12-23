@@ -38,6 +38,7 @@ import { openMahfazatiDb } from '../db/connection';
 import { bootstrapCore, prepareFeatureRuntime } from '../core/init';
 import { ensurePinReady, registerPinBootstrap } from '../lib/pin-access';
 import { useEffect, useMemo } from 'react';
+import { motion } from '../theme/design-tokens';
 
 /**
  * إشعار صرف لنافذة اللغة الأولى (`onDone`): النافذة تتولّى الحفظ بنفسها
@@ -250,7 +251,15 @@ function RootStack({ introExpired }: { introExpired: boolean }) {
             screenOptions={{
               headerShown: false,
               contentStyle: { backgroundColor: theme.bg },
-              animation: isRTL ? 'slide_from_right' : 'slide_from_left',
+              // v4.6.0 hotfix: router.replace يستخدم افتراضياً replaceAnimation='pop'
+              // على native-stack، فيبدو تبديل التبويب فورياً/مرتجفاً. الانتقال الآن
+              // تلاشٍ ناعم بمدة من رموز الحركة مع دفع (push) عند الاستبدال.
+              animation: 'fade',
+              animationDuration: motion.duration.nav,
+              animationTypeForReplace: 'push',
+              // ملاحظة: detachInactiveScreens غير موجود في أنواع expo-router 58 /
+              // react-native-screens 4.30 (الشاشات تبقى mounted بـactivityState=2
+              // وfreezeOnBlur=false)، لذا لا نمرّر خاصية غير مدعومة.
             }}
           />
           </UpdateProvider>

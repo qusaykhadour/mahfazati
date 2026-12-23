@@ -1,14 +1,14 @@
-# Mahfazati v4.6.0 (`versionCode 33`) — تقرير الإغلاق المحلي للمرحلة M4
+# Mahfazati v4.6.1 (`versionCode 34`) — تقرير الإغلاق المحلي وإصلاح انتقالات التنقّل
 
-> تاريخ التقرير: 2026-12-23 · الفرع: `feat/v4.6.0-motion-performance` · الحالة: **مرشّح إصدار محلي** (`4.6.0` / `versionCode 33`)
-> نُفّذت المراحل M0–M4 محلياً. **لم يُنفَّذ** commit أو push أو tag أو نشر أو بناء محلي (`gradlew` / `expo prebuild`)، ولم يُلمس `signing/` أو الملفات المجمّدة الثلاثة.
+> تاريخ التقرير: 2026-12-23 · الحالة: **مرشّح إصدار محلي** (`4.6.1` / `versionCode 34`)
+> نُفّذت المراحل M0–M4 وإصلاح انتقالات v4.6.1 محلياً. **لم يُنفَّذ** بناء محلي (`gradlew` / `expo prebuild`)، ولم يُلمس `signing/` أو الملفات المجمّدة الثلاثة.
 > كل ما ورد تحت «قياس» هو قياس داخل بيئة الاختبار (Jest / fake-sqlite على Windows) ما لم يُذكر خلاف ذلك؛ لا توجد بعد نتائج على هاتف أو لوحي حقيقي.
 
 ## 1. الخلاصة التنفيذية
 
-- **الإصدار الرسمي:** `4.6.0` و`versionCode 33` في `app.json` و`package.json` و`package-lock.json`، مع تحديث المراجع المتزامنة في الوثائق وصفحتَي الموقع.
-- **الاختبارات المحلية:** **1,915 اختباراً ناجحاً عبر 124 مجموعة، 0 متخطّاة** (كانت 1,911 / 123 قبل M4؛ أُضيفت 4 حالات اختبار).
-- **البوابات:** `tsc --noEmit` ✓ · `lint` ✓ · `test -- --runInBand` ✓ · `check:i18n` ✓ (1,363 مفتاحاً لكل لغة) · `check:docs` ✓ (18/18) · `check:headers` ✓ (382 ترويسة) · `git diff --exit-code main` للملفات المجمّدة الثلاثة ✓ (صفر فرق).
+- **الإصدار الرسمي:** `4.6.1` و`versionCode 34` في `app.json` و`package.json` و`package-lock.json`، مع تحديث المراجع المتزامنة في الوثائق وصفحتَي الموقع.
+- **الاختبارات المحلية:** **1,924 اختباراً ناجحاً عبر 125 مجموعة، 0 متخطّاة** (كانت 1,915 / 124 قبل إصلاح v4.6.1؛ أُضيفت 9 حالات اختبار).
+- **البوابات:** `tsc --noEmit` ✓ · `lint` ✓ · `test -- --runInBand` ✓ · `check:i18n` ✓ (1,363 مفتاحاً لكل لغة) · `check:docs` ✓ (18/18) · `check:headers` ✓ (383 ترويسة) · `git diff --exit-code HEAD` للملفات المجمّدة الثلاثة ✓ (صفر فرق).
 - **الأداء المتوفر (داخل الاختبار فقط):** حفظ صفّي على 2,000 حركة بعد الترحيل، 30 تكراراً: `p50 = 8.4 ms` و`p95 = 13.3 ms`. ليس هذا قياس جهاز ولا قياس 50,000 حركة.
 - **الملفات المجمّدة:** `src/lib/crypt.ts` · `src/lib/pin-crypto.ts` · `src/db/sqlite-crypto.ts` — بلا أي تعديل.
 - **المعلّق:** بوابة الجهاز الحقيقي وبناء `Release APK` السحابي وتجربة الهاتف و`Redmi Pad 2` (1280×800 و800×1280) بالعربية والإنجليزية وفي المظهرين؛ انظر §5.
@@ -36,15 +36,25 @@
 - `formatMoney` الخام (CSV/PDF) لم يتغيّر: مسافة عادية بلا محارف عزل، ويبقى «0 ل.س».
 - حُدّثت توقعات `v4a1-palette-money-spacing.test.ts` و`v4a4-design-contract.test.ts` إلى `U+00A0` وفق طلب المالك، وأُضيفت 4 حالات في `src/lib/__tests__/v460-m4-final-polish.test.ts`.
 
-### 2.4 رفع الإصدار والوثائق والأرشفة
+### 2.4 إصلاح انتقالات v4.6.1
 
-- `app.json`: `version = 4.6.0` و`android.versionCode = 33`؛ و`package.json` و`package-lock.json` (جذرا القفل) إلى `4.6.0`.
-- `scripts/verify-docs-sync.cjs`: النسخة المتوقعة `4.6.0`، `versionCode 33`، التاريخ `2026-12-23` (بالإنجليزية `December 23, 2026` وبالعربية `٢٣ ديسمبر ٢٠٢٦`)، الاختبارات `1,915` والمجموعات `124` و`0` متخطّاة.
-- `CHANGELOG.md`: سجل **ثنائي اللغة كامل لـ`v4.6.0`** يلخّص M0–M4 وما لم يُنفَّذ بعد.
-- `docs/03-decisions.md`: قرارات M4 (سطح البطاقة، سلامة التصيير، NBSP والعزل، الإغلاق والتحقق)؛ و`docs/02-progress-log.md`: سجل M4 والبوابات.
-- `README.md` (عربي/إنجليزي) و`AGENTS.md` و`PROJECT_HANDOVER.md` §15 و`docs/01-architecture.md` و`docs/01-workplan.md` (عقد F4) و`docs/04-file-map.md` و`docs/08-sqlite-architecture.md` و`docs/index.html` و`docs/demo.html`: تحديث الإصدار و`versionCode` والتواريخ والأرقام ووصف 4.6.0.
-- `PRIVACY_POLICY.md` و`SECURITY.md`: توثيق الدفتر الصفّي المحلي في `SQLite` خلف علم ميزة لكل مساحة (`mahfazati.ledger.source.v1`، الافتراضي `async`)، وقناع المبالغ `•••••` في شجرة العرض قبل أي نصّ/عدّاد رقمي، وبقاء العتاد اختيارياً (`android:required="false"`) والملفات عبر `SAF` فقط؛ دون نوع بيانات أو صلاحية أو نطاق شبكة جديد. حُدّث اختبار `ws-b-extraction-rules` ليتوقّع `4.6.0` / `33`.
+- `src/app/_layout.tsx`: `animation: 'fade'` و`animationDuration: motion.duration.nav` (240ms) و`animationTypeForReplace: 'push'` على `<Stack>`.
+- `TabBar.tsx` و`ResponsiveNavigation.tsx`: تجاهل النقر على التبويب النشط وتوحيد `/savings` مع `/accounts`.
+- `JadeMotion.tsx`: جلسة تدرّج جديدة عند كل تركيز عبر `ScreenTransition` و`useLayoutEffect` آمن لـStrict Mode؛ و`KeyboardAwareModal.tsx`: ستارة بتلاشٍ 200ms وصفيحة بنابض `motion.spring` مع `animationType="none"`.
+- `design-tokens.ts`: `duration.nav = 240` و`duration.backdrop = 200` و`stagger = { step: 45, maxItems: 8, offset: 16, spring: { stiffness: 220, damping: 20, mass: 1 } }` و`screen.offset = 12`.
+- الاختبارات: `src/lib/__tests__/v460-hotfix-transitions.test.tsx` الجديد وتحديث `v460-motion-ui.test.tsx`.
+
+### 2.5 رفع الإصدار والوثائق والأرشفة
+
+- `app.json`: `version = 4.6.1` و`android.versionCode = 34`؛ و`package.json` و`package-lock.json` (جذرا القفل) إلى `4.6.1`.
+- `scripts/verify-docs-sync.cjs`: النسخة المتوقعة `4.6.1`، `versionCode 34`، التاريخ `2026-12-23` (بالإنجليزية `December 23, 2026` وبالعربية `٢٣ ديسمبر ٢٠٢٦`)، الاختبارات `1,924` والمجموعات `125` و`0` متخطّاة.
+- `CHANGELOG.md`: قسم **ثنائي اللغة كامل لـ`v4.6.1`** يلخّص إصلاح الانتقالات، مع بقاء سجل `v4.6.0` (M0–M4) في مكانه.
+- `docs/03-decisions.md`: قرارات v4.6.1 (الانتقالات، إعادة التدرّج، الستارة، الإغلاق والتحقق)؛ و`docs/02-progress-log.md`: سجل v4.6.1 والبوابات.
+- `README.md` (عربي/إنجليزي) و`AGENTS.md` و`PROJECT_HANDOVER.md` §15 و`docs/01-architecture.md` و`docs/01-workplan.md` (عقد F4) و`docs/04-file-map.md` و`docs/08-sqlite-architecture.md` و`docs/10-motion-performance-v4.6.0.md` و`docs/index.html` و`docs/demo.html`: تحديث الإصدار و`versionCode` والتواريخ والأرقام ووصف 4.6.1.
+- `PRIVACY_POLICY.md` و`SECURITY.md`: تحديث الترويسة والنسخة المدعومة وأرقام الاختبارات. حُدّث اختبار `ws-b-extraction-rules` ليتوقّع `4.6.1` / `34`.
 - **أرشفة التخطيط:** نُقلت ملفات التخطيط المؤقتة غير المتتبعة من جذر المستودع (`00-START-HERE.md` … `24-ICON-ATLAS.html` ونسخ Blueprint وMockup وComparison-Report بصيغ HTML/PDF) إلى `_backup_local/planning-archive/` بنقلٍ لا حذف. بقيت `REPORT.md` و`docs/10-motion-performance-v4.6.0.md` وكل ملفات `v4.6.0` في أماكنها.
+
+### 2.6 مقتطف سابق من M4 (تاريخي)
 
 ## 3. ملخص M0–M3 (موروث من المراحل السابقة ومُغلق محلياً)
 
@@ -59,10 +69,10 @@
 |---|---|
 | `npx.cmd tsc --noEmit` | ✓ صفر أخطاء |
 | `npm.cmd run lint` | ✓ صفر أخطاء |
-| `npm.cmd test -- --runInBand` | ✓ **124/124 مجموعة** · **1,915/1,915 اختباراً** · **0 متخطّاة** |
+| `npm.cmd test -- --runInBand` | ✓ **125/125 مجموعة** · **1,924/1,924 اختباراً** · **0 متخطّاة** |
 | `npm.cmd run check:i18n` | ✓ `ar.json` 1,363 مفتاحاً · `en.json` 1,363 مفتاحاً |
-| `npm.cmd run check:docs` | ✓ 18/18 فحصاً (نسخة `4.6.0` · `versionCode 33`) |
-| `npm.cmd run check:headers` | ✓ 382 مصدراً |
+| `npm.cmd run check:docs` | ✓ 18/18 فحصاً (نسخة `4.6.1` · `versionCode 34`) |
+| `npm.cmd run check:headers` | ✓ 383 مصدراً |
 | `git diff --exit-code main -- src/lib/crypt.ts src/lib/pin-crypto.ts src/db/sqlite-crypto.ts` | ✓ صفر فرق |
 
 **القياس الوحيد المتوفر للأداء (داخل الاختبار، fake-sqlite/Node، ليس جهازاً):**
@@ -92,9 +102,9 @@ npx.cmd jest src/db/__tests__/v460-live-ledger-perf.test.ts --runInBand
 - بناء `Release APK` سحابياً وتثبيته على الهاتف و`Redmi Pad 2` بالعربية والإنجليزية وفي المظهرين، بمقاسي `1280×800` و`800×1280` للوحي.
 - مصفوفة الأحجام 19,999 / 20,000 / 20,001 / 50,000 / 100,000 حركة على جهاز، و p95 الحقيقي للحفظ الصفّي (< 500ms عند 50k)، وأول صفحة بعد فتح القفل (< 2s)، والصفحة التالية (< 300ms).
 - اختبارات `adb shell am kill` أثناء الحفظ والترحيل، امتلاء التخزين الحقيقي، رفض إذن المجلد، تلف أحدث لقطة، تبديل المساحة أثناء الكتابة على جهاز.
-- دورة النسخ الاحتياطي `.mfz` ذهاباً وإياباً بين `4.6.0` و`4.5.1` على جهاز فعلي (اختُبرت الصيغة محلياً فقط).
+- دورة النسخ الاحتياطي `.mfz` ذهاباً وإياباً بين `4.6.1` و`4.5.1` على جهاز فعلي (اختُبرت الصيغة محلياً فقط).
 - قياس الإطارات (> 32ms)، ذروة الذاكرة وحجم القرص في تقرير الجهاز؛ ومعاينة المالك البصرية النهائية للشاشات الحية.
-- أي نشر أو رفع أو وسم: `app.json` صار `4.6.0` و`versionCode 33`، لكن الفرع لم يُدفع ولم يُوسم ولم تُنشر أي حزمة.
+- أي نشر أو رفع للحزمة: `app.json` صار `4.6.1` و`versionCode 34`، ولم تُنشر أي حزمة بناء.
 
 ## 6. ملفات M4 الرئيسية
 

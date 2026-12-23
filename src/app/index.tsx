@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { MotionPress, StaggerItem } from '../components/JadeMotion';
+import { MotionPress, ScreenTransition, StaggerItem } from '../components/JadeMotion';
 import { FloatingAddButton } from '../components/FloatingAddButton';
 import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { actionTiles, elevationFor, jadeHeader, jadeSurfaces } from '../theme/design-tokens';
@@ -421,6 +421,7 @@ export default function HomeScreen() {
         onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })} />
     }>
       <View style={{ flex: 1 }}>
+      <ScreenTransition style={{ flex: 1 }}>
       <Screen>
         <View
           style={{
@@ -800,6 +801,7 @@ export default function HomeScreen() {
         </View>
         </View>
       </Screen>
+      </ScreenTransition>
       <TransactionDetails id={detailId} onClose={() => setDetailId(null)} />
       <TabBar />
       </View>

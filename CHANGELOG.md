@@ -1,5 +1,25 @@
 # Changelog
 
+## [4.6.1] — 2026-12-23 · versionCode 34 · Release candidate
+
+### محفظتي v4.6.1 · ٢٣ ديسمبر ٢٠٢٦ · إصلاح انتقالات التنقّل وإعادة تدرّج التركيز
+
+- **انتقالات الشاشات:** استُبدل الوضع الافتراضي `default` لواجهة `Stack` في `src/app/_layout.tsx` بـ`animation: 'fade'` مع `animationDuration: motion.duration.nav` (`240ms`) و`animationTypeForReplace: 'push'`؛ فأصبح تغيير التبويبات و`router.replace` تلاشياً هادئاً من دون انزلاق أفقي يتعارض مع RTL/LTR أو حركة مزدوجة.
+- **منع التكرار:** يتجاهل الشريط والـRail النقر على التبويب النشط، وتوحّد `/savings` مع `/accounts` فلا يُعاد تركيب الشاشة نفسها.
+- **إعادة تدرّج عند التركيز:** `JadeMotion.tsx` يعيد جلسة ظهور جديدة عند كل تركيز للشاشة (`useLayoutEffect` آمن لـStrict Mode) عبر `StaggerSessionProvider`، وأُضيف `ScreenTransition` يدمج تلاشي الشفافية مع إزاحة رأسية صغيرة (`screen.offset = 12`) واحترام حيّ لتقليل الحركة؛ ولفّت الشاشات الست الرئيسية به.
+- **رموز الحركة:** `design-tokens.ts` يضيف `duration.nav = 240` و`duration.backdrop = 200` و`stagger = { step: 45, maxItems: 8, offset: 16, spring: { stiffness: 220, damping: 20, mass: 1 } }` و`screen.offset = 12` ضمن `motion` فقط.
+- **الستارة والصفيحة:** `KeyboardAwareModal.tsx` يفصل ستارة الخلفية (`200ms` تلاشٍ) عن الصفيحة (نابض `motion.spring` وتكبير لطيف) مع `animationType="none"` لتفادي الحركة المزدوجة، وتبقى ملكية الطبقات في `modal-layers.ts`.
+- **الاختبارات والبوابات:** أُضيف `v460-hotfix-transitions.test.tsx` وحُدّث `v460-motion-ui.test.tsx`. النتيجة **1,924 اختباراً ناجحاً عبر 125 مجموعة، 0 متخطّاة**. `tsc --noEmit` و`lint` و`check:i18n` و`check:docs` و`check:headers` و`git diff --exit-code HEAD` للملفات المجمّدة الثلاثة خضراء. لم تُلمس `signing/` ولا الملفات المجمّدة الثلاثة، ولم يُنفَّذ بناء جهاز بعد.
+
+### Mahfazati v4.6.1 · December 23, 2026 · Smooth transitions, focus stagger and modal motion
+
+- **Screen transitions:** replaced the default `Stack` animation with `animation: 'fade'`, `animationDuration: motion.duration.nav` (240 ms) and `animationTypeForReplace: 'push'`; tab changes and `router.replace` now cross-fade without a horizontal slide fighting RTL/LTR.
+- **No duplicate navigation:** the tab bar and rail ignore taps on the active tab, and `/savings` is normalized to `/accounts`.
+- **Focus stagger:** `JadeMotion.tsx` starts a fresh reveal session on every focus through `StaggerSessionProvider` (`useLayoutEffect`, Strict Mode safe), and `ScreenTransition` merges a soft fade with a 12 px vertical offset while honoring live Reduce Motion; the six main screens are wrapped in it.
+- **Motion tokens:** `design-tokens.ts` defines `duration.nav = 240`, `duration.backdrop = 200`, `stagger = { step: 45, maxItems: 8, offset: 16, spring: { stiffness: 220, damping: 20, mass: 1 } }` and `screen.offset = 12` inside `motion`.
+- **Backdrop and sheet:** `KeyboardAwareModal.tsx` separates the backdrop fade (200 ms) from the sheet (`motion.spring` and gentle scale) and uses `animationType="none"` to avoid a double animation; `modal-layers.ts` remains the single window-layer owner.
+- **Tests and gates:** added `v460-hotfix-transitions.test.tsx` and updated `v460-motion-ui.test.tsx`. Result: **1,924 tests passed across 125 suites, 0 skipped**. `tsc --noEmit`, `lint`, `check:i18n`, `check:docs`, `check:headers` and `git diff --exit-code HEAD` for the three frozen crypto files are green. `signing/` and the frozen files were untouched; no device build was run.
+
 ## [4.6.0] — 2026-12-23 · versionCode 33 · Release candidate
 
 ### محفظتي v4.6.0 · ٢٣ ديسمبر ٢٠٢٦ · نظام الحركة والأداء

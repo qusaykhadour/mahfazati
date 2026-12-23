@@ -430,13 +430,20 @@ describe('interactive sheet — handle, hooks and reduced motion', () => {
       await Promise.resolve();
     });
     expect(spring).toHaveBeenCalled();
-    const springConfig = spring.mock.calls[0]?.[1] as Record<string, unknown> | undefined;
-    expect(springConfig?.stiffness).toBe(motion.spring.stiffness);
-    expect(springConfig?.damping).toBe(motion.spring.damping);
-    expect(springConfig?.mass).toBe(motion.spring.mass);
-    expect(springConfig).not.toHaveProperty('duration');
-    const timingConfig = timing.mock.calls[0]?.[1] as Record<string, unknown> | undefined;
-    expect(timingConfig?.duration).toBe(motion.duration.base);
+    const sheetSpringConfig = spring.mock.calls
+      .map((call) => call[1] as Record<string, unknown> | undefined)
+      .find((config) => config?.stiffness === motion.spring.stiffness);
+    expect(sheetSpringConfig?.damping).toBe(motion.spring.damping);
+    expect(sheetSpringConfig?.mass).toBe(motion.spring.mass);
+    expect(sheetSpringConfig).not.toHaveProperty('duration');
+    for (const call of spring.mock.calls) {
+      expect(call[1]).not.toHaveProperty('duration');
+    }
+    const timingDurations = timing.mock.calls
+      .map((call) => (call[1] as Record<string, unknown> | undefined)?.duration);
+    expect(timingDurations).toEqual(expect.arrayContaining([motion.duration.backdrop]));
+    expect(timingDurations.every((duration) =>
+      [motion.duration.backdrop, motion.duration.base, motion.duration.fast].includes(duration as never))).toBe(true);
     await act(async () => { renderer.unmount(); });
   });
 });
@@ -644,7 +651,13 @@ describe('v4.6.0 M2 — staggered first entry', () => {
   });
   afterEach(() => { jest.restoreAllMocks(); });
 
-  it('animates only the first 8 visible items at 35ms steps and never re-staggers in the same session', async () => {
+  it('animates only the first 8 visible items at 45ms steps and never re-staggers in the same session', async () => {
+    expect(motion.stagger).toMatchObject({
+      step: 45,
+      maxItems: 8,
+      offset: 16,
+      spring: { stiffness: 220, damping: 20, mass: 1 },
+    });
     const timing = jest.spyOn(animations, 'withTiming');
     const spring = jest.spyOn(animations, 'withSpring');
     const delay = jest.spyOn(animations, 'withDelay');
@@ -662,12 +675,16 @@ describe('v4.6.0 M2 — staggered first entry', () => {
     await act(async () => { renderer = create(tree('s1')); await Promise.resolve(); });
     await pause();
     const delays = delay.mock.calls.map((call) => call[0]);
-    expect(delays).toEqual(expect.arrayContaining([0, motion.stagger.step * 2, motion.stagger.step * 7]));
+    expect(delays).toEqual(expect.arrayContaining([0, 90, 315]));
+    expect(delays).not.toContain(360);
     expect(delays).not.toContain(motion.stagger.step * 8);
     expect(spring.mock.calls.some((call) => {
       const config = call[1] as Record<string, unknown>;
-      return config.stiffness === motion.spring.stiffness && config.damping === motion.spring.damping
-        && config.mass === motion.spring.mass && !('duration' in config);
+      return config.stiffness === 220 && config.damping === 20 && config.mass === 1
+        && config.stiffness === motion.stagger.spring.stiffness
+        && config.damping === motion.stagger.spring.damping
+        && config.mass === motion.stagger.spring.mass
+        && !('duration' in config);
     })).toBe(true);
     expect(timing.mock.calls.some((call) =>
       (call[1] as Record<string, unknown> | undefined)?.duration === motion.duration.fast)).toBe(true);
@@ -681,7 +698,8 @@ describe('v4.6.0 M2 — staggered first entry', () => {
 
     // جلسة فتح جديدة (بعد القفل) تستأنف التدرّج لأول 8 فقط.
     act(() => { renderer.update(tree('s2')); });
-    expect(delay.mock.calls.map((call) => call[0])).toEqual(expect.arrayContaining([0, 70, 245]));
+    expect(delay.mock.calls.map((call) => call[0])).toEqual(expect.arrayContaining([0, 90, 315]));
+    expect(delay.mock.calls.map((call) => call[0])).not.toContain(360);
     act(() => renderer.unmount());
   });
 

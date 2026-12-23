@@ -653,8 +653,14 @@ export const gradients = {
 // v4.6.0 · المدد بالملّي ثانية للتلاشي واللون، والنابض مستقل عنها.
 export const motion = {
   spring: { stiffness: 260, damping: 22, mass: 1 },
-  duration: { fast: 220, base: 250, slow: 280 },
-  stagger: { step: 35, maxItems: 8 },
+  duration: { fast: 220, base: 250, slow: 280, nav: 240, backdrop: 200 },
+  stagger: {
+    step: 45,
+    maxItems: 8,
+    offset: 16,
+    spring: { stiffness: 220, damping: 20, mass: 1 },
+  },
+  screen: { offset: 12 },
   press: { scale: 0.97 },
   radius: { card: 20 },
   emeraldGlow: palette.income.text,

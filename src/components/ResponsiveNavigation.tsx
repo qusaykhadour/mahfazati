@@ -286,7 +286,8 @@ export function NavigationRail() {
               capsule
               onLayout={(event) => onItemLayout(item.route, event)}
               onPress={() => {
-                if (!active) hapticTabSwitch();
+                if (active) return;
+                hapticTabSwitch();
                 router.replace(item.route);
               }}
             />

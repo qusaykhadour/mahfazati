@@ -1,5 +1,5 @@
 import { jadePill, jadeHeader } from '../theme/design-tokens';
-import { StaggerItem } from '../components/JadeMotion';
+import { ScreenTransition, StaggerItem } from '../components/JadeMotion';
 import { FloatingAddButton } from '../components/FloatingAddButton';
 import { searchIndex } from '../lib/wallet-runtime';
 import { flags as coreFlags } from '../core/flags';
@@ -779,10 +779,12 @@ export default function TransactionsScreen() {
         <FloatingAddButton label={t('common.add')}
           onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })} />
       ) : null}>
+        <ScreenTransition style={{ flex: 1 }}>
         <MasterDetailView
           master={list}
           detail={<PaneScroll contentStyle={{ justifyContent: 'flex-start' }}>{isMasterDetail ? detail : null}</PaneScroll>}
         />
+        </ScreenTransition>
         {!isMasterDetail && selectedTx && <TransactionDetails id={selectedTx.id} onClose={() => setSelectedId(null)} />}
         {exportPreviewGate}
         <TabBar />

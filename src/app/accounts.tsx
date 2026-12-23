@@ -1,6 +1,6 @@
 import { ProtectedNotice } from '../components/ui';
 import { breakpoints, getTypeScale, inkHero, motion, roseAction } from '../theme/design-tokens';
-import { JadeCard, MotionPress, StaggerItem } from '../components/JadeMotion';
+import { JadeCard, MotionPress, ScreenTransition, StaggerItem } from '../components/JadeMotion';
 import { hasAccountPayments } from '../lib/payment-integrity';
 import { TransactionDetails, useTransactionSelection } from '../components/TransactionDetails';
 import { AccountReorderList } from '../components/AccountReorderList';
@@ -657,6 +657,7 @@ export default function AccountsScreen() {
   // Preserve the same list and savings subtree across every width.
     return (
       <ResponsiveNavigation>
+        <ScreenTransition style={{ flex: 1 }}>
         <MasterDetailView
           master={
             <PaneScroll>
@@ -684,6 +685,7 @@ export default function AccountsScreen() {
             </PaneScroll>
           }
         />
+        </ScreenTransition>
         {selectedAccount && !isMasterDetail && !mergeSource && !confirmRemoval ? (
           <KeyboardAwareModal visible presentation="sheet" title={t('accounts.options')} onClose={closeDetails}>
             {accountDetail(selectedAccount)}

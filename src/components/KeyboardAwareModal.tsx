@@ -3,8 +3,9 @@ import { jadeHeader, elevationFor, motion } from '../theme/design-tokens';
 import { KeyboardScrollView } from './KeyboardScrollView';
 import { inkScrim } from '../theme/design-tokens';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useReducedMotionSetting } from './JadeMotion';
+import { modalMotion } from '../lib/modal-layers';
 import { shouldDismissSheet } from '../lib/swipe-policy';
 import { AppIcon } from './AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -85,23 +86,64 @@ export function KeyboardAwareModal({
   const reduced = useReducedMotionSetting();
   const sheet = width < 600 && presentation === 'sheet';
   const full = width < 600 && presentation === 'full';
+  const slides = presentation === 'sheet' || presentation === 'full';
   const dragEnabled = interactive && !full;
   const dragY = useSharedValue(0);
-  const enterY = useSharedValue(0);
-  const scrim = useSharedValue(1);
+  const hiddenAtMount = visible && !reduced;
+  const enterY = useSharedValue(hiddenAtMount && slides ? modalMotion.enterOffset : 0);
+  const panelOpacity = useSharedValue(hiddenAtMount ? 0 : 1);
+  const panelScale = useSharedValue(hiddenAtMount && !slides ? modalMotion.enterScale : 1);
+  const scrim = useSharedValue(hiddenAtMount ? 0 : 1);
   const closeRef = React.useRef(onClose);
   closeRef.current = onClose;
   const requestClose = React.useCallback(() => { closeRef.current(); }, []);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
+    cancelAnimation(dragY);
+    cancelAnimation(enterY);
+    cancelAnimation(panelOpacity);
+    cancelAnimation(panelScale);
+    cancelAnimation(scrim);
     dragY.value = 0;
-    if (!visible || !interactive) { enterY.value = 0; scrim.value = 1; return; }
-    if (reduced) { enterY.value = 0; scrim.value = 1; return; }
-    enterY.value = 24;
+    if (!visible) {
+      enterY.value = slides ? (reduced ? 0 : modalMotion.enterOffset) : 0;
+      panelOpacity.value = reduced ? 1 : 0;
+      panelScale.value = slides || reduced ? 1 : modalMotion.enterScale;
+      scrim.value = reduced ? 1 : 0;
+      return undefined;
+    }
+    if (reduced) {
+      enterY.value = 0;
+      panelOpacity.value = 1;
+      panelScale.value = 1;
+      scrim.value = 1;
+      return undefined;
+    }
     scrim.value = 0;
-    enterY.value = withSpring(0, { ...motion.spring, reduceMotion: ReduceMotion.System });
-    scrim.value = withTiming(1, { duration: motion.duration.base, reduceMotion: ReduceMotion.System });
-  }, [visible, interactive, reduced, dragY, enterY, scrim]);
+    panelOpacity.value = 0;
+    panelScale.value = slides ? 1 : modalMotion.enterScale;
+    enterY.value = slides ? modalMotion.enterOffset : 0;
+    // حركة واحدة متسقة: اللوحة أولاً (نابض + تلاشٍ) ثم الستارة (motion.duration.backdrop).
+    if (slides) {
+      enterY.value = withSpring(0, { ...motion.spring, reduceMotion: ReduceMotion.System });
+    } else {
+      panelScale.value = withSpring(1, { ...motion.spring, reduceMotion: ReduceMotion.System });
+    }
+    panelOpacity.value = withTiming(1, {
+      duration: motion.duration.base,
+      reduceMotion: ReduceMotion.System,
+    });
+    scrim.value = withTiming(1, {
+      duration: motion.duration.backdrop,
+      reduceMotion: ReduceMotion.System,
+    });
+    return () => {
+      cancelAnimation(enterY);
+      cancelAnimation(panelOpacity);
+      cancelAnimation(panelScale);
+      cancelAnimation(scrim);
+    };
+  }, [visible, reduced, slides, dragY, enterY, panelOpacity, panelScale, scrim]);
 
   const pan = React.useMemo(() => Gesture.Pan()
     .enabled(dragEnabled)
@@ -117,7 +159,10 @@ export function KeyboardAwareModal({
       dragY.value = reduced ? 0 : withSpring(0, { ...motion.spring, reduceMotion: ReduceMotion.System });
     }), [dragEnabled, reduced, dragY, requestClose]);
 
-  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: enterY.value + dragY.value }] }));
+  const panelStyle = useAnimatedStyle(() => ({
+    opacity: panelOpacity.value,
+    transform: [{ translateY: enterY.value + dragY.value }, { scale: panelScale.value }],
+  }));
   const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
 
   if (!visible) return null;
@@ -126,13 +171,12 @@ export function KeyboardAwareModal({
     <Modal
       visible
       transparent
-      animationType={interactive ? 'none' : 'fade'}
+      animationType="none"
       onRequestClose={onClose}
       statusBarTranslucent
     >
       <View style={{ flex: 1, direction: layout.dir }}>
-        {interactive ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: inkScrim }, scrimStyle]} /> : null}
-        {!interactive ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: inkScrim }]} /> : null}
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: inkScrim }, scrimStyle]} />
         {/* خلفية معتمة: نقرة واحدة خارج البطاقة تُغلق — التسمية من i18n لا نصّ صلب */}
         <Pressable
           style={{ flex: 1 }}
@@ -171,7 +215,7 @@ export function KeyboardAwareModal({
               borderColor: theme.border,
               overflow: 'hidden',
             ...elevationFor(theme.name),
-            }, interactive ? sheetStyle : null]}
+            }, panelStyle]}
           >
           {!full && dragEnabled ? (
             <GestureDetector gesture={pan}>
