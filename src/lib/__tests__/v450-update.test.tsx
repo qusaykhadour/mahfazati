@@ -9,7 +9,7 @@ import { checkForUpdates, compareVersions, DAY, isNewerVersion, isSafeWebUrl, op
 import { due, UpdateProvider, useUpdates } from '../update-state';
 import { counterDigits, MotionProvider, MotionPress } from '../../components/JadeMotion';
 import * as animations from 'react-native-reanimated';
-import { jadeSurfaces, contrastRatio } from '../../theme/design-tokens';
+import { jadeSurfaces, contrastRatio, motion } from '../../theme/design-tokens';
 
 const release = { tag_name: 'v4.10.0', prerelease: false, draft: false, html_url: RELEASES_PAGE + '/tag/v4.10.0' };
 const response = (patch = {}) => ({
@@ -192,7 +192,7 @@ test('reduced motion defaults safely, suppresses spring presses and tracks live 
   expect(spring).not.toHaveBeenCalled();
   await act(async () => update(false));
   press();
-  expect(spring).toHaveBeenCalledWith(0.97, expect.any(Object));
+  expect(spring).toHaveBeenCalledWith(motion.press.scale, expect.any(Object));
   spring.mockClear();
   await act(async () => update(true));
   press();

@@ -254,6 +254,10 @@ function RootStack({ introExpired }: { introExpired: boolean }) {
               // v4.6.0 hotfix: router.replace يستخدم افتراضياً replaceAnimation='pop'
               // على native-stack، فيبدو تبديل التبويب فورياً/مرتجفاً. الانتقال الآن
               // تلاشٍ ناعم بمدة من رموز الحركة مع دفع (push) عند الاستبدال.
+              // v4.6.1: يبقى Stack تلاشياً ثابتاً بمدة 240ms داخل الجذر ثابت الـLTR،
+              // بينما الحركة الاتجاهية تأتي من ScreenTransition: المحور الأفقي المشترك
+              // sharedAxisX بمدة 220ms للتبويبات، والعمق الرأسي verticalDepth بمدة
+              // 240ms للإعدادات (تطابق مدة خيار المسار أدناه).
               animation: 'fade',
               animationDuration: motion.duration.nav,
               animationTypeForReplace: 'push',
@@ -261,7 +265,12 @@ function RootStack({ introExpired }: { introExpired: boolean }) {
               // react-native-screens 4.30 (الشاشات تبقى mounted بـactivityState=2
               // وfreezeOnBlur=false)، لذا لا نمرّر خاصية غير مدعومة.
             }}
-          />
+          >
+            <Stack.Screen
+              name="settings"
+              options={{ animation: 'fade', animationDuration: motion.duration.settingsVertical }}
+            />
+          </Stack>
           </UpdateProvider>
         </LockGate>
         {/*

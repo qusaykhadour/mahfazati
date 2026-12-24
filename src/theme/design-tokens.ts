@@ -650,17 +650,73 @@ export const gradients = {
 } as const;
 
 // ── Motion ───────────────────────────────────────────────────
-// v4.6.0 · المدد بالملّي ثانية للتلاشي واللون، والنابض مستقل عنها.
+// v4.6.1 · المدد بالملّي ثانية للتلاشي واللون، والنابض مستقل عنها.
+// كل قيم الحركة في التطبيق تُقرأ من هنا (لا أرقام سحرية في الشاشات).
+// المصدر الوحيد: v4.6.1 «Flutter-Style Spring Cascade & Accordion Physics».
+//
+// v4.6.1 (تنعيم الحركة) — «موجة Flutter الحريرية»: نوابض شبه حرجة (Critically
+// Damped تقريباً) بلا ارتداد متقطّع، ومدد أقصر، وتدرّج متلاصق 18ms لأول 5 عناصر
+// تحت البطاقة الرئيسية، ومسافة انضغاط أصغر (-6dp). index === 0 هو «البطاقة
+// الرئيسية»: 16 → 0 خلال 200ms بـTiming + Easing.out(Easing.cubic).
+// `stagger.maxItems` = عدد عناصر الانضغاط تحت البطاقة الأولى.
+const springAccordion = { stiffness: 310, damping: 26, mass: 0.85 } as const;
+const springSettings = { stiffness: 320, damping: 28, mass: 0.85 } as const;
+
 export const motion = {
-  spring: { stiffness: 260, damping: 22, mass: 1 },
-  duration: { fast: 220, base: 250, slow: 280, nav: 240, backdrop: 200 },
-  stagger: {
-    step: 45,
-    maxItems: 8,
-    offset: 16,
-    spring: { stiffness: 220, damping: 20, mass: 1 },
+  spring: { stiffness: 300, damping: 26, mass: 0.9 },
+  // البند #3 — انضغاط نابضي لعناصر «Accordion Cascade» تحت البطاقة الرئيسية.
+  springAccordion,
+  // البند #4/#5 — أقسام الإعدادات وانسدال خياراتها الداخلية.
+  springSettings,
+  duration: {
+    fast: 180,
+    base: 200,
+    slow: 240,
+    nav: 200,
+    backdrop: 180,
+    // البند #1 — تلاشي شاشة البداية الشعاعي (Scale + Opacity).
+    splashExit: 240,
+    // البند #2 — دخول البطاقة الرئيسية (TranslateY + Opacity).
+    heroEntry: 200,
+    // البند #6 — التنقل الأفقي بين التبويبات الخمسة (Shared-Axis X).
+    sharedAxis: 200,
+    // البند #7 — الدخول/الخروج من الإعدادات (Vertical Depth).
+    settingsVertical: 200,
   },
-  screen: { offset: 12 },
+  stagger: {
+    // البند #3 — خطوة 18ms لكل عنصر انضغاط (موجة متلاصقة بلا تقطّع).
+    step: 18,
+    // عدد عناصر الانضغاط تحت البطاقة الأولى (الفهارس 1..maxItems).
+    maxItems: 5,
+    // بداية الانضغاط تحت البطاقة الرئيسية: -6 → 0.
+    offset: -6,
+    spring: springAccordion,
+    // البند #2 — البطاقة الرئيسية (index === 0): 16 → 0 خلال 200ms.
+    hero: { offset: 16, duration: 200 },
+  },
+  screen: {
+    // الانتقال الرأسي العام (v4.6.0) — يُبقى كما هو.
+    offset: 10,
+    // البند #6 — إزاحة المحور المشترك الأفقي 10dp (تُعكس تلقائياً في RTL).
+    sharedAxisOffset: 10,
+    // البند #7 — إزاحة العمق الرأسي عند فتح/الخروج من الإعدادات 14 → 0.
+    verticalDepthOffset: 14,
+  },
+  // البند #1 — خروج Splash الشعاعي: scale 1 → 1.12 مع opacity 1 → 0.
+  splash: { exitScale: 1.12 },
+  // البندان #4/#5 — أقسام الإعدادات الستة وانسدال الخيارات.
+  settings: {
+    // خطوة صعود الأقسام الستة.
+    step: 35,
+    // البند #4 — بداية صعود قسم الإعدادات من الأسفل: 22 → 0.
+    sectionOffset: 22,
+    // البند #5 — بداية انسدال الخيارات من الأعلى: -8 → 0.
+    unfoldOffset: -8,
+    // البند #5 — مدة انسدال الخيارات ودوران السهم (Timing + Easing.out(Easing.cubic)).
+    unfoldDuration: 190,
+    // الزاوية النهائية لدوران سهم القسم عند الفتح/الطيّ.
+    chevronRotation: 180,
+  },
   press: { scale: 0.97 },
   radius: { card: 20 },
   emeraldGlow: palette.income.text,

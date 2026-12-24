@@ -224,7 +224,7 @@ export default function ReportsScreen() {
   return (
     <ResponsiveNavigation>
       <View style={{ flex: 1 }}>
-      <ScreenTransition style={{ flex: 1 }}>
+      <ScreenTransition style={{ flex: 1 }} variant="sharedAxisX" rtl={isRTL}>
       <Screen>
         <View
           style={{

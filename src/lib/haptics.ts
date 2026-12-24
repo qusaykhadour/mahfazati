@@ -22,7 +22,9 @@ export type HapticEvent =
   | 'swipeThreshold'
   | 'txSaved'
   | 'tabSwitch'
-  | 'deleteOrUndo';
+  | 'deleteOrUndo'
+  /** v4.6.1 — البند #8: لمسة خفيفة عند ضغط أي زر/مبدّل/FAB. */
+  | 'press';
 
 export interface HapticsDriver {
   notification(type: 'success' | 'error'): Promise<void> | void;
@@ -94,6 +96,7 @@ function run(event: HapticEvent): void {
         break;
       case 'txSaved':
       case 'deleteOrUndo':
+      case 'press':
         result = api.impact('light');
         break;
       case 'tabSwitch':
@@ -118,6 +121,8 @@ export const hapticSwipeThreshold = (): void => run('swipeThreshold');
 export const hapticTxSaved = (): void => run('txSaved');
 export const hapticTabSwitch = (): void => run('tabSwitch');
 export const hapticDeleteOrUndo = (): void => run('deleteOrUndo');
+/** v4.6.1 — البند #8: رجعة خفيفة (`ImpactFeedbackStyle.Light`) للضغط اللمسي. */
+export const hapticPress = (): void => run('press');
 
 /** Test hooks: inject a driver and a clock without touching native modules. */
 export function __setHapticsDriverForTests(next: HapticsDriver | null): void {

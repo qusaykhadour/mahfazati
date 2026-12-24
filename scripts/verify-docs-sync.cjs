@@ -51,13 +51,13 @@ const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
 /* exact final `npm test` figures — update together with README/CHANGELOG/assets */
-const EXPECTED_TESTS = 1924;
-const EXPECTED_SUITES = 125;
+const EXPECTED_TESTS = 1942;
+const EXPECTED_SUITES = 126;
 const EXPECTED_SKIPPED = 0;
-const RELEASE_DATE_EN = 'December 23, 2026';
-const RELEASE_DATE_AR = '٢٣ ديسمبر ٢٠٢٦';
-const RELEASE_DATE_ISO = '2026-12-23';
-const RELEASE_DATE_AR_WESTERN = '23 ديسمبر 2026';
+const RELEASE_DATE_EN = 'December 24, 2026';
+const RELEASE_DATE_AR = '٢٤ ديسمبر ٢٠٢٦';
+const RELEASE_DATE_ISO = '2026-12-24';
+const RELEASE_DATE_AR_WESTERN = '24 ديسمبر 2026';
 const exportSource = read('src/lib/export.ts');
 const pinSource = read('src/lib/pin-crypto.ts');
 
@@ -81,8 +81,8 @@ const pinIterations = resolveIteration(['PIN_KDF_ROUNDS', 'PIN_KDF_ITERATIONS', 
 /* 1 — version sync between app.json and package.json */
 check('app.json expo.version equals package.json version', (problems) => {
   const lock = JSON.parse(read('package-lock.json'));
-  if (version !== '4.6.1' || lock.version !== version || lock.packages?.['']?.version !== version) {
-    problems.push('app.json and both root package-lock versions must match 4.6.1');
+  if (version !== '4.6.2' || lock.version !== version || lock.packages?.['']?.version !== version) {
+    problems.push('app.json and both root package-lock versions must match 4.6.2');
   }
   if (pkg.version !== version) {
     problems.push(`package.json version is "${pkg.version}" but app.json expo.version is "${version}"`);
@@ -98,7 +98,7 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
 
 /* 3 — the configured versionCode is documented outside the changelog */
 check(`android.versionCode is ${versionCode} and a non-CHANGELOG doc states it`, (problems) => {
-  if (versionCode !== 34) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 34`);
+  if (versionCode !== 35) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 35`);
   const mention = new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i');
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
     problems.push(`neither SECURITY.md nor README.md states \`versionCode\` ${versionCode}`);

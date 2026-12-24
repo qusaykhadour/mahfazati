@@ -16,7 +16,7 @@ import { Text } from '../components/AppText';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
-import { ScreenTransition } from '../components/JadeMotion';
+import { ScreenTransition, SettingsSectionCascade, SettingsUnfold, SettingsUnfoldChevron, JadePressable } from '../components/JadeMotion';
 import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation, useResponsiveLayout } from '../components/ResponsiveNavigation';
 import { CollapsibleSection } from '../components/CollapsibleSection';
@@ -247,10 +247,10 @@ function SettingsGroupCard({
   const { rowStyle, textStyle } = useAppLayout();
   const { isMasterDetail } = useResponsiveLayout();
   const { isRTL } = useAppLayout();
-  const disclosure = isMasterDetail ? (isRTL ? 'chevron-left' : 'chevron-right') : expanded ? 'chevron-up' : 'chevron-down';
+  const disclosure = isMasterDetail ? (isRTL ? 'chevron-left' : 'chevron-right') : 'chevron-down';
   return (
     <Card style={{ padding: 0, borderRadius: 16, borderWidth: 1, overflow: 'hidden', gap: 0 }}>
-      <Pressable
+      <JadePressable
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={title}
@@ -287,12 +287,18 @@ function SettingsGroupCard({
             </Text>
           ) : null}
         </View>
-        <AppIcon name={disclosure} color={theme.muted} size={19} />
-      </Pressable>
+        {isMasterDetail ? (
+          <AppIcon name={disclosure} color={theme.muted} size={19} />
+        ) : (
+          <SettingsUnfoldChevron expanded={expanded}>
+            <AppIcon name="chevron-down" color={theme.muted} size={19} />
+          </SettingsUnfoldChevron>
+        )}
+      </JadePressable>
       {expanded ? !isMasterDetail && (
-        <View style={{ gap: 12, padding: 14 }}>
+        <SettingsUnfold style={{ gap: 12, padding: 14 }}>
           {children}
-        </View>
+        </SettingsUnfold>
       ) : null}
     </Card>
   );
@@ -311,14 +317,18 @@ function SettingsPanels({children}: {children: React.ReactNode}) {
   return (
     <View style={[isMasterDetail ? rowStyle : {flexDirection:'column'}, {gap:isMasterDetail?24:18}]}>
       <View style={{gap:18,width:isMasterDetail ? 384 : '100%',flexShrink:1}}>
-        {groups.map(child => isMasterDetail ? React.cloneElement(child,{children:null}) : child)}
+        {groups.map((child, i) => (
+          <SettingsSectionCascade index={i} key={child.key ?? i}>
+            {isMasterDetail ? React.cloneElement(child,{children:null}) : child}
+          </SettingsSectionCascade>
+        ))}
       </View>
       {isMasterDetail && <View style={{flex:1,minWidth:400}}>
         <Card style={{gap:0,padding:0,borderRadius:16,borderWidth:1,overflow:'hidden'}}>
           <View style={{padding:16,backgroundColor:current ? theme.primarySoft : theme.card}}>
             <SectionTitle>{current?.props.title ?? t('settings.title')}</SectionTitle>
-          </View><View style={{padding:14,gap:14}}>
-          {current ? current.props.children : <Empty emoji="settings" text={t('settings.chooseGroup')} />}</View>
+          </View><SettingsUnfold key={current?.props.title ?? 'empty'} style={{padding:14,gap:14}}>
+          {current ? current.props.children : <Empty emoji="settings" text={t('settings.chooseGroup')} />}</SettingsUnfold>
         </Card>
       </View>}
     </View>
@@ -327,7 +337,7 @@ function SettingsPanels({children}: {children: React.ReactNode}) {
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { rowStyle, textStyle } = useAppLayout();
+  const { rowStyle, textStyle, isRTL } = useAppLayout();
   const alignText = textStyle.textAlign;
   const writingDir = textStyle.writingDirection;
   const { width } = useWindowDimensions();
@@ -1382,7 +1392,7 @@ export default function SettingsScreen() {
   const modeSwitch = (kind:'pin'|'bio',on:boolean,label:string,unavailable=false) => {
     const disabled = unavailable || savingLock || pinBusy;
     return (
-    <Pressable accessibilityRole="switch" accessibilityState={{checked:on,disabled}}
+    <JadePressable accessibilityRole="switch" accessibilityState={{checked:on,disabled}}
       disabled={disabled} onPress={()=>void setLockEnabled(kind,!on)}
       style={[rowStyle,{alignItems:'center',minHeight:52,gap:12},disabled?{opacity:0.45}:null]}>
       <AppIcon name={kind==='pin'?'lock-keyhole':biometricIconName({supportedTypes:biometricTypes},biometricPreference)} size={21} color={theme.primary}/>
@@ -1391,7 +1401,7 @@ export default function SettingsScreen() {
         alignItems:on?'flex-end':'flex-start'}}>
         <View style={{width:20,height:20,borderRadius:10,backgroundColor:theme.card}}/>
       </View>
-    </Pressable>
+    </JadePressable>
     );
   };
   const rateRequest = React.useRef(false);
@@ -1576,7 +1586,7 @@ export default function SettingsScreen() {
   return (
     <ResponsiveNavigation>
       <View style={{ flex: 1 }}>
-      <ScreenTransition style={{ flex: 1 }}>
+      <ScreenTransition style={{ flex: 1 }} variant="verticalDepth" rtl={isRTL}>
       {/*
         تمرير واعٍ بلوحة المفاتيح بدل ScrollView العادي: حقول الرمز/الأسعار
         تبقى ظاهرة فوق اللوحة. الإطار الآمن والخلفية من `Screen` بلا تمرير داخلي

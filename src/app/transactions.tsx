@@ -1,5 +1,5 @@
 import { jadePill, jadeHeader } from '../theme/design-tokens';
-import { ScreenTransition, StaggerItem } from '../components/JadeMotion';
+import { MotionPress, ScreenTransition, StaggerItem } from '../components/JadeMotion';
 import { FloatingAddButton } from '../components/FloatingAddButton';
 import { searchIndex } from '../lib/wallet-runtime';
 import { flags as coreFlags } from '../core/flags';
@@ -269,7 +269,7 @@ export default function TransactionsScreen() {
   const params = useLocalSearchParams<{ focus?: string }>();
   const focusSearch = params.focus === 'search';
   const theme = useTheme();
-  const { rowStyle, textStyle } = useAppLayout();
+  const { isRTL, rowStyle, textStyle } = useAppLayout();
   const align = textStyle.textAlign;
   const { t, locale, currencyLabel } = useI18n();
   const { db } = useStore();
@@ -322,7 +322,7 @@ export default function TransactionsScreen() {
   /** v4.6.0 / M2 — ترتيب ظهور الحركات المرئية (أول 8 فقط يتدرّج، والبقية فوراً). */
   const rowIndexById = useMemo(() => {
     const map = new Map<string, number>();
-    let order = 0;
+    let order = 1;
     for (const group of blocks) for (const tx of group.txs) map.set(tx.id, order++);
     return map;
   }, [blocks]);
@@ -474,15 +474,15 @@ export default function TransactionsScreen() {
   const header = <Header title={t('txList.title')} right={
     <View style={[rowStyle, { alignItems: 'center', gap: 10 }]}>
       {results.length > 0 && !selectMode && (
-        <Pressable accessibilityRole="button" onPress={() => setSelectMode(true)} style={{ minWidth: 48, minHeight: 48, justifyContent: 'center' }}>
+        <MotionPress accessibilityRole="button" onPress={() => setSelectMode(true)} style={{ minWidth: 48, minHeight: 48, justifyContent: 'center' }}>
           <Text style={{ color: theme.primary, fontSize: 14, fontWeight: '600' }}>{t('pdf.select')}</Text>
-        </Pressable>
+        </MotionPress>
       )}
-      <Pressable accessibilityRole="button" accessibilityLabel={t('common.add')}
+      <MotionPress accessibilityRole="button" accessibilityLabel={t('common.add')}
         onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })}
         hitSlop={5} style={[jadeHeader, { backgroundColor: theme.addSurface, borderColor: theme.addBorder, borderWidth: 1.5 }]}>
         <AppIcon name="plus" color={theme.onAddSurface ?? theme.primary} size={22} />
-      </Pressable>
+      </MotionPress>
     </View>
   } />;
   const controls = (
@@ -501,28 +501,30 @@ export default function TransactionsScreen() {
       />
 
         </View>
-        <Pressable onPress={() => setShowFilters(true)} accessibilityRole="button"
+        <MotionPress onPress={() => setShowFilters(true)} accessibilityRole="button"
           accessibilityLabel={hasActiveFilters ? t('txList.activeFilters', { n: isolateBidi(String(active)) }) : t('txList.filters')}
           accessibilityState={{ expanded: showFilters, selected: hasActiveFilters }}
             hitSlop={5} style={[jadeHeader, { marginBottom: 7 }, hasActiveFilters && jadePill(theme.name, true)]}>
           <AppIcon name="sliders-horizontal" color={theme.primary} size={22} />
-        </Pressable>
+        </MotionPress>
       </View>
       <Segmented<TxRange> options={TX_RANGES.map(range => ({ value: range, label: t(RANGE_LABEL[range]) }))}
         value={filter.range ?? 'all'} onChange={range => patch({ range })} />
-      <Card style={[rowStyle, { flexWrap: 'wrap', gap: 8, padding: 12 }]}>
-        {(['income', 'expense', 'net'] as const).map(key => {
-          const ink = !summary ? theme.text : key === 'expense' || (key === 'net' && summary.net < 0)
-            ? theme.expense : theme.income;
-          return <View key={key} style={{ flex: 1, minWidth: summary && Math.abs(summary[key]) >= 10000000 ? 150 : 78, gap: 4 }}>
-            <Text style={[textStyle, { fontSize: 13, fontWeight: '600', color: theme.muted }]}>{t('reports.' + key)}</Text>
-            {summary || hideAmounts
-              ? <MoneyText amount={summary?.[key] ?? 0} currency="SYP" hidden={hideAmounts} fitNumber
-                  unitSize={11} color={ink} textStyle={{ fontSize: 15, fontWeight: '700' }} />
-              : <Text style={[textStyle, { color: theme.muted }]}>—</Text>}
-          </View>;
-        })}
-      </Card>
+      <StaggerItem entryKey="tx:summary" index={0}>
+        <Card style={[rowStyle, { flexWrap: 'wrap', gap: 8, padding: 12 }]}>
+          {(['income', 'expense', 'net'] as const).map(key => {
+            const ink = !summary ? theme.text : key === 'expense' || (key === 'net' && summary.net < 0)
+              ? theme.expense : theme.income;
+            return <View key={key} style={{ flex: 1, minWidth: summary && Math.abs(summary[key]) >= 10000000 ? 150 : 78, gap: 4 }}>
+              <Text style={[textStyle, { fontSize: 13, fontWeight: '600', color: theme.muted }]}>{t('reports.' + key)}</Text>
+              {summary || hideAmounts
+                ? <MoneyText amount={summary?.[key] ?? 0} currency="SYP" hidden={hideAmounts} fitNumber
+                    unitSize={11} color={ink} textStyle={{ fontSize: 15, fontWeight: '700' }} />
+                : <Text style={[textStyle, { color: theme.muted }]}>—</Text>}
+            </View>;
+          })}
+        </Card>
+      </StaggerItem>
       <KeyboardAwareModal visible={showFilters} presentation="sheet" title={t('txList.filters')}
         onClose={() => setShowFilters(false)}
         footer={<Btn label={t('txList.showResults')} onPress={() => setShowFilters(false)} />}>
@@ -779,7 +781,7 @@ export default function TransactionsScreen() {
         <FloatingAddButton label={t('common.add')}
           onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })} />
       ) : null}>
-        <ScreenTransition style={{ flex: 1 }}>
+        <ScreenTransition style={{ flex: 1 }} variant="sharedAxisX" rtl={isRTL}>
         <MasterDetailView
           master={list}
           detail={<PaneScroll contentStyle={{ justifyContent: 'flex-start' }}>{isMasterDetail ? detail : null}</PaneScroll>}

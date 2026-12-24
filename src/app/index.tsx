@@ -210,7 +210,7 @@ let selectorShownThisSession = false;
 
 export default function HomeScreen() {
   const [detailId, setDetailId] = useTransactionSelection();
-  const { rowStyle, textStyle } = useAppLayout();
+  const { isRTL, rowStyle, textStyle } = useAppLayout();
   const alignText = textStyle.textAlign;
   const writingDirection = textStyle.writingDirection;
   const { t, locale, setLocale } = useI18n();
@@ -421,7 +421,7 @@ export default function HomeScreen() {
         onPress={() => router.push({ pathname: '/tx-new', params: { kind: 'expense' } })} />
     }>
       <View style={{ flex: 1 }}>
-      <ScreenTransition style={{ flex: 1 }}>
+      <ScreenTransition style={{ flex: 1 }} variant="sharedAxisX" rtl={isRTL}>
       <Screen>
         <View
           style={{

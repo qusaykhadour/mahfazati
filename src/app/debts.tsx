@@ -1,5 +1,5 @@
 import { breakpoints, getTypeScale, inkHero, jadePill, motion } from '../theme/design-tokens';
-import { JadeCard, ScreenTransition } from '../components/JadeMotion';
+import { JadeCard, ScreenTransition, StaggerItem } from '../components/JadeMotion';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { subscribeAppLocked } from '../lib/lock-signal';
 import { AppIcon } from '../components/AppIcon';
@@ -126,7 +126,7 @@ const SUMMARY_BADGE = {
  * نفس البطاقات ونفس الإجراءات ونفس الانتقال إلى `debt-form`.
  */
 export default function DebtsScreen() {
-  const { rowStyle, textStyle } = useAppLayout();
+  const { isRTL, rowStyle, textStyle } = useAppLayout();
   const alignText = textStyle.textAlign;
   const writingDir = textStyle.writingDirection;
   const { db, theme, setDebtArchived, updateDebt, switchProfile, reloadActiveProfile } = useStore();
@@ -842,15 +842,22 @@ export default function DebtsScreen() {
 
   const listBlock =
     list.length === 0 ? (
-      <Card>
-        <Empty
-          emoji="handshake"
-          text={isOwed ? t('debts.emptyOwed') : t('debts.emptyOwing')}
-          hint={t('debts.emptyHint')}
-        />
-      </Card>
+      <StaggerItem entryKey="debts:empty" index={2}>
+        <Card>
+          <Empty
+            emoji="handshake"
+            text={isOwed ? t('debts.emptyOwed') : t('debts.emptyOwing')}
+            hint={t('debts.emptyHint')}
+          />
+        </Card>
+      </StaggerItem>
     ) : (
-      <>{list.map((entry) => debtCard(entry))}</>
+      <>{list.map((entry, i) => (
+        <StaggerItem key={entry.spaceId + ':' + entry.debt.id}
+          entryKey={`debt:${entry.spaceId}:${entry.debt.id}`} index={2 + i}>
+          {debtCard(entry)}
+        </StaggerItem>
+      ))}</>
     );
 
   const addBtn = (
@@ -898,13 +905,13 @@ export default function DebtsScreen() {
   // Payment and report preview keep their position across rotation.
     return (
       <ResponsiveNavigation>
-        <ScreenTransition style={{ flex: 1 }}>
+        <ScreenTransition style={{ flex: 1 }} variant="sharedAxisX" rtl={isRTL}>
         <MasterDetailView
           master={
             <PaneScroll>
               {header}
-              {segmented}
-              {totalCard}
+              <StaggerItem entryKey="debts:segmented" index={1}>{segmented}</StaggerItem>
+              <StaggerItem entryKey="debts:total" index={0}>{totalCard}</StaggerItem>
               {actionMsg ? (
                 <Text
                   style={{

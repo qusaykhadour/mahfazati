@@ -160,7 +160,7 @@ function ActionPill({
 /** Shared list with an inline landscape detail or a phone sheet. */
 export default function AccountsScreen() {
   const [detailId, setDetailId] = useTransactionSelection();
-  const { rowStyle, textStyle } = useAppLayout();
+  const { isRTL, rowStyle, textStyle } = useAppLayout();
   const alignText = textStyle.textAlign;
   const writingDir = textStyle.writingDirection;
   const { db, theme, replaceDB, removeAccount, reorderAccounts, ledgerBlocked, ready } = useStore();
@@ -657,7 +657,7 @@ export default function AccountsScreen() {
   // Preserve the same list and savings subtree across every width.
     return (
       <ResponsiveNavigation>
-        <ScreenTransition style={{ flex: 1 }}>
+        <ScreenTransition style={{ flex: 1 }} variant="sharedAxisX" rtl={isRTL}>
         <MasterDetailView
           master={
             <PaneScroll>

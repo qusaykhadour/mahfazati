@@ -382,7 +382,7 @@ describe('v4.6.0 hotfix — KeyboardAwareModal backdrop and panel motion', () =>
     const timingDurations = timing.mock.calls.map((call) =>
       (call[1] as Record<string, unknown> | undefined)?.duration);
     expect(timingDurations).toContain(motion.duration.backdrop);
-    expect(motion.duration.backdrop).toBe(200);
+    expect(motion.duration.backdrop).toBe(180);
     expect(spring.mock.calls.length).toBeGreaterThan(0);
     for (const call of spring.mock.calls) {
       const config = call[1] as Record<string, unknown>;

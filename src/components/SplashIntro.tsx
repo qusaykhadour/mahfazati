@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, View } from 'react-native';
 import { Text } from './AppText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppIcon } from './AppIcon';
-import { inkHero } from '../theme/design-tokens';
+import { inkHero, motion } from '../theme/design-tokens';
 import { useI18n } from '../lib/i18n';
 import { useAppLayout } from './ui';
+import { SplashExitOverlay } from './JadeMotion';
 import { trace } from '../lib/lock-trace';
 
 const USE_NATIVE = Platform.OS !== 'web';
@@ -14,10 +15,27 @@ export function SplashIntro() {
   const { t } = useI18n();
   const layout = useAppLayout();
   const [visible, setVisible] = useState(true);
-  const [opacity] = useState(() => new Animated.Value(1));
+  const [exiting, setExiting] = useState(false);
   const [logoScale] = useState(() => new Animated.Value(0.82));
   const [logoOpacity] = useState(() => new Animated.Value(0));
   const [titleShift] = useState(() => new Animated.Value(14));
+  const mountedRef = useRef(true);
+  const exitedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const handleExited = useCallback(() => {
+    if (!mountedRef.current || exitedRef.current) return;
+    exitedRef.current = true;
+    setVisible(false);
+    // تشخيص: نهاية شاشة البداية — يُرى في سجل بوابة القفل
+    trace('SPLASH_END');
+  }, []);
 
   useEffect(() => {
     Animated.sequence([
@@ -44,33 +62,31 @@ export function SplashIntro() {
     ]).start();
 
     const timer = setTimeout(() => {
-      Animated.timing(opacity, {
-        toValue: 0,
-        duration: 340,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: USE_NATIVE,
-      }).start(() => {
-        setVisible(false);
-        // تشخيص: نهاية شاشة البداية — يُرى في سجل بوابة القفل
-        trace('SPLASH_END');
-      });
+      setExiting(true);
     }, 1250);
 
     return () => clearTimeout(timer);
-  }, [logoOpacity, logoScale, titleShift, opacity]);
+  }, [logoOpacity, logoScale, titleShift]);
+
+  // أمان: إن لم يصل نداء الإنهاء من طبقة الخروج (كأن تُلغى حركة)، نُنهي مرة واحدة.
+  useEffect(() => {
+    if (!exiting) return;
+    const safety = setTimeout(handleExited, motion.duration.splashExit + 80);
+    return () => clearTimeout(safety);
+  }, [exiting, handleExited]);
 
   if (!visible) return null;
 
   return (
-    <Animated.View
-      pointerEvents="none"
+    <SplashExitOverlay
+      exiting={exiting}
+      onExited={handleExited}
       style={{
         position: 'absolute',
         top: 0,
         left: 0,
         right: 0,
         bottom: 0,
-        opacity,
         zIndex: 100,
         direction: layout.dir,
       }}
@@ -141,6 +157,6 @@ export function SplashIntro() {
           </Text>
         </View>
       </LinearGradient>
-    </Animated.View>
+    </SplashExitOverlay>
   );
 }

@@ -651,23 +651,29 @@ describe('v4.6.0 M2 — staggered first entry', () => {
   });
   afterEach(() => { jest.restoreAllMocks(); });
 
-  it('animates only the first 8 visible items at 45ms steps and never re-staggers in the same session', async () => {
+  it('enters the hero with 200ms timing and cascades items 1..5 with springAccordion at 18ms steps', async () => {
+    // v4.6.1 (تنعيم) — hero 16→0 خلال 200ms، والانضغاط -6→0 بنابض 310/26/0.85
+    // وتدرّج 18ms للفهارس 1..5 (وما بعدها يظهر فوراً).
     expect(motion.stagger).toMatchObject({
-      step: 45,
-      maxItems: 8,
-      offset: 16,
-      spring: { stiffness: 220, damping: 20, mass: 1 },
+      step: 18,
+      maxItems: 5,
+      offset: -6,
+      spring: { stiffness: 310, damping: 26, mass: 0.85 },
+      hero: { offset: 16, duration: 200 },
     });
+    expect(motion.springAccordion).toMatchObject({ stiffness: 310, damping: 26, mass: 0.85 });
     const timing = jest.spyOn(animations, 'withTiming');
     const spring = jest.spyOn(animations, 'withSpring');
     const delay = jest.spyOn(animations, 'withDelay');
+    const shared = jest.spyOn(animations, 'useSharedValue');
     const tree = (sessionKey: string) => (
       <MotionProvider>
         <StaggerSessionProvider sessionKey={sessionKey} active>
-          <StaggerItem entryKey="a" index={0}><View /></StaggerItem>
+          <StaggerItem entryKey="hero" index={0}><View /></StaggerItem>
           <StaggerItem entryKey="b" index={2}><View /></StaggerItem>
-          <StaggerItem entryKey="c" index={7}><View /></StaggerItem>
-          <StaggerItem entryKey="d" index={8}><View /></StaggerItem>
+          <StaggerItem entryKey="c" index={4}><View /></StaggerItem>
+          <StaggerItem entryKey="d" index={5}><View /></StaggerItem>
+          <StaggerItem entryKey="e" index={6}><View /></StaggerItem>
         </StaggerSessionProvider>
       </MotionProvider>
     );
@@ -675,12 +681,20 @@ describe('v4.6.0 M2 — staggered first entry', () => {
     await act(async () => { renderer = create(tree('s1')); await Promise.resolve(); });
     await pause();
     const delays = delay.mock.calls.map((call) => call[0]);
-    expect(delays).toEqual(expect.arrayContaining([0, 90, 315]));
-    expect(delays).not.toContain(360);
-    expect(delays).not.toContain(motion.stagger.step * 8);
+    // 0 = البطاقة الرئيسية، ثم 2×18 و4×18 و5×18. الفهرس 6 خارج النطاق فلا تأخير له.
+    expect(delays).toEqual(expect.arrayContaining([0, 36, 72, 90]));
+    expect(delays).not.toContain(motion.stagger.step * 6);
+    // البطاقة الرئيسية تبدأ من 16، والانضغاط من -6.
+    expect(shared.mock.calls.map((call) => call[0])).toEqual(
+      expect.arrayContaining([motion.stagger.hero.offset, motion.stagger.offset]));
+    // البند #2: Timing بمدة 240ms (ليس نابضاً).
+    expect(timing.mock.calls.some((call) =>
+      (call[1] as Record<string, unknown> | undefined)?.duration === motion.stagger.hero.duration
+      && call[0] === 1)).toBe(true);
+    // البند #3: نابض springAccordion من -12 إلى 0، بلا duration.
     expect(spring.mock.calls.some((call) => {
       const config = call[1] as Record<string, unknown>;
-      return config.stiffness === 220 && config.damping === 20 && config.mass === 1
+      return call[0] === 0 && config.stiffness === 310 && config.damping === 26 && config.mass === 0.85
         && config.stiffness === motion.stagger.spring.stiffness
         && config.damping === motion.stagger.spring.damping
         && config.mass === motion.stagger.spring.mass
@@ -696,10 +710,10 @@ describe('v4.6.0 M2 — staggered first entry', () => {
     expect(spring).not.toHaveBeenCalled();
     expect(timing).not.toHaveBeenCalled();
 
-    // جلسة فتح جديدة (بعد القفل) تستأنف التدرّج لأول 8 فقط.
+    // جلسة فتح جديدة (بعد القفل) تستأنف التدرّج لأول 5 عناصر فقط.
     act(() => { renderer.update(tree('s2')); });
-    expect(delay.mock.calls.map((call) => call[0])).toEqual(expect.arrayContaining([0, 90, 315]));
-    expect(delay.mock.calls.map((call) => call[0])).not.toContain(360);
+    expect(delay.mock.calls.map((call) => call[0])).toEqual(expect.arrayContaining([0, 36, 72, 90]));
+    expect(delay.mock.calls.map((call) => call[0])).not.toContain(motion.stagger.step * 6);
     act(() => renderer.unmount());
   });
 

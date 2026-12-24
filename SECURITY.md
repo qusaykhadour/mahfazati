@@ -1,9 +1,9 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**مرشّح للإصدار · Release candidate** · v4.6.1 · versionCode 34
+**مرشّح للإصدار · Release candidate** · v4.6.2 · versionCode 35
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**آخر تحديث · Last updated** · 23 ديسمبر 2026 · December 23, 2026
+**آخر تحديث · Last updated** · 24 ديسمبر 2026 · December 24, 2026
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -188,8 +188,8 @@ Since `v4.3.0` the `.mfz` backup defaults to the **app PIN** when a PIN is set; 
 
 | Version | Supported |
 |---|---|
-| 4.6.x | Release candidate 4.6.1 / build 34 requires owner approval, signing and package verification before distribution. |
-| 4.5.x | Previous release candidate 4.5.1 / build 32; upgrade to 4.6.1 after the owner approves the new signed package. |
+| 4.6.x | Release candidate 4.6.2 / build 35 requires owner approval, signing and package verification before distribution. |
+| 4.5.x | Previous release candidate 4.5.1 / build 32; upgrade to 4.6.2 after the owner approves the new signed package. |
 | 4.1.x | Previous release line. Upgrade to 4.2.2. |
 | 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
 | 3.8.x | ⚠️ Critical fixes only — upgrade to 3.9.0 (optional two-factor key envelope, data-extraction rules, atomic SAF backups, memory-only cache, multi-source rate consensus, offline insights) |
@@ -270,7 +270,7 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
 - `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
-- **1,924 tests passed** across 125 suites, with 0 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization, frozen-FX-rate regressions, the M3 row-level SQLite live-ledger migration/parity suite, M4 contracts for the unified hero surface, NBSP/bidi currency separation and render-time safety, and the v4.6.1 transition, focus-stagger and modal-motion contracts, run on every push.
+- **1,942 tests passed** across 126 suites, with 0 tests skipped, including tamper-detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization, frozen-FX-rate regressions, the M3 row-level SQLite live-ledger migration/parity suite, M4 contracts for the unified hero surface, NBSP/bidi currency separation and render-time safety, the v4.6.1 transition, focus-stagger and modal-motion contracts, and the v4.6.2 spring-cascade, shared-axis and Reduce-Motion contracts, run on every push.
 - **v4.6.0 M3:** `src/db/live-ledger.ts` is an opt-in per-space row-level SQLite live ledger behind `mahfazati.ledger.source.v1` (default `async`). It reuses the existing field-level encryption, row MACs, WAL and repositories, never modifies the source `AsyncStorage` payload, and can be rolled back by flipping the flag. The default remains `store.tsx` → `storage.ts` → encrypted `AsyncStorage` payload. Frozen crypto modules are untouched.
 - **v4.6.0 M4:** when `hideAmounts` is true, the render tree contains exactly `•••••` before any numeric text or counter mounts; real amounts are excluded from text, animated props, accessibility labels/hints and undo messages. Hardware stays optional (`android:required="false"`), files stay SAF-only with no `MANAGE_EXTERNAL_STORAGE`, and the PIN remains independent of biometrics.
 - Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.

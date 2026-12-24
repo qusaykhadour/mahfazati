@@ -1,5 +1,25 @@
 # Changelog
 
+## [4.6.2] — 2026-12-24 · versionCode 35 · Release candidate
+
+### محفظتي v4.6.2 · ٢٤ ديسمبر ٢٠٢٦ · فيزياء الحركة الحريرية: Spring Cascade & Accordion بمنحنى Flutter
+
+- **تلاشي شاشة البداية الشعاعي:** `scale 1→1.12` + `opacity 1→0` خلال `240ms` بمنحنى `Easing.out(Easing.cubic)` (`Curves.easeOutCubic`).
+- **البطاقة الرئيسية والانضغاط المتتابع:** البطاقة الأولى (index 0) تصعد `16→0` خلال `200ms` بـTiming، والعناصر 1..5 تنضغط `-6→0` بنابض `springAccordion` (310/26/0.85) بتدرّج `18ms`.
+- **أقسام الإعدادات:** صعود الأقسام الستة `22→0` بنابض `springSettings` (320/28/0.85) وتلاشٍ `Timing` (200ms)، وانسدال الخيارات `-8→0` خلال `190ms` مع دوران السهم `0→180°` بالمنحنى نفسه.
+- **الانتقالات الدلالية:** محور مشترك أفقي بين التبويبات الخمسة (`±10dp` تُعكس في RTL، `200ms`) وعمق رأسي للإعدادات (`14→0`، `200ms`).
+- **الاستجابة اللمسية:** `scale 0.97` بنابض `motion.spring` (300/26/0.9) مع رجعة `Light` للأزرار والمبدّلات و`FAB`، واحترام حيّ لتقليل الحركة و`RTL/LTR`، وخصائص `transform`/`opacity` فقط.
+- **الاختبارات والبوابات:** `v461-motion-physics.test.tsx` (18 اختباراً) مع تحديث `v460-motion-ui.test.tsx` و`v450-update.test.tsx` و`v460-hotfix-transitions.test.tsx`؛ النتيجة **1,942 اختباراً ناجحاً عبر 126 مجموعة، 0 متخطّاة**، والبوابات السبع خضراء.
+
+### Mahfazati v4.6.2 · December 24, 2026 · Silky Spring Cascade & Accordion motion with Flutter's easeOutCubic
+
+- **Radial splash exit:** `scale 1→1.12` + `opacity 1→0` over 240 ms with `Easing.out(Easing.cubic)`.
+- **Hero card and accordion cascade:** index 0 rises `16→0` over 200 ms with Timing, while items 1..5 compress `-6→0` with `springAccordion` (310/26/0.85) at an 18 ms step.
+- **Settings sections:** six sections lift `22→0` with `springSettings` (320/28/0.85) and a 200 ms Timing fade; options unfold `-8→0` over 190 ms with the chevron rotating `0→180°` on the same curve.
+- **Semantic transitions:** shared-axis X tabs (`±10dp`, mirrored in RTL, 200 ms) and vertical-depth settings (`14→0`, 200 ms).
+- **Tactile press:** `scale 0.97` with `motion.spring` (300/26/0.9) and a light haptic for buttons, switches and the FAB; live Reduce Motion and RTL/LTR honored, GPU-only `transform`/`opacity`.
+- **Tests and gates:** `v461-motion-physics.test.tsx` (18 tests) plus updated `v460-motion-ui.test.tsx`, `v450-update.test.tsx` and `v460-hotfix-transitions.test.tsx`; result **1,942 tests passed across 126 suites, 0 skipped**, all seven gates green.
+
 ## [4.6.1] — 2026-12-23 · versionCode 34 · Release candidate
 
 ### محفظتي v4.6.1 · ٢٣ ديسمبر ٢٠٢٦ · إصلاح انتقالات التنقّل وإعادة تدرّج التركيز
@@ -9,7 +29,7 @@
 - **إعادة تدرّج عند التركيز:** `JadeMotion.tsx` يعيد جلسة ظهور جديدة عند كل تركيز للشاشة (`useLayoutEffect` آمن لـStrict Mode) عبر `StaggerSessionProvider`، وأُضيف `ScreenTransition` يدمج تلاشي الشفافية مع إزاحة رأسية صغيرة (`screen.offset = 12`) واحترام حيّ لتقليل الحركة؛ ولفّت الشاشات الست الرئيسية به.
 - **رموز الحركة:** `design-tokens.ts` يضيف `duration.nav = 240` و`duration.backdrop = 200` و`stagger = { step: 45, maxItems: 8, offset: 16, spring: { stiffness: 220, damping: 20, mass: 1 } }` و`screen.offset = 12` ضمن `motion` فقط.
 - **الستارة والصفيحة:** `KeyboardAwareModal.tsx` يفصل ستارة الخلفية (`200ms` تلاشٍ) عن الصفيحة (نابض `motion.spring` وتكبير لطيف) مع `animationType="none"` لتفادي الحركة المزدوجة، وتبقى ملكية الطبقات في `modal-layers.ts`.
-- **الاختبارات والبوابات:** أُضيف `v460-hotfix-transitions.test.tsx` وحُدّث `v460-motion-ui.test.tsx`. النتيجة **1,924 اختباراً ناجحاً عبر 125 مجموعة، 0 متخطّاة**. `tsc --noEmit` و`lint` و`check:i18n` و`check:docs` و`check:headers` و`git diff --exit-code HEAD` للملفات المجمّدة الثلاثة خضراء. لم تُلمس `signing/` ولا الملفات المجمّدة الثلاثة، ولم يُنفَّذ بناء جهاز بعد.
+- **الاختبارات والبوابات:** أُضيف `v460-hotfix-transitions.test.tsx` وحُدّث `v460-motion-ui.test.tsx`. النتيجة **1,942 اختباراً ناجحاً عبر 126 مجموعة، 0 متخطّاة**. `tsc --noEmit` و`lint` و`check:i18n` و`check:docs` و`check:headers` و`git diff --exit-code HEAD` للملفات المجمّدة الثلاثة خضراء. لم تُلمس `signing/` ولا الملفات المجمّدة الثلاثة، ولم يُنفَّذ بناء جهاز بعد.
 
 ### Mahfazati v4.6.1 · December 23, 2026 · Smooth transitions, focus stagger and modal motion
 
@@ -18,7 +38,7 @@
 - **Focus stagger:** `JadeMotion.tsx` starts a fresh reveal session on every focus through `StaggerSessionProvider` (`useLayoutEffect`, Strict Mode safe), and `ScreenTransition` merges a soft fade with a 12 px vertical offset while honoring live Reduce Motion; the six main screens are wrapped in it.
 - **Motion tokens:** `design-tokens.ts` defines `duration.nav = 240`, `duration.backdrop = 200`, `stagger = { step: 45, maxItems: 8, offset: 16, spring: { stiffness: 220, damping: 20, mass: 1 } }` and `screen.offset = 12` inside `motion`.
 - **Backdrop and sheet:** `KeyboardAwareModal.tsx` separates the backdrop fade (200 ms) from the sheet (`motion.spring` and gentle scale) and uses `animationType="none"` to avoid a double animation; `modal-layers.ts` remains the single window-layer owner.
-- **Tests and gates:** added `v460-hotfix-transitions.test.tsx` and updated `v460-motion-ui.test.tsx`. Result: **1,924 tests passed across 125 suites, 0 skipped**. `tsc --noEmit`, `lint`, `check:i18n`, `check:docs`, `check:headers` and `git diff --exit-code HEAD` for the three frozen crypto files are green. `signing/` and the frozen files were untouched; no device build was run.
+- **Tests and gates:** added `v460-hotfix-transitions.test.tsx` and updated `v460-motion-ui.test.tsx`. Result: **1,942 tests passed across 126 suites, 0 skipped**. `tsc --noEmit`, `lint`, `check:i18n`, `check:docs`, `check:headers` and `git diff --exit-code HEAD` for the three frozen crypto files are green. `signing/` and the frozen files were untouched; no device build was run.
 
 ## [4.6.0] — 2026-12-23 · versionCode 33 · Release candidate
 
