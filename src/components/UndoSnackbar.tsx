@@ -1,7 +1,6 @@
 import { AppIcon } from './AppIcon';
 import React, { useEffect, useState } from 'react';
 import {
-  AccessibilityInfo,
   Animated,
   Easing,
   Keyboard,
@@ -14,6 +13,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { isSessionUnlocked } from '../lib/lock-guard';
+import { phoneTabOverlay } from '../lib/keyboard-insets';
+import { useReducedMotionSetting } from './JadeMotion';
+import { useResponsiveLayout } from './ResponsiveNavigation';
 import { useAppLayout } from './ui';
 import { UNDO_WINDOW_MS, useUndo } from '../context/UndoContext';
 import { colors, shadows } from '../theme/design-tokens';
@@ -45,10 +47,9 @@ import { hapticDeleteOrUndo } from '../lib/haptics';
  * سداسي محلي، والهوية واحدة في الفاتح والداكن.
  */
 
-/** مساحة شريط التبويبات فوق منطقة الأمان (بلا inset) */
-const TAB_BAR_CLEARANCE = 62;
 /** هامش جانبي/سفلي */
 const EDGE = 12;
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 /** السطح والنصّ والإطار الاحتياطية لشريط التراجع — مطابقة لرموز v3.9.3 حرفياً */
 
 export function UndoSnackbar(): React.JSX.Element | null {
@@ -56,7 +57,9 @@ export function UndoSnackbar(): React.JSX.Element | null {
   const { t } = useI18n();
   const { theme, db } = useStore();
   const layout = useAppLayout();
+  const { isRail } = useResponsiveLayout();
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotionSetting();
 
   /**
    * 🔷 Phase 4B-1 — سطح الشريط ونصّه وإطاره من رموز الثيم. الحقول اختيارية
@@ -69,8 +72,6 @@ export function UndoSnackbar(): React.JSX.Element | null {
 
   /** ارتفاع لوحة المفاتيح الحالي (0 = مغلقة) */
   const [keyboardHeight, setKeyboardHeight] = useState(0);
-  /** هل طلب النظام تقليل الحركة؟ */
-  const [reduceMotion, setReduceMotion] = useState(false);
   /** ١ = كامل الوقت متبقٍ، ٠ = انتهت النافذة */
   const [progress] = useState(() => new Animated.Value(1));
 
@@ -88,29 +89,6 @@ export function UndoSnackbar(): React.JSX.Element | null {
     };
   }, []);
 
-  // تقليل الحركة: قراءة أولية + متابعة التغيير أثناء التشغيل
-  useEffect(() => {
-    let alive = true;
-    const apply = (value: boolean) => {
-      if (alive) setReduceMotion(value === true);
-    };
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(apply)
-      .catch(() => {
-        // غير مدعوم على بعض المنصات: نُبقي الحركة الافتراضية
-      });
-    let subscription: { remove: () => void } | null = null;
-    try {
-      subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', apply);
-    } catch {
-      subscription = null;
-    }
-    return () => {
-      alive = false;
-      subscription?.remove();
-    };
-  }, []);
-
   // حركة شريط التقدّم: تُعاد من البداية مع كل حذف جديد (المعرّف يتغيّر)
   const entryId = current?.id ?? null;
   useEffect(() => {
@@ -122,8 +100,7 @@ export function UndoSnackbar(): React.JSX.Element | null {
       toValue: 0,
       duration: UNDO_WINDOW_MS,
       easing: Easing.linear,
-      // عرض الشريط (width) لا يدعم المحرّك الأصلي — الحركة هنا خفيفة جداً
-      useNativeDriver: false,
+      useNativeDriver: USE_NATIVE_DRIVER,
     });
     animation.start();
     return () => {
@@ -136,17 +113,13 @@ export function UndoSnackbar(): React.JSX.Element | null {
   // القفل مفعّل والجلسة مقفلة: لا نعرض اسم عنصر محذوف فوق شاشة القفل
   if (db.settings.lockEnabled === true && !isSessionUnlocked()) return null;
 
-  // فوق لوحة المفاتيح عند فتحها، وإلا فوق شريط التبويبات فوق منطقة الأمان
+  // فوق لوحة المفاتيح عند فتحها، وإلا فوق الشريط السفلي للهاتف أو قرب أسفل اللوحي (بلا شريط سفلي).
   const bottom =
     keyboardHeight > 0
       ? insets.bottom + EDGE + keyboardHeight
-      : insets.bottom + EDGE + TAB_BAR_CLEARANCE;
-
-  // عرض الشريط من ١٠٠٪ إلى ٠٪ — الطرف يتبع اتجاه القراءة عبر `direction`
-  const barWidth = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0%', '100%'],
-  });
+      : isRail
+        ? Math.max(insets.bottom, 16) + EDGE
+        : phoneTabOverlay(insets.bottom) + EDGE;
 
   return (
     <View
@@ -243,10 +216,11 @@ export function UndoSnackbar(): React.JSX.Element | null {
         >
           <Animated.View
             style={{
-              alignSelf: 'flex-start',
+              width: '100%',
               height: 3,
-              width: barWidth,
               backgroundColor: onUndo,
+              transformOrigin: layout.isRTL ? 'right center' : 'left center',
+              transform: [{ scaleX: progress }],
             }}
           />
         </View>

@@ -1,5 +1,25 @@
 # Changelog
 
+## [4.6.3] — 2026-12-25 · versionCode 36 · Release candidate
+
+### محفظتي v4.6.3 · ٢٥ ديسمبر ٢٠٢٦ · ثبات الاختبارات وبوابات الجودة
+
+- **ثبات الاختبارات:** مهلة 20 ثانية في `v460-live-ledger-haptic.test.tsx` و`v460-undo-atomic.test.tsx`، وتنظيف المؤقّتات في `afterEach` عبر `jest.clearAllTimers()`، وربط اختبارات الحركة ببوابة `useMotionReady` عبر `Ready` حتى لا تُركّب العناصر قبل حسم تقليل الحركة.
+- **CI:** أُضيف `npm run lint` و`npm run check:headers` إلى وظيفة `check` في `.github/workflows/ci.yml`.
+- **التعليقات وتقليل الحركة:** `src/theme/design-tokens.ts` يستعيد توثيق Ink & Jade ونسب التباين المقاسة؛ `LockGate.tsx` يوثّق 180ms وشرط PIN+بصمة؛ `src/core/adapters/legacy.ts` يشرح الافتراضيات المؤجلة بوضوح؛ `SplashIntro.tsx` يربط حركته الداخلية بـ`useMotionReady`/`useReducedMotionSetting` ويتدرّج بـ`jadeSurfaces.dark.hero`.
+- **تدوير شهادات الأسعار:** `plugins/withRatePins.js` يُبقي تثبيت GTS WE1/WE2/WR1 الصارم ويضيف مفتاح GTS Root R4 الاحتياطي مع خطة التدوير ومراجعة دورية بتاريخ 2027-03-25 (السلسلة المرصودة: `sp-today.com → WE1 → GTS Root R4 → GlobalSign Root CA`).
+- **الإصدار:** `4.6.3` و`versionCode 36` وتاريخ `2026-12-25` في `app.json` و`package.json` و`package-lock.json` والوثائق وصفحتَي الموقع، وتحديث `scripts/verify-docs-sync.cjs` إلى 1,955 اختباراً في 129 مجموعة.
+- **الاختبارات والبوابات:** **1,955 اختباراً ناجحاً عبر 129 مجموعة، 0 متخطّاة**؛ البوابات السبع خضراء ولم تُلمس الملفات المجمّدة ولا `signing/` ولا `_backup_local/`، ولم يُنفَّذ commit أو push أو tag أو بناء.
+
+### Mahfazati v4.6.3 · December 25, 2026 · Test stability and quality gates
+
+- **Test stability:** 20-second timeouts in `v460-live-ledger-haptic.test.tsx` and `v460-undo-atomic.test.tsx`, `jest.clearAllTimers()` in `afterEach`, and the motion tests now mount entries behind `useMotionReady` through `Ready`.
+- **CI:** `.github/workflows/ci.yml` runs `npm run lint` and `npm run check:headers` in the `check` job.
+- **Comments and Reduce Motion:** `src/theme/design-tokens.ts` restores the Ink & Jade documentation and measured contrast ratios; `LockGate.tsx` documents the 180 ms shake and the PIN+biometric condition; `src/core/adapters/legacy.ts` explains the intentionally deferred adapters; `SplashIntro.tsx` ties its entrance to `useMotionReady`/`useReducedMotionSetting` and uses the `jadeSurfaces.dark.hero` gradient.
+- **Certificate rotation:** `plugins/withRatePins.js` keeps the strict GTS WE1/WE2/WR1 pins and adds the backup GTS Root R4 key with the rotation plan and a 2027-03-25 periodic review (observed chain: `sp-today.com → WE1 → GTS Root R4 → GlobalSign Root CA`).
+- **Release:** `4.6.3`, `versionCode 36` and `2026-12-25` across `app.json`, `package.json`, `package-lock.json`, docs and both site pages; `scripts/verify-docs-sync.cjs` now expects 1,955 tests in 129 suites.
+- **Tests and gates:** **1,955 tests passed across 129 suites, 0 skipped**; all seven gates green, the frozen files, `signing/` and `_backup_local/` untouched, and no commit, push, tag or build performed.
+
 ## [4.6.2] — 2026-12-24 · versionCode 35 · Release candidate
 
 ### محفظتي v4.6.2 · ٢٤ ديسمبر ٢٠٢٦ · فيزياء الحركة الحريرية: Spring Cascade & Accordion بمنحنى Flutter

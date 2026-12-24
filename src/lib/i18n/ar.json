@@ -63,6 +63,8 @@
   "settings.categories.addBtn": "إضافة التصنيف",
   "settings.categories.emptyName": "اكتب اسم التصنيف",
   "settings.categories.added": "تمت الإضافة",
+  "settings.categories.usedInSplitsTitle": "لا يمكن حذف التصنيف",
+  "settings.categories.usedInSplitsMsg": "هذا التصنيف مستخدم في تقسيمات حركات قائمة. عدّل الحركات المقسّمة أو أزل هذا التصنيف منها أولاً.",
   "settings.backup.title": "النسخ الاحتياطي",
   "settings.backup.note": "شارك نسخة كاملة (كل حساباتك وحركاتك وأسعارك) على واتساب أو تلغرام أو احفظها بأي مكان، أو انسخها يدوياً من الحقل، أو الصق نسخة قديمة واستوردها.",
   "settings.backup.share": "مشاركة النسخة الاحتياطية",

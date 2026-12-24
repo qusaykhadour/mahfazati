@@ -63,6 +63,8 @@
   "settings.categories.addBtn": "Add category",
   "settings.categories.emptyName": "Type a category name",
   "settings.categories.added": "Added",
+  "settings.categories.usedInSplitsTitle": "Cannot delete category",
+  "settings.categories.usedInSplitsMsg": "This category is used in existing split transactions. Edit those splits or remove this category from them first.",
   "settings.backup.title": "Backup",
   "settings.backup.note": "Share a full backup (all accounts, transactions and rates) via WhatsApp or Telegram, or save it anywhere, copy it manually from the field, or paste an old backup and import it.",
   "settings.backup.share": "Share backup",

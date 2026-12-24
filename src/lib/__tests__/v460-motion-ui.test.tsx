@@ -157,6 +157,7 @@ import {
   MotionProvider,
   StaggerItem,
   StaggerSessionProvider,
+  useMotionReady,
   useReducedMotionSetting,
 } from '../../components/JadeMotion';
 import { TabBar } from '../../components/TabBar';
@@ -174,6 +175,11 @@ import { __resetHapticsForTests, __setHapticsClockForTests, __setHapticsDriverFo
 import { motion } from '../../theme/design-tokens';
 
 const SYNTHETIC_AMOUNT = 987654;
+
+/** Mount motion entries only after the MotionProvider resolved live Reduce Motion. */
+function Ready({ children }: { children: React.ReactNode }) {
+  return useMotionReady() ? <>{children}</> : null;
+}
 
 function collectStrings(node: unknown, out: string[] = []): string[] {
   if (node == null) return out;
@@ -669,11 +675,13 @@ describe('v4.6.0 M2 — staggered first entry', () => {
     const tree = (sessionKey: string) => (
       <MotionProvider>
         <StaggerSessionProvider sessionKey={sessionKey} active>
-          <StaggerItem entryKey="hero" index={0}><View /></StaggerItem>
-          <StaggerItem entryKey="b" index={2}><View /></StaggerItem>
-          <StaggerItem entryKey="c" index={4}><View /></StaggerItem>
-          <StaggerItem entryKey="d" index={5}><View /></StaggerItem>
-          <StaggerItem entryKey="e" index={6}><View /></StaggerItem>
+          <Ready>
+            <StaggerItem entryKey="hero" index={0}><View /></StaggerItem>
+            <StaggerItem entryKey="b" index={2}><View /></StaggerItem>
+            <StaggerItem entryKey="c" index={4}><View /></StaggerItem>
+            <StaggerItem entryKey="d" index={5}><View /></StaggerItem>
+            <StaggerItem entryKey="e" index={6}><View /></StaggerItem>
+          </Ready>
         </StaggerSessionProvider>
       </MotionProvider>
     );

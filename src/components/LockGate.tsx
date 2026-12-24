@@ -2,6 +2,7 @@ import { PINSetupModal } from './PINSetupModal';
 import { LockAction } from './LockAction';
 import { AppIcon } from './AppIcon';
 import Animated, {
+  Easing,
   ReduceMotion,
   cancelAnimation,
   useAnimatedStyle,
@@ -260,6 +261,10 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   /** هل البصمة متاحة ومسجّلة معاً؟ (تحدد ظهور الزر الثانوي في لوحة الرمز) */
   const bioEnabled = enabled && db.settings.biometricEnabled === true;
   const bioReady = bioEnabled && bioAvailable && bioEnrolled;
+  const bioEnabledRef = useRef(bioEnabled);
+  React.useLayoutEffect(() => {
+    bioEnabledRef.current = bioEnabled;
+  }, [bioEnabled]);
   const biometricPreference: BiometricPreference = normalizeBiometricPreference(
     db.settings.biometricPreference
   );
@@ -545,7 +550,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
         markSessionLocked();
         void clearPersistedUnlock();
         // الترتيب: قفل الجهاز ← بوابة المستخدمين ← قفل المساحة
-        if (deviceLock && bioReadyRef.current) {
+        if (deviceLock && bioEnabledRef.current) {
           trace('DEVICE_GATE');
           // محاولة تلقائية واحدة فقط، بنفس حراس البصمة العادية
           autoTriggeredRef.current = false;
@@ -728,10 +733,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
       shakeX.value = 0;
       return;
     }
-    // floor: 6 × 36ms = 216ms ≤ motion.duration.fast (220ms) — ثلاث دورات كاملة.
+    // floor: 6 × floor(motion.duration.fast / 6) = 6 × 30ms = 180ms — ثلاث دورات كاملة.
     const step = Math.floor(motion.duration.fast / 6);
     const timing = (toValue: number) => withTiming(toValue, {
       duration: step,
+      easing: Easing.out(Easing.cubic),
       reduceMotion: ReduceMotion.System,
     });
     shakeX.value = withSequence(
@@ -753,8 +759,8 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     burstProgress.value = withSpring(1, motion.spring);
     const half = Math.round(motion.duration.slow / 2);
     burstGlow.value = withSequence(
-      withTiming(0.42, { duration: half, reduceMotion: ReduceMotion.System }),
-      withTiming(0, { duration: motion.duration.slow - half, reduceMotion: ReduceMotion.System }),
+      withTiming(0.42, { duration: half, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System }),
+      withTiming(0, { duration: motion.duration.slow - half, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System }),
     );
     burstTimerRef.current = setTimeout(() => {
       if (mountedRef.current) setUnlockBurst(false);
@@ -1142,7 +1148,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
           if (mountedRef.current) {
             applyBiometricStatus(status);
           }
-        });
+        }).catch(() => undefined);
       }
       const decision = decideAppStateEvent({
         state,
@@ -1230,9 +1236,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
           });
         } else if (
           /**
-           * 🔒 v3.9.2 — جهاز بلا رمز PIN: العودة بعد خلفية تُعيد شاشة القفل، فتُطلب
-           * البصمة مرة واحدة تلقائياً (بنفس قاطع التيار)، وإلا بقي المستخدم أمام زر
-           * يدوي فقط بعد كل تبديل تطبيق. جهاز برمز: اللوحة تظهر ولا نافذة تلقائية.
+           * 🔒 جهاز عليه رمز PIN وبصمة مسجّلة (وليس الوضع اليدوي ولا عاصفة محاولات):
+           * إعادة القفل بعد خمول فعلي تُطلق محاولة بصمة تلقائية واحدة بنفس قاطع التيار.
+           * بدون رمز PIN أو بدون بصمة جاهزة تبقى اللوحة ظاهرة بلا نافذة تلقائية.
            */
           pinSetRef.current === true &&
           bioReadyRef.current &&

@@ -3,7 +3,7 @@ import { jadeHeader, elevationFor, motion } from '../theme/design-tokens';
 import { KeyboardScrollView } from './KeyboardScrollView';
 import { inkScrim } from '../theme/design-tokens';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useReducedMotionSetting } from './JadeMotion';
 import { modalMotion } from '../lib/modal-layers';
 import { shouldDismissSheet } from '../lib/swipe-policy';
@@ -69,6 +69,8 @@ export function ModalCloseButton({ onClose }: { onClose: () => void }): React.JS
   );
 }
 
+const easeOutCubic = Easing.out(Easing.cubic);
+
 export function KeyboardAwareModal({
   visible,
   presentation = 'form',
@@ -131,10 +133,12 @@ export function KeyboardAwareModal({
     }
     panelOpacity.value = withTiming(1, {
       duration: motion.duration.base,
+      easing: easeOutCubic,
       reduceMotion: ReduceMotion.System,
     });
     scrim.value = withTiming(1, {
       duration: motion.duration.backdrop,
+      easing: easeOutCubic,
       reduceMotion: ReduceMotion.System,
     });
     return () => {
@@ -151,8 +155,9 @@ export function KeyboardAwareModal({
     .onEnd((event) => {
       if (shouldDismissSheet(event.translationY, event.velocityY)) {
         if (reduced) { dragY.value = 0; runOnJS(requestClose)(); return; }
-        dragY.value = withTiming(900, { duration: motion.duration.fast, reduceMotion: ReduceMotion.System }, () => {
-          runOnJS(requestClose)();
+        dragY.value = withTiming(900, { duration: motion.duration.fast, easing: easeOutCubic, reduceMotion: ReduceMotion.System }, (finished) => {
+          'worklet';
+          if (finished) runOnJS(requestClose)();
         });
         return;
       }

@@ -94,7 +94,7 @@ interface StoreValue {
   removeRecurring: (id: string) => void;
   runRecurring: (id: string) => void;
   addCategory: (input: Omit<Category, 'id'>) => void;
-  removeCategory: (id: string) => void;
+  removeCategory: (id: string) => { ok: true } | { ok: false; reason: 'used-in-splits' | 'blocked' };
   updateSettings: (patch: Partial<Settings>) => void;
   /**
    * 🔒 نسخة **منتظرة** من `updateSettings` (v3.7.2): تُطبّق التعديل وتكتبه على
@@ -559,14 +559,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ...current,
           categories: [...current.categories, { ...input, id: newId('cat') }],
         })),
-      removeCategory: (id) =>
-        patch((current) => ({
-          ...current,
-          categories: current.categories.filter((c) => c.id !== id),
-          txs: current.txs.map((tx) =>
-            tx.categoryId === id ? { ...tx, categoryId: undefined } : tx
-          ),
-        })),
+      removeCategory: (id) => {
+        if (!inScope()) return { ok: false, reason: 'blocked' };
+        if (db.txs.some((tx) => tx.splits?.some((split) => split.categoryId === id))) {
+          return { ok: false, reason: 'used-in-splits' };
+        }
+        patch((current) => {
+          if (current.txs.some((tx) => tx.splits?.some((split) => split.categoryId === id))) {
+            return current;
+          }
+          return {
+            ...current,
+            categories: current.categories.filter((c) => c.id !== id),
+            budgets: current.budgets.filter((b) => b.categoryId !== id),
+            txs: current.txs.map((tx) =>
+              tx.categoryId === id ? { ...tx, categoryId: undefined } : tx
+            ),
+          };
+        });
+        return { ok: true };
+      },
 
       updateSettings: (next) => {
         if (!inScope()) return;

@@ -90,6 +90,14 @@ export function useNavCapsuleTransition(store: NavCapsuleStore, params: {
 }): void {
   const { activeKey, rects, signature, reduced } = params;
   useEffect(() => {
+    if (!activeKey) {
+      cancelAnimation(store.x);
+      cancelAnimation(store.y);
+      cancelAnimation(store.width);
+      cancelAnimation(store.height);
+      store.opacity.value = 0;
+      return;
+    }
     const target = rects[activeKey];
     if (!target) return;
     const snap = reduced || !store.placed || store.signature !== signature;

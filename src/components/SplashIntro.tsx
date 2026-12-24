@@ -3,10 +3,10 @@ import { Animated, Easing, Platform, View } from 'react-native';
 import { Text } from './AppText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppIcon } from './AppIcon';
-import { inkHero, motion } from '../theme/design-tokens';
+import { inkHero, jadeSurfaces, motion } from '../theme/design-tokens';
 import { useI18n } from '../lib/i18n';
 import { useAppLayout } from './ui';
-import { SplashExitOverlay } from './JadeMotion';
+import { SplashExitOverlay, useMotionReady, useReducedMotionSetting } from './JadeMotion';
 import { trace } from '../lib/lock-trace';
 
 const USE_NATIVE = Platform.OS !== 'web';
@@ -14,6 +14,8 @@ const USE_NATIVE = Platform.OS !== 'web';
 export function SplashIntro() {
   const { t } = useI18n();
   const layout = useAppLayout();
+  const reducedMotion = useReducedMotionSetting();
+  const motionReady = useMotionReady();
   const [visible, setVisible] = useState(true);
   const [exiting, setExiting] = useState(false);
   const [logoScale] = useState(() => new Animated.Value(0.82));
@@ -38,7 +40,16 @@ export function SplashIntro() {
   }, []);
 
   useEffect(() => {
-    Animated.sequence([
+    // Wait for the provider's first Reduce Motion read before revealing the logo:
+    // unresolved stays at the initial frame, reduced settles instantly with no motion.
+    if (!motionReady) return undefined;
+    if (reducedMotion) {
+      logoOpacity.setValue(1);
+      logoScale.setValue(1);
+      titleShift.setValue(0);
+      return undefined;
+    }
+    const entrance = Animated.sequence([
       Animated.parallel([
         Animated.timing(logoOpacity, {
           toValue: 1,
@@ -59,14 +70,17 @@ export function SplashIntro() {
         easing: Easing.out(Easing.cubic),
         useNativeDriver: USE_NATIVE,
       }),
-    ]).start();
+    ]);
+    entrance.start();
+    return () => entrance.stop();
+  }, [motionReady, reducedMotion, logoOpacity, logoScale, titleShift]);
 
+  useEffect(() => {
     const timer = setTimeout(() => {
       setExiting(true);
     }, 1250);
-
     return () => clearTimeout(timer);
-  }, [logoOpacity, logoScale, titleShift]);
+  }, []);
 
   // أمان: إن لم يصل نداء الإنهاء من طبقة الخروج (كأن تُلغى حركة)، نُنهي مرة واحدة.
   useEffect(() => {
@@ -92,7 +106,7 @@ export function SplashIntro() {
       }}
     >
       <LinearGradient
-        colors={[inkHero.surface, inkHero.surface]}
+        colors={jadeSurfaces.dark.hero}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}

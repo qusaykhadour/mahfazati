@@ -1,6 +1,6 @@
 // src/theme/design-tokens.ts
 // ============================================================
-// Mahfazati Ink & Jade Design System — v4.0.0
+// Mahfazati Ink & Jade Design System
 // الوضعان: "Ink & Jade" الداكن والفاتح.
 // المصدر الوحيد للحقيقة: ألوان، مساحات، radii، طباعة، تخطيط، breakpoints، اتجاه.
 //
@@ -10,12 +10,12 @@
 //    الوحيد هو `useAppLayout()` في ui.tsx. لا اعتماد على لغة الجهاز إطلاقاً.
 // 2. كل صدْرة موجودة في العقد المبدئي (المنسّق) بقيت باسمها ومعناها نفسه؛
 //    التغييرات هنا إضافات + ضبط تباين موثّق. `colors` (الداكن) لم يُحذف منه
-//    ولا أُعيد تسمية أي مفتاح — الفاتح lives في `lightColors` بجانبه.
+//    ولا أُعيد تسمية أي مفتاح — والفاتح في `lightColors` بجانبه.
 // 3. كل لون نصّي معروض في هذا الملف موثّق بنسبة تباينه المقاسة مقابل
 //    surfaces (bg / card / cardAlt / modal) حسب WCAG 2.2 AA:
 //    نص عادي >= 4.5:1، نص كبير (>= 24px أو >= 18.66px عريض) >= 3:1،
 //    عنصر غير نصّي (أيقونة/حد/حالة) >= 3:1.
-//    منذ v3.7.1 صار التوثيق يخدم الوضعين معاً: `contrastRules` للداكن
+//    التوثيق يخدم الوضعين معاً: `contrastRules` للداكن
 //    و`contrastRulesLight` للفاتح، على أن لكل وضع أسطُحه (`contrastSurfaces`
 //    و`contrastSurfacesLight`)، والدالة `contrastViolations()` تمرّ على
 //    المخططين وتُعيد كل تجاوز — هي ما تستخدمه الاختبارات.
@@ -44,7 +44,8 @@ export const AA = {
 } as const;
 
 // ── Palette ──────────────────────────────────────────────────
-// الزمردي هو الخلفية، الذهبي تمييز، والأخضر/الأحمر دلالة مالية فقط.
+// خلفيات حبرية بلمسات يشم/زمردية، والذهبي واليشم للتمييز، والأخضر/الأحمر دلالة مالية فقط.
+// مفاتيح `gold*` أسماء تاريخية بقيت للتوافق مع المستهلكين القائمين.
 export const palette = {
   emerald: {
     1000: '#040A07',
@@ -67,20 +68,16 @@ export const palette = {
     300: '#F5D061',
     100: '#FFF4C2',
   },
-  /** 🔷 v3.9.3 — تمييز الوضع الفاتح (Deep Teal) `#0d9488`. */
+  /** يشمي فاتح `#0D9488` — اسم المفتاح تاريخي بقي للتوافق. */
   royalEmerald: '#0D9488',
-  /** تمييز الفاتح الأغمق (روابط/أسهم التنقل) `#0f766e`. */
+  /** يشمي داكن `#0F766E` — اسم المفتاح تاريخي بقي للتوافق. */
   royalEmeraldDark: '#0F766E',
   /**
-   * 🔷 v4.0.0 / Phase 4B-1 — الزمردي الملكي **الداكن** `#064E3B`.
-   *
-   * استخدام واحد محدّد: شريط التراجع (`UndoSnackbar`). قرار المالك: الشريط
-   * زمردي داكن بنصّ أبيض وزر «تراجع» أنيق، لا شريط ذهبي/خردلي شاذ.
-   * التباين المقاس: أبيض على #064E3B = **10.45:1** (AAA)، والإطار الذهبي
-   * الفاتح على #064E3B = 6.99:1 (يفوق حدّ 3:1 لعنصر التحكّم).
+   * يشمي داكن `#115E59` — مفتاح تاريخي بقي للتوافق؛ لا مستهلك مباشر له
+   * في شاشات Ink & Jade الحالية (شريط التراجع يستعمل `undoSurface` أعلاه).
    */
   royalEmeraldDeep: '#115E59',
-  /** 🔷 v3.9.3 — Royal Sapphire: أساسي الداكن `#3b82f6` ورابطه `#60a5fa`. */
+  /** مفاتيح أزرق تاريخية بقت للتوافق فقط؛ لا تُستخدم في هوية Ink & Jade. */
   royalSapphire: '#3B82F6',
   royalSapphireLink: '#60A5FA',
   royalSapphireDeep: '#172554',
@@ -130,14 +127,14 @@ export const palette = {
 } as const;
 
 // ── Semantic colors — Ink & Jade (dark) ──────────────────────
-// نسب التباين المقاسة (bg #090D16 / card #111827 / cardAlt #172033 / modal #111827):
-//   text      17.9 / 16.1 / 14.1 / 16.1
-//   textSub   13.4 / 12.1 / 10.6 / 12.1
-//   muted      7.58 / 6.92 / 6.03 / 6.92
-//   link       7.64 / 6.98 / 6.08 / 6.98
-//   disabled   3.90 / 3.73 / 3.24 / 3.73  ← قاعدة non-text (3:1)
-//   onPrimary (#FFFFFF) على primary (#3B82F6) = 3.68 ⇒ نصّ كبير/عنصر تحكّم
-// عناصر `gold*` هنا أسماء تاريخية تحمل عائلة التمييز الزرقاء لا الذهب.
+// نسب التباين المقاسة (bg #06110E / card #0D1F1A / cardAlt #122923 / modal #0D1F1A):
+//   text      17.49 / 15.58 / 14.00 / 15.58
+//   textSub   13.92 / 12.41 / 11.14 / 12.41
+//   muted     12.00 / 10.69 /  9.60 / 10.69
+//   link      11.29 / 10.06 /  9.03 / 10.06
+//   disabled   6.33 /  5.64 /  5.07 /  5.64  ← قاعدة non-text (3:1)
+//   onPrimary (#082824) على primary (#80D6C6) = 9.22
+// عناصر `gold*` أسماء تاريخية بقيت للتوافق: `gold` ذهبي دافئ و`goldPressed` يشمي.
 export const colors = {
   // الخلفيات
   canvas: '#06110E',
@@ -171,7 +168,7 @@ export const colors = {
   goldBorder: 'rgba(128,214,198,0.45)',
   focus: '#10B981',
 
-  // التمييز (أسماء gold* تاريخية — القيمة زرقاء Sapphire)
+  // التمييز (أسماء gold* تاريخية — gold ذهبي دافئ، goldPressed يشمي)
   gold: '#E0B87A',
   goldAccent: '#E0B87A',
   goldPressed: '#80D6C6',
@@ -201,13 +198,13 @@ export const colors = {
   /** رقم التحويل: أزرق فاتح مقروء على الأسطح */
   transfer: '#98C6FF',
 
-  // ترويسة بطاقة الرصيد (النص فوق التدرّج الياقوتي)
+  // ترويسة بطاقة الرصيد (النص فوق السطح الحبري الداكن)
   onHeader: '#F8FAFC',
   headerCard: 'rgba(96,165,250,0.10)',
   headerCardAlt: 'rgba(96,165,250,0.06)',
   onHeaderMuted: '#94A3B8',
 
-  // بطاقة الرصيد الرئيسية (Royal Sapphire)
+  // بطاقة الرصيد الرئيسية (Ink & Jade — تدرّج حبري زمردي)
   balanceGradient: ['#083327', '#0E5640', '#126B50'] as const,
   balanceBorder: 'rgba(52, 211, 153, 0.35)',
   onBalance: '#FFFFFF',
@@ -220,12 +217,12 @@ export const colors = {
   addSurface: 'rgba(16, 185, 129, 0.20)',
   onAddSurface: '#6EE7B7',
   addBorder: '#34D399',
-  /** كبسولة التبويب النشِط: كحلي عميق بأيقونة/نصّ Sapphire */
+  /** كبسولة التبويب النشِط: خلفية يشم شفافة بأيقونة/نصّ أخضر فاتح */
   activeSurface: 'rgba(16, 185, 129, 0.18)',
   onActiveSurface: '#6EE7B7',
   onActiveSurfaceLabel: '#6EE7B7',
   /**
-   * شريط التراجع: كحلي Sapphire + نصّ أبيض + إطار Sapphire ناعم.
+   * شريط التراجع: فيروزي داكن + نصّ أبيض + إطار يشم فاتح.
    */
   undoSurface: '#103843',
   onUndoSurface: '#FFFFFF',
@@ -262,7 +259,7 @@ export const contrastRules = {
   disabled: 'non-text',
   gold: 'normal',
   goldAccent: 'normal',
-  /** v3.9.3 — الروابط وأسهم التنقل تُقاس كالنصّ العادي (4.5:1) */
+  /** الروابط وأسهم التنقل تُقاس كالنصّ العادي (4.5:1) */
   link: 'normal',
   income: 'normal',
   expense: 'normal',
@@ -298,9 +295,9 @@ export type ColorScheme = WidenTheme<typeof colors>;
 
 /**
  * إضافات الوضع الفاتح التي لا مقابل لها في الداكن:
- * - `onGold` / `onPrimaryGold` / `goldSurface`: مساحات التمييز الصلبة (فيروزي).
-* - `cardBorder` / `controlBorder`: حدود البطاقات وحدود عناصر التحكّم.
- * - `transfer`: فيروزي عميق لأرقام التحويل (أغمق من `gold` ليُقرأ كنصّ).
+ * - `onGold` / `onPrimaryGold` / `goldSurface`: مساحات التمييز الصلبة (يشمية).
+ * - `cardBorder` / `controlBorder`: حدود البطاقات وحدود عناصر التحكّم.
+ * - `transfer`: أزرق عميق لأرقام التحويل.
  */
 export type ColorSchemeLight = ColorScheme & {
   readonly primary: string;
@@ -311,15 +308,13 @@ export type ColorSchemeLight = ColorScheme & {
   readonly cardBorder: string;
   readonly controlBorder: string;
   readonly transfer: string;
-  // ── v3.9.3: light-mode balance card (Deep Teal) — dedicated tokens ──
-  // Gradient `['#115e59', '#0d9488']` with a teal hairline frame. Measured
-  // WCAG 2.2 ratios against both stops:
-  //   onBalance (#FFFFFF)        8.3 / 3.74  → AAA on stop 1, AA-large on stop 2
-  //   onBalanceSub (white 0.82)  ~6.4 / ~3.1 → AAA on stop 1, ≈3:1 on stop 2
-  //   onBalanceAccent (#CCFBF1) 13.3 / 5.96  → AA normal text on both stops
-  // The big figure and the secondary line sit at the top of the card, over
-  // stop 1 (`#115e59`); pure white on stop 2 cannot exceed 3.74:1 because the
-  // owner-approved gradient end is `#0d9488` — documented decision D-3.9.3.
+  // ── بطاقة الرصيد: السطح الحبري الداكن المشترك بين الوضعين (Ink & Jade) ──
+  // التدرّج `['#083327', '#0E5640', '#126B50']` بإطار زمردي شفاف 1dp.
+  // نسب WCAG 2.2 المقاسة على المحطات الثلاث:
+  //   onBalance (#FFFFFF)       13.88 / 8.66 / 6.47
+  //   onBalanceSub (#A7F3D0)    10.82 / 6.76 / 5.05
+  //   onBalanceAccent (#E0B87A)  7.47 / 4.66 / 3.48 → AA كبير/أيقونة على المحطة الثالثة
+  // السطح يبقى داكناً في الوضع الفاتح أيضاً، لذا لا يتبدّل التدرّج ولا نصوصه.
   readonly balanceGradient: readonly [string, string, ...string[]];
   readonly balanceBorder: string;
   readonly onBalance: string;
@@ -331,25 +326,24 @@ export type ColorSchemeLight = ColorScheme & {
 };
 
 // نسب التباين المقاسة للوضع الفاتح
-// (bg #F6F8F7 / card #FFFFFF / cardAlt #EFF3F2 / modal #FFFFFF):
-//   text (#111827)      16.1 / 17.7 / 15.1 / 17.7
-//   textSub (#374151)   10.1 / 11.1 /  9.5 / 11.1
-//   muted (#5F6F6D)      4.94 /  5.27 /  4.74 /  5.27  ← AA على الأسطح الأربعة
-//   disabled (#71807D)   3.87 /  4.13 /  3.53 /  4.13  ← قاعدة non-text (3:1)
-//   gold/link (#0F766E)  5.13 /  5.47 /  4.97 /  5.47  ← الروابط والتمييز
-//   goldAccent (#0D9488) 3.51 /  3.74 /  3.23 /  3.74  ← نص كبير/أيقونات (3:1)
-//   goldPressed (#115E59) 6.9 /  7.36 /  6.3 /  7.36
-//   income (#0F766E)     5.13 /  5.47 /  4.97 /  5.47
-//   expense (#B42318)    5.73 /  6.11 /  5.2 /  6.11
-//   warning (#8A5A00)    5.17 /  5.51 /  4.94 /  5.51
-//   info (#0B5C87)       6.41 /  6.84 /  6.02 /  6.84
-//   primary (#0D9488)    3.51 /  3.74 /  3.23 /  3.74 ← مع onPrimary (#FFFFFF) 3.74
-//   onGold (#FFFFFF) على goldSurface (#CCFBF1) 1.24 ← لا يُستخدم فوقها كنصّ؛
-//     النصّ فوق الكبسولة الفيروزية `#ccfbf1` هو `onActiveSurfaceLabel` (#115E59) 6.7
-//   focus (#0D9488) 3.51 / 3.74 ← حدّ عنصر تحكّم يمرّ 3:1
-//   controlBorder (#71807D) 3.87 / 4.13 / 3.53 ← حدّ عنصر تحكّم عند 3:1
-//   border #DBE4E2 1.14/1.25/1.07 وborderStrong #C3D1CE 1.42/1.56/1.34
-//     → فاصلات زخرفية (راجع القاعدة 5 في رأس الملف) لا تُستخدم حدّاً لعنصر تحكّم.
+// (bg #F2F7F5 / card #FFFFFF / cardAlt #F7FBF9 / modal #FFFFFF):
+//   text (#122235)      14.85 / 16.08 / 15.41 / 16.08
+//   textSub (#33495C)    8.63 /  9.34 /  8.95 /  9.34
+//   muted (#4E6173)      5.91 /  6.40 /  6.13 /  6.40
+//   disabled (#737F8C)   3.77 /  4.08 /  3.91 /  4.08  ← قاعدة non-text (3:1)
+//   gold (#805420)       6.05 /  6.55 /  6.27 /  6.55
+//   goldAccent/link (#09675E) 6.23 / 6.75 / 6.46 / 6.75
+//   goldPressed (#064E47) 8.86 / 9.60 / 9.19 / 9.60
+//   income (#12633D)     6.74 /  7.30 /  6.99 /  7.30
+//   expense (#A3313D)    6.33 /  6.85 /  6.57 /  6.85
+//   warning (#865100)    6.08 /  6.58 /  6.31 /  6.58
+//   info (#255992)       6.64 /  7.19 /  6.88 /  7.19
+//   primary (#09675E)    6.23 /  6.75 /  6.46 /  6.75 ← مع onPrimary (#FFFFFF) 6.75
+//   onGold (#064E47) على goldSurface (#E1F2EE) = 8.29 ← النصّ فوق الكبسولة اليشمية
+//   focus (#065F46) 7.68 على الأبيض ← حدّ عنصر تحكّم يمرّ 3:1
+//   controlBorder (#737F8C) 3.77 / 4.08 / 3.91 ← حدّ عنصر تحكّم عند 3:1
+//   border/borderStrong فاصلات زخرفية (راجع القاعدة 5 في رأس الملف) لا تُستخدم
+//     حدّاً لعنصر تحكّم.
 export const lightColors: ColorSchemeLight = {
   // الخلفيات
   canvas: '#F2F7F5',
@@ -383,7 +377,7 @@ export const lightColors: ColorSchemeLight = {
   /** حدّ عنصر تحكّم (Input/Checkbox) حين يلزم حدّ يمرّ 3:1 لا مجرّد فاصل */
   controlBorder: '#737F8C',
 
-  // التمييز (أسماء gold* تاريخية — القيمة فيروزية Deep Teal)
+  // التمييز (أسماء gold* تاريخية — gold بنّي دافئ، وgoldAccent/goldPressed يشميان)
   gold: '#805420',
   goldAccent: '#09675E',
   goldPressed: '#064E47',
@@ -393,10 +387,9 @@ export const lightColors: ColorSchemeLight = {
   onPrimaryGold: '#FFFFFF',
 
   /**
-   * 🔷 v3.9.3: الزر الرئيسي = **فيروزي Deep Teal** `#0d9488` بنصّ أبيض (قرار المالك).
-   * الحدّ الصادق: onPrimary (#FFFFFF) على primary = 3.74:1 — يمرّ AA للنص الكبير
-   * (≥18.66px عريض) وعناصر التحكّم (3:1)، ولا يمرّ AA للنص العادي الصغير.
-   * ملاحظة: التسميات على هذا الزر تُرسم عريضة وبحجم ≥16px، والمقاس موثّق هنا.
+   * الزر الرئيسي = يشمي داكن `#09675E` بنصّ أبيض (قرار المالك).
+   * onPrimary (#FFFFFF) على primary = 6.75:1 — يمرّ AA للنص العادي.
+   * التسميات على هذا الزر تُرسم عريضة وبحجم ≥16px، والمقاس موثّق هنا.
    */
   primary: '#09675E',
   primarySoft: '#DDF5EB',
@@ -419,11 +412,11 @@ export const lightColors: ColorSchemeLight = {
   infoSoft: 'rgba(11,92,135,0.10)',
   success: '#12633D',
   danger: '#A3313D',
-  /** فيروزي عميق لرقم التحويل */
+  /** أزرق عميق لرقم التحويل */
   transfer: '#255992',
 
-  // ── v3.9.3 بطاقة الرصيد الفاتحة (Deep Teal) ─────────────────
-  // تدرّج `['#115e59', '#0d9488']` بإطار فيروزي شفاف 1dp.
+  // ── بطاقة الرصيد: السطح الحبري الداكن المشترك (Ink & Jade) ──
+  // التدرّج `['#083327', '#0E5640', '#126B50']` بإطار زمردي شفاف 1dp.
   balanceGradient: ['#083327', '#0E5640', '#126B50'],
   balanceBorder: 'rgba(52, 211, 153, 0.35)',
   onBalance: '#FFFFFF',
@@ -435,22 +428,22 @@ export const lightColors: ColorSchemeLight = {
   // وبقي للحفاظ على تعاقد المفاتيح مع `ColorSchemeLight` في النسخ السابقة.
   onBalanceIncome: '#FFFFFF',
 
-  // الترويسة فوق التدرّج الفيروزي (تبقى داكنة في الوضع الفاتح أيضاً)
+  // الترويسة فوق السطح الحبري الداكن (تبقى داكنة في الوضع الفاتح أيضاً)
   onHeader: '#FFFFFF',
   headerCard: 'rgba(255,255,255,0.12)',
   headerCardAlt: 'rgba(255,255,255,0.07)',
   onHeaderMuted: 'rgba(255,255,255,0.82)',
 
-  // 🔷 v3.9.3 — زر الإضافة والتبويب النشِط في الفاتح:
-  // زر: فيروزي `#0d9488` بنصّ أبيض (3.74:1 — AA كبير/عنصر تحكّم).
-  // كبسولة التبويب: `#ccfbf1` بأيقونة `#0f766e` ونصّ `#115e59` بوزن 800.
+  // زر الإضافة والتبويب النشِط في الفاتح:
+  // زر: يشمي `#09675E` بنصّ أبيض (6.75:1 — AA للنص العادي).
+  // كبسولة التبويب: يشم شفاف بأيقونة/نصّ `#065F46`.
   addSurface: 'rgba(16, 185, 129, 0.16)',
   onAddSurface: '#065F46',
   addBorder: '#10B981',
   activeSurface: 'rgba(16, 185, 129, 0.18)',
   onActiveSurface: '#065F46',
   onActiveSurfaceLabel: '#065F46',
-  /* شريط التراجع: فيروزي عميق + نصّ أبيض + إطار فيروزي فاتح */
+  /* شريط التراجع: فيروزي داكن + نصّ أبيض + إطار يشم فاتح */
   undoSurface: '#103843',
   onUndoSurface: '#FFFFFF',
   undoBorder: '#80D6C6',
@@ -467,9 +460,9 @@ export const lightColors: ColorSchemeLight = {
     grid: 'rgba(18,34,53,0.12)',
   },
 
-  // تدرّج الترويسة/السبلاش: فيروزي عميق يُقرأ عليه النصّ الأبيض.
+  // تدرّج الترويسة: يشمي داكن يُقرأ عليه النصّ الأبيض.
   gradient: ['#103843', '#09675E', '#064E47'] as const,
-  // زر متدرّج: كل محطاته تُقرأ بالأبيض (5.47 / 8.3 / 9.9)
+  // زر متدرّج: كل محطاته تُقرأ بالأبيض (6.75 / 9.60 / 12.64)
   goldButton: ['#09675E', '#064E47', '#043A35'] as const,
 };
 
@@ -485,9 +478,9 @@ export const contrastRulesLight = {
   /** عنصر غير نصّي (3:1) — لا يُستخدم لنصّ يُقرأ */
   disabled: 'non-text',
   gold: 'normal',
-  /** نص كبير/أيقونة فقط: 3.90 على الأبيض (< 4.5) فلذلك قاعدته 3:1 */
+  /** نص كبير/أيقونة فقط: 6.75 على الأبيض فلذلك قاعدته 3:1 (يمرّ 4.5 أيضاً) */
   goldAccent: 'large',
-  /** v3.9.3 — الروابط وأسهم التنقل: #0F766E يقيس 5.47 على الأبيض */
+  /** الروابط وأسهم التنقل: #09675E يقيس 6.75 على الأبيض */
   link: 'normal',
   income: 'normal',
   expense: 'normal',
@@ -511,14 +504,14 @@ export const surfaceSchemes = {
 export type SurfaceSchemeName = keyof typeof surfaceSchemes;
 
 /**
- * 🪟 هوية نوافذ التأكيد (`ThemedConfirmDialog`) — v3.9.3.
+ * 🪟 هوية نوافذ التأكيد (`ThemedConfirmDialog`).
  *
- * لوحة **خاصة بالنافذة** وحدها (لا تغيير على رموز الشاشات)، مبنية حرفياً على
- * الهوية المزدوجة المعتمدة:
- *  - الداكن `Royal Sapphire`: سطح `#111827` وسطح ثانوي `#172033`، حدود `#1F2937`،
- *    نصّ `#F1F5F9` (16.1:1) وأساسي `#3B82F6` بنصّ أبيض (3.68:1 — كبير/عنصر تحكّم).
- *  - الفاتح `Deep Teal`: سطح `#FFFFFF` وسطح ثانوي `#F6F8F7`، حدود `#DBE4E2`،
- *    نصّ `#111827` (17.7:1) وأساسي `#0D9488` بنصّ أبيض (3.74:1 — كبير/عنصر تحكّم).
+ * لوحة **خاصة بالنافذة** وحدها (لا تغيير على رموز الشاشات)، مبنية على
+ * هوية **Ink & Jade**:
+ *  - الداكن: سطح `#0D1F1A` وسطح ثانوي `#122923`، حدود يشم شفافة،
+ *    نصّ `#F0F5F9` (15.58:1 على السطح) وأساسي `#80D6C6` بنصّ `#082824` (9.22:1).
+ *  - الفاتح: سطح `#FFFFFF` وسطح ثانوي `#F7FBF9`، حدود يشم شفافة،
+ *    نصّ `#122235` (16.08:1 على السطح) وأساسي `#09675E` بنصّ أبيض (6.75:1).
  * كل رقم هنا معتمد؛ لا يُكتب أي لون داخل المكوّن (القرار «لا لون خارج هذا الملف»).
  */
 export const confirmDialog = {
@@ -544,7 +537,7 @@ export const confirmDialog = {
     borderDanger: '#E4A3A0',
     text: lightColors.text,
     muted: lightColors.muted,
-    // 🔷 v3.9.3: الزر الأساسي في نافذة التأكيد يأخذ الفيروزي المعتمد نفسه
+    // الزر الأساسي في نافذة التأكيد يأخذ اليشمي المعتمد نفسه
     primary: lightColors.primary,
     onPrimary: '#FFFFFF',
     danger: lightColors.expense,

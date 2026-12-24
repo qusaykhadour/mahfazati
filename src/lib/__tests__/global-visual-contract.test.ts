@@ -28,8 +28,8 @@ describe('global visual contract — Deep Teal (light) & Royal Sapphire (dark)',
     expect(colors.onActiveSurface).toBe('#6EE7B7');
     expect(lightColors.onActiveSurfaceLabel).toBe('#065F46');
     expect(colors.onActiveSurfaceLabel).toBe('#6EE7B7');
-    expect(tabBar).toContain('const ink = active ? theme.onActiveSurface ?? theme.primary : theme.muted;');
-    expect(tabBar).toContain('color={ink}');
+    expect(tabBar).toContain('const activeInk = theme.onActiveSurface ?? theme.primary;');
+    expect(tabBar).toContain('color={activeInk}');
     expect(tabBar).toContain("fontWeight: active ? '700' : '500'");
     expect(tabBar).toContain('backgroundColor: active ? theme.activeSurface');
     expect(tabBar).not.toContain("'#059669'");

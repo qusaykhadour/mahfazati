@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Animated, {
+  Easing,
   ReduceMotion,
   interpolateColor,
   useAnimatedStyle,
@@ -58,11 +59,10 @@ function TabButton({
   React.useEffect(() => {
     progress.value = reduced
       ? (active ? 1 : 0)
-      : withTiming(active ? 1 : 0, { duration: motion.duration.base, reduceMotion: ReduceMotion.System });
+      : withTiming(active ? 1 : 0, { duration: motion.duration.base, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System });
   }, [active, reduced, progress]);
   // v4.6.0 (قرار المالك): خلفية التبويب النشط صارت الكبسولة المنزلقة؛
   // backgroundColor: active ? theme.activeSurface : 'transparent' القديم أُزيل.
-  const ink = active ? theme.onActiveSurface ?? theme.primary : theme.muted;
   const activeInk = theme.onActiveSurface ?? theme.primary;
   const labelStyle = useAnimatedStyle(() => ({
     color: interpolateColor(progress.value, [0, 1], [theme.muted, activeInk]),
@@ -85,7 +85,7 @@ function TabButton({
         <AppIcon name={item.icon} size={24} color={theme.muted} />
         <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
           style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }, inkStyle]}>
-          <AppIcon name={item.icon} size={24} color={ink} />
+          <AppIcon name={item.icon} size={24} color={activeInk} />
         </Animated.View>
       </View>
       <AnimatedLabel numberOfLines={1} maxFontSizeMultiplier={1.35} adjustsFontSizeToFit minimumFontScale={0.75}
@@ -133,7 +133,7 @@ export function TabBar() {
     });
   }, []);
   const isTabActive = (route: string) => pathname === route || (pathname === '/savings' && route === '/accounts');
-  const activeRoute = TAB_ITEMS.find((item) => isTabActive(item.route))?.route ?? TAB_ITEMS[0]?.route ?? '';
+  const activeRoute = TAB_ITEMS.find((item) => isTabActive(item.route))?.route ?? '';
   const capsule = useNavCapsuleStore();
   const signature = `bar:${isRTL ? 'rtl' : 'ltr'}:${locale}:${width}x${height}`;
   useNavCapsuleTransition(capsule, { activeKey: activeRoute, rects, signature, reduced });

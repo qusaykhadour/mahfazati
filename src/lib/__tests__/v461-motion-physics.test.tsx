@@ -217,11 +217,13 @@ describe('v4.6.1 — #2/#3 hero timing and accordion cascade', () => {
     const renderer = await mount(
       <MotionProvider>
         <StaggerSessionProvider sessionKey="physics" active>
-          <StaggerItem entryKey="hero" index={0}><View /></StaggerItem>
-          {[1, 2, 3, 4, 5].map((index) => (
-            <StaggerItem key={index} entryKey={`item-${index}`} index={index}><View /></StaggerItem>
-          ))}
-          <StaggerItem entryKey="beyond" index={6}><View /></StaggerItem>
+          <Ready>
+            <StaggerItem entryKey="hero" index={0}><View /></StaggerItem>
+            {[1, 2, 3, 4, 5].map((index) => (
+              <StaggerItem key={index} entryKey={`item-${index}`} index={index}><View /></StaggerItem>
+            ))}
+            <StaggerItem entryKey="beyond" index={6}><View /></StaggerItem>
+          </Ready>
         </StaggerSessionProvider>
       </MotionProvider>,
     );

@@ -214,12 +214,13 @@ export function StaggerItem({ entryKey, index, style, children }: React.PropsWit
   style?: StyleProp<ViewStyle>;
 }>) {
   const reduced = useReducedMotionSetting();
+  const motionReady = useMotionReady();
   const session = useContext(StaggerSessionContext);
   // 0 = البطاقة الرئيسية، 1..maxItems = عناصر الانضغاط تحتها.
   const isHero = index === 0;
   const inRange = index >= 0 && index <= motion.stagger.maxItems;
   const startLift = isHero ? motion.stagger.hero.offset : motion.stagger.offset;
-  const candidate = !reduced && session !== null && inRange;
+  const candidate = motionReady && !reduced && session !== null && inRange;
   const opacity = useSharedValue(candidate ? 0 : 1);
   const lift = useSharedValue(candidate ? startLift : 0);
   const claimRef = useRef<{ session: StaggerSession; delay: number | null } | null>(null);
@@ -228,6 +229,13 @@ export function StaggerItem({ entryKey, index, style, children }: React.PropsWit
   useLayoutEffect(() => {
     cancelAnimation(opacity);
     cancelAnimation(lift);
+    // قبل انتهاء القراءة الأولى لتقليل الحركة: استقرار فوري بلا وميض إقلاع بارد.
+    if (!motionReady) {
+      if (session) settledByReduceRef.current = session;
+      opacity.value = 1;
+      lift.value = 0;
+      return undefined;
+    }
     if (reduced || !session) {
       // عند إيقاف الحركة بعد بدء الادّعاء: استقرّ نهائياً ولا تُعِد الحركة عند إلغاء التفضيل.
       if (reduced && session && claimRef.current?.session === session) {
@@ -285,7 +293,7 @@ export function StaggerItem({ entryKey, index, style, children }: React.PropsWit
       cancelAnimation(opacity);
       cancelAnimation(lift);
     };
-  }, [reduced, session, entryKey, index, inRange, isHero, startLift, opacity, lift]);
+  }, [motionReady, reduced, session, entryKey, index, inRange, isHero, startLift, opacity, lift]);
 
   const animated = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -514,7 +522,10 @@ export function SplashExitOverlay({ exiting, onExited, style, children, testID }
       easing: easeOutCubic,
       reduceMotion: ReduceMotion.System,
     });
-    return undefined;
+    return () => {
+      cancelAnimation(opacity);
+      cancelAnimation(scale);
+    };
   }, [exiting, reduced, opacity, scale, handleFinish]);
 
   const animated = useAnimatedStyle(() => ({
@@ -544,14 +555,22 @@ export function SettingsSectionCascade({ index, children, style, testID }: React
   testID?: string;
 }>) {
   const reduced = useReducedMotionSetting();
-  const opacity = useSharedValue(reduced ? 1 : 0);
-  const lift = useSharedValue(reduced ? 0 : motion.settings.sectionOffset);
+  const motionReady = useMotionReady();
+  const opacity = useSharedValue(motionReady && !reduced ? 0 : 1);
+  const lift = useSharedValue(motionReady && !reduced ? motion.settings.sectionOffset : 0);
   const startedRef = useRef(false);
   const settledByReduceRef = useRef(false);
 
   useLayoutEffect(() => {
     cancelAnimation(opacity);
     cancelAnimation(lift);
+    // قبل انتهاء القراءة الأولى لتقليل الحركة: استقرار فوري بلا وميض إقلاع بارد.
+    if (!motionReady) {
+      settledByReduceRef.current = true;
+      opacity.value = 1;
+      lift.value = 0;
+      return undefined;
+    }
     if (reduced) {
       if (startedRef.current) settledByReduceRef.current = true;
       opacity.value = 1;
@@ -580,7 +599,7 @@ export function SettingsSectionCascade({ index, children, style, testID }: React
       cancelAnimation(opacity);
       cancelAnimation(lift);
     };
-  }, [reduced, index, opacity, lift]);
+  }, [motionReady, reduced, index, opacity, lift]);
 
   const animated = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -729,6 +748,9 @@ function RollingAmount({ amount, decimals, style, children }: React.PropsWithChi
       easing: easeOutCubic,
       reduceMotion: ReduceMotion.System,
     });
+    return () => {
+      cancelAnimation(current);
+    };
   }, [amount, current]);
   const props = useAnimatedProps(() => {
     const text = counterDigits(current.value, decimals);
@@ -740,7 +762,7 @@ function RollingAmount({ amount, decimals, style, children }: React.PropsWithChi
     <Animated.View style={final}>{children}</Animated.View>
     <NumberInput editable={false} accessible={false} importantForAccessibility="no-hide-descendants"
       caretHidden underlineColorAndroid="transparent" animatedProps={props}
-      style={[StyleSheet.absoluteFill, style, { padding: 0, fontFamily: typography.fontFamily.latin,
-        fontVariant: ['tabular-nums'], writingDirection: 'ltr', textAlign: 'left' }, rolling]} />
+      style={[StyleSheet.absoluteFill, { padding: 0, fontFamily: typography.fontFamily.mono,
+        fontVariant: ['tabular-nums'], writingDirection: 'ltr' }, style, rolling]} />
   </View>;
 }

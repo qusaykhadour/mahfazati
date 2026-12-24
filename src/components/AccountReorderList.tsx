@@ -163,7 +163,7 @@ function ReorderRow<T>({
           else if (action === 'increment') onMove(id, 1);
         }}
         hitSlop={4}
-        style={{ minWidth: 56, minHeight: 24, alignItems: 'center', justifyContent: 'center' }}
+        style={{ minWidth: 56, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
       >
         <GripPill color={theme.muted} />
       </Pressable>

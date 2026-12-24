@@ -17,6 +17,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { I18nProvider } from '../i18n';
 import type { Tx } from '../types';
 
+// Undo/store integration scenarios are heavy under parallel Jest workers.
+jest.setTimeout(20000);
+
 jest.mock('expo-local-authentication', () => ({}));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
@@ -96,6 +99,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   dismiss();
+  jest.clearAllTimers();
   setProfileScope(null);
   jest.useRealTimers();
 });

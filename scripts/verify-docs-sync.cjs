@@ -51,13 +51,13 @@ const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
 /* exact final `npm test` figures — update together with README/CHANGELOG/assets */
-const EXPECTED_TESTS = 1942;
-const EXPECTED_SUITES = 126;
+const EXPECTED_TESTS = 1955;
+const EXPECTED_SUITES = 129;
 const EXPECTED_SKIPPED = 0;
-const RELEASE_DATE_EN = 'December 24, 2026';
-const RELEASE_DATE_AR = '٢٤ ديسمبر ٢٠٢٦';
-const RELEASE_DATE_ISO = '2026-12-24';
-const RELEASE_DATE_AR_WESTERN = '24 ديسمبر 2026';
+const RELEASE_DATE_EN = 'December 25, 2026';
+const RELEASE_DATE_AR = '٢٥ ديسمبر ٢٠٢٦';
+const RELEASE_DATE_ISO = '2026-12-25';
+const RELEASE_DATE_AR_WESTERN = '25 ديسمبر 2026';
 const exportSource = read('src/lib/export.ts');
 const pinSource = read('src/lib/pin-crypto.ts');
 
@@ -81,8 +81,8 @@ const pinIterations = resolveIteration(['PIN_KDF_ROUNDS', 'PIN_KDF_ITERATIONS', 
 /* 1 — version sync between app.json and package.json */
 check('app.json expo.version equals package.json version', (problems) => {
   const lock = JSON.parse(read('package-lock.json'));
-  if (version !== '4.6.2' || lock.version !== version || lock.packages?.['']?.version !== version) {
-    problems.push('app.json and both root package-lock versions must match 4.6.2');
+  if (version !== '4.6.3' || lock.version !== version || lock.packages?.['']?.version !== version) {
+    problems.push('app.json and both root package-lock versions must match 4.6.3');
   }
   if (pkg.version !== version) {
     problems.push(`package.json version is "${pkg.version}" but app.json expo.version is "${version}"`);
@@ -98,7 +98,7 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
 
 /* 3 — the configured versionCode is documented outside the changelog */
 check(`android.versionCode is ${versionCode} and a non-CHANGELOG doc states it`, (problems) => {
-  if (versionCode !== 35) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 35`);
+  if (versionCode !== 36) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 36`);
   const mention = new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i');
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
     problems.push(`neither SECURITY.md nor README.md states \`versionCode\` ${versionCode}`);
@@ -472,8 +472,9 @@ if (!store.listing || !store.csv) {
 }
 
 
-/* The 4.5.1 hotfix preserves the owner's 19 reference illustrations byte-for-byte
- * (apart from checkout line endings). Only these exact files retain 4.5.0 labels. */
+/* The 19 reference illustrations keep the owner-approved design, colors and
+ * geometry. On 2026-12-25 the owner authorized updating only their embedded
+ * release/test text (v4.6.3, versionCode 36, 1,955 tests); no layout changed. */
 const referenceArtwork = new Set([
   'assets/banners/architecture-ar-dark.svg',
   'assets/banners/architecture-ar-light.svg',
@@ -557,8 +558,8 @@ const SVG_COUNT_RULES = [
 check('Reference artwork is intact, other SVG metadata is current and paired copies stay identical', (problems) => {
   const snapshot = [...referenceArtwork].map(file => [file, read(file).replace(/\r\n/g, '\n')]);
   const digest = require('node:crypto').createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-  if (digest !== 'e0e3afffc629565fddcdaf588d1bec203058c37ba6d3d3d4c5e75e51271b42b1') {
-    problems.push('Reference artwork differs from the approved 4.5.0 snapshot');
+  if (digest !== 'df7e8283651e456912bc62dc07f66dfd9f0fbba669bde0a38e632c13a1a7e054') {
+    problems.push('Reference artwork differs from the approved v4.6.3 text-updated snapshot');
   }
   const roots = ['docs/assets', 'assets'];
   const svgFiles = [];
@@ -570,7 +571,6 @@ check('Reference artwork is intact, other SVG metadata is current and paired cop
   for (const abs of svgFiles) {
     const rel = path.relative(ROOT, abs).split(path.sep).join('/');
     const raw = fs.readFileSync(abs, 'utf8');
-    if (referenceArtwork.has(rel)) continue;
     const text = squashNumbers(svgVisibleText(raw));
     const seen = new Set();
     const report = (message) => {

@@ -63,7 +63,7 @@ import { reportPreviewTitle } from '../lib/report-preview';
 import { fetchRatesSafe, type FetchedRates } from '../lib/rates';
 import { getProfileScope, parseExternalLedger } from '../lib/storage';
 import { MAX_BACKUP_BYTES, validBackupSize } from '../lib/backup-bounds';
-import { requestConfirm } from '../lib/confirm-queue';
+import { requestConfirm, requestNotice } from '../lib/confirm-queue';
 import { preservePrivacySettings } from '../lib/privacy-settings';
 import {
   buildMfzFileName,
@@ -1573,7 +1573,15 @@ export default function SettingsScreen() {
           <Text style={{ color: theme.text, fontSize: 13, flexShrink:1 }}>
             {category.name}
           </Text>
-          <Pressable onPress={() => removeCategory(category.id)} accessibilityRole="button"
+          <Pressable onPress={() => {
+            const result = removeCategory(category.id);
+            if (!result.ok && result.reason === 'used-in-splits') {
+              void requestNotice(t('settings.categories.usedInSplitsMsg'), {
+                title: t('settings.categories.usedInSplitsTitle'),
+                closeLabel: t('common.close'),
+              });
+            }
+          }} accessibilityRole="button"
             accessibilityLabel={t('common.delete')+' · '+category.name}
               hitSlop={4} style={{...jadeHeader,...roseAction}}>
             <AppIcon name="trash2" color={theme.expense} size={19} />

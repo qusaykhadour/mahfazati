@@ -1,22 +1,23 @@
-# Mahfazati v4.6.2 (`versionCode 35`) — تقرير الإغلاق المحلي: فيزياء الحركة الحريرية
+# Mahfazati v4.6.3 (`versionCode 36`) — تقرير الإغلاق المحلي: ثبات الاختبارات وبوابات الجودة
 
-> تاريخ التقرير: 2026-12-24 · الحالة: **مرشّح إصدار محلي** (`4.6.2` / `versionCode 35`)
-> نُفّذت المراحل M0–M4 وإصلاح انتقالات v4.6.1 وترقية فيزياء الحركة الحريرية v4.6.2 محلياً. **لم يُنفَّذ** بناء محلي (`gradlew` / `expo prebuild`)، ولم يُلمس `signing/` أو الملفات المجمّدة الثلاثة.
+> تاريخ التقرير: 2026-12-25 · الحالة: **مرشّح إصدار محلي** (`4.6.3` / `versionCode 36`)
+> نُفّذت المراحل M0–M4 وإصلاح انتقالات التنقّل وترقية فيزياء الحركة الحريرية ودفعات v4.6.3 محلياً. **لم يُنفَّذ** بناء محلي (`gradlew` / `expo prebuild`)، ولم يُلمس `signing/` أو الملفات المجمّدة الثلاثة.
 > كل ما ورد تحت «قياس» هو قياس داخل بيئة الاختبار (Jest / fake-sqlite على Windows) ما لم يُذكر خلاف ذلك؛ لا توجد بعد نتائج على هاتف أو لوحي حقيقي.
 
-## 0. تحديث v4.6.2 — فيزياء الحركة الحريرية (2026-12-24)
+## 0. تحديث v4.6.3 — ثبات الاختبارات وبوابات الجودة (2026-12-25)
 
-- **الإصدار:** `4.6.2` و`versionCode 35` في `app.json` و`package.json` و`package-lock.json`، مع مزامنة الوثائق وتواريخ `2026-12-24`.
-- **الحركة:** تلاشي شاشة البداية الشعاعي (`scale 1→1.12` + `opacity 1→0` خلال `240ms`)، صعود البطاقة الرئيسية `16→0` خلال `200ms`، انضغاط العناصر 1..5 `-6→0` بنابض `springAccordion` (310/26/0.85) وتدرّج `18ms`، أقسام الإعدادات `22→0` بنابض `springSettings` (320/28/0.85)، انسدال الخيارات `-8→0` خلال `190ms` مع دوران السهم `0→180°`، محور أفقي دلالي بين التبويبات (`±10dp`، `200ms`) وعمق رأسي للإعدادات (`14→0`، `200ms`)، وضغط لمسي `0.97` برجعة `Light`؛ وكل حركات `withTiming` بمنحنى `Easing.out(Easing.cubic)` مع احترام `useReducedMotion` و`RTL/LTR` وبقاء `hideAmounts` على حاله.
-- **الاختبارات:** `v461-motion-physics.test.tsx` (18 اختباراً) وتحديث اختبارات الحركة القائمة؛ النتيجة **1,942 اختباراً ناجحاً عبر 126 مجموعة، 0 متخطّاة**.
-- **البوابات:** `tsc --noEmit` ✓ · `lint` ✓ (0 أخطاء، 0 تحذيرات) · `test -- --runInBand` ✓ · `check:i18n` ✓ · `check:docs` ✓ (18/18) · `check:headers` ✓ (384 مصدراً) · `git diff` للملفات المجمّدة الثلاثة = فارغ ✓.
-- **المعلّق:** بناء `Release APK` السحابي وتجربة الهاتف و`Redmi Pad 2` (1280×800 و800×1280) بالعربية والإنجليزية والمظهرين. الأقسام التالية سجل إغلاق v4.6.1 وM0–M4 كما كان.
+- **الإصدار:** `4.6.3` و`versionCode 36` وتاريخ `2026-12-25` في `app.json` و`package.json` و`package-lock.json` والوثائق وصفحتَي الموقع.
+- **الدفعة الثالثة (مُتحقَّق منها):** تمرير `Easing.out(Easing.cubic)` لكل `withTiming` في `KeyboardAwareModal` و`AppModal` و`FloatingAddButton` و`LockGate` و`ResponsiveNavigation` و`TabBar`، وحماية إغلاق السحب بـ`finished === true`، وحسم `useMotionReady` قبل حركات الدخول، و`cancelAnimation` عند التفكيك. أُصلحت اختبارات `v460-motion-ui` و`v461-motion-physics` بتركيب العناصر بعد `useMotionReady`.
+- **الدفعة الرابعة:** مهلة 20 ثانية وتنظيف مؤقّتات في `v460-live-ledger-haptic` و`v460-undo-atomic`؛ `lint` و`check:headers` في CI؛ تحديث تعليقات `design-tokens` (Ink & Jade ونسب التباين المقاسة) و`LockGate` و`legacy`؛ ربط `SplashIntro` بـ`useReducedMotionSetting`/`useMotionReady` وتدرّج `jadeSurfaces.dark.hero`؛ وإضافة مفتاح GTS Root R4 الاحتياطي إلى `withRatePins` مع خطة التدوير (بدون إزالة أو إضعاف المفاتيح الثلاثة الصارمة).
+- **الاختبارات:** **1,955 اختباراً ناجحاً عبر 129 مجموعة، 0 متخطّاة** (الدفعات الثلاث أضافت 13 اختباراً: 5+4+4).
+- **البوابات:** `tsc --noEmit` ✓ · `lint` ✓ · `test -- --runInBand` ✓ · `test` بالتوازي ✓ · `check:i18n` ✓ · `check:docs` ✓ · `check:headers` ✓ · `git diff` للملفات المجمّدة و`signing/` و`_backup_local/` = فارغ ✓.
+- **المعلّق:** بوابة الجهاز الحقيقي وبناء `Release APK` السحابي كما هي.
 
 ## 1. الخلاصة التنفيذية
 
-- **الإصدار الرسمي:** `4.6.1` و`versionCode 34` في `app.json` و`package.json` و`package-lock.json`، مع تحديث المراجع المتزامنة في الوثائق وصفحتَي الموقع.
-- **الاختبارات المحلية:** **1,942 اختباراً ناجحاً عبر 126 مجموعة، 0 متخطّاة** (كانت 1,915 / 124 قبل إصلاح v4.6.1؛ أُضيفت 9 حالات اختبار).
-- **البوابات:** `tsc --noEmit` ✓ · `lint` ✓ · `test -- --runInBand` ✓ · `check:i18n` ✓ (1,363 مفتاحاً لكل لغة) · `check:docs` ✓ (18/18) · `check:headers` ✓ (383 ترويسة) · `git diff --exit-code HEAD` للملفات المجمّدة الثلاثة ✓ (صفر فرق).
+- **الإصدار الرسمي:** `4.6.3` و`versionCode 36` في `app.json` و`package.json` و`package-lock.json`، مع تحديث المراجع المتزامنة في الوثائق وصفحتَي الموقع.
+- **الاختبارات المحلية:** **1,955 اختباراً ناجحاً عبر 129 مجموعة، 0 متخطّاة** (أُضيفت 13 حالة اختبار في دفعات v4.6.3).
+- **البوابات:** `tsc --noEmit` ✓ · `lint` ✓ · `test -- --runInBand` ✓ · `test` بالتوازي ✓ · `check:i18n` ✓ (1,365 مفتاحاً لكل لغة) · `check:docs` ✓ (18/18) · `check:headers` ✓ (387 مصدراً) · `git diff --exit-code HEAD` للملفات المجمّدة الثلاثة ✓ (صفر فرق).
 - **الأداء المتوفر (داخل الاختبار فقط):** حفظ صفّي على 2,000 حركة بعد الترحيل، 30 تكراراً: `p50 = 8.4 ms` و`p95 = 13.3 ms`. ليس هذا قياس جهاز ولا قياس 50,000 حركة.
 - **الملفات المجمّدة:** `src/lib/crypt.ts` · `src/lib/pin-crypto.ts` · `src/db/sqlite-crypto.ts` — بلا أي تعديل.
 - **المعلّق:** بوابة الجهاز الحقيقي وبناء `Release APK` السحابي وتجربة الهاتف و`Redmi Pad 2` (1280×800 و800×1280) بالعربية والإنجليزية وفي المظهرين؛ انظر §5.
@@ -44,25 +45,7 @@
 - `formatMoney` الخام (CSV/PDF) لم يتغيّر: مسافة عادية بلا محارف عزل، ويبقى «0 ل.س».
 - حُدّثت توقعات `v4a1-palette-money-spacing.test.ts` و`v4a4-design-contract.test.ts` إلى `U+00A0` وفق طلب المالك، وأُضيفت 4 حالات في `src/lib/__tests__/v460-m4-final-polish.test.ts`.
 
-### 2.4 إصلاح انتقالات v4.6.1
-
-- `src/app/_layout.tsx`: `animation: 'fade'` و`animationDuration: motion.duration.nav` (240ms) و`animationTypeForReplace: 'push'` على `<Stack>`.
-- `TabBar.tsx` و`ResponsiveNavigation.tsx`: تجاهل النقر على التبويب النشط وتوحيد `/savings` مع `/accounts`.
-- `JadeMotion.tsx`: جلسة تدرّج جديدة عند كل تركيز عبر `ScreenTransition` و`useLayoutEffect` آمن لـStrict Mode؛ و`KeyboardAwareModal.tsx`: ستارة بتلاشٍ 200ms وصفيحة بنابض `motion.spring` مع `animationType="none"`.
-- `design-tokens.ts`: `duration.nav = 240` و`duration.backdrop = 200` و`stagger = { step: 45, maxItems: 8, offset: 16, spring: { stiffness: 220, damping: 20, mass: 1 } }` و`screen.offset = 12`.
-- الاختبارات: `src/lib/__tests__/v460-hotfix-transitions.test.tsx` الجديد وتحديث `v460-motion-ui.test.tsx`.
-
-### 2.5 رفع الإصدار والوثائق والأرشفة
-
-- `app.json`: `version = 4.6.1` و`android.versionCode = 34`؛ و`package.json` و`package-lock.json` (جذرا القفل) إلى `4.6.1`.
-- `scripts/verify-docs-sync.cjs`: النسخة المتوقعة `4.6.1`، `versionCode 34`، التاريخ `2026-12-23` (بالإنجليزية `December 23, 2026` وبالعربية `٢٣ ديسمبر ٢٠٢٦`)، الاختبارات `1,942` والمجموعات `126` و`0` متخطّاة.
-- `CHANGELOG.md`: قسم **ثنائي اللغة كامل لـ`v4.6.1`** يلخّص إصلاح الانتقالات، مع بقاء سجل `v4.6.0` (M0–M4) في مكانه.
-- `docs/03-decisions.md`: قرارات v4.6.1 (الانتقالات، إعادة التدرّج، الستارة، الإغلاق والتحقق)؛ و`docs/02-progress-log.md`: سجل v4.6.1 والبوابات.
-- `README.md` (عربي/إنجليزي) و`AGENTS.md` و`PROJECT_HANDOVER.md` §15 و`docs/01-architecture.md` و`docs/01-workplan.md` (عقد F4) و`docs/04-file-map.md` و`docs/08-sqlite-architecture.md` و`docs/10-motion-performance-v4.6.0.md` و`docs/index.html` و`docs/demo.html`: تحديث الإصدار و`versionCode` والتواريخ والأرقام ووصف 4.6.1.
-- `PRIVACY_POLICY.md` و`SECURITY.md`: تحديث الترويسة والنسخة المدعومة وأرقام الاختبارات. حُدّث اختبار `ws-b-extraction-rules` ليتوقّع `4.6.1` / `34`.
-- **أرشفة التخطيط:** نُقلت ملفات التخطيط المؤقتة غير المتتبعة من جذر المستودع (`00-START-HERE.md` … `24-ICON-ATLAS.html` ونسخ Blueprint وMockup وComparison-Report بصيغ HTML/PDF) إلى `_backup_local/planning-archive/` بنقلٍ لا حذف. بقيت `REPORT.md` و`docs/10-motion-performance-v4.6.0.md` وكل ملفات `v4.6.0` في أماكنها.
-
-### 2.6 مقتطف سابق من M4 (تاريخي)
+> تفاصيل المراحل السابقة وتحديثات الانتقالات محفوظة في `CHANGELOG.md` و`docs/02-progress-log.md` و`docs/03-decisions.md`.
 
 ## 3. ملخص M0–M3 (موروث من المراحل السابقة ومُغلق محلياً)
 
@@ -77,10 +60,10 @@
 |---|---|
 | `npx.cmd tsc --noEmit` | ✓ صفر أخطاء |
 | `npm.cmd run lint` | ✓ صفر أخطاء |
-| `npm.cmd test -- --runInBand` | ✓ **126/126 مجموعة** · **1,942/1,942 اختباراً** · **0 متخطّاة** |
-| `npm.cmd run check:i18n` | ✓ `ar.json` 1,363 مفتاحاً · `en.json` 1,363 مفتاحاً |
-| `npm.cmd run check:docs` | ✓ 18/18 فحصاً (نسخة `4.6.1` · `versionCode 34`) |
-| `npm.cmd run check:headers` | ✓ 383 مصدراً |
+| `npm.cmd test -- --runInBand` | ✓ **129/129 مجموعة** · **1,955/1,955 اختباراً** · **0 متخطّاة** |
+| `npm.cmd run check:i18n` | ✓ `ar.json` 1,365 مفتاحاً · `en.json` 1,365 مفتاحاً |
+| `npm.cmd run check:docs` | ✓ 18/18 فحصاً (نسخة `4.6.3` · `versionCode 36`) |
+| `npm.cmd run check:headers` | ✓ 387 مصدراً |
 | `git diff --exit-code main -- src/lib/crypt.ts src/lib/pin-crypto.ts src/db/sqlite-crypto.ts` | ✓ صفر فرق |
 
 **القياس الوحيد المتوفر للأداء (داخل الاختبار، fake-sqlite/Node، ليس جهازاً):**
@@ -105,14 +88,14 @@ npx.cmd jest src/db/__tests__/v460-live-ledger-perf.test.ts --runInBand
 
 ## 5. ما لم يُقَس — بوابة المالك المعلّقة
 
-هذه البنود من `docs/10-motion-performance-v4.6.0.md` §1 و§5.5 و§9 و§12 ولم تُنفَّذ في هذه الجولة المحلية:
+هذه البنود من `docs/10-motion-performance.md` §1 و§5.5 و§9 و§12 ولم تُنفَّذ في هذه الجولة المحلية:
 
 - بناء `Release APK` سحابياً وتثبيته على الهاتف و`Redmi Pad 2` بالعربية والإنجليزية وفي المظهرين، بمقاسي `1280×800` و`800×1280` للوحي.
 - مصفوفة الأحجام 19,999 / 20,000 / 20,001 / 50,000 / 100,000 حركة على جهاز، و p95 الحقيقي للحفظ الصفّي (< 500ms عند 50k)، وأول صفحة بعد فتح القفل (< 2s)، والصفحة التالية (< 300ms).
 - اختبارات `adb shell am kill` أثناء الحفظ والترحيل، امتلاء التخزين الحقيقي، رفض إذن المجلد، تلف أحدث لقطة، تبديل المساحة أثناء الكتابة على جهاز.
-- دورة النسخ الاحتياطي `.mfz` ذهاباً وإياباً بين `4.6.1` و`4.5.1` على جهاز فعلي (اختُبرت الصيغة محلياً فقط).
+- دورة النسخ الاحتياطي `.mfz` ذهاباً وإياباً بين الإصدار السابق و`4.5.1` على جهاز فعلي (اختُبرت الصيغة محلياً فقط).
 - قياس الإطارات (> 32ms)، ذروة الذاكرة وحجم القرص في تقرير الجهاز؛ ومعاينة المالك البصرية النهائية للشاشات الحية.
-- أي نشر أو رفع للحزمة: `app.json` صار `4.6.1` و`versionCode 34`، ولم تُنشر أي حزمة بناء.
+- أي نشر أو رفع للحزمة: `app.json` صار `4.6.3` و`versionCode 36`، ولم تُنشر أي حزمة بناء.
 
 ## 6. ملفات M4 الرئيسية
 
@@ -120,3 +103,4 @@ npx.cmd jest src/db/__tests__/v460-live-ledger-perf.test.ts --runInBand
 - `src/lib/__tests__/v460-m4-final-polish.test.ts` · `src/lib/__tests__/v4a1-palette-money-spacing.test.ts` · `src/lib/__tests__/v4a4-design-contract.test.ts` · `src/core/__tests__/ws-b-extraction-rules.test.ts`
 - `app.json` · `package.json` · `package-lock.json` · `CHANGELOG.md` · `README.md` · `AGENTS.md` · `PROJECT_HANDOVER.md` · `PRIVACY_POLICY.md` · `SECURITY.md` · `REPORT.md`
 - `docs/01-architecture.md` · `docs/01-workplan.md` · `docs/02-progress-log.md` · `docs/03-decisions.md` · `docs/04-file-map.md` · `docs/08-sqlite-architecture.md` · `docs/index.html` · `docs/demo.html` · `scripts/verify-docs-sync.cjs`
+- **دفعات v4.6.3:** `src/components/{KeyboardAwareModal,AppModal,FloatingAddButton,LockGate,ResponsiveNavigation,TabBar,JadeMotion,SplashIntro}.tsx` · `src/theme/design-tokens.ts` · `src/core/adapters/legacy.ts` · `plugins/withRatePins.js` · `.github/workflows/ci.yml` · `src/lib/__tests__/v463-batch{1-integrity,2-ui,3-motion}*` · `v460-motion-ui.test.tsx` · `v461-motion-physics.test.tsx` · `v460-live-ledger-haptic.test.tsx` · `v460-undo-atomic.test.tsx`

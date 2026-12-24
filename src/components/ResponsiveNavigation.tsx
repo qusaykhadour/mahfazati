@@ -3,7 +3,7 @@ import { LockAction } from './LockAction';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { Text } from './AppText';
-import Animated, { ReduceMotion, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, ReduceMotion, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { useScreenInsets } from './useScreenInsets';
@@ -149,7 +149,7 @@ export function RailItem({
   React.useEffect(() => {
     progress.value = reduced
       ? (active ? 1 : 0)
-      : withTiming(active ? 1 : 0, { duration: motion.duration.base, reduceMotion: ReduceMotion.System });
+      : withTiming(active ? 1 : 0, { duration: motion.duration.base, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System });
   }, [active, reduced, progress]);
   const labelColor = useAnimatedStyle(() => ({
     color: interpolateColor(progress.value, [0, 1], [inactiveInk, activeLabel]),
@@ -240,7 +240,7 @@ export function NavigationRail() {
     });
   }, []);
   const activeRoute = TAB_ITEMS.find((item) => pathname === item.route
-    || (pathname === '/savings' && item.route === '/accounts'))?.route ?? TAB_ITEMS[0]?.route ?? '';
+    || (pathname === '/savings' && item.route === '/accounts'))?.route ?? '';
   const capsule = useNavCapsuleStore();
   const signature = `rail:${isRTL ? 'rtl' : 'ltr'}:${expanded ? 'expanded' : 'collapsed'}:${railWidth}:${locale}:${width}x${height}`;
   useNavCapsuleTransition(capsule, { activeKey: activeRoute, rects, signature, reduced });
@@ -296,7 +296,7 @@ export function NavigationRail() {
       </View>
       <View style={{flex:1}} />
       <RailItem item={{key:'tab.settings',icon:'settings'}} active={pathname === '/settings'}
-        expanded={expanded} onPress={() => router.push('/settings')} />
+        expanded={expanded} onPress={() => { if (pathname === '/settings') return; router.push('/settings'); }} />
       <RailItem item={{key:lockNow ? 'nav.lockNow' : 'nav.configureLock',icon:'lock-keyhole'}}
         active={false} expanded={expanded} onPress={lockNow ?? (() => router.push({pathname:'/settings',params:{panel:'security'}}))} />
       </ScrollView>

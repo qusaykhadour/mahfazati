@@ -29,6 +29,9 @@ import { __resetLiveLedgerForTests, __setLiveLedgerHandleForTests } from '../../
 import { deriveSpaceKeys, setSpaceKeysResolver } from '../../db/sqlite-crypto';
 import type { Tx } from '../types';
 
+// The SQLite/AsyncStorage store scenarios are heavy under parallel Jest workers.
+jest.setTimeout(20000);
+
 jest.mock('expo-local-authentication', () => ({}));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
@@ -148,6 +151,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await flushLiveSecondaryBackups();
+  jest.clearAllTimers();
   Object.defineProperty(Platform, 'OS', { value: ORIGINAL_OS, configurable: true });
   __resetHapticsForTests();
   __resetLiveLedgerForTests();

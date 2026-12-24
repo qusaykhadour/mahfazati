@@ -56,6 +56,7 @@ import {
   migrateLiveLedger,
   purgeAllLiveLedgers,
   readLiveLedger,
+  restoreLiveLedgersSnapshot,
   rollbackLiveLedger,
   type LiveMigrationReport,
 } from '../db/live-ledger';
@@ -1182,14 +1183,8 @@ export async function commitPaymentSpaces(spaces: Map<string, DB>): Promise<void
       if (!await ownsSpace(id)) throw Error('space-forbidden');
       assertDbMoneyMinor(db);
     }
-    // كل المساحات على SQLite ⇒ COMMIT واحد ذرّي عبر كل الصفوف.
-    await commitLiveLedgers(liveSpaces, { resolveKeys: ensureSpaceCryptoKeys });
-    for (const [id, db] of liveSpaces) {
-      scheduleLiveSecondaryBackup(id, id, profileDataKey(id, 'recovery.v1'), db);
-    }
-    if (asyncSpaces.size === 0) return;
   }
-  if (asyncSpaces.size === 0) return;
+  // جهّز وشفّر مساحات AsyncStorage قبل أي كتابة على SQLite حتى تفشل الأخطاء مبكراً.
   const writes = new Map<string, string>();
   const recovery = new Map<string, string>();
   for (const [id, db] of asyncSpaces) {
@@ -1200,11 +1195,41 @@ export async function commitPaymentSpaces(spaces: Map<string, DB>): Promise<void
     writes.set(profileDataKey(id, 'db.v2'), await encryptText(json));
     recovery.set(profileDataKey(id, 'recovery.v1'), await encryptRecovery(json));
   }
-  for (const id of asyncSpaces.keys()) {
-    assertLedgerWritable(id);
-    if (!await ownsSpace(id)) throw Error('space-forbidden');
+  // التقط لقطات ما قبل الكتابة لمساحات SQLite فقط في الدفعة المختلطة لأغراض التراجع الفوري.
+  const previousLive = new Map<string, DB>();
+  if (liveSpaces.size > 0 && asyncSpaces.size > 0) {
+    for (const id of liveSpaces.keys()) {
+      const snap = await readLiveLedger(id, { resolveKeys: ensureSpaceCryptoKeys });
+      if (!snap) throw Error('snapshot-unavailable');
+      previousLive.set(id, snap);
+    }
   }
-  await commitRecords(new Map([...writes, ...recovery]), [...asyncSpaces.keys()]);
+  if (liveSpaces.size > 0) {
+    // كل المساحات على SQLite ⇒ COMMIT واحد ذرّي عبر كل الصفوف.
+    await commitLiveLedgers(liveSpaces, { resolveKeys: ensureSpaceCryptoKeys });
+  }
+  if (asyncSpaces.size > 0) {
+    try {
+      for (const id of asyncSpaces.keys()) {
+        assertLedgerWritable(id);
+        if (!await ownsSpace(id)) throw Error('space-forbidden');
+      }
+      await commitRecords(new Map([...writes, ...recovery]), [...asyncSpaces.keys()]);
+    } catch (error) {
+      if (previousLive.size > 0) {
+        try {
+          await restoreLiveLedgersSnapshot(previousLive, { resolveKeys: ensureSpaceCryptoKeys });
+        } catch {
+          for (const id of [...liveSpaces.keys(), ...asyncSpaces.keys()]) lockLedger(id);
+          throw Error('ledger-rollback-failed');
+        }
+      }
+      throw error;
+    }
+  }
+  for (const [id, db] of liveSpaces) {
+    scheduleLiveSecondaryBackup(id, id, profileDataKey(id, 'recovery.v1'), db);
+  }
 }
 
 async function persistSpaceDB(spaceId: string, next: DB): Promise<void> {

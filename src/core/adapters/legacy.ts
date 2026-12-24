@@ -125,7 +125,9 @@ export function createDefaultAtomicSnapshotWriter(): AtomicSnapshotWriter {
       reason: ExportReason,
       spaceIds?: string[]
     ): Promise<SnapshotResult> {
-      // TODO: WS-B - ربط المصدّر الفعلي
+      // ملاحظة معمارية (WS-B): هذا الافتراضي عقد توافق فقط ولا ينفّذ تصديراً.
+      // مسار النسخ الفعلي عبر SAF موجود في storage.ts؛ نُعيد فشلاً صريحاً
+      // بدل ادّعاء نسخة موثّقة غير موجودة.
         return {
           ok: false,
           spaceId: spaceIds?.[0] ?? '',
@@ -138,7 +140,8 @@ export function createDefaultAtomicSnapshotWriter(): AtomicSnapshotWriter {
     async hasVerifiedBackupForAllSpaces(
       spaceIds: string[]
     ): Promise<boolean> {
-      // TODO: WS-B - التحقق من وجود نسخ موثقة لكل المساحات
+      // ملاحظة معمارية (WS-B): لا يستطيع هذا الافتراضي فحص النسخ، فيعيد false
+      // دائماً. الفحص الفعلي موجود في مسار النسخ الاحتياطي/الاستيراد القائم.
       return false;
     },
   };
@@ -165,7 +168,8 @@ export function createLegacyRateProvider(): LegacyRateProvider {
     id: 'legacy',
     priority: 0,
     async getQuotes(currencies: string[]): Promise<RateQuote[]> {
-      // TODO: WS-C - ربط مزوّد الأسعار الفعلي من lib/rates.ts
+      // ملاحظة معمارية (WS-C): مزوّد توافقي فارغ (priority 0) لا يجلب شيئاً.
+      // جلب الأسعار الفعلي في lib/rates.ts؛ لا نكرّر مساراً ثانياً هنا.
       return [];
     },
   };

@@ -914,18 +914,27 @@ async function applyDiffInTransaction(
 
 const writeQueues = new Map<string, Promise<unknown>>();
 
-function enqueueWrite<T>(spaceId: string, task: () => Promise<T>): Promise<T> {
-  const previous = writeQueues.get(spaceId) ?? Promise.resolve();
+function enqueueMultiWrite<T>(spaceIds: string[], task: () => Promise<T>): Promise<T> {
+  // ترتيب أبجدي ثابت + حجز متزامن لجميع المفاتيح لمنع السباق والجمود.
+  const unique = [...new Set(spaceIds)].sort();
+  if (unique.length === 0) return task();
+  const previous = Promise.all(unique.map((id) => writeQueues.get(id) ?? Promise.resolve()));
   const run = previous.then(task, task);
   const tail = run.then(
     () => undefined,
     () => undefined
   );
-  writeQueues.set(spaceId, tail);
+  for (const id of unique) writeQueues.set(id, tail);
   void tail.then(() => {
-    if (writeQueues.get(spaceId) === tail) writeQueues.delete(spaceId);
+    for (const id of unique) {
+      if (writeQueues.get(id) === tail) writeQueues.delete(id);
+    }
   });
   return run;
+}
+
+function enqueueWrite<T>(spaceId: string, task: () => Promise<T>): Promise<T> {
+  return enqueueMultiWrite([spaceId], task);
 }
 
 export interface LiveCommitResult {
@@ -1003,7 +1012,7 @@ export async function commitLiveLedgers(
   const clock = options.now ?? Date.now;
   const ids = [...entries.keys()].map(ledgerStorageId);
 
-  return enqueueWrite(`multi:${ids.join(',')}`, async () => {
+  return enqueueMultiWrite(ids, async () => {
     const prepared: Array<{ id: string; db: DB; snapshot: LiveLedgerSnapshot; keys: SpaceCryptoKeys }> = [];
     for (const [rawId, db] of entries) {
       const id = ledgerStorageId(rawId);
@@ -1037,6 +1046,54 @@ export async function commitLiveLedgers(
       if (result) snapshots.set(entry.id, { db: entry.db, revision: result.revision, meta: buildLiveMeta(entry.db) });
     }
     return results;
+  });
+}
+
+/**
+ * استعادة تعويضية داخلية (Rollback) لمساحات SQLite عند فشل الكتابة المقابلة
+ * في AsyncStorage ضمن دفعة دين مختلطة. لا تُستدعى إلا كتعويض فوري بعد فشل
+ * الالتزام الثاني، وتحافظ على تصاعد رقم المراجعة.
+ */
+export async function restoreLiveLedgersSnapshot(
+  previous: Map<string, DB>,
+  options: LiveLedgerOptions = {}
+): Promise<void> {
+  if (previous.size === 0) return;
+  const handle = await resolveHandle(options.handle);
+  await ensureLiveTables(handle);
+  const resolveKeys = resolverOf(options);
+  const clock = options.now ?? Date.now;
+  const ids = [...previous.keys()].map(ledgerStorageId);
+
+  return enqueueMultiWrite(ids, async () => {
+    const prepared: Array<{ id: string; db: DB; snapshot: LiveLedgerSnapshot; keys: SpaceCryptoKeys }> = [];
+    for (const [rawId, prevDb] of previous) {
+      const id = ledgerStorageId(rawId);
+      const snapshot = await readSnapshotWithHandle(handle, resolveKeys, clock, id);
+      if (!snapshot) throw new LiveLedgerNotInitializedError(id);
+      const keys = await resolveKeys(id);
+      prepared.push({ id, db: prevDb, snapshot, keys });
+    }
+    const revisions = new Map<string, number>();
+    await withTransaction(handle, async (txn) => {
+      for (const entry of prepared) {
+        const { revision } = await applyDiffInTransaction(
+          txn,
+          entry.id,
+          entry.snapshot,
+          entry.db,
+          entry.keys,
+          clock
+        );
+        revisions.set(entry.id, revision);
+      }
+    });
+    for (const entry of prepared) {
+      const revision = revisions.get(entry.id);
+      if (revision !== undefined) {
+        snapshots.set(entry.id, { db: entry.db, revision, meta: buildLiveMeta(entry.db) });
+      }
+    }
   });
 }
 

@@ -117,8 +117,8 @@ describe('المحطة ١ — الرقم ورمز العملة في كتلتين
     expect(themeOf('dark').onActiveSurfaceLabel).toBe('#6EE7B7');
     // لا رقم سداسي في الشريط: كل الألوان من الثيم
     expect(tabBar.includes("'#059669'")).toBe(false);
-    expect(tabBar).toContain('active ? theme.onActiveSurface ?? theme.primary : theme.muted');
-    expect(tabBar).toContain('color={ink}');
+    expect(tabBar).toContain('const activeInk = theme.onActiveSurface ?? theme.primary;');
+    expect(tabBar).toContain('color={activeInk}');
     expect(tabBar).toContain("fontWeight: active ? '700' : '500'");
     expect(tabBar).toContain('backgroundColor: active ? theme.activeSurface');
     expect(tabBar).not.toContain('borderRadius: 999');

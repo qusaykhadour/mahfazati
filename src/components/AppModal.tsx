@@ -2,6 +2,7 @@ import { KeyboardViewport } from './KeyboardViewport';
 import React from 'react';
 import { Modal as NativeModal, View } from 'react-native';
 import Animated, {
+  Easing,
   ReduceMotion,
   cancelAnimation,
   useAnimatedStyle,
@@ -83,7 +84,7 @@ export function Modal({ children, visible = true, onRequestClose, animationType,
     enter.value = 0;
     fade.value = 0;
     enter.value = withSpring(1, modalMotion.spring);
-    fade.value = withTiming(1, { duration: modalMotion.fadeIn.duration, reduceMotion: ReduceMotion.System });
+    fade.value = withTiming(1, { duration: modalMotion.fadeIn.duration, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System });
   }, [shown, isTop, top, reduced, motionReady, animateHere, enter, fade]);
   React.useLayoutEffect(() => shown ? registerModalLayer(id) : undefined, [shown, id]);
   const dismiss = () => {

@@ -20,6 +20,7 @@ import {
   SWIPE_OPEN_RATIO,
   SWIPE_VERTICAL_RELEASE,
   resolveSwipeRelease,
+  swipeActionFor,
   swipeAxis,
 } from '../lib/swipe-policy';
 import { motion } from '../theme/design-tokens';
@@ -151,8 +152,18 @@ export function SwipeableTransactionRow({
   const slideStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
   }));
-  const highlightStyle = useAnimatedStyle(() => ({
-    opacity: passed.value === 1 ? 1 : 0,
+  // فصل تام لطبقتي الكشف حسب اتجاه السحب (مع احترام RTL/LTR) حتى لا تغطّي إحداهما الأخرى.
+  const editSurfaceStyle = useAnimatedStyle(() => ({
+    opacity: swipeActionFor(rtl, translateX.value) === 'edit' ? 1 : 0,
+  }));
+  const deleteSurfaceStyle = useAnimatedStyle(() => ({
+    opacity: swipeActionFor(rtl, translateX.value) === 'delete' ? 1 : 0,
+  }));
+  const editHighlightStyle = useAnimatedStyle(() => ({
+    opacity: swipeActionFor(rtl, translateX.value) === 'edit' && passed.value === 1 ? 1 : 0.72,
+  }));
+  const deleteHighlightStyle = useAnimatedStyle(() => ({
+    opacity: swipeActionFor(rtl, translateX.value) === 'delete' && passed.value === 1 ? 1 : 0.72,
   }));
 
   const onLayout = React.useCallback((event: LayoutChangeEvent) => {
@@ -168,7 +179,7 @@ export function SwipeableTransactionRow({
     // طرف البداية يمين في العربية ويسار في الإنجليزية.
     const align = (onLeading === rtl) ? 'flex-end' : 'flex-start';
     return (
-      <View
+      <Animated.View
         pointerEvents="none"
         accessible={false}
         importantForAccessibility="no-hide-descendants"
@@ -177,14 +188,14 @@ export function SwipeableTransactionRow({
           justifyContent: 'center',
           alignItems: align,
           paddingHorizontal: 18,
-        }]}
+        }, isEdit ? editSurfaceStyle : deleteSurfaceStyle]}
       >
         <Animated.View style={[{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8 },
-          isEdit ? highlightStyle : highlightStyle]}>
+          isEdit ? editHighlightStyle : deleteHighlightStyle]}>
           <AppIcon name={isEdit ? 'pencil' : 'trash2'} size={20} color={color} />
           <Text style={{ color, fontSize: 13, fontWeight: '700' }}>{label}</Text>
         </Animated.View>
-      </View>
+      </Animated.View>
     );
   };
 

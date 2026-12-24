@@ -2,6 +2,7 @@
 import React, { useContext, useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, {
+  Easing,
   ReduceMotion,
   cancelAnimation,
   useAnimatedStyle,
@@ -12,7 +13,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { motion } from '../theme/design-tokens';
 import { AppIcon } from './AppIcon';
-import { MotionPress, useReducedMotionSetting } from './JadeMotion';
+import { MotionPress, useMotionReady, useReducedMotionSetting } from './JadeMotion';
 import { ProtectedContentContext } from './ProtectedContent';
 import { getTopModalLayer, subscribeModalLayers } from '../lib/modal-layers';
 import { phoneTabOverlay } from '../lib/keyboard-insets';
@@ -37,6 +38,7 @@ export function FloatingAddButton({
 }) {
   const theme = useTheme();
   const reduced = useReducedMotionSetting();
+  const motionReady = useMotionReady();
   const { isRail, isRTL } = useResponsiveLayout();
   const insets = useSafeAreaInsets();
   const covered = useContext(ProtectedContentContext);
@@ -46,6 +48,11 @@ export function FloatingAddButton({
   const enteredRef = React.useRef(false);
 
   useEffect(() => {
+    // قبل اكتمال القراءة الأولى لتقليل الحركة: نثبت على الظهور المستقر دون وميض إقلاع.
+    if (!motionReady) {
+      enteredRef.current = true;
+      return;
+    }
     if (reduced) {
       cancelAnimation(scale);
       cancelAnimation(opacity);
@@ -59,8 +66,8 @@ export function FloatingAddButton({
     scale.value = 0.85;
     opacity.value = 0;
     scale.value = withSpring(1, { ...motion.spring, reduceMotion: ReduceMotion.System });
-    opacity.value = withTiming(1, { duration: motion.duration.fast, reduceMotion: ReduceMotion.System });
-  }, [reduced, scale, opacity]);
+    opacity.value = withTiming(1, { duration: motion.duration.fast, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System });
+  }, [motionReady, reduced, scale, opacity]);
 
   const entrance = useAnimatedStyle(() => ({
     opacity: opacity.value,
