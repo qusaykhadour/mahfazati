@@ -247,15 +247,46 @@ describe('v4.6.0 / M3 — storage switch after verified migration', () => {
     expect((await loadDB()).db.settings.hideAmounts).toBe(true);
     expect(await AsyncStorage.getItem(dataKey)).toBe(sourceRaw);
 
-    // الرجوع = قلب العلم فقط: النسخة الأصلية سليمة وتُقرأ فوراً
-    await rollbackSqliteLedgerToAsync();
+    // الرجوع الآمن (v4.6.4): يدمج/ينسخ أحدث حالة SQLite إلى AsyncStorage بتحقق قبل قلب العلم
+    const rolled = await rollbackSqliteLedgerToAsync();
+    expect(rolled).toEqual({ ok: true, synced: true });
     expect(await getActiveLedgerSource()).toBe('async');
     const rolledBack = await loadDB();
     expect(rolledBack.ok).toBe(true);
-    expect(rolledBack.db.txs.some((tx) => tx.id === 'live-new')).toBe(false);
-    expect(compareLedgers(seed, rolledBack.db).ok).toBe(true);
-    // حمولة المصدر لم تتغير ولا مرة
-    expect(await AsyncStorage.getItem(dataKey)).toBe(sourceRaw);
+    // كل ما كُتب بعد التفعيل محفوظ بلا أي فقدان (لا حركة مفقودة ولا إعداد ضائع)
+    expect(rolledBack.db.txs.some((tx) => tx.id === 'live-new')).toBe(true);
+    expect(rolledBack.db.settings.hideAmounts).toBe(true);
+    expect(compareLedgers(
+      { ...sourceWithSeedPlus(seed, newTx), settings: { ...seed.settings, hideAmounts: true } },
+      rolledBack.db
+    ).ok).toBe(true);
+    // حمولة المصدر جرى تحديثها فعلياً بنسخة مشفّرة بعد التحقق
+    const syncedRaw = await AsyncStorage.getItem(dataKey);
+    expect(syncedRaw).not.toBeNull();
+    expect(syncedRaw).not.toBe(sourceRaw);
+    expect(isEncryptedPayload(syncedRaw!)).toBe(true);
+  });
+
+  it('keeps sqlite active (fail-closed) when rollback write verification fails', async () => {
+    const seed = seedLedger();
+    await writeSpaceDB(scope, seed);
+    expect((await migrateActiveSpaceToSqliteLedger()).ok).toBe(true);
+    expect((await activateSqliteLedgerAfterVerification()).ok).toBe(true);
+    expect(await getActiveLedgerSource()).toBe('sqlite');
+
+    const origSetItem = AsyncStorage.setItem;
+    const spy = jest.spyOn(AsyncStorage, 'setItem').mockImplementation(async (k, v) => {
+      if (k === profileDataKey(scope, 'db.v2')) throw new Error('disk-full');
+      return origSetItem(k, v);
+    });
+    try {
+      const rolled = await rollbackSqliteLedgerToAsync();
+      expect(rolled.ok).toBe(false);
+      expect(rolled.synced).toBe(false);
+      expect(await getActiveLedgerSource()).toBe('sqlite');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('refuses activation when no verified migration exists for the current source', async () => {

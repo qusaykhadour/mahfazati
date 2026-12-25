@@ -679,6 +679,9 @@ export function SettingsUnfoldChevron({ expanded, children, style, testID }: Rea
         easing: easeOutCubic,
         reduceMotion: ReduceMotion.System,
       });
+    return () => {
+      cancelAnimation(rotation);
+    };
   }, [expanded, reduced, rotation]);
 
   const animated = useAnimatedStyle(() => ({

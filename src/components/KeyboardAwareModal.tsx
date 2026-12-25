@@ -4,7 +4,7 @@ import { KeyboardScrollView } from './KeyboardScrollView';
 import { inkScrim } from '../theme/design-tokens';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { useReducedMotionSetting } from './JadeMotion';
+import { useMotionReady, useReducedMotionSetting } from './JadeMotion';
 import { modalMotion } from '../lib/modal-layers';
 import { shouldDismissSheet } from '../lib/swipe-policy';
 import { AppIcon } from './AppIcon';
@@ -86,16 +86,18 @@ export function KeyboardAwareModal({
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotionSetting();
+  const motionReady = useMotionReady();
   const sheet = width < 600 && presentation === 'sheet';
   const full = width < 600 && presentation === 'full';
   const slides = presentation === 'sheet' || presentation === 'full';
   const dragEnabled = interactive && !full;
   const dragY = useSharedValue(0);
-  const hiddenAtMount = visible && !reduced;
+  const hiddenAtMount = visible && motionReady && !reduced;
   const enterY = useSharedValue(hiddenAtMount && slides ? modalMotion.enterOffset : 0);
   const panelOpacity = useSharedValue(hiddenAtMount ? 0 : 1);
   const panelScale = useSharedValue(hiddenAtMount && !slides ? modalMotion.enterScale : 1);
   const scrim = useSharedValue(hiddenAtMount ? 0 : 1);
+  const settledBeforeReadyRef = React.useRef(false);
   const closeRef = React.useRef(onClose);
   closeRef.current = onClose;
   const requestClose = React.useCallback(() => { closeRef.current(); }, []);
@@ -108,13 +110,15 @@ export function KeyboardAwareModal({
     cancelAnimation(scrim);
     dragY.value = 0;
     if (!visible) {
+      settledBeforeReadyRef.current = false;
       enterY.value = slides ? (reduced ? 0 : modalMotion.enterOffset) : 0;
       panelOpacity.value = reduced ? 1 : 0;
       panelScale.value = slides || reduced ? 1 : modalMotion.enterScale;
       scrim.value = reduced ? 1 : 0;
       return undefined;
     }
-    if (reduced) {
+    if (!motionReady || reduced || settledBeforeReadyRef.current) {
+      if (!motionReady) settledBeforeReadyRef.current = true;
       enterY.value = 0;
       panelOpacity.value = 1;
       panelScale.value = 1;
@@ -147,7 +151,7 @@ export function KeyboardAwareModal({
       cancelAnimation(panelScale);
       cancelAnimation(scrim);
     };
-  }, [visible, reduced, slides, dragY, enterY, panelOpacity, panelScale, scrim]);
+  }, [visible, motionReady, reduced, slides, dragY, enterY, panelOpacity, panelScale, scrim]);
 
   const pan = React.useMemo(() => Gesture.Pan()
     .enabled(dragEnabled)

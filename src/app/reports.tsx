@@ -29,6 +29,8 @@ import { RateChart } from '../components/RateChart';
 import { monthlyCompare } from '../lib/monthly-compare';
 import { monthlyStatementHtml } from '../lib/export';
 import { ReportPreviewModal } from '../components/ReportPreviewModal';
+import { LocalInsightsCard } from '../components/LocalInsightsCard';
+import { getProfileScope } from '../lib/storage';
 import { reportPreviewTitle } from '../lib/report-preview';
 import { sharePdf } from '../lib/share';
 import { guardPlaintextExport } from '../lib/pdf-guard';
@@ -656,6 +658,7 @@ export default function ReportsScreen() {
             </StaggerItem>
           </>
         ) : null}
+        <LocalInsightsCard db={db} spaceId={getProfileScope() ?? 'local'} hide={hide} />
           </View>
         </View>
         </View>

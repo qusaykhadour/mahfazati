@@ -1,23 +1,23 @@
-# Mahfazati v4.6.3 (`versionCode 36`) — تقرير الإغلاق المحلي: ثبات الاختبارات وبوابات الجودة
+# Mahfazati v4.6.4 (`versionCode 37`) — تقرير الإغلاق المحلي: ثبات الاختبارات وبوابات الجودة
 
-> تاريخ التقرير: 2026-12-25 · الحالة: **مرشّح إصدار محلي** (`4.6.3` / `versionCode 36`)
-> نُفّذت المراحل M0–M4 وإصلاح انتقالات التنقّل وترقية فيزياء الحركة الحريرية ودفعات v4.6.3 محلياً. **لم يُنفَّذ** بناء محلي (`gradlew` / `expo prebuild`)، ولم يُلمس `signing/` أو الملفات المجمّدة الثلاثة.
+> تاريخ التقرير: 2026-12-25 · الحالة: **مرشّح إصدار** (`4.6.4` / `versionCode 37`) · الإصدار السابق المنشور على الفرع الرئيسي: `v4.6.3` (`versionCode 36`).
+> أُغلق في `v4.6.4`: إصلاح حفظ الرمز على أندرويد (`sha256Hex` في `migrations.ts` + `PinBootstrapError` + اختبار Hermes)، صقل بوابات `useMotionReady` وتنظيف `cancelAnimation` عند التفكيك، سد فجوة الرجوع من `SQLite` إلى `AsyncStorage` دون فقدان وربط `LiveLedgerCard` في الإعدادات، وربط `LocalInsightsCard` في التقارير مع حجب صارم `•••••`. أذن المالك الصريح بالالتزام والوسم والدفع إلى الفرع الرئيسي بعد اجتياز البوابات السبع؛ لم يُنفَّذ بناء محلي (`gradlew` / `expo prebuild`)، ولم يُلمس `signing/` أو الملفات المجمّدة الثلاثة.
 > كل ما ورد تحت «قياس» هو قياس داخل بيئة الاختبار (Jest / fake-sqlite على Windows) ما لم يُذكر خلاف ذلك؛ لا توجد بعد نتائج على هاتف أو لوحي حقيقي.
 
-## 0. تحديث v4.6.3 — ثبات الاختبارات وبوابات الجودة (2026-12-25)
+## 0. تحديث v4.6.4 — ثبات الاختبارات وبوابات الجودة (2026-12-25)
 
-- **الإصدار:** `4.6.3` و`versionCode 36` وتاريخ `2026-12-25` في `app.json` و`package.json` و`package-lock.json` والوثائق وصفحتَي الموقع.
+- **الإصدار:** `4.6.4` و`versionCode 37` وتاريخ `2026-12-25` في `app.json` و`package.json` و`package-lock.json` والوثائق وصفحتَي الموقع.
 - **الدفعة الثالثة (مُتحقَّق منها):** تمرير `Easing.out(Easing.cubic)` لكل `withTiming` في `KeyboardAwareModal` و`AppModal` و`FloatingAddButton` و`LockGate` و`ResponsiveNavigation` و`TabBar`، وحماية إغلاق السحب بـ`finished === true`، وحسم `useMotionReady` قبل حركات الدخول، و`cancelAnimation` عند التفكيك. أُصلحت اختبارات `v460-motion-ui` و`v461-motion-physics` بتركيب العناصر بعد `useMotionReady`.
 - **الدفعة الرابعة:** مهلة 20 ثانية وتنظيف مؤقّتات في `v460-live-ledger-haptic` و`v460-undo-atomic`؛ `lint` و`check:headers` في CI؛ تحديث تعليقات `design-tokens` (Ink & Jade ونسب التباين المقاسة) و`LockGate` و`legacy`؛ ربط `SplashIntro` بـ`useReducedMotionSetting`/`useMotionReady` وتدرّج `jadeSurfaces.dark.hero`؛ وإضافة مفتاح GTS Root R4 الاحتياطي إلى `withRatePins` مع خطة التدوير (بدون إزالة أو إضعاف المفاتيح الثلاثة الصارمة).
-- **الاختبارات:** **1,955 اختباراً ناجحاً عبر 129 مجموعة، 0 متخطّاة** (الدفعات الثلاث أضافت 13 اختباراً: 5+4+4).
+- **الاختبارات:** **1,963 اختباراً ناجحاً عبر 131 مجموعة، 0 متخطّاة** (الدفعات الثلاث أضافت 13 اختباراً: 5+4+4).
 - **البوابات:** `tsc --noEmit` ✓ · `lint` ✓ · `test -- --runInBand` ✓ · `test` بالتوازي ✓ · `check:i18n` ✓ · `check:docs` ✓ · `check:headers` ✓ · `git diff` للملفات المجمّدة و`signing/` و`_backup_local/` = فارغ ✓.
 - **المعلّق:** بوابة الجهاز الحقيقي وبناء `Release APK` السحابي كما هي.
 
 ## 1. الخلاصة التنفيذية
 
-- **الإصدار الرسمي:** `4.6.3` و`versionCode 36` في `app.json` و`package.json` و`package-lock.json`، مع تحديث المراجع المتزامنة في الوثائق وصفحتَي الموقع.
-- **الاختبارات المحلية:** **1,955 اختباراً ناجحاً عبر 129 مجموعة، 0 متخطّاة** (أُضيفت 13 حالة اختبار في دفعات v4.6.3).
-- **البوابات:** `tsc --noEmit` ✓ · `lint` ✓ · `test -- --runInBand` ✓ · `test` بالتوازي ✓ · `check:i18n` ✓ (1,365 مفتاحاً لكل لغة) · `check:docs` ✓ (18/18) · `check:headers` ✓ (387 مصدراً) · `git diff --exit-code HEAD` للملفات المجمّدة الثلاثة ✓ (صفر فرق).
+- **الإصدار الرسمي:** `4.6.4` و`versionCode 37` في `app.json` و`package.json` و`package-lock.json`، مع تحديث المراجع المتزامنة في الوثائق وصفحتَي الموقع.
+- **الاختبارات المحلية:** **1,963 اختباراً ناجحاً عبر 131 مجموعة، 0 متخطّاة** (أُضيفت 13 حالة اختبار في دفعات v4.6.4).
+- **البوابات:** `tsc --noEmit` ✓ · `lint` ✓ · `test -- --runInBand` ✓ · `test` بالتوازي ✓ · `check:i18n` ✓ (1,394 مفتاحاً لكل لغة) · `check:docs` ✓ (18/18) · `check:headers` ✓ (391 مصدراً) · `git diff --exit-code HEAD` للملفات المجمّدة الثلاثة ✓ (صفر فرق).
 - **الأداء المتوفر (داخل الاختبار فقط):** حفظ صفّي على 2,000 حركة بعد الترحيل، 30 تكراراً: `p50 = 8.4 ms` و`p95 = 13.3 ms`. ليس هذا قياس جهاز ولا قياس 50,000 حركة.
 - **الملفات المجمّدة:** `src/lib/crypt.ts` · `src/lib/pin-crypto.ts` · `src/db/sqlite-crypto.ts` — بلا أي تعديل.
 - **المعلّق:** بوابة الجهاز الحقيقي وبناء `Release APK` السحابي وتجربة الهاتف و`Redmi Pad 2` (1280×800 و800×1280) بالعربية والإنجليزية وفي المظهرين؛ انظر §5.
@@ -60,10 +60,10 @@
 |---|---|
 | `npx.cmd tsc --noEmit` | ✓ صفر أخطاء |
 | `npm.cmd run lint` | ✓ صفر أخطاء |
-| `npm.cmd test -- --runInBand` | ✓ **129/129 مجموعة** · **1,955/1,955 اختباراً** · **0 متخطّاة** |
-| `npm.cmd run check:i18n` | ✓ `ar.json` 1,365 مفتاحاً · `en.json` 1,365 مفتاحاً |
-| `npm.cmd run check:docs` | ✓ 18/18 فحصاً (نسخة `4.6.3` · `versionCode 36`) |
-| `npm.cmd run check:headers` | ✓ 387 مصدراً |
+| `npm.cmd test -- --runInBand` | ✓ **131/131 مجموعة** · **1,963/1,963 اختباراً** · **0 متخطّاة** |
+| `npm.cmd run check:i18n` | ✓ `ar.json` 1,394 مفتاحاً · `en.json` 1,394 مفتاحاً |
+| `npm.cmd run check:docs` | ✓ 18/18 فحصاً (نسخة `4.6.4` · `versionCode 37`) |
+| `npm.cmd run check:headers` | ✓ 391 مصدراً |
 | `git diff --exit-code main -- src/lib/crypt.ts src/lib/pin-crypto.ts src/db/sqlite-crypto.ts` | ✓ صفر فرق |
 
 **القياس الوحيد المتوفر للأداء (داخل الاختبار، fake-sqlite/Node، ليس جهازاً):**
@@ -95,7 +95,7 @@ npx.cmd jest src/db/__tests__/v460-live-ledger-perf.test.ts --runInBand
 - اختبارات `adb shell am kill` أثناء الحفظ والترحيل، امتلاء التخزين الحقيقي، رفض إذن المجلد، تلف أحدث لقطة، تبديل المساحة أثناء الكتابة على جهاز.
 - دورة النسخ الاحتياطي `.mfz` ذهاباً وإياباً بين الإصدار السابق و`4.5.1` على جهاز فعلي (اختُبرت الصيغة محلياً فقط).
 - قياس الإطارات (> 32ms)، ذروة الذاكرة وحجم القرص في تقرير الجهاز؛ ومعاينة المالك البصرية النهائية للشاشات الحية.
-- أي نشر أو رفع للحزمة: `app.json` صار `4.6.3` و`versionCode 36`، ولم تُنشر أي حزمة بناء.
+- أي نشر أو رفع للحزمة: `app.json` صار `4.6.4` و`versionCode 37`، ولم تُنشر أي حزمة بناء.
 
 ## 6. ملفات M4 الرئيسية
 
@@ -103,4 +103,4 @@ npx.cmd jest src/db/__tests__/v460-live-ledger-perf.test.ts --runInBand
 - `src/lib/__tests__/v460-m4-final-polish.test.ts` · `src/lib/__tests__/v4a1-palette-money-spacing.test.ts` · `src/lib/__tests__/v4a4-design-contract.test.ts` · `src/core/__tests__/ws-b-extraction-rules.test.ts`
 - `app.json` · `package.json` · `package-lock.json` · `CHANGELOG.md` · `README.md` · `AGENTS.md` · `PROJECT_HANDOVER.md` · `PRIVACY_POLICY.md` · `SECURITY.md` · `REPORT.md`
 - `docs/01-architecture.md` · `docs/01-workplan.md` · `docs/02-progress-log.md` · `docs/03-decisions.md` · `docs/04-file-map.md` · `docs/08-sqlite-architecture.md` · `docs/index.html` · `docs/demo.html` · `scripts/verify-docs-sync.cjs`
-- **دفعات v4.6.3:** `src/components/{KeyboardAwareModal,AppModal,FloatingAddButton,LockGate,ResponsiveNavigation,TabBar,JadeMotion,SplashIntro}.tsx` · `src/theme/design-tokens.ts` · `src/core/adapters/legacy.ts` · `plugins/withRatePins.js` · `.github/workflows/ci.yml` · `src/lib/__tests__/v463-batch{1-integrity,2-ui,3-motion}*` · `v460-motion-ui.test.tsx` · `v461-motion-physics.test.tsx` · `v460-live-ledger-haptic.test.tsx` · `v460-undo-atomic.test.tsx`
+- **دفعات v4.6.4:** `src/components/{KeyboardAwareModal,AppModal,FloatingAddButton,LockGate,ResponsiveNavigation,TabBar,JadeMotion,SplashIntro}.tsx` · `src/theme/design-tokens.ts` · `src/core/adapters/legacy.ts` · `plugins/withRatePins.js` · `.github/workflows/ci.yml` · `src/lib/__tests__/v463-batch{1-integrity,2-ui,3-motion}*` · `v460-motion-ui.test.tsx` · `v461-motion-physics.test.tsx` · `v460-live-ledger-haptic.test.tsx` · `v460-undo-atomic.test.tsx`

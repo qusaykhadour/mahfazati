@@ -7,6 +7,7 @@
 
 import { Migration, MigrationContext } from '../contracts';
 import { SqliteHandle } from '../../db/schema';
+import { sha256Hex } from '../../lib/crypt';
 
 const migrations = new Map<string, Migration>();
 
@@ -72,15 +73,11 @@ export async function runSwarmMigrations(
   }
 }
 
-/** يحسب بصمة للهجرة (للكشف عن التغييرات) */
+/** يحسب بصمة للهجرة (للكشف عن التغييرات) — يعمل على Android/Hermes والويب وNode */
 async function computeMigrationChecksum(migration: Migration): Promise<string> {
-  // بصمة بسيطة تعتمد على الوصف ورقم الترتيب
+  // بصمة تعتمد على المعرّف والوصف ورقم الترتيب عبر expo-crypto (مطابقة بايت-ببايت لـ SHA-256 hex)
   const data = `${migration.id}|${migration.description}|${migration.runOrder}`;
-  const encoder = new TextEncoder();
-  const buffer = await crypto.subtle.digest('SHA-256', encoder.encode(data));
-  return Array.from(new Uint8Array(buffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  return (await sha256Hex(data)).toLowerCase();
 }
 
 /** للاختبارات فقط: إعادة الضبط */

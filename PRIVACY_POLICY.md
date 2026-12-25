@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**مرشّح للإصدار · Release candidate** · v4.6.3 · versionCode 36
+**مرشّح للإصدار · Release candidate** · v4.6.4 · versionCode 37
 **آخر تحديث · Last updated** · 25 ديسمبر 2026 · December 25, 2026
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -727,4 +727,4 @@ Android releases enable V1 (JAR), V2 and V3 signing and require verification bef
 
 The layout uses local field and window coordinates. It does not record or transmit typed text.
 
-[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,955 tests passed · 129 suites · 0 skipped.
+[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,963 tests passed · 131 suites · 0 skipped.

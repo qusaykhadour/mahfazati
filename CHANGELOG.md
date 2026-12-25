@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.6.4] — 2026-12-25 · versionCode 37 · Release candidate
+
+### محفظتي v4.6.4 · ٢٥ ديسمبر ٢٠٢٦ · إصلاح حفظ الرمز وصقل الحركة وربط الدفتر الصفّي والرؤى المحلية
+
+- **إصلاح جذري لحفظ رمز القفل على أندرويد:** استُبدل استدعاء `crypto.subtle.digest` و`TextEncoder` في `src/core/registry/migrations.ts` باستهلاك `sha256Hex` من `src/lib/crypt.ts` (بلا لمس أي ملف مجمّد)، ما يحل فشل `ensurePinReady()` و`runSwarmMigrations()` على محرك Hermes ويطابق البصمة بايتاً ببايت. أُضيف `PinBootstrapError` وتمرير أسباب الفشل الدقيقة في `src/lib/pin-access.ts` و`PINSetupModal.tsx` بمفاتيح عربية وإنجليزية (`bootstrapFailed`، `busy`، `storeFailed`، `insecureWeb`).
+- **صقل الحركة والنوافذ:** منع ومضة الدخول قبل حسم `useMotionReady` في `AppModal.tsx` و`KeyboardAwareModal.tsx`؛ إضافة `cancelAnimation` عند التفكيك في `TabBar.tsx` و`ResponsiveNavigation.tsx` و`SettingsUnfoldChevron` و`FloatingAddButton.tsx` و`LockGate.tsx` (مع `reduceMotion: ReduceMotion.System` في ومضة الفتح وتنظيف مؤقّت عاصفة التصيير)؛ وربط مؤقّت خروج `SplashIntro.tsx` بـ`useMotionReady`.
+- **إغلاق فجوة الرجوع وربط الدفتر الصفّي:** يحفظ `rollbackLiveLedger` / `rollbackSqliteLedgerToAsync` أحدث لقطة من SQLite إلى `AsyncStorage` بتحقق قراءة كامل **قبل** قلب العلم (Fail-Closed)، فلا يضيع أي سجل مالي كُتب بعد التفعيل. أُضيفت بطاقة `LiveLedgerCard` في الإعدادات لإظهار الحالة والتفعيل والرجوع الآمن.
+- **ربط محرك الرؤى المحلية في التقارير:** أُضيفت بطاقة `LocalInsightsCard` في `src/app/reports.tsx` بالوسم الصادق وزر إعادة التحليل وطابع آخر تشغيل، مع حجب صارم `•••••` قبل تركيب أي رقم وفي خصائص الوصول عند `hideAmounts === true`.
+- **الاختبارات والبوابات:** أُضيفت مجموعتا `v464-pin-hermes.test.ts` (محاكاة غياب `crypto.subtle`) و`v464-ui-and-insights.test.tsx` واختبار فشل الرجوع في `v460-live-ledger-storage.test.ts`؛ الإجمالي **1,963 اختباراً ناجحاً عبر 131 مجموعة، 0 متخطّاة**. حُدّثت الوثائق والرسومات المرجعية وبوابات التحقق.
+
+### Mahfazati v4.6.4 · December 25, 2026 · PIN bootstrap fix, motion polish, safe rollback and offline insights UI
+
+- **Root-cause Android PIN fix:** replaced `crypto.subtle.digest` and `TextEncoder` in `src/core/registry/migrations.ts` with `sha256Hex` imported from `src/lib/crypt.ts` (frozen file untouched), fixing `ensurePinReady()` and `runSwarmMigrations()` on Hermes with byte-for-byte SHA-256 parity. Added `PinBootstrapError` and explicit failure-cause messages in `src/lib/pin-access.ts`, `PINSetupModal.tsx`, `ar.json` and `en.json`.
+- **Motion and modal polish:** gated `AppModal.tsx` and `KeyboardAwareModal.tsx` entrance on `useMotionReady` to prevent cold-start flashes; added `cancelAnimation` cleanup on unmount in `TabBar.tsx`, `ResponsiveNavigation.tsx`, `SettingsUnfoldChevron`, `FloatingAddButton.tsx` and `LockGate.tsx` (plus `reduceMotion: ReduceMotion.System` on the unlock burst and clearing the render-storm timer); tied `SplashIntro.tsx` exit timer to `useMotionReady`.
+- **Zero-loss live-ledger rollback and Settings UI:** `rollbackLiveLedger` / `rollbackSqliteLedgerToAsync` now syncs and read-back-verifies the latest SQLite snapshot into `AsyncStorage` **before** flipping the flag (fail-closed). Added `LiveLedgerCard` in Settings for status, verified activation and safe rollback.
+- **Offline insights UI in Reports:** added `LocalInsightsCard` to `src/app/reports.tsx` with the honest offline badge, re-analyze button and last-run timestamp, strictly rendering `•••••` before any numeric value and in accessibility labels when `hideAmounts === true`.
+- **Tests and gates:** added `v464-pin-hermes.test.ts` (no `crypto.subtle`), `v464-ui-and-insights.test.tsx` and the fail-closed rollback test in `v460-live-ledger-storage.test.ts`; total **1,963 tests passed across 131 suites, 0 skipped**. Docs and reference SVGs synced to `4.6.4` (`versionCode 37`).
+
 ## [4.6.3] — 2026-12-25 · versionCode 36 · Release candidate
 
 ### محفظتي v4.6.3 · ٢٥ ديسمبر ٢٠٢٦ · ثبات الاختبارات وبوابات الجودة

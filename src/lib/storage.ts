@@ -1109,12 +1109,63 @@ export async function activateSqliteLedgerAfterVerification(): Promise<{
 }
 
 /**
- * الرجوع الفوري إلى حمولة AsyncStorage (المصدر لم يُمسّ).
- * يجب أن يعقبه إعادة تحميل المخزن كي يعود إلى لقطة المصدر قبل أي حفظ جديد.
+ * الرجوع الآمن إلى حمولة AsyncStorage دون أي فقدان بيانات:
+ * عند نشاط SQLite يُقرأ أحدث دفتر منها ويُشفَّر ويُكتب إلى `db.v2` مع قراءة تحقق
+ * قبل قلب العلم إلى `async`. أي فشل يُبقي العلم على `sqlite` (Fail-Closed).
+ * يجب أن يعقبه إعادة تحميل المخزن (`reloadActiveProfile`) ليطابق المصدر النشط.
  */
-export async function rollbackSqliteLedgerToAsync(): Promise<void> {
-  const spaceId = getProfileScope() ?? LEGACY_LEDGER_SPACE;
-  await rollbackLiveLedger(spaceId, { resolveKeys: ensureSpaceCryptoKeys });
+export async function rollbackSqliteLedgerToAsync(): Promise<{
+  ok: boolean;
+  synced: boolean;
+  reason?: string;
+}> {
+  const scope = getProfileScope();
+  const spaceId = scope ?? LEGACY_LEDGER_SPACE;
+  const dataKey = activeKey;
+  const recoveryKey = getRecoveryStorageKey();
+  return withLedgerWrite(async () => {
+    if (scope !== getProfileScope()) return { ok: false, synced: false, reason: 'space-changed' };
+    const active = await isSqliteLedgerActive(spaceId);
+    if (!active) {
+      if (isLiveLedgerSupported()) {
+        await rollbackLiveLedger(spaceId, { resolveKeys: ensureSpaceCryptoKeys });
+      }
+      return { ok: true, synced: false };
+    }
+    if (scope && !(await ownsSpace(scope))) {
+      return { ok: false, synced: false, reason: 'space-forbidden' };
+    }
+    try {
+      const { synced } = await rollbackLiveLedger(spaceId, {
+        resolveKeys: ensureSpaceCryptoKeys,
+        syncToLegacy: async (latest) => {
+          assertDbMoneyMinor(latest);
+          if (dataKey !== activeKey) throw Error('space-changed');
+          const json = JSON.stringify(latest);
+          const payload = await encryptText(json);
+          await AsyncStorage.setItem(dataKey, payload);
+          if ((await AsyncStorage.getItem(dataKey)) !== payload) {
+            throw Error('rollback-write-unverified');
+          }
+          let partial = false;
+          try {
+            await AsyncStorage.setItem(recoveryKey, await encryptRecovery(json));
+          } catch { partial = true; }
+          try {
+            await saveDailyBackup(latest, scope);
+          } catch { partial = true; }
+          noteBackupResult(scope, partial);
+        },
+      });
+      return { ok: true, synced };
+    } catch (error) {
+      return {
+        ok: false,
+        synced: false,
+        reason: error instanceof Error ? error.message : 'rollback-failed',
+      };
+    }
+  });
 }
 
 /* ============ مساحة أخرى بلا تغيير النطاق العام (v3.9.1) ============ */

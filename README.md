@@ -23,10 +23,10 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 [الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
 
-![v4.6.3](https://img.shields.io/badge/Version-v4.6.3-09675E?style=flat-square)
+![v4.6.4](https://img.shields.io/badge/Version-v4.6.4-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-1%2C955_passed-09675E?style=flat-square)
-![Build 36](https://img.shields.io/badge/Android-Build_36-103843?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-1%2C963_passed-09675E?style=flat-square)
+![Build 37](https://img.shields.io/badge/Android-Build_37-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB check](https://img.shields.io/badge/Android-16KB_Check-103843?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
@@ -44,7 +44,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**مرشّح للإصدار 4.6.3 · versionCode 36.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**مرشّح للإصدار 4.6.4 · versionCode 37.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
@@ -60,17 +60,17 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 تتعلق شارة **Android 16KB Check** بفحوص محاذاة الحزمة في مسار البناء. يتطلب تأكيد توافق النسخة المرشّحة فحص الحزمة الموقّعة.
 
-### جديد في الإصدار 4.6.3
+### جديد في الإصدار 4.6.4
 
 إصدار «ثبات الاختبارات وبوابات الجودة»: يحافظ على فيزياء الحركة الحريرية ويغلق فجوات ضمان الجودة — تشغيل `lint` و`check:headers` في CI، تثبيت مهلات الاختبارات الثقيلة وتنظيف المؤقّتات، وربط شاشة البداية بتقليل الحركة مع تدرّج «الحبر واليشم»، وتحديث تعليقات الهوية، وخطة تدوير شهادات خادم الأسعار مع إبقاء التثبيت الصارم.
 
-| المجال | ما تغيّر في ٤.٦.٣ | الأثر |
+| المجال | ما تغيّر في ٤.٦.٤ | الأثر |
 |---|---|---|
 | ثبات الاختبارات | مهلة 20 ثانية لاختبارات الدفتر الحي والتراجع الذرّي، وتنظيف المؤقّتات في `afterEach` | لا تجاوز لمهلة 5 ثوانٍ تحت التوازي ولا مؤقّتات مفتوحة |
 | بوابات CI | تشغيل `npm run lint` و`npm run check:headers` في وظيفة `check` | نفس بوابات الجودة تعمل محلياً وعلى GitHub Actions |
 | تقليل الحركة والتعليقات | `SplashIntro` يقرأ `useReducedMotionSetting` ويتوقف عن الحركة عند التفضيل، وتدرّجه من `jadeSurfaces.dark.hero`؛ تصحيح تعليقات `design-tokens` و`LockGate` و`legacy` | بداية باردة بلا حركة عند تقليل الحركة، وتوثيق يطابق الكود الفعلي |
 | تدوير شهادات الأسعار | إبقاء تثبيت GTS WE1/WE2/WR1 الصارم وإضافة مفتاح GTS Root R4 الاحتياطي مع خطة التدوير ومراجعة 2027-03-25 | استمرارية أثناء تدوير CA مع توثيق تاريخ المراجعة |
-| الإغلاق | رفع الإصدار إلى `4.6.3` (`versionCode 36`) وتحديث الوثائق | مرشّح إصدار محلي جديد جاهز لمراجعة المالك |
+| الإغلاق | رفع الإصدار إلى `4.6.4` (`versionCode 37`) وتحديث الوثائق | مرشّح إصدار جديد مدفوع وموسوم بموافقة المالك؛ بوابة الجهاز معلّقة |
 
 ### أساس الإصدار: فيزياء الحركة الحريرية
 
@@ -98,11 +98,11 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
-### ضوابط الأمان في الإصدار ٤.٦.٣
+### ضوابط الأمان في الإصدار ٤.٦.٤
 
-نتيجة الاختبارات للإصدار ٤.٦.٣: **١٬٩٥٥ اختبارًا** في ١٢٩ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل، وطبقة الحفظ الصفّي في SQLite (M3) خلف علم ميزة افتراضي `async`، واختبارات M4 للبطاقة الموحّدة وفصل العملة وسلامة التصيير، واختبارات فيزياء الحركة الحريرية، واختبارات v4.6.3 للثبات وبوابات الجودة.
+نتيجة الاختبارات للإصدار ٤.٦.٤: **١٬٩٦٣ اختبارًا** في ١٣١ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل، وطبقة الحفظ الصفّي في SQLite (M3) خلف علم ميزة افتراضي `async`، واختبارات M4 للبطاقة الموحّدة وفصل العملة وسلامة التصيير، واختبارات فيزياء الحركة الحريرية، واختبارات v4.6.4 للثبات وبوابات الجودة.
 
-| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٣ |
+| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٤ |
 |---|---|---|
 | **سلامة الحزمة** | التحقق من التوقيع قبل التثبيت | تُفحص الحزمة المبنية بحثاً عن `META-INF/MANIFEST.MF` ونتيجة `apksigner` لمخططي V1 وV2 قبل الرفع. |
 | **توافق صفحات 16KB** | التحقق من الحزم قبل الرفع | يفحص CI كل ملف `APK` مبني بالأمر `zipalign -c -P 16 -v 4` إضافة إلى مقاطع `LOAD` للمكتبات الأصلية. |
@@ -166,7 +166,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Release candidate 4.6.3 · versionCode 36.** [Release notes and historical changelog](CHANGELOG.md).
+**Release candidate 4.6.4 · versionCode 37.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
@@ -182,17 +182,17 @@ Updated December 25, 2026.
 
 The **Android 16KB Check** badge refers to alignment checks in the build workflow. Confirmation for this candidate requires the signed package.
 
-### What's new in 4.6.3
+### What's new in 4.6.4
 
 The test-stability and quality-gate release: it keeps the silky motion physics and closes quality gaps — `lint` and `check:headers` now run in CI, heavy test files get explicit timeouts and timer cleanup, the splash screen honors Reduce Motion with an Ink & Jade gradient, stale identity comments are corrected, and the rate-server certificate rotation plan keeps strict pinning while adding a documented backup root pin.
 
-| Area | What changed in 4.6.3 | Impact |
+| Area | What changed in 4.6.4 | Impact |
 |---|---|---|
 | Test stability | 20-second timeout for the live-ledger haptic and atomic-undo suites, plus timer cleanup in `afterEach` | No 5-second timeouts under parallel workers and no open-timer warnings |
 | CI gates | `npm run lint` and `npm run check:headers` run in the `check` job | The same quality gates run locally and on GitHub Actions |
 | Reduce Motion and comments | `SplashIntro` reads `useReducedMotionSetting` and stays still when reduced, with its gradient from `jadeSurfaces.dark.hero`; corrected comments in `design-tokens`, `LockGate` and `legacy` | A cold start without motion under Reduce Motion, and documentation that matches the code |
 | Rate certificate rotation | The strict GTS WE1/WE2/WR1 pins stay; a backup GTS Root R4 pin is documented with a rotation plan and a 2027-03-25 review date | Continuity during CA rotation with the review date recorded |
-| Closeout | Version `4.6.3` (`versionCode 36`), synchronized docs | A new local release candidate ready for owner review |
+| Closeout | Version `4.6.4` (`versionCode 37`), synchronized docs | A new release candidate pushed and tagged with owner approval; the device gate remains pending |
 
 ### Foundation: the silky motion physics
 
@@ -222,11 +222,11 @@ The silky-motion release: the full spring-cascade physics upgrade — radial spl
 
 Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
-### Security controls in v4.6.3
+### Security controls in v4.6.4
 
-Test result for 4.6.3: **1,955 tests passed** across 129 suites, with 0 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints, the feature-flagged row-level SQLite live ledger (M3) is covered, M4 adds contracts for the unified hero surface, currency separation and render-time safety, the motion foundation adds the spring-cascade, shared-axis and Reduce-Motion contracts, and v4.6.3 adds the stability and quality-gate contracts.
+Test result for 4.6.4: **1,963 tests passed** across 131 suites, with 0 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints, the feature-flagged row-level SQLite live ledger (M3) is covered, M4 adds contracts for the unified hero surface, currency separation and render-time safety, the motion foundation adds the spring-cascade, shared-axis and Reduce-Motion contracts, and v4.6.4 adds the stability and quality-gate contracts.
 
-| Control | Banking practice | Mahfazati v4.6.3 |
+| Control | Banking practice | Mahfazati v4.6.4 |
 |---|---|---|
 | **Package integrity** | Verify signatures before installation | The built package is checked for `META-INF/MANIFEST.MF` and V1/V2 `apksigner` results before upload. |
 | **16 KB page alignment** | Verify packages before upload | CI runs `zipalign -c -P 16 -v 4` on every built `APK`, alongside the native-library `LOAD` segment check. |
@@ -254,7 +254,7 @@ This comparison describes common banking controls. Mahfazati records personal fi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.3 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
+  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.4 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
 </picture>
 
 ### Everyday use and documentation

@@ -51,8 +51,8 @@ const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
 /* exact final `npm test` figures — update together with README/CHANGELOG/assets */
-const EXPECTED_TESTS = 1955;
-const EXPECTED_SUITES = 129;
+const EXPECTED_TESTS = 1963;
+const EXPECTED_SUITES = 131;
 const EXPECTED_SKIPPED = 0;
 const RELEASE_DATE_EN = 'December 25, 2026';
 const RELEASE_DATE_AR = '٢٥ ديسمبر ٢٠٢٦';
@@ -81,8 +81,8 @@ const pinIterations = resolveIteration(['PIN_KDF_ROUNDS', 'PIN_KDF_ITERATIONS', 
 /* 1 — version sync between app.json and package.json */
 check('app.json expo.version equals package.json version', (problems) => {
   const lock = JSON.parse(read('package-lock.json'));
-  if (version !== '4.6.3' || lock.version !== version || lock.packages?.['']?.version !== version) {
-    problems.push('app.json and both root package-lock versions must match 4.6.3');
+  if (version !== '4.6.4' || lock.version !== version || lock.packages?.['']?.version !== version) {
+    problems.push('app.json and both root package-lock versions must match 4.6.4');
   }
   if (pkg.version !== version) {
     problems.push(`package.json version is "${pkg.version}" but app.json expo.version is "${version}"`);
@@ -98,7 +98,7 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
 
 /* 3 — the configured versionCode is documented outside the changelog */
 check(`android.versionCode is ${versionCode} and a non-CHANGELOG doc states it`, (problems) => {
-  if (versionCode !== 36) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 36`);
+  if (versionCode !== 37) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 37`);
   const mention = new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i');
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
     problems.push(`neither SECURITY.md nor README.md states \`versionCode\` ${versionCode}`);
@@ -474,7 +474,7 @@ if (!store.listing || !store.csv) {
 
 /* The 19 reference illustrations keep the owner-approved design, colors and
  * geometry. On 2026-12-25 the owner authorized updating only their embedded
- * release/test text (v4.6.3, versionCode 36, 1,955 tests); no layout changed. */
+ * release/test text (v4.6.4, versionCode 37, 1,963 tests); no layout changed. */
 const referenceArtwork = new Set([
   'assets/banners/architecture-ar-dark.svg',
   'assets/banners/architecture-ar-light.svg',
@@ -558,8 +558,8 @@ const SVG_COUNT_RULES = [
 check('Reference artwork is intact, other SVG metadata is current and paired copies stay identical', (problems) => {
   const snapshot = [...referenceArtwork].map(file => [file, read(file).replace(/\r\n/g, '\n')]);
   const digest = require('node:crypto').createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-  if (digest !== 'df7e8283651e456912bc62dc07f66dfd9f0fbba669bde0a38e632c13a1a7e054') {
-    problems.push('Reference artwork differs from the approved v4.6.3 text-updated snapshot');
+  if (digest !== '1d0187905fd6558e6bb1215c75a8350efd8aaae55513c4ca1edf5f8fed22bb16') {
+    problems.push('Reference artwork differs from the approved v4.6.4 text-updated snapshot');
   }
   const roots = ['docs/assets', 'assets'];
   const svgFiles = [];

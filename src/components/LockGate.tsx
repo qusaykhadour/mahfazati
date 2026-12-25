@@ -220,6 +220,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   useEffect(() => { reducedMotionRef.current = reducedMotion; }, [reducedMotion]);
   const [unlockBurst, setUnlockBurst] = useState(false);
   const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stormTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shakeX = useSharedValue(0);
   const burstProgress = useSharedValue(0);
   const burstGlow = useSharedValue(0);
@@ -414,7 +415,9 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     if (times.length > 80) times.splice(0, times.length - 80);
     if (!stormRef.current && shouldTripRenderStorm(times, now)) {
       stormRef.current = true;
-      setTimeout(() => {
+      if (stormTimerRef.current) clearTimeout(stormTimerRef.current);
+      stormTimerRef.current = setTimeout(() => {
+        stormTimerRef.current = null;
         if (!mountedRef.current) return;
         setStormTripped(true);
         setManualOnly(true);
@@ -756,7 +759,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
     setUnlockBurst(true);
     burstProgress.value = 0;
     burstGlow.value = 0;
-    burstProgress.value = withSpring(1, motion.spring);
+    burstProgress.value = withSpring(1, { ...motion.spring, reduceMotion: ReduceMotion.System });
     const half = Math.round(motion.duration.slow / 2);
     burstGlow.value = withSequence(
       withTiming(0.42, { duration: half, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System }),
@@ -780,7 +783,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => () => {
     if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
-  }, []);
+    if (stormTimerRef.current) clearTimeout(stormTimerRef.current);
+    cancelAnimation(shakeX);
+    cancelAnimation(burstProgress);
+    cancelAnimation(burstGlow);
+  }, [shakeX, burstProgress, burstGlow]);
 
   // إعادة القفل/تبديل المساحة: يُزال غطاء النجاح فوراً ولا تُستأنف حركة ناقصة.
   useEffect(() => {

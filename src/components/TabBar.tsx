@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEven
 import Animated, {
   Easing,
   ReduceMotion,
+  cancelAnimation,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
@@ -60,6 +61,7 @@ function TabButton({
     progress.value = reduced
       ? (active ? 1 : 0)
       : withTiming(active ? 1 : 0, { duration: motion.duration.base, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System });
+    return () => { cancelAnimation(progress); };
   }, [active, reduced, progress]);
   // v4.6.0 (قرار المالك): خلفية التبويب النشط صارت الكبسولة المنزلقة؛
   // backgroundColor: active ? theme.activeSurface : 'transparent' القديم أُزيل.

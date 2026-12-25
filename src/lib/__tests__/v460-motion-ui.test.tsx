@@ -399,23 +399,27 @@ describe('interactive sheet — handle, hooks and reduced motion', () => {
     mockWidth = 390;
   });
 
-  it('renders the drag handle with an accessible label and sheet content', () => {
+  it('renders the drag handle with an accessible label and sheet content', async () => {
     let renderer!: ReactTestRenderer;
-    act(() => {
+    await act(async () => {
       renderer = create(
         <SafeAreaProvider>
           <MotionProvider>
+            <Ready>
             <KeyboardAwareModal visible interactive presentation="sheet" title="عنوان" onClose={() => undefined}>
               <View testID="sheet-child" />
             </KeyboardAwareModal>
+            </Ready>
           </MotionProvider>
         </SafeAreaProvider>,
       );
+      await Promise.resolve();
     });
+    await pause();
     const labels = renderer.root.findAll((node) => node.props.accessibilityLabel === 'مقبض إغلاق الصفيحة');
     expect(labels.length).toBeGreaterThanOrEqual(1);
     expect(renderer.root.findAllByProps({ testID: 'sheet-child' }).length).toBeGreaterThanOrEqual(1);
-    act(() => renderer.unmount());
+    await act(async () => { renderer.unmount(); });
   });
 
   it('uses motion.spring and motion.duration tokens for the interactive entrance', async () => {
@@ -427,9 +431,11 @@ describe('interactive sheet — handle, hooks and reduced motion', () => {
       renderer = create(
         <SafeAreaProvider>
           <MotionProvider>
+            <Ready>
             <KeyboardAwareModal visible interactive presentation="sheet" title="عنوان" onClose={() => undefined}>
               <View />
             </KeyboardAwareModal>
+            </Ready>
           </MotionProvider>
         </SafeAreaProvider>,
       );
@@ -824,9 +830,11 @@ describe('v4.6.0 M2 — AppModal unified transition and layer ownership', () => 
     await act(async () => {
       renderer = create(
         <SafeAreaProvider><MotionProvider>
+          <Ready>
           <Modal visible animationType="fade" onRequestClose={() => undefined}>
             <View testID="modal-child" />
           </Modal>
+          </Ready>
         </MotionProvider></SafeAreaProvider>,
       );
       await Promise.resolve();
@@ -858,9 +866,11 @@ describe('v4.6.0 M2 — AppModal unified transition and layer ownership', () => 
     await act(async () => {
       renderer = create(
         <SafeAreaProvider><MotionProvider>
+          <Ready>
           <Modal visible animationType="fade" onRequestClose={() => undefined}>
             <View testID="modal-child" />
           </Modal>
+          </Ready>
         </MotionProvider></SafeAreaProvider>,
       );
       await Promise.resolve();

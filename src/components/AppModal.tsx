@@ -69,8 +69,15 @@ export function Modal({ children, visible = true, onRequestClose, animationType,
       if (top !== 'root') entered.current = true;
       return;
     }
-    // قبل انتهاء القراءة الأولى: نبقى على الحالة المستقرة ولا نسجّل دخولاً مؤجّلاً.
-    if (!motionReady) return;
+    // قبل انتهاء القراءة الأولى: نبقى على الحالة المستقرة ولا نسجّل دخولاً مؤجّلاً (يمنع الوميض).
+    if (!motionReady) {
+      cancelAnimation(enter);
+      cancelAnimation(fade);
+      enter.value = 1;
+      fade.value = 1;
+      entered.current = true;
+      return;
+    }
     if (reduced) {
       cancelAnimation(enter);
       cancelAnimation(fade);
@@ -85,6 +92,10 @@ export function Modal({ children, visible = true, onRequestClose, animationType,
     fade.value = 0;
     enter.value = withSpring(1, modalMotion.spring);
     fade.value = withTiming(1, { duration: modalMotion.fadeIn.duration, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System });
+    return () => {
+      cancelAnimation(enter);
+      cancelAnimation(fade);
+    };
   }, [shown, isTop, top, reduced, motionReady, animateHere, enter, fade]);
   React.useLayoutEffect(() => shown ? registerModalLayer(id) : undefined, [shown, id]);
   const dismiss = () => {

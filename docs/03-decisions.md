@@ -908,3 +908,15 @@
 - **قرار تدوير شهادات الأسعار:** يبقى تثبيت GTS WE1/WE2/WR1 الصارم لـ`sp-today.com` و`www.sp-today.com` بلا إزالة. أُضيف مفتاح Root CA احتياطي واحد `GTS Root R4` (السلسلة المرصودة 2026-12-25: leaf → WE1 → GTS Root R4 → GlobalSign Root CA) مع خطة تدوير ومراجعة دورية في 2027-03-25 وقبل انتهاء الشهادة (2027-02-03) والوسيط (2028-01-28/2029-02-20). مفتاح الجذر أوسع من مفاتيح الوسيط ويُزال بعد اكتمال التدوير؛ لا يُزال أي من المفاتيح الصارمة الثلاثة.
 - **قرار الإغلاق:** `4.6.3` و`versionCode 36` وتاريخ `2026-12-25` في `app.json` و`package.json` و`package-lock.json` والوثائق وصفحتَي الموقع، و`scripts/verify-docs-sync.cjs` يتوقع 1,955 اختباراً و129 مجموعة.
 - **نتيجة التحقق المحلي — 1,955 tests passed across 129 suites, 0 skipped (2026-12-25).** البوابات السبع: `tsc --noEmit` و`lint` و`test -- --runInBand` و`test` بالتوازي و`check:i18n` و`check:docs` و`check:headers` و`git status`/`git diff` (0 تعديل على الملفات المجمّدة و`signing/` و`_backup_local/`). لم يُنفَّذ commit أو push أو tag أو بناء؛ العمل محلي بانتظار موافقة المالك.
+
+
+## 2026-12-25 · v4.6.4 · versionCode 37 · Release candidate
+
+### قرارات الإصلاح الشامل وإغلاق الميزات المعلّقة
+
+- **إصلاح جذري لحفظ الرمز على أندرويد:** تعتمد بصمات هجرات النواة (`src/core/registry/migrations.ts`) على `sha256Hex` من `src/lib/crypt.ts` (بلا تعديل على الملف المجمّد) بدل `crypto.subtle.digest` الغائبة في Hermes. تُمرَّر أسباب الفشل الدقيقة إلى نافذة الرمز (`PinBootstrapError`, `pin-busy`, `pin-store-failed`, `secure-origin-required`).
+- **صقل الحركة والنوافذ:** انتظار `useMotionReady` في `AppModal` و`KeyboardAwareModal` و`SplashIntro`، وتنظيف `cancelAnimation` عند التفكيك في `TabBar` و`ResponsiveNavigation` و`SettingsUnfoldChevron` و`FloatingAddButton` و`LockGate`.
+- **الرجوع الآمن للدفتر الصفّي:** يُحفظ أحدث دفتر من `SQLite` إلى `AsyncStorage` ويُتحقق من قراءته **قبل** قلب العلم إلى `async` (Fail-Closed)، مع واجهة تحكّم واضحة `LiveLedgerCard` في الإعدادات.
+- **بطاقة الرؤى المحلية في التقارير:** رُبط محرك الإحصاءات المحلي الحتمي (`financialStatsEngine.ts`) في `LocalInsightsCard` داخل `src/app/reports.tsx` بوسم الصدق وزر إعادة التحليل وطابع آخر تشغيل، وحجب صارم `•••••` عند `hideAmounts === true`.
+- **الأرقام المعتمدة:** `4.6.4` · `versionCode 37` · `1,963 tests passed across 131 suites, 0 skipped`. أذن المالك الصريح بالالتزام والوسم والدفع بعد اجتياز البوابات السبع؛ يبقى بناء `Release APK` والتحقق على الأجهزة معلّقين.
+- **تدقيق الرسوم والوثائق (2026-12-25):** روجعت ملفات `SVG` الخمسة والعشرون في `assets/` و`docs/assets/` فثبت تطابق النسخ المشتركة بايتاً ببايت وبقاء النصوص فقط معدّلة (`4.6.4` · `versionCode 37` · 1,963 اختباراً في 131 مجموعة) وبقاء بصمة `referenceArtwork` دون تغيير، وصُحّحت الأرقام المتقادمة في الوثائق (391 مصدراً، وشارتا الاختبارات والبناء في `README.md`، و`VERSIONCODE 37`، و`build 37`) دون تعديل أي سجل تاريخي.

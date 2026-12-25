@@ -76,11 +76,12 @@ export function SplashIntro() {
   }, [motionReady, reducedMotion, logoOpacity, logoScale, titleShift]);
 
   useEffect(() => {
+    if (!motionReady) return undefined;
     const timer = setTimeout(() => {
       setExiting(true);
     }, 1250);
     return () => clearTimeout(timer);
-  }, []);
+  }, [motionReady]);
 
   // أمان: إن لم يصل نداء الإنهاء من طبقة الخروج (كأن تُلغى حركة)، نُنهي مرة واحدة.
   useEffect(() => {

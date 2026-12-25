@@ -1871,19 +1871,37 @@ export async function activateLiveLedger(
   return { ok: true, verify };
 }
 
-/** الرجوع = قلب العلم إلى async؛ المصدر لم يُمسّ والصفوف في SQLite تبقى للتشخيص */
+/**
+ * الرجوع الآمن إلى async: إن مُرِّر `syncToLegacy` يُقرأ أحدث دفتر من SQLite
+ * (داخل طابور الكتابة نفسه منعاً لأي سباق) ويُسلَّم للحفظ المتحقَّق في AsyncStorage
+ * **قبل** قلب العلم. عند أي فشل يبقى العلم على sqlite ولا يضيع أي سجل.
+ */
 export async function rollbackLiveLedger(
   spaceId: string,
-  options: LiveLedgerOptions & { setSource?: (spaceId: string, source: 'sqlite' | 'async') => Promise<void> } = {}
-): Promise<void> {
+  options: LiveLedgerOptions & {
+    setSource?: (spaceId: string, source: 'sqlite' | 'async') => Promise<void>;
+    syncToLegacy?: (snapshot: DB) => Promise<void>;
+  } = {}
+): Promise<{ synced: boolean }> {
   const id = ledgerStorageId(spaceId);
-  const setSource =
-    options.setSource ??
-    (async (space: string, source_: 'sqlite' | 'async') => {
-      const { setLedgerSource } = await import('../lib/ledger-source');
-      await setLedgerSource(space, source_);
-    });
-  await setSource(id === LEGACY_LEDGER_SPACE ? '' : id, 'async');
+  return enqueueWrite(id, async () => {
+    let synced = false;
+    if (options.syncToLegacy) {
+      const latest = await readLiveLedger(id, options);
+      if (latest) {
+        await options.syncToLegacy(latest);
+        synced = true;
+      }
+    }
+    const setSource =
+      options.setSource ??
+      (async (space: string, source_: 'sqlite' | 'async') => {
+        const { setLedgerSource } = await import('../lib/ledger-source');
+        await setLedgerSource(space, source_);
+      });
+    await setSource(id === LEGACY_LEDGER_SPACE ? '' : id, 'async');
+    return { synced };
+  });
 }
 
 /** حذف كل صفوف مساحة من SQLite (عند حذف المساحة نهائياً) — بلا لمس أي مساحة أخرى */

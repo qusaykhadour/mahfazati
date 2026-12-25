@@ -203,9 +203,17 @@ export function PINSetupModal({
         setMessage(t('security.pin.envelopeUpdateFailed'));
         return;
       }
-      setMessage(code === 'pin-removal-unverified' ? t('security.pin.removalUnverified')
+      setMessage(
+        code === 'pin-removal-unverified' ? t('security.pin.removalUnverified')
         : code === 'pin-timeout' ? t('lock.timeout')
-        : code === 'pin-exists' ? t('security.pin.wrong') : t('security.pin.failed'));
+        : code === 'pin-exists' ? t('security.pin.wrong')
+        : code === 'pin-bootstrap-unavailable' ? t('security.pin.bootstrapFailed')
+        : code === 'pin-busy' ? t('security.pin.busy')
+        : (code === 'pin-store-failed' || code === 'pin-write') ? t('security.pin.storeFailed')
+        : code === 'secure-origin-required' ? t('security.pin.insecureWeb')
+        : code === 'pin-format' ? t('security.pin.newInvalid')
+        : t('security.pin.failed')
+      );
     } finally {
       if (busyRef.current) { busyRef.current = false; setBusy(false); }
     }

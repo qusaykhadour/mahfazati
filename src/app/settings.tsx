@@ -58,6 +58,7 @@ import {
   normalizeAutoLockMode,
 } from '../lib/lock-guard';
 import { PINSetupModal } from '../components/PINSetupModal';
+import { LiveLedgerCard } from '../components/LiveLedgerCard';
 import { ReportPreviewModal } from '../components/ReportPreviewModal';
 import { reportPreviewTitle } from '../lib/report-preview';
 import { fetchRatesSafe, type FetchedRates } from '../lib/rates';
@@ -2838,6 +2839,8 @@ export default function SettingsScreen() {
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{usersMsg}</Text>
             ) : null}
           </Card>
+
+          <LiveLedgerCard />
 
           {/*
             ⚠️ منطقة الخطر — آخر محتوى بطاقة «النسخ الاحتياطي والبيانات»، وأبعد ما

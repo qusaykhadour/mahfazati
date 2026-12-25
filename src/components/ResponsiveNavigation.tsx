@@ -3,7 +3,7 @@ import { LockAction } from './LockAction';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { Text } from './AppText';
-import Animated, { Easing, ReduceMotion, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, ReduceMotion, cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { useScreenInsets } from './useScreenInsets';
@@ -150,6 +150,7 @@ export function RailItem({
     progress.value = reduced
       ? (active ? 1 : 0)
       : withTiming(active ? 1 : 0, { duration: motion.duration.base, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System });
+    return () => { cancelAnimation(progress); };
   }, [active, reduced, progress]);
   const labelColor = useAnimatedStyle(() => ({
     color: interpolateColor(progress.value, [0, 1], [inactiveInk, activeLabel]),

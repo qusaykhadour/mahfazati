@@ -373,9 +373,11 @@ describe('v4.6.0 hotfix — KeyboardAwareModal backdrop and panel motion', () =>
     const renderer = await mount(
       <SafeAreaProvider>
         <MotionProvider>
-          <KeyboardAwareModal visible interactive presentation="sheet" title="عنوان" onClose={() => undefined}>
-            <View testID="sheet-child" />
-          </KeyboardAwareModal>
+          <Ready>
+            <KeyboardAwareModal visible interactive presentation="sheet" title="عنوان" onClose={() => undefined}>
+              <View testID="sheet-child" />
+            </KeyboardAwareModal>
+          </Ready>
         </MotionProvider>
       </SafeAreaProvider>,
     );
@@ -407,9 +409,11 @@ describe('v4.6.0 hotfix — KeyboardAwareModal backdrop and panel motion', () =>
     const renderer = await mount(
       <SafeAreaProvider>
         <MotionProvider>
-          <KeyboardAwareModal visible presentation="dialog" title="عنوان" onClose={() => undefined}>
-            <View testID="dialog-child" />
-          </KeyboardAwareModal>
+          <Ready>
+            <KeyboardAwareModal visible presentation="dialog" title="عنوان" onClose={() => undefined}>
+              <View testID="dialog-child" />
+            </KeyboardAwareModal>
+          </Ready>
         </MotionProvider>
       </SafeAreaProvider>,
     );
@@ -428,9 +432,11 @@ describe('v4.6.0 hotfix — KeyboardAwareModal backdrop and panel motion', () =>
     const tree = (key: string) => (
       <SafeAreaProvider>
         <MotionProvider>
-          <KeyboardAwareModal visible interactive presentation="sheet" title={key} onClose={() => undefined}>
-            <View />
-          </KeyboardAwareModal>
+          <Ready>
+            <KeyboardAwareModal visible interactive presentation="sheet" title={key} onClose={() => undefined}>
+              <View />
+            </KeyboardAwareModal>
+          </Ready>
         </MotionProvider>
       </SafeAreaProvider>
     );
@@ -455,9 +461,11 @@ describe('v4.6.0 hotfix — KeyboardAwareModal backdrop and panel motion', () =>
     const renderer = await mount(
       <SafeAreaProvider>
         <MotionProvider>
-          <KeyboardAwareModal visible interactive presentation="sheet" title="عنوان" onClose={() => undefined}>
-            <View testID="sheet-child" />
-          </KeyboardAwareModal>
+          <Ready>
+            <KeyboardAwareModal visible interactive presentation="sheet" title="عنوان" onClose={() => undefined}>
+              <View testID="sheet-child" />
+            </KeyboardAwareModal>
+          </Ready>
         </MotionProvider>
       </SafeAreaProvider>,
     );

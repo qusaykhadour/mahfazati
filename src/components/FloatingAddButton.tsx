@@ -67,6 +67,10 @@ export function FloatingAddButton({
     opacity.value = 0;
     scale.value = withSpring(1, { ...motion.spring, reduceMotion: ReduceMotion.System });
     opacity.value = withTiming(1, { duration: motion.duration.fast, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System });
+    return () => {
+      cancelAnimation(scale);
+      cancelAnimation(opacity);
+    };
   }, [motionReady, reduced, scale, opacity]);
 
   const entrance = useAnimatedStyle(() => ({

@@ -147,12 +147,20 @@ export async function resumePinChange() {
   await migration.recoverPinRotation(migration.getDefaultEnvelopeStateStore(), revision);
 }
 
+export class PinBootstrapError extends Error {
+  constructor(public readonly reason: string) {
+    super('pin-bootstrap-unavailable');
+    this.name = 'PinBootstrapError';
+  }
+}
+
 export async function ensurePinReady() {
   if (!bootstrapPin) return;
   if (!initializing) {
-    initializing = bootstrapPin().then(resumePinChange).catch(() => {
+    initializing = bootstrapPin().then(resumePinChange).catch((error) => {
       initializing = undefined;
-      throw Error('pin-bootstrap-unavailable');
+      const reason = error instanceof Error ? `${error.name}:${error.message}`.slice(0, 80) : 'unknown';
+      throw new PinBootstrapError(reason);
     });
   }
   await initializing;
