@@ -20,6 +20,7 @@ import { useRouter } from 'expo-router';
 import { useDir } from './rtl';
 import { AppKeyboardContainer } from './AppKeyboardContainer';
 import { AppIcon, resolveAppIconName, type AppIconName } from './AppIcon';
+import { EmptyStateArt, type EmptyArtKind } from './EmptyStateArt';
 import { Text, TextInput } from './AppText';
 import { useI18n } from '../lib/i18n';
 import { useScreenInsets } from './useScreenInsets';
@@ -995,24 +996,28 @@ export function Chip({
   );
 }
 
-export function Empty({ emoji, text, hint }: { emoji: string; text: string; hint?: string }) {
+export function Empty({ emoji, text, hint, art }: { emoji: string; text: string; hint?: string; art?: EmptyArtKind }) {
   const theme = useTheme();
   const { writingDirection } = useDir();
   return (
     <View style={{ alignItems: 'center', paddingVertical: 26, paddingHorizontal: 10, gap: 7, borderRadius: radius.card, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card }}>
-      <View
-        style={{
-          width: 58,
-          height: 58,
-          borderRadius: 20,
-          backgroundColor: theme.cardAlt,
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginBottom: 2,
-        }}
-      >
-        <AppIcon name={resolveAppIconName(emoji)} color={theme.muted} />
-      </View>
+      {art ? (
+        <EmptyStateArt kind={art} mode={theme.name} style={{ marginBottom: 2 }} />
+      ) : (
+        <View
+          style={{
+            width: 58,
+            height: 58,
+            borderRadius: 20,
+            backgroundColor: theme.cardAlt,
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: 2,
+          }}
+        >
+          <AppIcon name={resolveAppIconName(emoji)} color={theme.muted} />
+        </View>
+      )}
       <Text
         style={{ color: theme.text, fontWeight: '800', textAlign: 'center', fontSize: 15, writingDirection }}
       >

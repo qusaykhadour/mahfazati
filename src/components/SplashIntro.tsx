@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, View } from 'react-native';
 import { Text } from './AppText';
 import { LinearGradient } from 'expo-linear-gradient';
-import { AppIcon } from './AppIcon';
+import { WalletMark } from './WalletMark';
 import { inkHero, jadeSurfaces, motion } from '../theme/design-tokens';
 import { useI18n } from '../lib/i18n';
 import { useAppLayout } from './ui';
@@ -115,7 +115,7 @@ export function SplashIntro() {
         <Animated.View
           style={{ transform: [{ scale: logoScale }], opacity: logoOpacity, alignItems: 'center' }}
         >
-          <AppIcon name="shield-check" size={88} color={inkHero.ink} />
+          <WalletMark size={88} />
         </Animated.View>
 
         <Animated.View

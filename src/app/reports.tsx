@@ -328,7 +328,7 @@ export default function ReportsScreen() {
           </Card>
           </StaggerItem>
         ) : hide ? null : (
-          <Card><Empty emoji="chart-pie" text={t('reports.noExpenses')} hint={t('reports.noExpensesHint')} /></Card>
+          <Card><Empty emoji="chart-pie" art="reports" text={t('reports.noExpenses')} hint={t('reports.noExpensesHint')} /></Card>
         )}
           </View>
           <View style={{gap:18,flex:twoColumns?1:undefined,minWidth:twoColumns?400:0}}>

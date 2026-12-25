@@ -713,6 +713,28 @@ export const motion = {
   press: { scale: 0.97 },
   radius: { card: 20 },
   emeraldGlow: palette.income.text,
+  // ── المرحلة البصرية الأولى (موافقة المالك 2026-12-25): إضافات فقط ──
+  // رسم شعار البداية الخطّي ورسومات حالات الفراغ. لا تعديل لأي رمز قائم.
+  art: {
+    splash: {
+      /** عرض خط الشعار داخل صندوق 88 (مقاس أيقونة الدرع السابقة نفسه) */
+      stroke: 3,
+      bodyDraw: 560,
+      cardDelay: 120, cardDraw: 380,
+      claspDelay: 300, claspDraw: 320,
+      /** نقطة الإبزيم الذهبية بنابض motion.spring نفسه */
+      dotDelay: 620, dotRadius: 2.6,
+      /** التوهج: دخول إلى الذروة ثم استقرار — تنفّس واحد لا حلقة */
+      glowIn: 600, glowSettle: 420, glowPeak: 0.9, glowRest: 0.55,
+    },
+    empty: {
+      /** صندوق الرسمة في خانة الأيقونة داخل Empty (كانت 58) — معتمد من المالك */
+      box: 96,
+      stroke: 2.5,
+      draw: 480, step: 90,
+      fillDelay: 300, fillIn: 240,
+    },
+  },
 } as const;
 
 export type MotionSpring = typeof motion.spring;

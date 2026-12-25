@@ -702,7 +702,7 @@ export default function TransactionsScreen() {
         ListHeaderComponent={<View style={{ gap: 18 }}>{header}{controls}</View>}
         ListEmptyComponent={
           <Card style={{ gap: 10, marginTop: 18 }}>
-            <Empty emoji="search" text={db.txs.length ? t('txList.empty') : t('txList.newWallet')}
+            <Empty emoji="search" art="transactions" text={db.txs.length ? t('txList.empty') : t('txList.newWallet')}
               hint={db.txs.length ? t('txList.emptyHint') : t('txList.firstTx')} />
             {/*
               🔷 4A-4: الحالة الفارغة لا تترك المستخدم بلا مخرج — زر زمردي واحد

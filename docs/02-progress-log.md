@@ -2218,3 +2218,30 @@
 - **تصحيحات الوثائق الحالية:** `REPORT.md` (387 ← 391 مصدراً في موضعين، وصياغة حالة الإغلاق) · `README.md` (شارتا الاختبارات `1%2C955` ← `1%2C963` والبناء `Build_36` ← `Build_37`) · `docs/index.html` (`VERSIONCODE 36` ← `VERSIONCODE 37`) · `SECURITY.md` (`build 36` ← `build 37`) · تعليق `scripts/verify-docs-sync.cjs` (`v4.6.4` و`versionCode 37` و1,963 اختباراً) · تحديث صياغة حالة الإصدار في `AGENTS.md` و`ROADMAP.md` و`README.md` و`PROJECT_HANDOVER.md` و`docs/01-architecture.md` و`docs/01-workplan.md` و`docs/03-decisions.md` بما يطابق موافقة المالك على الالتزام والوسم والدفع مع إبقاء بوابة الجهاز معلّقة. حُفظت السجلات التاريخية في `CHANGELOG.md` و`docs/02-progress-log.md` و`docs/03-decisions.md` دون تعديل.
 - **التحقق النهائي بعد التدقيق (البوابات السبع):** `npx.cmd tsc --noEmit` ✓ (صفر أخطاء) · `npm.cmd run lint` ✓ (صفر أخطاء) · `npm.cmd test -- --runInBand` ✓ (131/131 مجموعة، 1,963/1,963 اختباراً، 0 متخطّاة، 159.6s) · `npm.cmd run check:i18n` ✓ (1,394 مفتاحاً لكل لغة) · `npm.cmd run check:docs` ✓ (18/18) · `npm.cmd run check:headers` ✓ (391 مصدراً) · `git diff -- src/lib/crypt.ts src/lib/pin-crypto.ts src/db/sqlite-crypto.ts signing/ _backup_local/` = فارغ ✓ · لا BOM في ملفات الوثائق المعدّلة ✓.
 - **الإغلاق الرسمي:** بموافقة المالك الصريحة على الالتزام والوسم والدفع بعد اجتياز البوابات السبع، نُفِّذ `git add -A` ثم الإيداع `release: v4.6.4 (versionCode 37) PIN bootstrap fix, motion polish, live-ledger rollback and local insights` ثم الوسم المشروح `v4.6.4` والدفع إلى `origin main` مع الوسم. (لا يمكن كتابة رقم الإيداع داخل نص الإيداع نفسه؛ الرقم الكامل في سجل Git وفي تقرير الإغلاق.)
+
+## 2026-12-25 · المرحلة البصرية الأولى (شعار البداية + رسومات الفراغ)
+
+- الجديد: src/components/WalletMark.tsx وsrc/components/EmptyStateArt.tsx ومجموعة src/components/__tests__/visual-identity-phase1.test.tsx (6 اختبارات).
+- المعدّل: src/theme/design-tokens.ts (كتلة motion.art إضافة فقط)، src/components/SplashIntro.tsx (استبدال عنصر الشعار واستيراده فقط)، src/components/ui.tsx (خاصية art الاختيارية في Empty)، وخاصية واحدة في transactions.tsx وdebts.tsx وreports.tsx وSavingsSection.tsx.
+- التوثيق: قرار جديد في 03-decisions.md، وتحديث الأرقام المتوقعة في scripts/verify-docs-sync.cjs وشارات الوثائق الحالية دون مس أي سجل تاريخي.
+- البوابات بالترتيب: فحص الأنواع (0 أخطاء)، التدقيق (0 أخطاء و0 تحذيرات)، الاختبارات (1,969 اختباراً / 132 مجموعة، 0 تخطّي)، الترجمة (1,394 مفتاحاً لكل لغة)، تزامن الوثائق (18/18)، الترويسات (394 مصدراً). صفر علامة ترتيب بايتات.
+- لم يُنفّذ التزام ولا دفع ولا وسم ولا بناء محلي؛ بانتظار موافقة المالك. بوابة الجهاز (حزمة الإصدار السحابية) معلّقة بموافقته.
+
+### الأعطال (هذه المرحلة)
+
+- الاختبار الجديد أول تشغيل: أرجعت `create` في React 19 قيمة `null` خارج `act`، ففشلت 3 حالات من المجموعة الجديدة. السبب الجذري: كل اختبارات react-test-renderer القائمة تغلّف `create` بـ`act`، وreact-test-renderer 19.3.0 يحتاج ذلك لإنهاء التصيير المتزامن. أُبقيت الاختبارات الستة والتأكيدات كما هي، وأُضيف غلاف `act(() => { ... })` مع نوع `ReactTestRenderer` في الملف الجديد وحده. لا تعديل على إعدادات الاختبار العامة أو المكتبة. النتيجة: 6/6.
+- التشغيل الكامل الأول لـ`npm test`: فشل بسبب تجاوز مهلة 5000ms في اختبارين قديمين (`v460-account-reorder` و`v463-batch1-integrity`) تحت الحمل، ثم نجح إعادة التشغيل الكامل: 132/132 مجموعة و1,969/1,969 اختباراً، 0 متخطّاة. لم يُعدّل أي اختبار قديم.
+
+## 2026-12-25 · ترقية الإصدار إلى v4.6.5 (versionCode 38) — المرحلة البصرية الأولى ومزامنة الوثائق
+
+- **الإصدار:** رُفع إلى `4.6.5` (`versionCode 38`) في `app.json` و`package.json` و`package-lock.json`، وحُدّث اختبار `src/core/__tests__/ws-b-extraction-rules.test.ts` إلى `4.6.5` و`38`.
+- **الوثائق والموقع:** `AGENTS.md` و`README.md` و`REPORT.md` و`ROADMAP.md` و`SECURITY.md` و`PRIVACY_POLICY.md` و`PROJECT_HANDOVER.md` و`docs/01-architecture.md` و`docs/01-workplan.md` و`docs/04-file-map.md` و`docs/08-sqlite-architecture.md` و`docs/10-motion-performance.md` و`docs/index.html` و`docs/demo.html` و`CHANGELOG.md` (قسم `[4.6.5]` جديد) و`docs/03-decisions.md`؛ أُعيدت أرقام سجل 4.6.4 التاريخي إلى 1,963/131 كما كانت دون مسّ أي سجل أقدم.
+- **الرسومات:** حُدّثت 19 ملف `SVG` في `assets/` و`docs/assets/` (الإصدار 4.6.5 و`versionCode 38` فقط)، والنسخ المشتركة متطابقة بايتاً ببايت؛ حُدّثت بصمة `referenceArtwork` في `scripts/verify-docs-sync.cjs` إلى `2561f8a776f4a6d11f892ccaeec15d91e6e1c2cb03ce313ebcd359d87214ece3`.
+- **البوابات:** `npm.cmd run typecheck` ✓ · `npm.cmd run lint` ✓ · `npm.cmd test` ✓ (132/132 مجموعة، 1,969/1,969 اختباراً، 0 متخطّاة، 159.2s بعد إعادة التشغيل أدناه) · `npm.cmd run check:i18n` ✓ (1,394 مفتاحاً لكل لغة) · `npm.cmd run check:docs` ✓ (18/18، الإصدار 4.6.5، `versionCode 38`) · `npm.cmd run check:headers` ✓ (394 مصدراً).
+- **نظافة:** لا BOM في الملفات المعدّلة، وفرق الملفات المجمّدة الثلاثة و`signing/` و`_backup_local/` فارغ، ولم يُنفَّذ بناء أندرويد محلي.
+- **الإيداع والنشر:** بموافقة المالك الصريحة في الطلب: `git add -A` ثم الإيداع `chore(release): v4.6.5 (versionCode 38) - visual identity phase 1 & docs sync` والوسم `v4.6.5` والدفع إلى `origin main` ثم الوسم.
+
+### الأعطال (هذه المرحلة)
+
+- التشغيل الأول الكامل لـ`npm.cmd test` بعد الترقية: فشل اختبار واحد قديم (`src/lib/__tests__/v440-payment-integrity.test.tsx` — «standalone edit and delete preserve 170 / 30 after payment and reload») بتجاوز مهلة 5000ms تحت الحمل المتوازي. أُعيد تشغيل المجموعة وحدها فنجحت (8/8، والاختبار في 2016ms)، ثم أُعيد التشغيل الكامل فنجح: 132/132 مجموعة و1,969/1,969 اختباراً. لم يُعدّل أي اختبار قديم.
+- محاولة إعادة تشغيل كاملة ثانية أظهرت الأنواع والتدقيق ناجحين ثم علقت الاختبارات مع عمال Jest خاملين لأكثر من 10 دقائق؛ أُوقفت العملية وأُعيد التشغيل الكامل مع تسجيل المخرجات في ملف، فنجح خلال 159.2s. لا تغيير في إعدادات Jest.

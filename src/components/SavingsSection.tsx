@@ -247,7 +247,7 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
 
       {db.goals.length === 0 ? (
         <Card>
-          <Empty emoji="target" text={t('savings.empty')} hint={t('savings.emptyHint')} />
+          <Empty emoji="target" art="savings" text={t('savings.empty')} hint={t('savings.emptyHint')} />
         </Card>
       ) : (
         <View style={{ gap: 14 }}>

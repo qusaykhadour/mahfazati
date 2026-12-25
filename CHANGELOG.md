@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.6.5] — 2026-12-25 · versionCode 38 · Release candidate
+
+### محفظتي v4.6.5 · ٢٥ ديسمبر ٢٠٢٦ · المرحلة البصرية الأولى: شعار البداية ورسومات الفراغ
+
+- **شعار البداية `WalletMark`:** شعار خطّي جديد بهندسة محفظة مبسّطة (الجسم والبطاقة والإبزيم) ونقطة ذهبية بنابض البيت وتوهّج زمردي من `motion.emeraldGlow`، يحلّ محل أيقونة الدرع في `SplashIntro` وحده. أيقونة المشغّل و`BrandLogo` لم تتغيّرا، والعلامة ثابتة الاتجاه في اللغتين.
+- **رسومات الفراغ `EmptyStateArt`:** رسومات خطّية زخرفية في الحركات والديون والادخار والتقارير عبر خاصية `art` الاختيارية الجديدة في `Empty`، داخل خانة الأيقونة نفسها وبمقاس 96 المعتمد من المالك. النداءات بلا الخاصية تبقى بشكلها السابق، والرسومات بلا أرقام وتُخفى عن قارئ الشاشة.
+- **رموز الحركة:** أُضيفت كتلة `motion.art` في `src/theme/design-tokens.ts` (إضافات فقط) وكل الألوان من رموز التصميم، مع احترام كامل لتقليل الحركة وقاعدة إخفاء المبالغ. لا تبعيات جديدة ولا مفاتيح ترجمة جديدة.
+- **الاختبارات والبوابات:** 6 اختبارات جديدة في `visual-identity-phase1.test.tsx`؛ الإجمالي **1,969 اختباراً ناجحاً عبر 132 مجموعة، 0 متخطّاة**، مع بوابات الأنواع والتدقيق والترجمة وتزامن الوثائق والترويسات.
+- **الإصدار والوثائق:** `4.6.5` و`versionCode 38` وتاريخ `2026-12-25` في `app.json` و`package.json` و`package-lock.json` والوثائق والموقع والرسومات المرجعية، دون تعديل أي سجل تاريخي لإصدار سابق.
+
+### Mahfazati v4.6.5 · December 25, 2026 · Visual identity phase 1: splash mark and empty-state art
+
+- **`WalletMark` splash mark:** a new line-art mark with a simplified wallet geometry (body, card, clasp), a golden dot on the home spring and an emerald glow from `motion.emeraldGlow`, replacing the shield icon in `SplashIntro` only. The launcher icon and `BrandLogo` are unchanged, and the mark is direction-stable in both languages.
+- **`EmptyStateArt` empty-state art:** decorative line art in transactions, debts, savings and reports through the new optional `art` prop of `Empty`, inside the same icon slot at the owner-approved 96 box. Calls without the prop keep their previous look; the art contains no numbers and stays out of the accessibility tree.
+- **Motion tokens:** added the `motion.art` block in `src/theme/design-tokens.ts` (additions only); every color comes from design tokens, with full respect for Reduce Motion and the hidden-amount contract. No new dependencies and no new translation keys.
+- **Tests and gates:** 6 new tests in `visual-identity-phase1.test.tsx`; total **1,969 tests passed across 132 suites, 0 skipped**, with the typecheck, lint, i18n, docs-sync and headers gates.
+- **Release and docs:** `4.6.5` and `versionCode 38` on `2026-12-25` across `app.json`, `package.json`, `package-lock.json`, docs, site and reference SVGs, without modifying any historical record of a previous release.
+
 ## [4.6.4] — 2026-12-25 · versionCode 37 · Release candidate
 
 ### محفظتي v4.6.4 · ٢٥ ديسمبر ٢٠٢٦ · إصلاح حفظ الرمز وصقل الحركة وربط الدفتر الصفّي والرؤى المحلية

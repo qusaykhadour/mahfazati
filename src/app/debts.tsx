@@ -846,6 +846,7 @@ export default function DebtsScreen() {
         <Card>
           <Empty
             emoji="handshake"
+            art="debts"
             text={isOwed ? t('debts.emptyOwed') : t('debts.emptyOwing')}
             hint={t('debts.emptyHint')}
           />
