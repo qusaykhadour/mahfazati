@@ -107,9 +107,8 @@ describe('المحطة ١ — الرقم ورمز العملة في كتلتين
     expect(ui.includes('export function CountText')).toBe(true);
   });
 
-  it('التبويب النشِط: مؤشر علوي بلون اليشم وتسمية مستقلة عالية الوضوح', () => {
+  it('التبويب النشِط: كبسولة بلون اليشم وإطار مستقل وتسمية عالية الوضوح', () => {
     const tabBar = read('src/components/TabBar.tsx');
-    // الهوية المعتمدة v3.9.3: #ccfbf1 في الفاتح و#172554 في الداكن
     expect(themeOf('light').activeSurface).toBe('rgba(16, 185, 129, 0.18)');
     expect(themeOf('dark').activeSurface).toBe('rgba(16, 185, 129, 0.18)');
     expect(themeOf('light').onActiveSurface).toBe('#065F46');
@@ -120,10 +119,10 @@ describe('المحطة ١ — الرقم ورمز العملة في كتلتين
     expect(tabBar).toContain('const activeInk = theme.onActiveSurface ?? theme.primary;');
     expect(tabBar).toContain('color={activeInk}');
     expect(tabBar).toContain("fontWeight: active ? '700' : '500'");
-    expect(tabBar).toContain('backgroundColor: active ? theme.activeSurface');
-    expect(tabBar).not.toContain('borderRadius: 999');
+    expect(tabBar).toContain('capsuleBaseStyle(theme.activeSurface');
+    expect(tabBar).toContain('active && <NavActiveOutline');
     // وترتيبها فيزيائي من اللغة (الرئيسية يميناً في العربية)
-    expect(tabBar.includes('layout.rowStyle')).toBe(true);
+    expect(tabBar).toContain("direction: 'ltr', flexDirection: isRTL ? 'row-reverse' : 'row'");
   });
 
   it('شريط التراجع فيروزي داكن (فاتح) وكحلي (داكن) بنصّ أبيض — لا الذهب/الخردلي', () => {
@@ -312,7 +311,8 @@ describe('المحطة ٥ — الحسابات ونموذجها', () => {
 
   it('عدّاد «0 حساب» صار CountText لا نصّاً ملتصقاً', () => {
     const accounts = read('src/app/accounts.tsx');
-    expect(accounts.includes('<CountText')).toBe(true);
+    expect(accounts).toContain("count={activeAccounts.length} unit={t('units.account')}");
+    expect(read('src/components/BalanceSummaryCard.tsx')).toContain('<CountText count={count} unit={unit}');
     expect(ar['units.account']).toBe('حساب');
   });
 

@@ -1,12 +1,20 @@
 # Changelog
 
+## [4.6.8] — 2026-12-31 · versionCode 41
+
+- **الإقلاع والتنقّل:** شعار `WalletMark` موحّد في الإقلاع والقفل، وسطح داكن `#0D1715`. أُلغي التلاشي المزدوج لمنع ومضة التبويبات والإعدادات. تُثبّت الكبسولة من عرض الحاوية الداخلية مقسوماً على عدد التبويبات الظاهرة، وتنساب النوافذ مع لوحة المفاتيح.
+- **الحسابات والادخار:** بقي حساب المدخرات معزولاً عن رصيد الحسابات. يتشارك الملخّصان قالب `BalanceSummaryCard`، وتظهر خطوط الهوية على بطاقات الحسابات النشطة والمؤرشفة.
+- **المخططات:** كشف أفقي خلال ٥٢٠ ملّي ثانية بمنحنى `Easing.out(Easing.cubic)`، يحافظ على تقطّع خط المصروف وتزامن تظليل السعر. يظهر الرسم كاملاً فور تقليل الحركة، ويزيل إخفاء المبالغ الرسم والتلميح واللمس.
+- **Interface:** Launch and lock share a mark. Opaque tabs and Settings, a softer dark canvas, measured navigation slots and keyboard-aware slides replace flashing transitions. Savings and accounts share a card design but not totals. Charts reveal in 520 ms, respect Reduce Motion and discard hidden selections.
+- **Local validation:** 2,104 tests run across 145 suites: 2,104 passed, 0 failed, 0 skipped. Package and physical-device checks are separate.
+
 ## [4.6.7] — 2026-12-31 · versionCode 40
 
 - **السوق السوري:** عاد تحديث `sp-today.com` من إعدادات الأسعار والتحديث التلقائي. تُعتمد أزواج الدولار واليورو الجديدة من ٥٠ إلى أقل من ١٠٠٠ بلا تغيير؛ ويُقسم طرفا الزوج القديم، من ٥٬٠٠٠ إلى أقل من ١٠٠٬٠٠٠، على ١٠٠ قبل حارس القفزات والحفظ. تتحوّل التركية القديمة فقط إذا أكّد زوج رئيسي أن الرد بالوحدة القديمة. القفزات الشاذة والأسعار الملتبسة تُرفض بلا مساس بالأسعار اليدوية أو التاريخية.
 - **الإقلاع والتنقّل:** تتطابق خلفيات نافذة أندرويد والشعار والمكدّس ومشاهد التبويبات مع المظهر الفاتح أو الداكن. تبقى شاشة النظام حتى تخطيط سطح القفل أو غطاء إعادة المحاولة الآمن، ولا تُصفّر شفافية المشهد المغادر أثناء الانتقال. يُحترم تقليل الحركة ولا يتغيّر سلوك المصادقة.
 - **SP Today:** Restores the Damascus feed in Settings and automatic refresh. Converts verified legacy provider pairs before validation and persistence; keeps direct new-SYP values, per-currency freshness, the durable cooldown, and offline fallback.
 - **Startup and navigation:** Carries the same theme through the Android launch background, the safe first React layout, and the persistent navigator. One layer owns the fade; reduced motion remains supported.
-- **Local verification:** 2,074 tests run across 139 suites: 2,064 passed, 10 failed, 0 skipped. 135 suites passed and 4 failed. The test gate blocks release; signed package checks and hands-on device verification are separate.
+- **Historical verification:** The initial run had ten failures in four suites. See the dated progress log for the original results, not the current release badge.
 
 ## [Audit closeout] — 2026-12-31
 

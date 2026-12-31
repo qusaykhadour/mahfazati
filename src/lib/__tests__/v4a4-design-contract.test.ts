@@ -47,10 +47,10 @@ describe('الحبر واليشم في المظهرين', () => {
   it('الأسطح الداكنة وحدودها الشفافة', () => {
     const dark = themeOf('dark');
     expect([colors.bg, colors.card, colors.modal, colors.cardElevated, colors.cardAlt, colors.border, colors.text, colors.muted]).toEqual([
-      '#060D0B', '#0D1F1A', '#0D1F1A', '#0D1F1A', '#122923', 'rgba(52, 211, 153, 0.16)', '#F0F5F9', '#BDD1C9',
+      '#0D1715', '#0D1F1A', '#0D1F1A', '#0D1F1A', '#122923', 'rgba(52, 211, 153, 0.16)', '#F0F5F9', '#BDD1C9',
     ]);
     expect([dark.bg, dark.card, dark.cardAlt, dark.border, dark.text, dark.muted]).toEqual([
-      '#060D0B', '#0D1F1A', '#122923', 'rgba(52, 211, 153, 0.16)', '#F0F5F9', '#BDD1C9',
+      '#0D1715', '#0D1F1A', '#122923', 'rgba(52, 211, 153, 0.16)', '#F0F5F9', '#BDD1C9',
     ]);
   });
 
@@ -237,13 +237,16 @@ describe('قالب البطاقة الملكية الموحّد', () => {
     expect(ui.includes('const gradient = jadeSurfaces[theme.name].card')).toBe(true);
     expect(ui.includes('const edge = theme.cardBorder ?? theme.border;')).toBe(true);
     expect(ui.includes('export function useRoyalInk(')).toBe(true);
-    expect(read('src/components/SavingsSection.tsx').includes('<RoyalPanel')).toBe(true);
+    expect(read('src/components/SavingsSection.tsx')).toContain('<BalanceSummaryCard');
+    expect(read('src/components/BalanceSummaryCard.tsx')).toContain('<JadeCard mode={theme.name} hero');
     expect(read('src/app/debts.tsx').includes('<JadeCard hero')).toBe(true);
   });
 
   it('بطاقة كل حساب بنفس القالب + قائمة خيارات ⋮ + زر إضافة واحد', () => {
     const accounts = read('src/app/accounts.tsx');
-    expect(accounts.match(/<JadeCard mode=\{theme\.name\}/g)).toHaveLength(2);
+    expect(accounts).toContain('<BalanceSummaryCard');
+    expect(accounts).toContain('<JadeCard mode={theme.name} selected={highlighted}');
+    expect(accounts.match(/<CardIdentityLines surface=\{theme\.name\}/g)).toHaveLength(2);
     // ترويسة: شارة العملة + الاسم، رصيد بارز، وعدّاد حركات
     expect(accounts.includes('currencyShortOf(account.currency)')).toBe(true);
     expect(accounts.includes("countLabel(txs, t('units.tx'), locale)")).toBe(true);

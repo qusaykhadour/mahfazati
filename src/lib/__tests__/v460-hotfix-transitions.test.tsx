@@ -196,7 +196,7 @@ afterEach(() => {
 });
 
 describe('v4.6.0 hotfix — ScreenTransition', () => {
-  it('animates fade and translateY on focus using motion.duration.base, motion.screen.offset and styles flex', async () => {
+  it('keeps the first frame opaque and animates only the vertical offset on focus', async () => {
     const timing = jest.spyOn(animations, 'withTiming');
     const spring = jest.spyOn(animations, 'withSpring');
     const shared = jest.spyOn(animations, 'useSharedValue');
@@ -212,16 +212,12 @@ describe('v4.6.0 hotfix — ScreenTransition', () => {
 
     const wrapper = testNode(renderer, 'screen-transition');
     expect(wrapper).toBeDefined();
-    expect(StyleSheet.flatten(wrapper.props.style)).toMatchObject({ flex: 1 });
+    expect(StyleSheet.flatten(wrapper.props.style)).toMatchObject({ flex: 1, opacity: 1 });
     expect(renderer.root.findAll((node) => node.props?.testID === 'screen-child').length).toBeGreaterThanOrEqual(1);
     expect(shared.mock.calls.map((call) => call[0])).toContain(motion.screen.offset);
-    const animationCalls = [...timing.mock.calls, ...spring.mock.calls];
-    expect(animationCalls.some((call) => call[0] === 1)).toBe(true);
-    expect(animationCalls.some((call) => call[0] === 0)).toBe(true);
-    expect(timing.mock.calls.some((call) => {
-      const config = call[1] as Record<string, unknown> | undefined;
-      return config?.duration === motion.duration.base;
-    })).toBe(true);
+    expect(spring).not.toHaveBeenCalled();
+    expect(timing).toHaveBeenCalledTimes(1);
+    expect(timing).toHaveBeenCalledWith(0, expect.objectContaining({ duration: motion.duration.sharedAxis }));
     act(() => renderer.unmount());
   });
 
@@ -238,11 +234,13 @@ describe('v4.6.0 hotfix — ScreenTransition', () => {
     const timing = jest.spyOn(animations, 'withTiming');
     const spring = jest.spyOn(animations, 'withSpring');
     const renderer = await mount(tree());
-    const baseDurationCalls = () => timing.mock.calls.filter((call) => {
-      const config = call[1] as Record<string, unknown> | undefined;
-      return config?.duration === motion.duration.base;
-    }).length;
-    expect(baseDurationCalls()).toBeGreaterThan(0);
+    const expectTranslationOnly = () => {
+      expect(timing).toHaveBeenCalledTimes(1);
+      expect(timing).toHaveBeenCalledWith(0, expect.objectContaining({ duration: motion.duration.sharedAxis }));
+      expect(spring).not.toHaveBeenCalled();
+      expect(StyleSheet.flatten(testNode(renderer, 'screen-transition').props.style).opacity).toBe(1);
+    };
+    expectTranslationOnly();
 
     timing.mockClear();
     spring.mockClear();
@@ -254,24 +252,39 @@ describe('v4.6.0 hotfix — ScreenTransition', () => {
     // Blur then refocus: entrance replays.
     mockFocused = false;
     act(() => renderer.update(tree()));
-    timing.mockClear();
-    spring.mockClear();
+    expect(timing).not.toHaveBeenCalled();
+    expect(StyleSheet.flatten(testNode(renderer, 'screen-transition').props.style).opacity).toBe(1);
     mockFocused = true;
     act(() => renderer.update(tree()));
-    expect(timing.mock.calls.some((call) => {
-      const config = call[1] as Record<string, unknown> | undefined;
-      return config?.duration === motion.duration.base;
-    }) || spring.mock.calls.length > 0).toBe(true);
+    expectTranslationOnly();
 
     // Tab/pathname change while focused: entrance replays too.
     timing.mockClear();
     spring.mockClear();
     mockPathname = '/accounts';
     act(() => renderer.update(tree()));
-    expect(timing.mock.calls.some((call) => {
-      const config = call[1] as Record<string, unknown> | undefined;
-      return config?.duration === motion.duration.base;
-    }) || spring.mock.calls.length > 0).toBe(true);
+    expectTranslationOnly();
+    act(() => renderer.unmount());
+  });
+
+  it('never delays the tab cards behind the shared-axis entrance or refocus', async () => {
+    const delay = jest.spyOn(animations, 'withDelay');
+    const tree = () => (
+      <MotionProvider>
+        <Ready>
+          <ScreenTransition variant="sharedAxisX">
+            <StaggerItem entryKey="tab-card" index={0}><View testID="tab-card" /></StaggerItem>
+          </ScreenTransition>
+        </Ready>
+      </MotionProvider>
+    );
+    const renderer = await mount(tree());
+    mockFocused = false;
+    act(() => renderer.update(tree()));
+    mockFocused = true;
+    act(() => renderer.update(tree()));
+    expect(testNode(renderer, 'tab-card')).toBeDefined();
+    expect(delay).not.toHaveBeenCalled();
     act(() => renderer.unmount());
   });
 
@@ -358,10 +371,9 @@ describe('v4.6.0 hotfix — ScreenTransition', () => {
     });
     await pause();
     expect(renderer.root.findAll((node) => node.props?.testID === 'screen-child').length).toBeGreaterThanOrEqual(1);
-    expect(timing.mock.calls.some((call) => {
-      const config = call[1] as Record<string, unknown> | undefined;
-      return config?.duration === motion.duration.base;
-    })).toBe(true);
+    expect(StyleSheet.flatten(testNode(renderer, 'screen-transition').props.style).opacity).toBe(1);
+    expect(timing).toHaveBeenCalledWith(0, expect.objectContaining({ duration: motion.duration.sharedAxis }));
+    expect(timing.mock.calls.every(call => call[0] === 0)).toBe(true);
     act(() => renderer.unmount());
   });
 });

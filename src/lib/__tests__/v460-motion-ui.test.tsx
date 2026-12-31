@@ -482,26 +482,14 @@ async function mountMotion(ui: React.ReactElement) {
   return renderer;
 }
 
-function layoutTabs(renderer: ReactTestRenderer, rtl: boolean) {
-  const candidates = renderer.root.findAll((node) =>
-    node.props?.accessibilityRole === 'tab'
-    && typeof node.props?.onLayout === 'function'
-    && typeof node.props?.accessibilityLabel === 'string');
-  const byLabel = new Map<string, (typeof candidates)[number]>();
-  for (const node of candidates) {
-    if (!byLabel.has(node.props.accessibilityLabel)) {
-      byLabel.set(node.props.accessibilityLabel, node);
-    }
-  }
-  const tabs = [...byLabel.values()];
+function layoutTabs(renderer: ReactTestRenderer) {
+  const group = renderer.root.findByProps({ testID: 'nav-tab-group' });
+  const tabs = group.findAllByType(Pressable).filter(node => node.props.accessibilityRole === 'tab');
   expect(tabs).toHaveLength(5);
-  act(() => {
-    tabs.forEach((node, index) => {
-      const width = 78;
-      const x = rtl ? (tabs.length - 1 - index) * width : index * width;
-      node.props.onLayout({ nativeEvent: { layout: { x, y: 4, width, height: 69 } } });
-    });
-  });
+  expect(tabs.every(node => !node.props.onLayout)).toBe(true);
+  const width = 384;
+  act(() => group.props.onLayout({ nativeEvent: { layout: { x: 3, y: 4, width, height: 69 } } }));
+  return width / tabs.length;
 }
 
 function capsuleGeometry(renderer: ReactTestRenderer) {
@@ -560,9 +548,9 @@ describe('v4.6.0 M2 — sliding navigation capsule', () => {
       await Promise.resolve();
     });
     await pause();
-    layoutTabs(renderer, true);
+    const width = layoutTabs(renderer);
     act(() => { renderer.update(rectsFor('ar', '/')); });
-    expect(capsuleGeometry(renderer)).toMatchObject({ x: 312, y: 4, width: 78, height: 69 });
+    expect(capsuleGeometry(renderer)).toMatchObject({ x: 4 * width, y: 0, width, height: 69 });
 
     const spring = jest.spyOn(animations, 'withSpring');
     mockPathname = '/transactions';
@@ -572,8 +560,8 @@ describe('v4.6.0 M2 — sliding navigation capsule', () => {
     const config = spring.mock.calls[spring.mock.calls.length - 1]?.[1] as Record<string, unknown>;
     expect(config).toMatchObject({ stiffness: motion.spring.stiffness, damping: motion.spring.damping, mass: motion.spring.mass });
     expect(config).not.toHaveProperty('duration');
-    expect(spring.mock.calls.some((call) => call[0] === 234)).toBe(true);
-    expect(capsuleGeometry(renderer).x).toBe(234);
+    expect(spring.mock.calls.some((call) => call[0] === 3 * width)).toBe(true);
+    expect(capsuleGeometry(renderer).x).toBeCloseTo(3 * width);
     act(() => renderer.unmount());
   });
 
@@ -584,16 +572,16 @@ describe('v4.6.0 M2 — sliding navigation capsule', () => {
       await Promise.resolve();
     });
     await pause();
-    layoutTabs(renderer, false);
+    const width = layoutTabs(renderer);
     act(() => { renderer.update(rectsFor('en', '/')); });
-    expect(capsuleGeometry(renderer)).toMatchObject({ x: 0, y: 4, width: 78, height: 69 });
+    expect(capsuleGeometry(renderer)).toMatchObject({ x: 0, y: 0, width, height: 69 });
 
     const spring = jest.spyOn(animations, 'withSpring');
     mockPathname = '/transactions';
     act(() => { renderer.update(rectsFor('en', '/transactions')); });
     act(() => { renderer.update(rectsFor('en', '/transactions')); });
-    expect(spring.mock.calls.some((call) => call[0] === 78)).toBe(true);
-    expect(capsuleGeometry(renderer).x).toBe(78);
+    expect(spring.mock.calls.some((call) => call[0] === width)).toBe(true);
+    expect(capsuleGeometry(renderer).x).toBeCloseTo(width);
     act(() => renderer.unmount());
   });
 
@@ -605,9 +593,9 @@ describe('v4.6.0 M2 — sliding navigation capsule', () => {
       await Promise.resolve();
     });
     await pause();
-    layoutTabs(renderer, true);
+    const width = layoutTabs(renderer);
     act(() => { renderer.update(rectsFor('ar', '/')); });
-    expect(capsuleGeometry(renderer).x).toBe(312);
+    expect(capsuleGeometry(renderer).x).toBeCloseTo(4 * width);
 
     const spring = jest.spyOn(animations, 'withSpring');
     mockPathname = '/reports';

@@ -129,13 +129,13 @@ async function layoutBootSurface() {
 
 test('cold boot waits for the lock surface to lay out and uses the same color in both navigation layers', async () => {
   mockBootSurfaceReady = false;
-  mockTheme = { name: 'dark', bg: '#060D0B' };
+  mockTheme = { name: 'dark', bg: '#0D1715' };
   await mount();
   await advance(2500);
   expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
   expect(SplashScreen.hide).not.toHaveBeenCalled();
-  expect(mockNavTheme).toHaveBeenLastCalledWith(expect.objectContaining({ colors: expect.objectContaining({ background: '#060D0B' }) }));
-  expect(mockStackOptions).toHaveBeenLastCalledWith(expect.objectContaining({ contentStyle: { backgroundColor: '#060D0B' } }));
+  expect(mockNavTheme).toHaveBeenLastCalledWith(expect.objectContaining({ colors: expect.objectContaining({ background: '#0D1715' }) }));
+  expect(mockStackOptions).toHaveBeenLastCalledWith(expect.objectContaining({ contentStyle: { backgroundColor: '#0D1715' } }));
 
   mockBootSurfaceReady = true;
   await act(async () => { root!.update(<RootLayout />); });

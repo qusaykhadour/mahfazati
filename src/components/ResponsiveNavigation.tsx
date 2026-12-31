@@ -1,7 +1,7 @@
 import { KeyboardScrollView } from './KeyboardScrollView';
 import { LockAction } from './LockAction';
 import React, { useMemo } from 'react';
-import { Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Text } from './AppText';
 import Animated, { Easing, ReduceMotion, cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { StyleProp, ViewStyle } from 'react-native';
@@ -16,13 +16,7 @@ import { AmbientCanvas, useAppLayout } from './ui';
 import { TAB_ITEMS, type TabItem } from '../lib/tabs';
 import { phoneTabOverlay, screenBottomPadding } from '../lib/keyboard-insets';
 import { useReducedMotionSetting } from './JadeMotion';
-import {
-  capsuleBaseStyle,
-  useNavCapsuleMeasurements,
-  useNavCapsuleStore,
-  useNavCapsuleStyle,
-  useNavCapsuleTransition,
-} from './NavCapsule';
+import { capsuleBaseStyle, NavActiveOutline, useNavCapsuleTransition } from './NavCapsule';
 import {
   breakpoints,
   getLayoutClass,
@@ -38,6 +32,7 @@ import {
 } from '../theme/design-tokens';
 
 const AnimatedRailLabel = Animated.createAnimatedComponent(Text);
+const RAIL_TAB_GAP = 8;
 
 /**
  * التنقّل المتجاوب للهاتف واللوحي — `v3.6.0`، مراجَع في `v3.7.1`.
@@ -120,14 +115,12 @@ export function RailItem({
   active,
   expanded,
   onPress,
-  onLayout,
   capsule = false,
 }: {
   item: Pick<TabItem, 'icon' | 'key'>;
   active: boolean;
   expanded: boolean;
   onPress: () => void;
-  onLayout?: (event: LayoutChangeEvent) => void;
   /** v4.6.0: العناصر الخمسة داخل كبسولة منزلقة واحدة؛ خلفيتها شفافة دائماً. */
   capsule?: boolean;
 }) {
@@ -160,7 +153,6 @@ export function RailItem({
   return (
     <Pressable
       onPress={onPress}
-      onLayout={onLayout}
       accessibilityRole="tab"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
@@ -184,6 +176,7 @@ export function RailItem({
               : 'transparent',
       })}
     >
+      {capsule && active && <NavActiveOutline color={theme.addBorder ?? theme.primary} radius={16} />}
       <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
         <AppIcon name={item.icon} color={inactiveInk} />
         <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
@@ -193,6 +186,9 @@ export function RailItem({
         </Animated.View>
       </View>
       <AnimatedRailLabel
+        numberOfLines={capsule ? 1 : undefined}
+        adjustsFontSizeToFit={capsule}
+        minimumFontScale={0.75}
         maxFontSizeMultiplier={1.35}
         style={[{
           ...layout.textStyle,
@@ -200,6 +196,7 @@ export function RailItem({
           flexShrink: 1,
           fontWeight: active ? '700' : '500',
           fontSize: expanded ? 16 : 12,
+          ...(capsule && { lineHeight: expanded ? 22 : 18 }),
           maxWidth: '100%',
           textAlign: expanded ? layout.textStyle.textAlign : 'center',
         }, labelColor]}
@@ -224,20 +221,15 @@ export function NavigationRail() {
   const lockNow = React.useContext(LockAction);
   const insets = useScreenInsets();
   const theme = useStore().theme;
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const layout = useAppLayout();
   const { railWidth, layoutClass } = useResponsiveLayout();
   const expanded = layoutClass === 'expanded';
   const { isRTL } = layout;
-  const { width, height, fontScale } = useWindowDimensions();
   const reduced = useReducedMotionSetting();
-  const activeRoute = TAB_ITEMS.find((item) => pathname === item.route
-    || (pathname === '/savings' && item.route === '/accounts'))?.route ?? '';
-  const capsule = useNavCapsuleStore();
-  const signature = `rail:${isRTL ? 'rtl' : 'ltr'}:${expanded ? 'expanded' : 'collapsed'}:${railWidth}:${locale}:${width}x${height}:${fontScale}:${insets.top}:${insets.bottom}`;
-  const { rects, onItemLayout } = useNavCapsuleMeasurements(signature);
-  useNavCapsuleTransition(capsule, { activeKey: activeRoute, rects, signature, reduced });
-  const capsuleStyle = useNavCapsuleStyle(capsule);
+  const { activeIndex, onLayout, ready, capsuleStyle } = useNavCapsuleTransition({
+    visibleTabs: TAB_ITEMS, pathname, isRTL, reduced, railGap: RAIL_TAB_GAP,
+  });
   const capsuleSurface = theme.activeSurface ?? theme.addSurface ?? theme.primary;
 
   return (
@@ -265,19 +257,19 @@ export function NavigationRail() {
         <BrandLogo size={44} />
         {expanded && <Text style={[layout.textStyle,{fontSize:21,fontWeight:'600',color:theme.text}]}>{t('home.title')}</Text>}
       </View>
-      <View style={{ gap: 8, position: 'relative', width: '100%' }}>
-         {rects[activeRoute] && <Animated.View pointerEvents="none"
-           style={[capsuleBaseStyle(capsuleSurface, theme.addBorder), capsuleStyle, { borderRadius: 16 }]} />}
-        {TAB_ITEMS.map((item) => {
-          const active = pathname === item.route || (pathname === '/savings' && item.route === '/accounts');
+      <View testID="nav-tab-group" onLayout={onLayout}
+        style={{ gap: RAIL_TAB_GAP, position: 'relative', width: '100%', direction: 'ltr' }}>
+        {ready && <Animated.View testID="nav-capsule" pointerEvents="none"
+          style={[capsuleBaseStyle(capsuleSurface, theme.addBorder), capsuleStyle, { borderRadius: 16 }]} />}
+        {TAB_ITEMS.map((item, index) => {
+          const active = activeIndex === index;
           return (
             <RailItem
-               key={`${signature}:${item.route}`}
+              key={item.route}
               item={item}
               active={active}
               expanded={expanded}
               capsule
-              onLayout={(event) => onItemLayout(item.route, event)}
               onPress={() => {
                 if (active) return;
                 hapticTabSwitch();

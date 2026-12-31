@@ -32,6 +32,7 @@ import { bootTarget } from '../lib/boot';
 import { captureShortcutUrl, markBootNavigationSettled } from '../lib/pending-route';
 import { notificationSignature, refreshNotifications } from '../lib/notifications';
 import { useRtlLayout } from '../lib/rtl';
+import { TAB_ITEMS } from '../lib/tabs';
 import { isLanguageChosen } from '../lib/language-prefs';
 import { getProfileScope, subscribeBackupWarning, hasBackupWarning } from '../lib/storage';
 import { bindWallet } from '../lib/wallet-runtime';
@@ -305,21 +306,25 @@ function RootStack({ introExpired, introStarted, onBootSurfaceLayout }: {
             screenOptions={{
               headerShown: false,
               contentStyle: { backgroundColor: theme.bg },
-              // v4.6.0 hotfix: router.replace يستخدم افتراضياً replaceAnimation='pop'
-              // على native-stack، فيبدو تبديل التبويب فورياً/مرتجفاً. الانتقال الآن
-              // تلاشٍ ناعم بمدة من رموز الحركة مع دفع (push) عند الاستبدال.
-              // Stack owns the fade; shared-axis scene content only translates.
+              // Preserve the existing transition for routes outside tabs and settings.
               animation: reduceMotion ? 'none' : 'fade',
               animationDuration: motion.duration.nav,
               animationTypeForReplace: 'push',
-              // ملاحظة: detachInactiveScreens غير موجود في أنواع expo-router 58 /
-              // react-native-screens 4.30 (الشاشات تبقى mounted بـactivityState=2
-              // وfreezeOnBlur=false)، لذا لا نمرّر خاصية غير مدعومة.
             }}
           >
+            {/* These are Stack routes, not a Tabs navigator. Keep covered tabs active;
+                replace still removes the outgoing route. Only ScreenTransition moves them. */}
+            {TAB_ITEMS.map(({ route }) => (
+              <Stack.Screen key={route} name={route === '/' ? 'index' : route.slice(1)}
+                activityEnabled={false} options={{ animation: 'none' }} />
+            ))}
             <Stack.Screen
               name="settings"
-              options={{ animationDuration: motion.duration.settingsVertical }}
+              options={{
+                contentStyle: { backgroundColor: theme.bg },
+                animation: reduceMotion ? 'none' : 'slide_from_bottom',
+                animationDuration: motion.duration.settingsVertical,
+              }}
             />
           </Stack>
           </UpdateProvider>

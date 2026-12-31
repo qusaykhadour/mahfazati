@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, View } from 'react-native';
 import { Text } from './AppText';
-import { WalletMark } from './WalletMark';
+import { WalletMark, useWalletMarkInset } from './WalletMark';
 import { motion } from '../theme/design-tokens';
 import { useI18n } from '../lib/i18n';
 import { useAppLayout, useTheme } from './ui';
@@ -14,6 +14,7 @@ export function SplashIntro({ started = true }: { started?: boolean }) {
   const { t } = useI18n();
   const layout = useAppLayout();
   const theme = useTheme();
+  const markInset = useWalletMarkInset();
   const reducedMotion = useReducedMotionSetting();
   const motionReady = useMotionReady();
   const [visible, setVisible] = useState(true);
@@ -104,7 +105,7 @@ export function SplashIntro({ started = true }: { started?: boolean }) {
         backgroundColor: theme.bg,
       }}
     >
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ flex: 1, alignItems: 'center', paddingTop: markInset }}>
         <Animated.View
           style={{ transform: [{ scale: logoScale }], alignItems: 'center' }}
         >

@@ -3,6 +3,7 @@ import { HIDDEN_AMOUNT } from '../lib/privacy';
 import React, { useId, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Text } from './AppText';
+import { ChartReveal } from './ChartReveal';
 import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop } from 'react-native-svg';
 import { Chip, useAppLayout, useTheme } from './ui';
@@ -102,13 +103,24 @@ export interface RateChartProps {
 }
 
 /** رسم خطي تفاعلي لسعر عملة مقابل الليرة خلال آخر ٧ أو ٣٠ يوماً */
-export function RateChart({ history, currency, market, hide = false }: RateChartProps) {
+export function RateChart({ history, currency, market, hide }: RateChartProps) {
+  const theme = useTheme();
+  const [win, setWin] = useState<RateWindow>(30);
+  if (hide) return <Text style={{ color: theme.muted, textAlign: 'center', padding: 24 }}>{HIDDEN_AMOUNT}</Text>;
+  // Drop the selection and all plot data on hide, but remember the preferred window.
+  return <VisibleRateChart key={`${currency}:${market}`} history={history} currency={currency}
+    market={market} win={win} setWin={setWin} />;
+}
+
+function VisibleRateChart({ history, currency, market, win, setWin }: Omit<RateChartProps, 'hide'> & {
+  win: RateWindow;
+  setWin: (window: RateWindow) => void;
+}) {
   const theme = useTheme();
   const { t } = useI18n();
   // عقد الاتجاه: لا اتجاه `rtl` على أي حاوية — الترتيب من `rowStyle` وحده،
   // والمحاذاة الفيزيائية هنا مشتقّة من اللغة صراحةً (`isRTL`) لا من الجذر.
   const { isRTL, rowStyle, textStyle } = useAppLayout();
-  const [win, setWin] = useState<RateWindow>(30);
   const [picked, setPicked] = useState<number | null>(null);
   const [measured, setMeasured] = useState(0);
   // معرّف فريد للتدرّج: تكرار `id` ثابت في أكثر من رسم على الشاشة نفسها يجعل
@@ -127,8 +139,6 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
   );
   const change = seriesChangePct(series);
   const geo = useMemo(() => buildGeometry(series, W), [series, W]);
-
-  if (hide) return <Text style={{ color: theme.muted, textAlign: 'center', padding: 24 }}>{HIDDEN_AMOUNT}</Text>;
 
   // الليرة بلا سعر صرف (١/١ دائماً) — الواجهة الأم تمنعها، ونعالجها هنا بهدوء
   if (currency === 'SYP' || !geo) {
@@ -156,6 +166,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
 
   const lastIndex = geo.points.length - 1;
   const last = geo.points[lastIndex];
+  const endpoint = <Circle cx={last.x} cy={last.y} r={4.5} fill={theme.primary} stroke={theme.cardAlt} strokeWidth={2} />;
   const activeIndex = picked !== null && picked >= 0 && picked <= lastIndex ? picked : null;
   const focus = activeIndex === null ? null : geo.points[activeIndex];
   const tooltipLeft = focus
@@ -189,7 +200,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
             ]}
             numberOfLines={1}
           >
-            {hide ? HIDDEN_AMOUNT : formatRate(last.buy)}
+            {formatRate(last.buy)}
           </Text>
         </View>
         <View style={{ alignItems: isRTL ? 'flex-end' : 'flex-start', gap: 3 }}>
@@ -219,7 +230,7 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
                   { writingDirection: 'ltr' },
                 ]}
               >
-                {hide ? HIDDEN_AMOUNT : `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`}
+                {`${change >= 0 ? '+' : ''}${change.toFixed(1)}%`}
               </Text>
             </View>
           )}
@@ -279,20 +290,16 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
             );
           })}
 
-          {/* تعبئة متدرجة تحت الخط (شفافة بلون الثيم) */}
-          {geo.area ? <Path d={geo.area} fill={`url(#${fillId})`} /> : null}
+          {geo.area ? (
+            <ChartReveal key={`${win}:${geo.points.length}:${last.day}`} width={W} height={H}>
+              <Path d={geo.area} fill={`url(#${fillId})`} />
+              <Polyline points={geo.line} fill="none" stroke={theme.primary} strokeWidth={2.5}
+                strokeLinecap="round" strokeLinejoin="round" />
+              {endpoint}
+            </ChartReveal>
+          ) : endpoint}
 
-          {/* خط السعر الذهبي */}
-          <Polyline
-            points={geo.line}
-            fill="none"
-            stroke={theme.primary}
-            strokeWidth={2.5}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-
-          {/* مؤشر النقطة المختارة + علامة النقطة الأخيرة */}
+          {/* Keep direct touch feedback outside the animated plot. */}
           {focus ? (
             <Line
               x1={focus.x}
@@ -307,14 +314,6 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
           {focus && activeIndex !== lastIndex ? (
             <Circle cx={focus.x} cy={focus.y} r={4} fill={theme.primary} />
           ) : null}
-          <Circle
-            cx={last.x}
-            cy={last.y}
-            r={4.5}
-            fill={theme.primary}
-            stroke={theme.cardAlt}
-            strokeWidth={2}
-          />
         </Svg>
 
         {/* طبقة لمس شفافة فوق الرسم: تختار أقرب نقطة */}
@@ -348,12 +347,10 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
               {focus.day.slice(5)}
             </Text>
             <Text style={[{ color: theme.text, fontSize: 12, fontWeight: '800' }, textStyle]}>
-              {hide
-                ? HIDDEN_AMOUNT
-                : t('settings.rates.buySell', {
-                    buy: formatRate(focus.buy),
-                    sell: formatRate(focus.sell),
-                  })}
+              {t('settings.rates.buySell', {
+                buy: formatRate(focus.buy),
+                sell: formatRate(focus.sell),
+              })}
             </Text>
           </View>
         ) : null}
@@ -364,13 +361,13 @@ export function RateChart({ history, currency, market, hide = false }: RateChart
         <Text style={[{ flex: 1, color: theme.muted, fontSize: 10.5 }, textStyle]}>
           {`${t('rateHistory.high')} `}
           <Text style={{ color: theme.text, fontWeight: '800' }}>
-            {hide ? HIDDEN_AMOUNT : formatRate(geo.maxBuy)}
+            {formatRate(geo.maxBuy)}
           </Text>
         </Text>
         <Text style={[{ flex: 1, color: theme.muted, fontSize: 10.5 }, textStyle]}>
           {`${t('rateHistory.low')} `}
           <Text style={{ color: theme.text, fontWeight: '800' }}>
-            {hide ? HIDDEN_AMOUNT : formatRate(geo.minBuy)}
+            {formatRate(geo.minBuy)}
           </Text>
         </Text>
       </View>

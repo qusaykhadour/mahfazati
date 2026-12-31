@@ -139,7 +139,7 @@ it('retains anomaly protection after normalizing the live quote', async () => {
 
 it('matches the Android launch palette to the actual application backgrounds', () => {
   const splash = config.expo.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen');
-  expect(themeOf('dark').bg).toBe('#060D0B');
+  expect(themeOf('dark').bg).toBe('#0D1715');
   expect(themeOf('light').bg).toBe('#F4F7F5');
   expect(config.expo.android).toMatchObject({ backgroundColor: themeOf('light').bg });
   expect(splash?.[1]).toMatchObject({

@@ -127,18 +127,15 @@ export const palette = {
 } as const;
 
 // ── Semantic colors — Ink & Jade (dark) ──────────────────────
-// نسب التباين المقاسة (bg #06110E / card #0D1F1A / cardAlt #122923 / modal #0D1F1A):
-//   text      17.49 / 15.58 / 14.00 / 15.58
-//   textSub   13.92 / 12.41 / 11.14 / 12.41
-//   muted     12.00 / 10.69 /  9.60 / 10.69
-//   link      11.29 / 10.06 /  9.03 / 10.06
-//   disabled   6.33 /  5.64 /  5.07 /  5.64  ← قاعدة non-text (3:1)
+// Deep Jade-Slate: keep the canvas behind moving scenes identical to their background.
+const darkBackground = '#0D1715';
+// Contrast on bg / card / cardAlt / modal is checked by contrastViolations('dark').
 //   onPrimary (#082824) على primary (#80D6C6) = 9.22
 // عناصر `gold*` أسماء تاريخية بقيت للتوافق: `gold` ذهبي دافئ و`goldPressed` يشمي.
 export const colors = {
   // الخلفيات
-  canvas: '#06110E',
-  bg: '#060D0B',
+  canvas: darkBackground,
+  bg: darkBackground,
   card: '#0D1F1A',
   cardAlt: '#122923',
   cardElevated: '#0D1F1A',
@@ -654,6 +651,7 @@ export const gradients = {
 // `stagger.maxItems` = عدد عناصر الانضغاط تحت البطاقة الأولى.
 const springAccordion = { stiffness: 310, damping: 26, mass: 0.85 } as const;
 const springSettings = { stiffness: 320, damping: 28, mass: 0.85 } as const;
+const screenOffset = 6;
 
 export const motion = {
   spring: { stiffness: 300, damping: 26, mass: 0.9 },
@@ -665,6 +663,8 @@ export const motion = {
     fast: 180,
     base: 200,
     slow: 240,
+    biometricPulse: 1200,
+    chartReveal: 520,
     nav: 200,
     backdrop: 180,
     // البند #1 — تلاشي شاشة البداية الشعاعي (Scale + Opacity).
@@ -675,8 +675,8 @@ export const motion = {
     splashExitSafetySlack: 80,
     // البند #2 — دخول البطاقة الرئيسية (TranslateY + Opacity).
     heroEntry: 200,
-    // البند #6 — التنقل الأفقي بين التبويبات الخمسة (Shared-Axis X).
-    sharedAxis: 200,
+    // Translation only, on either screen axis.
+    sharedAxis: 140,
     // البند #7 — الدخول/الخروج من الإعدادات (Vertical Depth).
     settingsVertical: 200,
   },
@@ -692,12 +692,9 @@ export const motion = {
     hero: { offset: 16, duration: 200 },
   },
   screen: {
-    // الانتقال الرأسي العام (v4.6.0) — يُبقى كما هو.
-    offset: 10,
-    // البند #6 — إزاحة المحور المشترك الأفقي 10dp (تُعكس تلقائياً في RTL).
-    sharedAxisOffset: 10,
-    // البند #7 — إزاحة العمق الرأسي عند فتح/الخروج من الإعدادات 14 → 0.
-    verticalDepthOffset: 14,
+    offset: screenOffset,
+    sharedAxisOffset: screenOffset,
+    verticalDepthOffset: screenOffset,
   },
   // البند #1 — خروج Splash الشعاعي: scale 1 → 1.12 مع opacity 1 → 0.
   splash: { exitScale: 1.12, logoStartScale: 0.82, titleStartOffset: 14 },
@@ -715,6 +712,10 @@ export const motion = {
     chevronRotation: 180,
   },
   press: { scale: 0.97 },
+  lock: {
+    shakeOffsets: [-4, 4, -3, 3, -1.5, 0],
+    pulseOpacity: 0.36, pulseScaleX: 0.012, pulseScaleY: 0.08,
+  },
   radius: { card: 20 },
   emeraldGlow: palette.income.text,
   // ── المرحلة البصرية الأولى (موافقة المالك 2026-12-25): إضافات فقط ──

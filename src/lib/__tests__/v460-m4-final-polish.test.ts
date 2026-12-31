@@ -70,19 +70,24 @@ describe('v4.6.0 M4 — بطاقات الرصيد وتنظيف الحركة وف
 
     // بطاقتا الحسابات والديون تستخدمان نفس السطح ونفس الأقواس ونفس الهالة
     // ونفس حجم الرصيد الرئيسي ومحاذاته، مع شارة عدد زمردية تقابل العنوان.
-    for (const file of ['src/app/accounts.tsx', 'src/app/debts.tsx']) {
+    for (const screen of ['src/app/accounts.tsx', 'src/components/SavingsSection.tsx']) {
+      expect(read(screen)).toContain('<BalanceSummaryCard');
+    }
+    for (const file of ['src/components/BalanceSummaryCard.tsx', 'src/app/debts.tsx']) {
       const card = read(file);
+      const shared = file.endsWith('BalanceSummaryCard.tsx');
+      const wide = shared ? 'wide' : 'wideSummary';
       expect(card).toContain("backgroundColor: inkHero.surface");
       expect(card).toContain('overflow: \'hidden\'');
-      expect(card).toContain('<SummaryWaves />');
+      expect(card).toContain(shared ? '<CardIdentityLines surface="ink" />' : '<SummaryWaves />');
       expect(card).toContain('inkHero.wave');
-      expect(card).toContain('paddingHorizontal: wideSummary ? 24 : 20');
-      expect(card).toContain('paddingTop: wideSummary ? 20 : 13');
-      expect(card).toContain('paddingBottom: wideSummary ? 12 : 8');
-      expect(card).toContain('summaryType.balance');
+      expect(card).toContain(`paddingHorizontal: ${wide} ? 24 : 20`);
+      expect(card).toContain(`paddingTop: ${wide} ? 20 : 13`);
+      expect(card).toContain(`paddingBottom: ${wide} ? 12 : 8`);
+      expect(card).toContain(shared ? '...balance, fontWeight:' : 'summaryType.balance');
       expect(card).toContain('unitSize={18}');
       expect(card).toContain('align="start"');
-      expect(card).toContain('SUMMARY_BADGE');
+      expect(card).toContain(shared ? 'rowStyle, badge' : 'SUMMARY_BADGE');
       expect(card).toContain('flex: 1, fontSize: 14, fontWeight: \'500\'');
       expect(card).toContain('width: \'100%\'');
     }

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { View } from 'react-native';
 import { Text } from './AppText';
+import { ChartReveal } from './ChartReveal';
 import type { LayoutChangeEvent } from 'react-native';
 import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { useAppLayout, useTheme } from './ui';
@@ -69,7 +70,7 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
           ]}
           numberOfLines={1}
         >
-          {hide ? HIDDEN_AMOUNT : moneyText(max, 'SYP')}
+          {moneyText(max, 'SYP')}
         </Text>
       </View>
 
@@ -100,14 +101,13 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
               strokeWidth={1}
             />
           ))}
-          <Polyline points={poly(incomePts)} fill="none" stroke={theme.income} strokeWidth={2.5} />
-          <Polyline
-            points={poly(expensePts)}
-            fill="none"
-            stroke={theme.expense}
-            strokeWidth={2.5}
-            strokeDasharray="5 3"
-          />
+          {data.length > 1 && (
+            <ChartReveal key={data.map(d => d.month).join(':')} width={W} height={H}>
+              <Polyline points={poly(incomePts)} fill="none" stroke={theme.income} strokeWidth={2.5} />
+              <Polyline points={poly(expensePts)} fill="none" stroke={theme.expense}
+                strokeWidth={2.5} strokeDasharray="5 3" />
+            </ChartReveal>
+          )}
           {/* محور الشهور داخل الرسم: تسمية مركزية تحت كل نقطة تماماً.
               إحداثيات SVG فيزيائية، فلا مجال لانعكاس مزدوج هنا إطلاقاً. */}
           {data.map((d, i) => (

@@ -47,10 +47,13 @@ describe('Batch 2 — UI, swipe layers, touch targets & navigation contracts', (
 
     expect(tabBar).toContain('color={activeInk}');
     expect(tabBar).not.toContain('color={ink}');
-    expect(tabBar).toContain("isTabActive(item.route))?.route ?? ''");
     expect(nav).toContain("if (pathname === '/settings') return; router.push('/settings');");
-    expect(nav).toContain("(pathname === '/savings' && item.route === '/accounts'))?.route ?? ''");
-    expect(capsule).toContain('if (!activeKey)');
-    expect(capsule).toContain('store.opacity.value = 0;');
+    for (const surface of [tabBar, nav]) {
+      expect(surface).toContain('useNavCapsuleTransition({');
+      expect(surface).toContain('ready && <Animated.View testID="nav-capsule"');
+    }
+    expect(capsule).toContain("pathname === '/savings' ? '/accounts' : pathname");
+    expect(capsule).toContain('enabled && activeIndex >= 0');
+    expect(capsule).toContain('containerWidth / visibleTabs.length');
   });
 });

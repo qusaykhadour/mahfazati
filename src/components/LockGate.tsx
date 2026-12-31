@@ -1,5 +1,6 @@
 import { PINSetupModal } from './PINSetupModal';
 import { LockAction } from './LockAction';
+import { BiometricPulseRing, PinShakeContainer } from './LockGateVisuals';
 import { AppIcon } from './AppIcon';
 import Animated, {
   Easing,
@@ -17,7 +18,7 @@ import { AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View }
 import { Text } from './AppText';
 import { usePathname } from 'expo-router';
 import { Btn, useAppLayout, useTheme } from './ui';
-import { BrandLogo } from './BrandLogo';
+import { WalletMark, useWalletMarkInset } from './WalletMark';
 import { UserGate } from './UserGate';
 import { UndoSnackbar } from './UndoSnackbar';
 import { ProtectedContent } from './ProtectedContent';
@@ -214,6 +215,7 @@ export function LockGate({ children, onBootSurfaceLayout }: {
   const { db, ready, bootReady, ownerId, profileCount, reloadActiveProfile } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
+  const markInset = useWalletMarkInset();
   // اتجاه الأقصوصة/النصوص/الأزرار من لغة التطبيق وحدها — لا من لغة الجهاز.
   // (تغييرات بصرية فقط: منطق القفل وحارساته لم يُمَس.)
   const layout = useAppLayout();
@@ -224,10 +226,9 @@ export function LockGate({ children, onBootSurfaceLayout }: {
   const [unlockBurst, setUnlockBurst] = useState(false);
   const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stormTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const shakeX = useSharedValue(0);
+  const [errorTrigger, triggerShake] = React.useReducer((id: number) => id + 1, 0);
   const burstProgress = useSharedValue(0);
   const burstGlow = useSharedValue(0);
-  const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }));
   const burstFadeStyle = useAnimatedStyle(() => ({ opacity: 1 - burstProgress.value }));
   const burstScaleStyle = useAnimatedStyle(() => ({ transform: [{ scale: 0.8 + 0.35 * burstProgress.value }] }));
   const burstGlowStyle = useAnimatedStyle(() => ({ opacity: burstGlow.value }));
@@ -730,28 +731,6 @@ export function LockGate({ children, onBootSurfaceLayout }: {
   }, [enabled, bootChecked, bootReady, ownerId]);
 
   /**
-   * v4.6.0 / M2 — اهتزاز خطأ الرمز: ≤ 3 دورات ضمن `motion.duration.fast`.
-   * يُستدعى فقط بعد أن يرفض `verifyPin` الرمز. Reduce Motion: بلا اهتزاز
-   * (يكفي تغيّر اللون/الأيقونة في رسالة الخطأ).
-   */
-  const triggerShake = useCallback(() => {
-    if (reducedMotionRef.current) {
-      shakeX.value = 0;
-      return;
-    }
-    // floor: 6 × floor(motion.duration.fast / 6) = 6 × 30ms = 180ms — ثلاث دورات كاملة.
-    const step = Math.floor(motion.duration.fast / 6);
-    const timing = (toValue: number) => withTiming(toValue, {
-      duration: step,
-      easing: Easing.out(Easing.cubic),
-      reduceMotion: ReduceMotion.System,
-    });
-    shakeX.value = withSequence(
-      timing(-8), timing(8), timing(-6), timing(6), timing(-3), timing(0),
-    );
-  }, [shakeX]);
-
-  /**
    * v4.6.0 / M2 — ومضة نجاح واحدة: شارة القفل تتلاشى وتتسع بنابض `motion.spring`
    * مع ومضة `motion.emeraldGlow` واحدة ≤ `motion.duration.slow`، ثم يُزال الغطاء
    * ليبدأ دخول المحتوى المتدرّج. تبدأ بعد نجاح التحقق فقط (`handleUnlocked`).
@@ -776,21 +755,18 @@ export function LockGate({ children, onBootSurfaceLayout }: {
   useEffect(() => {
     if (!reducedMotion) return;
     // تقليل الحركة أثناء أي حركة جارية: استقرار فوري بلا انتظار مؤقّت.
-    cancelAnimation(shakeX);
-    shakeX.value = 0;
     burstProgress.value = 1;
     burstGlow.value = 0;
     if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
     if (unlockBurst) setUnlockBurst(false);
-  }, [reducedMotion, shakeX, burstProgress, burstGlow, unlockBurst]);
+  }, [reducedMotion, burstProgress, burstGlow, unlockBurst]);
 
   useEffect(() => () => {
     if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
     if (stormTimerRef.current) clearTimeout(stormTimerRef.current);
-    cancelAnimation(shakeX);
     cancelAnimation(burstProgress);
     cancelAnimation(burstGlow);
-  }, [shakeX, burstProgress, burstGlow]);
+  }, [burstProgress, burstGlow]);
 
   // إعادة القفل/تبديل المساحة: يُزال غطاء النجاح فوراً ولا تُستأنف حركة ناقصة.
   useEffect(() => {
@@ -1442,7 +1418,7 @@ export function LockGate({ children, onBootSurfaceLayout }: {
   const revealSessionKey = `${ownerId ?? 'local'}:${getProfileScope()}`;
   const revealActive = !appCovered && !unlockBurst;
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <LockAction.Provider value={enabled ? lockFromRail : null}>
         <StaggerSessionProvider sessionKey={revealSessionKey} active={revealActive}>
           <NavCapsuleProvider sessionKey={revealActive ? `open:${revealSessionKey}` : 'covered'}>
@@ -1491,7 +1467,8 @@ export function LockGate({ children, onBootSurfaceLayout }: {
             bottom: 0,
             backgroundColor: theme.bg,
             alignItems: 'center',
-            justifyContent: 'center',
+            paddingTop: bootDelayed ? 0 : markInset,
+            justifyContent: bootDelayed ? 'center' : 'flex-start',
             zIndex: 70,
             elevation: 70,
           }}
@@ -1506,7 +1483,7 @@ export function LockGate({ children, onBootSurfaceLayout }: {
                 else void import('expo').then(mod => mod.reloadAppAsync('startup-retry')).catch(() => undefined);
               }} />
             </View>
-          ) : <BrandLogo size={64} />}
+          ) : <WalletMark size={88} animated={false} />}
           {gateProbe.status === 'unavailable' ? (
             <View style={{ padding: 24, gap: 12, maxWidth: 440 }}>
               <Text accessibilityRole="alert" style={[layout.textStyle, { color: theme.text, textAlign: 'center' }]}>
@@ -1534,9 +1511,9 @@ export function LockGate({ children, onBootSurfaceLayout }: {
             elevation: 40,
           }}
         >
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 12 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, alignItems: 'center', paddingHorizontal: 20, paddingBottom: 20, paddingTop: markInset, gap: 12 }}>
           <View style={{ width: '100%', maxWidth: 440, alignItems: 'center', gap: 12 }}>
-          <BrandLogo size={64} />
+          <WalletMark size={88} animated={false} />
           <Text
             style={[
               layout.textStyle,
@@ -1563,12 +1540,14 @@ export function LockGate({ children, onBootSurfaceLayout }: {
                     ? t('lock.failed', { label })
                     : t('lock.deviceFirst')}
               </Text>
-              <Btn
-                label={t('lock.unlockBtn', { label })}
-                icon={biometricIcon}
-                onPress={() => void attemptDeviceUnlock()}
-                disabled={checking}
-              />
+              <BiometricPulseRing color={theme.primary} active={!checking}>
+                <Btn
+                  label={t('lock.unlockBtn', { label })}
+                  icon={biometricIcon}
+                  onPress={() => void attemptDeviceUnlock()}
+                  disabled={checking}
+                />
+              </BiometricPulseRing>
             </>
           ) : noMethod ? (
             <>
@@ -1588,10 +1567,11 @@ export function LockGate({ children, onBootSurfaceLayout }: {
           ) : pinSet === null && !lockAvailability.biometricOffered ? (
             <Btn label={t('lock.readRetry')} onPress={() => refreshPin()} />
           ) : pinSet === true ? (
-            <Animated.View style={[{ alignItems: 'center', gap: 12, alignSelf: 'stretch' }, shakeStyle]}>
+            <View style={{ alignItems: 'center', gap: 12, alignSelf: 'stretch' }}>
               {/* نقاط الرمز: ستّ نقاط، الممتلئ منها = عدد الأرقام المُدخلة.
                   ترتيب النقاط ثابت LTR فيزيائياً مثل صفوف الأرقام أدناه. */}
-              <View
+              <PinShakeContainer
+                errorTrigger={errorTrigger}
                 style={{
                   direction: 'ltr',
                   flexDirection: 'row',
@@ -1612,7 +1592,7 @@ export function LockGate({ children, onBootSurfaceLayout }: {
                     }}
                   />
                 ))}
-              </View>
+              </PinShakeContainer>
 
               <Text
                 style={[
@@ -1685,14 +1665,16 @@ export function LockGate({ children, onBootSurfaceLayout }: {
               />
 
               {lockAvailability.biometricOffered ? (
-                    <Btn label={t('lock.pinUseBiometric', { label })}
-                  icon={biometricIcon}
-                  variant="soft"
-                  onPress={() => void attemptUnlock()}
-                  disabled={checking || pinBusy}
-                  small
-                  style={{ alignSelf: 'stretch' }}
-                />
+                <BiometricPulseRing color={theme.primary} active={!checking && !pinBusy} stretch>
+                  <Btn label={t('lock.pinUseBiometric', { label })}
+                    icon={biometricIcon}
+                    variant="soft"
+                    onPress={() => void attemptUnlock()}
+                    disabled={checking || pinBusy}
+                    small
+                    style={{ alignSelf: 'stretch' }}
+                  />
+                </BiometricPulseRing>
               ) : null}
               {/* 🗝️ «نسيت رمز PIN؟» (WS-H2): يظهر دائماً مع لوحة الرمز، فالمستخدم
                   المقفل لا يعرف مسبقاً إن كان له مفتاح طوارئ أم لا. النص وحده يوضّح:
@@ -1732,7 +1714,7 @@ export function LockGate({ children, onBootSurfaceLayout }: {
                   style={{ alignSelf: 'stretch' }}
                 />
               ) : null}
-            </Animated.View>
+            </View>
           ) : (
             <>
               <Text
@@ -1750,12 +1732,14 @@ export function LockGate({ children, onBootSurfaceLayout }: {
                       : t('lock.hint', { label })}
               </Text>
               {/* زر الفتح اليدوي متاح دائماً — معطّل فقط أثناء نافذة قائمة (منع النوافذ المتداخلة) */}
-              <Btn
-                label={t('lock.unlockBtn', { label })}
-                icon={biometricIcon}
-                onPress={() => void attemptUnlock()}
-                disabled={checking}
-              />
+              <BiometricPulseRing color={theme.primary} active={!checking}>
+                <Btn
+                  label={t('lock.unlockBtn', { label })}
+                  icon={biometricIcon}
+                  onPress={() => void attemptUnlock()}
+                  disabled={checking}
+                />
+              </BiometricPulseRing>
             </>
           )}
 

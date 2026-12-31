@@ -1,11 +1,17 @@
-import { Platform } from 'react-native';
-import { BalanceCounter, MotionPress, useReducedMotionSetting } from './JadeMotion';
-import Animated, { ReduceMotion, interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { BalanceCounter, MotionPress, useMotionReady, useReducedMotionSetting } from './JadeMotion';
+import Animated, {
+  Easing, ReduceMotion, cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withSpring, withTiming,
+} from 'react-native-reanimated';
 import { ambientCanvas, sectionBadges, warmDebt, elevationFor, jadeHeader, jadeSurfaces, roseAction } from '../theme/design-tokens';
 import { CURRENCIES } from '../lib/money';
 import { useUpdates } from '../lib/update-state';
 import React from 'react';
 import {
+  Dimensions,
+  Keyboard,
+  type KeyboardEvent,
+  type LayoutChangeEvent,
+  Platform,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -30,7 +36,7 @@ import { countTextParts, moneyDisplayParts, moneyTextParts } from '../lib/money'
 import { HIDDEN_AMOUNT } from '../lib/privacy';
 import type { Currency } from '../lib/types';
 import { phoneTabOverlay, screenBottomPadding } from '../lib/keyboard-insets';
-import { KeyboardField } from './KeyboardScrollView';
+import { KeyboardField, KeyboardScrollView } from './KeyboardScrollView';
 import {
   AA,
   tilePalette,
@@ -183,6 +189,86 @@ export function AmbientCanvas({ mode }: { mode: Theme['name'] }) {
     start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }} style={StyleSheet.absoluteFill} /> : null;
 }
 
+/** Measure the native host, never the animated child: adjustResize may already have cleared the IME. */
+export function KeyboardSlideFrame({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const ready = useMotionReady();
+  const reduced = useReducedMotionSetting();
+  const host = React.useRef<React.ComponentRef<typeof View>>(null);
+  const bounds = React.useRef({ width: 0, height: 0, top: 0 });
+  const keyboard = React.useRef<KeyboardEvent['endCoordinates'] | null>(null);
+  const target = React.useRef<number | null>(null);
+  const canSlide = React.useRef(false);
+  const viewport = useSharedValue(-1);
+
+  React.useLayoutEffect(() => {
+    canSlide.current = ready && !reduced;
+    if (!canSlide.current && target.current !== null) {
+      cancelAnimation(viewport);
+      viewport.value = target.current;
+    }
+  }, [ready, reduced, viewport]);
+
+  const syncHeight = React.useCallback((snap = false) => {
+    const { top, height } = bounds.current;
+    if (height <= 0) return;
+    const frame = keyboard.current;
+    let overlap = 0;
+    if (frame && Number.isFinite(frame.height) && frame.height > 0) {
+      const keyboardTop = Number.isFinite(frame.screenY) && frame.screenY > 0
+        ? frame.screenY : Dimensions.get('screen').height - frame.height;
+      overlap = Math.min(frame.height, Math.max(0, top + height - keyboardTop));
+    }
+    const next = Math.max(0, height - overlap);
+    // The will/did pair and a simultaneous native resize often describe the same destination.
+    if (!snap && next === target.current) return;
+    const animate = !snap && canSlide.current && target.current !== null;
+    target.current = next;
+    viewport.value = animate ? withTiming(next, {
+      duration: motion.duration.slow,
+      easing: Easing.out(Easing.cubic),
+      reduceMotion: ReduceMotion.System,
+    }) : next;
+  }, [viewport]);
+
+  const onLayout = React.useCallback(({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    const previous = bounds.current;
+    const rotated = previous.width > 0 && previous.width !== layout.width;
+    if (rotated) keyboard.current = Keyboard.metrics?.() ?? null;
+    const measured = { width: layout.width, height: layout.height, top: previous.top };
+    bounds.current = measured;
+    syncHeight(rotated);
+    host.current?.measureInWindow((_x, top) => {
+      if (!host.current || bounds.current !== measured || !Number.isFinite(top) || top === measured.top) return;
+      measured.top = top;
+      syncHeight(rotated);
+    });
+  }, [syncHeight]);
+
+  React.useLayoutEffect(() => {
+    keyboard.current = Keyboard.metrics?.() ?? null;
+    const show = (event: KeyboardEvent) => { keyboard.current = event.endCoordinates; syncHeight(); };
+    const hide = () => { keyboard.current = null; syncHeight(); };
+    const subscriptions = [
+      Keyboard.addListener('keyboardWillShow', show), Keyboard.addListener('keyboardDidShow', show),
+      Keyboard.addListener('keyboardWillHide', hide), Keyboard.addListener('keyboardDidHide', hide),
+      Keyboard.addListener('keyboardWillChangeFrame', show),
+    ];
+    return () => {
+      subscriptions.forEach(sub => sub.remove());
+      cancelAnimation(viewport);
+    };
+  }, [syncHeight, viewport]);
+
+  const slide = useAnimatedStyle<ViewStyle>(() => ({ height: viewport.value < 0 ? '100%' : viewport.value }));
+  return (
+    <View ref={host} collapsable={false} onLayout={onLayout} pointerEvents="box-none" style={{ flex: 1 }}>
+      <Animated.View testID="keyboard-slide" pointerEvents="box-none" style={[{ flexShrink: 0 }, style, slide]}>
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
 export function Screen({
   children,
   scroll = true,
@@ -196,11 +282,7 @@ export function Screen({
   scroll?: boolean;
   padded?: boolean;
   style?: StyleProp<ViewStyle>;
-  /**
-   * v3.8.1: النماذج (الحساب/الحركة) تمرّر true حتى يبقى زر الحفظ مرئياً وقابلاً
-   * للضغط عند فتح الكيبورد — خصوصاً على التابلت الأفقي 1280x800 مع شريط الإيماءات.
-   * `behavior="padding"` على أندرويد (mode = resize في app.json) وiOS كما هو متعارف.
-   */
+  /** Move the form and its fixed actions together above the keyboard. */
   keyboardAvoiding?: boolean;
   /** Keep tablet forms within a readable, reachable column. */
   form?: boolean;
@@ -244,17 +326,18 @@ export function Screen({
   // (خيار «تصدير الحركات CSV» وتذييل الإصدار في الإعدادات). الحساب الآن في
   // `screenBottomPadding` (نقي ومُختبَر)، وكل شاشة تمرّ من `Screen` ترثه.
   const bottomPad = screenBottomPadding(insets.bottom);
+  const slideForm = form || keyboardAvoiding;
 
   const body = (
-    <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
-      <AmbientCanvas mode={theme.name} />
+    <>
       <View style={{ flex: 1 }}>
-        {scroll ? (
-          /*
-           * v3.9.1: كل شاشات `Screen` القابلة للتمرير تستعمل الغلاف الموحّد
-           * `AppKeyboardContainer` (KeyboardViewport + KeyboardScrollView + المنطقة الآمنة
-           * + تمرير الحقل المركَّز). لذلك لا يوجد بعدها أي `ScrollView` عارٍ في الشاشات.
-           */
+        {scroll && slideForm ? (
+          // The outer frame owns avoidance. Keep field tracking without a second viewport.
+          <KeyboardScrollView style={{ flex: 1 }} automaticallyAdjustKeyboardInsets={false}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: footer ? spacing[2] : bottomPad }}>
+            {inner}
+          </KeyboardScrollView>
+        ) : scroll ? (
           <AppKeyboardContainer minBottomPadding={footer ? 8 : bottomPad} extraBottom={0}
               bottomOverlay={!form && !footer && width < breakpoints.mediumMin ? phoneTabOverlay(insets.bottom) : 0}>
             {inner}
@@ -270,6 +353,7 @@ export function Screen({
       {footer ? (
         <View
           style={{
+            flexShrink: 0,
             paddingHorizontal: 18,
             paddingTop: 8,
             paddingBottom: Math.max(insets.bottom, 12),
@@ -282,14 +366,15 @@ export function Screen({
           <View style={[{ gap: 8 }, contentFrame]}>{footer}</View>
         </View>
       ) : null}
-    </View>
+    </>
   );
 
-  // `keyboardAvoiding` صار بلا عمل: الحاوية تتولّى الأمر لكل شاشات التمرير بنفسها،
-  // وإضافة `KeyboardAvoidingView` ثانية كانت ستقصّ المحتوى مرتين. التوقيع يبقى كما
-  // هو كي لا تنكسر النداءات القائمة (`TxForm`, `account-form`, ...).
-  void keyboardAvoiding;
-  return body;
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
+      <AmbientCanvas mode={theme.name} />
+      {slideForm ? <KeyboardSlideFrame>{body}</KeyboardSlideFrame> : body}
+    </View>
+  );
 }
 
 /**
@@ -791,7 +876,7 @@ export function Field({
     [onFocus]
   );
   return (
-    <KeyboardField style={[{ gap: 6 }, style]}>
+    <KeyboardField style={[{ gap: 6, flexShrink: 0 }, style]}>
       {label ? (
         <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: alignText, writingDirection }}>
           {label}
@@ -820,7 +905,7 @@ export function Field({
           (props.keyboardType === 'decimal-pad' || props.keyboardType === 'numeric') &&
           { fontSize: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
         inputStyle,
-          focused ? { borderColor: surfaceSchemes[light ? 'light' : 'dark'].focus, borderWidth: 1.5 } : null,
+          focused ? { borderColor: surfaceSchemes[light ? 'light' : 'dark'].focus } : null,
         ]}
       />
     </KeyboardField>

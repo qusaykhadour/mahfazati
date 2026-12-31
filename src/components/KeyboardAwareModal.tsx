@@ -16,7 +16,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useAppLayout, useTheme } from './ui';
+import { KeyboardSlideFrame, useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
 import { Text } from './AppText';
 import { Modal } from './AppModal';
@@ -118,7 +118,7 @@ export function KeyboardAwareModal({
       return undefined;
     }
     if (!motionReady || reduced || settledBeforeReadyRef.current) {
-      if (!motionReady) settledBeforeReadyRef.current = true;
+      settledBeforeReadyRef.current = true;
       enterY.value = 0;
       panelOpacity.value = 1;
       panelScale.value = 1;
@@ -188,22 +188,17 @@ export function KeyboardAwareModal({
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: inkScrim }, scrimStyle]} />
         {/* خلفية معتمة: نقرة واحدة خارج البطاقة تُغلق — التسمية من i18n لا نصّ صلب */}
         <Pressable
-          style={{ flex: 1 }}
+          style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('common.close')}
         />
-        <View
-          pointerEvents="box-none"
+        <KeyboardSlideFrame
           style={{
-            position: 'absolute',
-            top: 0,
-            bottom: 0,
-            left: 0,
-            right: 0,
             justifyContent: sheet ? 'flex-end' : 'center',
             paddingHorizontal: sheet || full ? 0 : 18,
-            paddingVertical: sheet || full ? 0 : 16,
+            paddingTop: full ? 0 : Math.max(insets.top, sheet ? 0 : 16),
+            paddingBottom: sheet || full ? 0 : 16,
           }}
         >
           <Animated.View
@@ -238,6 +233,7 @@ export function KeyboardAwareModal({
             <View
               style={{
                 ...layout.rowStyle,
+                flexShrink: 0,
                 alignItems: 'center',
                 gap: 6, minHeight: 64,
               paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8,
@@ -262,6 +258,7 @@ export function KeyboardAwareModal({
             </View>
 
             <KeyboardScrollView
+              automaticallyAdjustKeyboardInsets={false}
               showsVerticalScrollIndicator={false}
               style={{ flexShrink: 1 }}
               // اتجاه المحتوى المُمرَّر صريح أيضاً: `ScrollView` يُصيَّر داخل شجرة
@@ -275,6 +272,7 @@ export function KeyboardAwareModal({
               <View
                 style={{
                   ...layout.rowStyle,
+                  flexShrink: 0,
                   flexWrap: 'wrap',
                   alignItems: 'center',
                   paddingHorizontal: 18,
@@ -289,7 +287,7 @@ export function KeyboardAwareModal({
               </View>
             ) : null}
           </Animated.View>
-        </View>
+        </KeyboardSlideFrame>
       </View>
     </Modal>
   );

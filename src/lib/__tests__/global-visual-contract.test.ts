@@ -21,7 +21,6 @@ const layout = read('src/app/_layout.tsx');
 
 describe('global visual contract — Deep Teal (light) & Royal Sapphire (dark)', () => {
   it('uses the approved active and inactive navigation colors in both schemes', () => {
-    // v3.9.3: كبسولة التبويب النشط #ccfbf1 (فاتح) و#172554 (داكن)
     expect(lightColors.activeSurface).toBe('rgba(16, 185, 129, 0.18)');
     expect(colors.activeSurface).toBe('rgba(16, 185, 129, 0.18)');
     expect(lightColors.onActiveSurface).toBe('#065F46');
@@ -31,7 +30,8 @@ describe('global visual contract — Deep Teal (light) & Royal Sapphire (dark)',
     expect(tabBar).toContain('const activeInk = theme.onActiveSurface ?? theme.primary;');
     expect(tabBar).toContain('color={activeInk}');
     expect(tabBar).toContain("fontWeight: active ? '700' : '500'");
-    expect(tabBar).toContain('backgroundColor: active ? theme.activeSurface');
+    expect(tabBar).toContain('capsuleBaseStyle(theme.activeSurface ?? theme.addSurface ?? theme.primary');
+    expect(tabBar).toContain('interpolateColor(progress.value, [0, 1], [theme.muted, activeInk])');
     expect(tabBar).not.toContain("'#059669'");
     expect(navigation).toContain('const activeSurface = theme.activeSurface ?? theme.addSurface ?? theme.primary;');
     expect(navigation).not.toContain("'#047857'");
@@ -44,8 +44,9 @@ describe('global visual contract — Deep Teal (light) & Royal Sapphire (dark)',
     expect(ui).toContain('borderColor: edge');
     expect(read('src/app/accounts.tsx')).toContain('<JadeCard');
     expect(read('src/app/debts.tsx')).toContain('<JadeCard hero');
-    for (const screen of ['src/app/reports.tsx', 'src/components/SavingsSection.tsx']) {
-      expect(read(screen)).toContain('<RoyalPanel');
+    expect(read('src/app/reports.tsx')).toContain('<RoyalPanel');
+    for (const screen of ['src/app/accounts.tsx', 'src/components/SavingsSection.tsx']) {
+      expect(read(screen)).toContain('<BalanceSummaryCard');
     }
   });
 

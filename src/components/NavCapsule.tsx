@@ -1,6 +1,6 @@
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
-import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { LayoutChangeEvent } from 'react-native';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -17,8 +17,7 @@ import { motion } from '../theme/design-tokens';
  * `LockGate`، فلا تنقطع الحركة عند إعادة تركيب شريط كل وجهة. المزوّد يُصفَّر عند
  * القفل أو تبديل المساحة (تغيّر `sessionKey`) فتُثبَّت الكبسولة فوراً في أول قياس.
  *
- * القياس من `onLayout` الفعلي لكل عنصر (نسبة إلى حاوية واحدة) — بلا إحداثيات
- * مكتوبة ولا قلب اتجاه ثانٍ: في RTL تُعطينا القياسات موضع البداية يميناً تلقائياً.
+ * Each surface measures its inner group once, excluding padding and safe areas.
  */
 
 export interface CapsuleRect {
@@ -78,99 +77,77 @@ function sameRect(a: CapsuleRect | null, b: CapsuleRect): boolean {
   return !!a && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
-const noRects: Record<string, CapsuleRect> = {};
-
-/** Pair native events to the generation that mounted their measuring views. */
-export function useNavCapsuleMeasurements(signature: string) {
-  const generation = useMemo(() => ({ signature }), [signature]);
-  const current = useRef<typeof generation | null>(null);
-  const [measured, setMeasured] = useState<{ generation: typeof generation; rects: Record<string, CapsuleRect> }>();
-  useLayoutEffect(() => {
-    current.current = generation;
-    return () => { current.current = null; };
-  }, [generation]);
-  const onItemLayout = useCallback((route: string, event: LayoutChangeEvent) => {
-    if (current.current !== generation) return;
-    const { x, y, width, height } = event.nativeEvent.layout;
-    if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return;
-    const rect = { x, y, width, height };
-    setMeasured(previous => {
-      const rects = previous?.generation === generation ? previous.rects : noRects;
-      if (sameRect(rects[route] ?? null, rect)) return previous;
-      return { generation, rects: { ...rects, [route]: rect } };
-    });
-  }, [generation]);
-  return { rects: measured?.generation === generation ? measured.rects : noRects, onItemLayout };
-}
-
-/**
- * يقود الانتقال بين مستطيلات العناصر: أول قياس فوري، ثم نابض `motion.spring`
- * من الموضع الجاري إلى الهدف. تغيّر اللغة/الأبعاد/نمط الشريط (signature) أو
- * تقليل الحركة = إلغاء فوري وتثبيت على الهدف. النقر المتكرر لا يغيّر الوجهة.
- */
-export function useNavCapsuleTransition(store: NavCapsuleStore, params: {
-  activeKey: string;
-  rects: Record<string, CapsuleRect>;
-  signature: string;
+export function useNavCapsuleTransition({
+  visibleTabs, pathname, isRTL, reduced, enabled = true, railGap,
+}: {
+  visibleTabs: readonly { route: string }[];
+  pathname: string;
+  isRTL: boolean;
   reduced: boolean;
   enabled?: boolean;
-}): void {
-  const { activeKey, rects, signature, reduced, enabled = true } = params;
+  railGap?: number;
+}) {
+  const store = useNavCapsuleStore();
+  const route = pathname === '/savings' ? '/accounts' : pathname;
+  const activeIndex = visibleTabs.findIndex(item => item.route === route);
+  const [{ width: containerWidth, height: containerHeight }, setSize] = useState({ width: 0, height: 0 });
+  const onLayout = useCallback(({ nativeEvent: { layout: { width, height } } }: LayoutChangeEvent) => {
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return;
+    setSize(size => size.width === width && size.height === height ? size : { width, height });
+  }, []);
+  const isRail = railGap !== undefined;
+  const gap = railGap ?? 0;
+  const ready = enabled && activeIndex >= 0 && containerWidth > 0 && containerHeight > gap * (visibleTabs.length - 1);
+
   useEffect(() => {
-    if (!enabled) return;
-    const hide = (resetPlacement: boolean) => {
+    // A replacement screen must not cancel the outgoing screen's spring while awaiting layout.
+    if (!ready) return;
+    const tabWidth = containerWidth / visibleTabs.length;
+    const rowHeight = (containerHeight - gap * (visibleTabs.length - 1)) / visibleTabs.length;
+    // The bar's coordinate space is always LTR. Only its visible slot order flips.
+    const slot = isRTL ? visibleTabs.length - 1 - activeIndex : activeIndex;
+    const target = isRail
+      ? { x: 0, y: activeIndex * (rowHeight + gap), width: containerWidth, height: rowHeight }
+      : { x: slot * tabWidth, y: 0, width: tabWidth, height: containerHeight };
+    const signature = `${isRail ? 'rail' : 'bar'}:${isRTL}:${containerWidth}x${containerHeight}:${visibleTabs.length}:${gap}`;
+    if (reduced || !store.placed || store.signature !== signature) {
       cancelAnimation(store.x);
       cancelAnimation(store.y);
-      cancelAnimation(store.width);
-      cancelAnimation(store.height);
-      store.opacity.value = 0;
-      if (resetPlacement) {
-        store.signature = signature;
-        store.placed = false;
-        store.target = null;
-      }
-    };
-    if (!activeKey) {
-      hide(true);
-      return;
-    }
-    const target = rects[activeKey];
-    if (!target) {
-      hide(store.signature !== signature);
-      return;
-    }
-    const snap = reduced || !store.placed || store.signature !== signature;
-    if (snap) {
-      cancelAnimation(store.x);
-      cancelAnimation(store.y);
-      cancelAnimation(store.width);
-      cancelAnimation(store.height);
       store.x.value = target.x;
       store.y.value = target.y;
       store.width.value = target.width;
       store.height.value = target.height;
-    } else if (store.routeKey !== activeKey || !sameRect(store.target, target)) {
-      // نابض الرموز كما هو — بلا أي مدة زمنية أو قيم محلية.
-      store.x.value = withSpring(target.x, motion.spring);
-      store.y.value = withSpring(target.y, motion.spring);
-      store.width.value = withSpring(target.width, motion.spring);
-      store.height.value = withSpring(target.height, motion.spring);
+    } else if (!sameRect(store.target, target)) {
+      if (isRail) store.y.value = withSpring(target.y, motion.spring);
+      else store.x.value = withSpring(target.x, motion.spring);
     }
     store.placed = true;
     store.signature = signature;
-    store.routeKey = activeKey;
+    store.routeKey = route;
     store.target = target;
     store.opacity.value = 1;
-  }, [activeKey, rects, signature, reduced, enabled, store]);
+  }, [activeIndex, containerWidth, containerHeight, isRTL, visibleTabs.length, isRail, gap, ready, reduced, route, store]);
+
+  const capsuleStyle = useNavCapsuleStyle(store);
+  return { activeIndex, onLayout, ready, capsuleStyle };
 }
 
-export function useNavCapsuleStyle(store: NavCapsuleStore) {
+export function useNavCapsuleStyle({ opacity, width, height, x, y }: NavCapsuleStore) {
+  // Never capture the mutable JS placement record in the UI worklet.
   return useAnimatedStyle(() => ({
-    opacity: store.opacity.value,
-    width: store.width.value,
-    height: store.height.value,
-    transform: [{ translateX: store.x.value }, { translateY: store.y.value }],
+    opacity: opacity.value,
+    width: width.value,
+    height: height.value,
+    transform: [{ translateX: x.value }, { translateY: y.value }],
   }));
+}
+
+/** Independent of layout and the spring, including the first frame of a replacement. */
+export function NavActiveOutline({ color, radius = 999 }: { color: string; radius?: number }) {
+  return (
+    <View testID="nav-active-outline" accessible={false} pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { borderColor: color, borderRadius: radius, borderWidth: 1, opacity: 0.6 }]} />
+  );
 }
 
 /** Props مشتركة لعنصر الكبسولة: خلفية الكبسولة من الثيم، بلا اعتراض للمس. */

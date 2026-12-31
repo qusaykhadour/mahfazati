@@ -16,7 +16,7 @@ import { Text } from '../components/AppText';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { AppKeyboardContainer } from '../components/AppKeyboardContainer';
-import { ScreenTransition, SettingsSectionCascade, SettingsUnfold, SettingsUnfoldChevron, JadePressable } from '../components/JadeMotion';
+import { SettingsUnfold, SettingsUnfoldChevron, JadePressable } from '../components/JadeMotion';
 import { TabBar } from '../components/TabBar';
 import { ResponsiveNavigation, useResponsiveLayout } from '../components/ResponsiveNavigation';
 import { CollapsibleSection } from '../components/CollapsibleSection';
@@ -322,18 +322,21 @@ function SettingsPanels({children}: {children: React.ReactNode}) {
   return (
     <View style={[isMasterDetail ? rowStyle : {flexDirection:'column'}, {gap:isMasterDetail?24:18}]}>
       <View style={{gap:18,width:isMasterDetail ? 384 : '100%',flexShrink:1}}>
-        {groups.map((child, i) => (
-          <SettingsSectionCascade index={i} key={child.key ?? i}>
-            {isMasterDetail ? React.cloneElement(child,{children:null}) : child}
-          </SettingsSectionCascade>
-        ))}
+        {/* Show all section headers on the first frame of the native slide. */}
+        {isMasterDetail ? groups.map(child => React.cloneElement(child, { children: null })) : groups}
       </View>
       {isMasterDetail && <View style={{flex:1,minWidth:400}}>
         <Card style={{gap:0,padding:0,borderRadius:16,borderWidth:1,overflow:'hidden'}}>
           <View style={{padding:16,backgroundColor:current ? theme.primarySoft : theme.card}}>
             <SectionTitle>{current?.props.title ?? t('settings.title')}</SectionTitle>
-          </View><SettingsUnfold key={current?.props.title ?? 'empty'} style={{padding:14,gap:14}}>
-          {current ? current.props.children : <Empty emoji="settings" text={t('settings.chooseGroup')} />}</SettingsUnfold>
+          </View>
+          {current ? (
+            <SettingsUnfold key={current.props.title} style={{padding:14,gap:14}}>
+              {current.props.children}
+            </SettingsUnfold>
+          ) : (
+            <View style={{padding:14}}><Empty emoji="settings" text={t('settings.chooseGroup')} /></View>
+          )}
         </Card>
       </View>}
     </View>
@@ -342,7 +345,7 @@ function SettingsPanels({children}: {children: React.ReactNode}) {
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { rowStyle, textStyle, isRTL } = useAppLayout();
+  const { rowStyle, textStyle } = useAppLayout();
   const alignText = textStyle.textAlign;
   const writingDir = textStyle.writingDirection;
   const { width } = useWindowDimensions();
@@ -1599,8 +1602,7 @@ export default function SettingsScreen() {
 
   return (
     <ResponsiveNavigation>
-      <View style={{ flex: 1 }}>
-      <ScreenTransition style={{ flex: 1 }} variant="verticalDepth" rtl={isRTL}>
+      <View style={{ flex: 1, backgroundColor: theme.bg }}>
       {/*
         تمرير واعٍ بلوحة المفاتيح بدل ScrollView العادي: حقول الرمز/الأسعار
         تبقى ظاهرة فوق اللوحة. الإطار الآمن والخلفية من `Screen` بلا تمرير داخلي
@@ -3107,7 +3109,6 @@ export default function SettingsScreen() {
           </KeyboardAwareModal>
         </AppKeyboardContainer>
       </Screen>
-      </ScreenTransition>
       <TabBar />
       {/*
         🗝️ شاشة إنشاء/تدوير مفتاح الطوارئ — ملء الشاشة، تُركّب فقط بعد قراءة

@@ -121,7 +121,7 @@ describe('v4.6.1 — approved physics tokens', () => {
     expect(motion.duration.backdrop).toBe(180);
     expect(motion.duration.splashExit).toBe(240);
     expect(motion.duration.settingsVertical).toBe(200);
-    expect(motion.duration.sharedAxis).toBe(200);
+    expect(motion.duration.sharedAxis).toBe(140);
     expect(motion.duration.heroEntry).toBe(200);
     // #2 / #3 — موجة متلاصقة: 18ms، أول 5 عناصر، انضغاط -6dp، والبطاقة 16→0 خلال 200ms.
     expect(motion.stagger).toMatchObject({
@@ -133,9 +133,9 @@ describe('v4.6.1 — approved physics tokens', () => {
       step: 35, sectionOffset: 22, unfoldOffset: -8, unfoldDuration: 190, chevronRotation: 180,
     });
     // #6 / #7 — الإزاحات المنعّمة: 10dp أفقي، 14dp عمقي، 10dp رأسي عام.
-    expect(motion.screen.sharedAxisOffset).toBe(10);
-    expect(motion.screen.verticalDepthOffset).toBe(14);
-    expect(motion.screen.offset).toBe(10);
+    expect(motion.screen.sharedAxisOffset).toBe(6);
+    expect(motion.screen.verticalDepthOffset).toBe(6);
+    expect(motion.screen.offset).toBe(6);
     // #1 — الخروج الشعاعي.
     expect(motion.splash.exitScale).toBe(1.12);
     // #8 — الضغط.
@@ -367,19 +367,20 @@ describe('v4.6.1 — #4/#5 settings cascade and unfold', () => {
 });
 
 describe('v4.6.1 — #6 shared-axis X', () => {
-  it('points forward (+10) in LTR and mirrors in RTL; reversing the tab reverses the sign', () => {
-    expect(sharedAxisShift('/', '/transactions', false)).toBe(10);
-    expect(sharedAxisShift('/', '/transactions', true)).toBe(-10);
-    expect(sharedAxisShift('/transactions', '/', false)).toBe(-10);
-    expect(sharedAxisShift('/transactions', '/', true)).toBe(10);
-    expect(sharedAxisShift('/accounts', '/debts', false)).toBe(10);
-    expect(sharedAxisShift('/accounts', '/debts', true)).toBe(-10);
+  it('points forward in LTR and mirrors in RTL; reversing the tab reverses the sign', () => {
+    const offset = motion.screen.sharedAxisOffset;
+    expect(sharedAxisShift('/', '/transactions', false)).toBe(offset);
+    expect(sharedAxisShift('/', '/transactions', true)).toBe(-offset);
+    expect(sharedAxisShift('/transactions', '/', false)).toBe(-offset);
+    expect(sharedAxisShift('/transactions', '/', true)).toBe(offset);
+    expect(sharedAxisShift('/accounts', '/debts', false)).toBe(offset);
+    expect(sharedAxisShift('/accounts', '/debts', true)).toBe(-offset);
     // نفس المسار أو مسار غير تبويبي = اتجاه أمامي.
-    expect(sharedAxisShift('/reports', '/reports', false)).toBe(10);
-    expect(sharedAxisShift('/settings', '/', true)).toBe(-10);
+    expect(sharedAxisShift('/reports', '/reports', false)).toBe(offset);
+    expect(sharedAxisShift('/settings', '/', true)).toBe(-offset);
   });
 
-  it('slides in with translateX over 200ms and easeOutCubic and never translateY (LTR and RTL)', async () => {
+  it('slides in with translateX over 140ms and easeOutCubic and never translateY (LTR and RTL)', async () => {
     mockPathname = '/transactions';
     const timing = jest.spyOn(animations, 'withTiming');
     const shared = jest.spyOn(animations, 'useSharedValue');
@@ -395,8 +396,8 @@ describe('v4.6.1 — #6 shared-axis X', () => {
     const ltr = await mount(tree(false));
     expect(shared.mock.calls.map((call) => call[0])).toContain(motion.screen.sharedAxisOffset);
     const ltrDurations = timing.mock.calls.map((call) => (call[1] as Record<string, unknown>).duration);
-    expect(ltrDurations).toEqual(expect.arrayContaining([motion.duration.sharedAxis]));
-    expect(motion.duration.sharedAxis).toBe(200);
+    expect(ltrDurations).toEqual([motion.duration.sharedAxis]);
+    expect(styleOf(ltr, 'axis').opacity).toBe(1);
     expect(timing.mock.calls.every((call) =>
       typeof (call[1] as Record<string, unknown>).easing === 'function')).toBe(true);
     act(() => ltr.update(tree(false)));
@@ -407,6 +408,7 @@ describe('v4.6.1 — #6 shared-axis X', () => {
     timing.mockClear();
     const rtl = await mount(tree(true));
     expect(shared.mock.calls.map((call) => call[0])).toContain(-motion.screen.sharedAxisOffset);
+    expect(styleOf(rtl, 'axis').opacity).toBe(1);
     act(() => rtl.update(tree(true)));
     expect(styleOf(rtl, 'axis').transform).toEqual([{ translateX: 0 }]);
     act(() => rtl.unmount());
@@ -446,8 +448,8 @@ describe('v4.6.1 — #6 shared-axis X', () => {
   });
 });
 
-describe('v4.6.1 — #7 vertical depth (settings)', () => {
-  it('enters vertically 14→0 over 200ms with easeOutCubic and no horizontal component', async () => {
+describe('ScreenTransition — vertical depth', () => {
+  it('enters vertically 6→0 over 140ms with easeOutCubic and no horizontal component', async () => {
     const timing = jest.spyOn(animations, 'withTiming');
     const shared = jest.spyOn(animations, 'useSharedValue');
     const tree = () => (
@@ -461,10 +463,9 @@ describe('v4.6.1 — #7 vertical depth (settings)', () => {
     );
     const renderer = await mount(tree());
     expect(shared.mock.calls.map((call) => call[0])).toContain(motion.screen.verticalDepthOffset);
-    expect(motion.screen.verticalDepthOffset).toBe(14);
+    expect(styleOf(renderer, 'depth').opacity).toBe(1);
     const durations = timing.mock.calls.map((call) => (call[1] as Record<string, unknown>).duration);
-    expect(durations).toEqual(expect.arrayContaining([motion.duration.settingsVertical]));
-    expect(motion.duration.settingsVertical).toBe(200);
+    expect(durations).toEqual([motion.duration.sharedAxis]);
     expect(timing.mock.calls.every((call) =>
       typeof (call[1] as Record<string, unknown>).easing === 'function')).toBe(true);
     act(() => renderer.update(tree()));

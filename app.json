@@ -2,7 +2,7 @@
   "expo": {
     "name": "محفظتي",
     "slug": "mahfazati",
-    "version": "4.6.7",
+    "version": "4.6.8",
     "extra": { "releaseDate": "2026-12-31" },
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -22,7 +22,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "allowBackup": false,
-      "versionCode": 40,
+      "versionCode": 41,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": ["android.permission.POST_NOTIFICATIONS"],
       "blockedPermissions": [
@@ -49,12 +49,12 @@
           "resizeMode": "contain",
           "backgroundColor": "#F4F7F5",
           "dark": {
-            "backgroundColor": "#060D0B",
+            "backgroundColor": "#0D1715",
             "image": "./assets/splash-icon.png"
           }
         }
     ],
-      ["./plugins/withNightWindowBackground", { "backgroundColor": "#060D0B" }],
+      ["./plugins/withNightWindowBackground", { "backgroundColor": "#0D1715" }],
       "expo-secure-store",
       "expo-sharing",
       [

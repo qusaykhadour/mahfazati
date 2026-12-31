@@ -50,14 +50,14 @@ const appConfig = JSON.parse(read('app.json'));
 const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
-const EXPECTED_VERSION = '4.6.7';
-const EXPECTED_VERSION_CODE = 40;
+const EXPECTED_VERSION = '4.6.8';
+const EXPECTED_VERSION_CODE = 41;
 /* Recorded full `npm test` run, not a substitute for the test gate itself. */
-const TESTS_RUN = 2074;
-const TESTS_PASSED = 2064;
-const TESTS_FAILED = 10;
+const TESTS_RUN = 2104;
+const TESTS_PASSED = 2104;
+const TESTS_FAILED = 0;
 const TESTS_SKIPPED = 0;
-const SUITES_RUN = 139;
+const SUITES_RUN = 145;
 const testSummary = `${TESTS_RUN} tests run across ${SUITES_RUN} suites: ${TESTS_PASSED} passed, ${TESTS_FAILED} failed, ${TESTS_SKIPPED} skipped`;
 const RELEASE_DATE_EN = 'December 31, 2026';
 const RELEASE_DATE_AR = '٣١ ديسمبر ٢٠٢٦';
@@ -572,7 +572,7 @@ const SVG_COUNT_RULES = [
 check('Reference artwork is intact, other SVG metadata is current and paired copies stay identical', (problems) => {
   const snapshot = [...referenceArtwork].map(file => [file, read(file).replace(/\r\n/g, '\n')]);
   const digest = require('node:crypto').createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-  if (digest !== '82560f09e3489d1f68893dd903b1ecc5645928dffc03a73f99734f40c92012d4') {
+  if (digest !== '67cebcf8c057110e51817b2ecb9147a5e23b0f9af24eb1c64f7d2f4f0b959daa') {
     problems.push(`Reference artwork differs from the approved v${version} text-updated snapshot`);
   }
   const roots = ['docs/assets', 'assets'];

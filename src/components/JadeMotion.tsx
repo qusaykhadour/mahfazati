@@ -330,14 +330,14 @@ const fallbackPathname = () => '/';
 const useIsFocusedSafe: () => boolean = routerHooks?.useIsFocused ?? fallbackIsFocused;
 const usePathnameSafe: () => string = routerHooks?.usePathname ?? fallbackPathname;
 
-/** أنواع انتقال الشاشة: عام رأسي · محور مشترك أفقي (التبويبات) · عمق رأسي (الإعدادات). */
+/** Settings uses the native stack; keep the vertical variants for other callers. */
 export type ScreenTransitionVariant = 'vertical' | 'sharedAxisX' | 'verticalDepth';
 
 const TAB_ORDER: readonly string[] = TAB_ITEMS.map((item) => item.route);
 
 /**
  * البند #6 — اتجاه المحور المشترك الأفقي: التبويب التالي = «للأمام».
- * في LTR يدخل المحتوى الجديد من اليمين (+18) وفي RTL من اليسار (-18) —
+ * في LTR يدخل المحتوى الجديد من اليمين وفي RTL من اليسار —
  * الإشارة تنعكس تلقائياً مع اتجاه اللغة. المسارات غير التبويبية = للأمام.
  */
 export function sharedAxisShift(from: string, to: string, rtl: boolean): number {
@@ -347,25 +347,7 @@ export function sharedAxisShift(from: string, to: string, rtl: boolean): number 
   return (forward ? 1 : -1) * (rtl ? -1 : 1) * motion.screen.sharedAxisOffset;
 }
 
-/**
- * غلاف انتقال الشاشة — v4.6.1:
- *
- * - `variant="vertical"` (الافتراضي، v4.6.0): تلاشٍ 0→1 وإزاحة رأسية
- *   `motion.screen.offset`→0 بمدة `motion.duration.base`.
- * - `variant="sharedAxisX"` (البند #6 — التبويبات الخمسة): إزاحة أفقية دلالية
- *   `motion.screen.sharedAxisOffset` (10dp، تُعكس في RTL) → 0 بمدة
- *   `motion.duration.sharedAxis` (200ms). الاتجاه من ترتيب التبويبات
- *   (الرئيسية → الحركات → الحسابات → الديون → التقارير) ومن `rtl`.
- * - `variant="verticalDepth"` (البند #7 — الإعدادات): إزاحة رأسية
- *   `motion.screen.verticalDepthOffset` (14 → 0) بمدة `motion.duration.settingsVertical`
- *   (200ms) + تلاشٍ.
- *
- * The Stack owns the fade for shared-axis and depth scenes. All variants stay
- * opaque on blur: the navigator may still be drawing the outgoing scene.
- * يلفّ الأبناء بمزوّد جلسة تدرّج مفتاحه المسار وفراغه هو التركيز،
- * فيُعاد التدرّج عند كل عودة بلا إعادة تركيب. تقليل الحركة: استقرار فوري بلا
- * انتقال، مع احترام التغيير الحي. الخصائص المتحرّكة `transform`/`opacity` فقط.
- */
+/** Keep both scenes opaque throughout a handoff. Only the displacement animates. */
 export function ScreenTransition({ children, style, testID, variant = 'vertical', rtl = false }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -379,89 +361,42 @@ export function ScreenTransition({ children, style, testID, variant = 'vertical'
   const focusedRaw = useIsFocusedSafe();
   const pathname = usePathnameSafe() ?? '/';
   const isFocused = focusedRaw !== false;
-  const animateIn = isFocused && !reduced;
   const horizontal = variant === 'sharedAxisX';
-  const fadesContent = variant === 'vertical';
-  const startOffset = variant === 'vertical'
-    ? motion.screen.offset
-    : variant === 'verticalDepth'
-      ? motion.screen.verticalDepthOffset
-      : motion.screen.sharedAxisOffset;
-  const duration = variant === 'vertical'
-    ? motion.duration.base
-    : variant === 'verticalDepth'
-      ? motion.duration.settingsVertical
-      : motion.duration.sharedAxis;
-  const opacity = useSharedValue(animateIn && fadesContent ? 0 : 1);
-  const translateY = useSharedValue(animateIn && !horizontal ? startOffset : 0);
-  const translateX = useSharedValue(animateIn && horizontal
-    ? sharedAxisShift(pathname, pathname, rtl) : 0);
-  const wasFocused = useRef(isFocused);
+  const verticalOffset = variant === 'verticalDepth' ? motion.screen.verticalDepthOffset : motion.screen.offset;
+  const canMove = isFocused && !reduced && pathname !== '/settings';
+  const shift = useSharedValue(canMove
+    ? (horizontal ? sharedAxisShift(pathname, pathname, rtl) : verticalOffset) : 0);
+  const wasFocused = useRef(false);
   const prevPathname = useRef(pathname);
-  const mounted = useRef(false);
 
   useLayoutEffect(() => {
-    const first = !mounted.current;
-    mounted.current = true;
-    const focusGained = isFocused && !wasFocused.current;
     const previousPath = prevPathname.current;
-    const routeChanged = previousPath !== pathname;
+    const entering = !wasFocused.current || previousPath !== pathname;
     wasFocused.current = isFocused;
-    prevPathname.current = pathname;
-    if (isFocused && !reduced && !first && !focusGained && !routeChanged) return;
-    cancelAnimation(opacity);
-    cancelAnimation(translateY);
-    cancelAnimation(translateX);
-    if (!isFocused || reduced) {
-      opacity.value = 1;
-      translateY.value = 0;
-      translateX.value = 0;
-      return;
-    }
-    opacity.value = fadesContent ? 0 : 1;
-    if (horizontal) {
-      translateY.value = 0;
-      translateX.value = sharedAxisShift(previousPath, pathname, rtl);
-    } else {
-      translateX.value = 0;
-      translateY.value = startOffset;
-    }
-    if (fadesContent) {
-      opacity.value = withTiming(1, {
-        duration,
-        easing: easeOutCubic,
-        reduceMotion: ReduceMotion.System,
-      });
-    }
-    if (horizontal) {
-      translateX.value = withTiming(0, {
-        duration,
+    // The path and focus can update separately while the native settings screen slides out.
+    if (isFocused || pathname === '/settings') prevPathname.current = pathname;
+    if (canMove && entering && previousPath !== '/settings') {
+      shift.value = horizontal ? sharedAxisShift(previousPath, pathname, rtl) : verticalOffset;
+      shift.value = withTiming(0, {
+        duration: motion.duration.sharedAxis,
         easing: easeOutCubic,
         reduceMotion: ReduceMotion.System,
       });
     } else {
-      translateY.value = withTiming(0, {
-        duration,
-        easing: easeOutCubic,
-        reduceMotion: ReduceMotion.System,
-      });
+      shift.value = 0;
     }
-  }, [isFocused, reduced, pathname, rtl, horizontal, fadesContent, startOffset, duration, opacity, translateX, translateY]);
-
-  useLayoutEffect(() => () => {
-    cancelAnimation(opacity);
-    cancelAnimation(translateY);
-    cancelAnimation(translateX);
-  }, [opacity, translateY, translateX]);
+    return () => cancelAnimation(shift);
+  }, [canMove, isFocused, pathname, rtl, horizontal, verticalOffset, shift]);
 
   const animated = useAnimatedStyle(() => ({
-    opacity: opacity.value,
+    opacity: 1,
     transform: horizontal
-      ? [{ translateX: translateX.value }]
-      : [{ translateY: translateY.value }],
+      ? [{ translateX: canMove ? shift.value : 0 }]
+      : [{ translateY: canMove ? shift.value : 0 }],
   }));
+  // A fresh stagger session would hide the tab's cards again on every focus.
   return (
-    <StaggerSessionProvider sessionKey={pathname} active={isFocused && parentActive}>
+    <StaggerSessionProvider sessionKey={pathname} active={isFocused && parentActive && !horizontal}>
       <Animated.View testID={testID} style={[style, animated]}>{children}</Animated.View>
     </StaggerSessionProvider>
   );

@@ -2,6 +2,7 @@ import { KeyboardActions } from './KeyboardScrollView';
 import { subscribeAppLocked } from '../lib/lock-signal';
 import { KeyboardAwareModal } from './KeyboardAwareModal';
 import { AppIcon } from './AppIcon';
+import { BalanceSummaryCard } from './BalanceSummaryCard';
 import React, { useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { Text } from './AppText';
@@ -15,10 +16,8 @@ import {
   Field,
   MoneyText,
   ProgressBar,
-  RoyalPanel,
   SectionTitle,
   useAppLayout,
-  useRoyalInk,
 } from './ui';
 import {
   addMinor,
@@ -30,9 +29,10 @@ import {
   toSypMinor,
 } from '../lib/money';
 import { goalRatio, moveGoalSaved, type GoalMove } from '../lib/savings-goals';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
-import { getTypeScale, tilePalette, spacing } from '../theme/design-tokens';
+import { inkHero, tilePalette, spacing } from '../theme/design-tokens';
 import type { Goal } from '../lib/types';
 
 export function SavingsSection({ showAddButton = true }: { showAddButton?: boolean }) {
@@ -43,19 +43,19 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
   const { db, theme, updateGoal } = useStore();
   const { width } = useWindowDimensions();
   const hide = db.settings.hideAmounts === true;
-  const typeScale = getTypeScale(width);
-
-  /** هوية البطاقة: عاجية في الفاتح وزمردية في الداكن — من `RoyalPanel` وحدها */
-  const royalInk = useRoyalInk();
-  const titleColor = royalInk.title;
-  const figureColor = royalInk.figure;
-  const secondaryColor = royalInk.secondary;
-  const noteColor = royalInk.note;
-
-  const totalSyp = db.goals.reduce((sum, goal) => addMinor(sum, toSypMinor(goal.saved, goal.currency, db.settings)), 0);
-  const totalUsd = fromSypMinor(totalSyp, 'USD', db.settings);
-  const targetSyp = db.goals.reduce((sum, goal) => addMinor(sum, toSypMinor(goal.target, goal.currency, db.settings)), 0);
-  const targetUsd = fromSypMinor(targetSyp, 'USD', db.settings);
+  const { goals, settings } = db;
+  const savings = React.useMemo(() => {
+    if (hide || goals.length === 0) return null;
+    const totalSyp = goals.reduce((sum, goal) => addMinor(sum, toSypMinor(goal.saved, goal.currency, settings)), 0);
+    const targetSyp = goals.reduce((sum, goal) => addMinor(sum, toSypMinor(goal.target, goal.currency, settings)), 0);
+    return {
+      totals: {
+        primaryMinor: totalSyp, primaryCurrency: 'SYP',
+        secondaryMinor: fromSypMinor(totalSyp, 'USD', settings), secondaryCurrency: 'USD',
+      } as const,
+      targetSyp, targetUsd: fromSypMinor(targetSyp, 'USD', settings),
+    };
+  }, [goals, settings, hide]);
 
   /** الهدف المفتوح للحركة (إيداع/سحب) واتجاه الحركة والمبلغ المكتوب */
   const [openGoalId, setOpenGoalId] = useState<string | null>(null);
@@ -90,7 +90,6 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
   };
 
   const goalCard = (goal: Goal) => {
-    const ratio = goalRatio(goal.saved, goal.target);
     const open = openGoalId === goal.id;
     return (
       <Card key={goal.id} style={{ gap: 10, width: '100%', minWidth: 0 }}>
@@ -102,12 +101,16 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
             <AppIcon name="pencil" size={22} color={theme.text} />
           </Pressable>
         </View>
-        <View style={[rowStyle,{alignItems:'center',justifyContent:'space-between',gap:10}]}>
-          <MoneyText amount={goal.saved} currency={goal.currency} hidden={hide} fitNumber
-            style={{flex:1}} textStyle={{fontWeight:'600', fontSize:16}} />
-          {!hide && <Text style={{fontVariant:['tabular-nums'],color:theme.text,fontSize:15}}>{percent(goal.saved,goal.target)}%</Text>}
-        </View>
-        <ProgressBar value={ratio} color={tilePalette[theme.name].goal} />
+        {hide ? (
+          <Text style={[textStyle, { color: theme.muted, fontWeight: '600', fontSize: 16 }]}>{HIDDEN_AMOUNT}</Text>
+        ) : <>
+          <View style={[rowStyle,{alignItems:'center',justifyContent:'space-between',gap:10}]}>
+            <MoneyText amount={goal.saved} currency={goal.currency} fitNumber
+              style={{flex:1}} textStyle={{fontWeight:'600', fontSize:16}} />
+            <Text style={{fontVariant:['tabular-nums'],color:theme.text,fontSize:15}}>{percent(goal.saved,goal.target)}%</Text>
+          </View>
+          <ProgressBar value={goalRatio(goal.saved, goal.target)} color={tilePalette[theme.name].goal} />
+        </>}
         {!hide && <View style={[rowStyle,{gap:8,flexWrap:'wrap',alignItems:'center'}]}>
           <Text style={[textStyle,{color:theme.muted,fontSize:13}]}>{t('debts.form.remaining')}</Text>
           <MoneyText amount={Math.max(0,goal.target-goal.saved)} currency={goal.currency}
@@ -169,7 +172,7 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
       <SectionTitle
         right={
           /* 🔷 4B-5: العدّاد رقمٌ وكلمةٌ في كتلتين — «0 هدف» صحيحة دائماً */
-          showAddButton && db.goals.length > 0 ? <AddButton label={addLabel} onPress={() => router.push('/goal-form')} /> : <CountText
+          showAddButton && db.goals.length > 0 ? <AddButton label={addLabel} onPress={() => router.push('/goal-form')} /> : !hide && <CountText
             count={db.goals.length}
             unit={t('units.goal')}
             color={theme.muted}
@@ -180,70 +183,21 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
         {t('savings.sectionTitle')}
       </SectionTitle>
 
-      {/* 💠 السطح الملكي الموحّد (Phase 4A-4) — نفس بطاقة كل حساب وبطاقة الديون */}
-      {/*
-        🔷 Phase 4B-8 — ترتيب عمودي نظيف يمنع تراكب السطور.
-
-        العطل الميداني: كان الرقم الكبير (`0 ل.س`) ونصّ «من هدف 0 ل.س + $ 0.00»
-        يتراكبان عمودياً. السبب أن `lineHeight` الرقم الكبير يأتي من `typeScale`
-        بينما سطر الهدف يأتي بعده بفاصل ٢dp فقط داخل حاوية `gap: 6`، فيتلاصق
-        الصفّان بصرياً على الهاتف. الحلّ: صندوق عمودي صريح للرقمين (`gap: 2`)،
-        ثم المسافة قبل سطر الهدف صريحة (`marginTop: 8`) مع `lineHeight: 18`،
-        فتُرسم الكتلتان كصفّين منفصلين دائماً.
-      */}
-      {db.goals.length > 0 && <RoyalPanel style={{ gap: 8 }}>
-        <Text style={[{ color: titleColor, fontSize: 12.5, fontWeight: '800' }, textStyle]}>
-          {t('savings.total')}
-        </Text>
-        {/* كتلة الأرقام: الرصيد الكبير ثم مكافئة بالدولار، صفّان مصفوفان صراحةً */}
-        <View style={{ gap: 2 }}>
-          <MoneyText
-            amount={totalSyp}
-            currency="SYP"
-            hidden={hide}
-            color={figureColor}
-            fitNumber
-            textStyle={{
-              fontSize: typeScale.balance.fontSize,
-              // سطر أطول من الخط نفسه كي لا تقصّ الأرقامُ السطرَ الذي تحتها
-              lineHeight: Math.round(typeScale.balance.fontSize * 1.22),
-              fontWeight: '900',
-            }}
-          />
-          <MoneyText
-            amount={totalUsd}
-            currency="USD"
-            hidden={hide}
-            color={secondaryColor}
-            textStyle={{ fontSize: 15, lineHeight: 20, fontWeight: '700' }}
-          />
-        </View>
-        {/*
-          سطر «من هدف … + …»: التسمية والأرقام في كتل منفصلة داخل صفّ فيزيائي،
-          فلا يقفز الرمز إلى طرف السطر ولا يلتصق بالرقم الكبير أعلاه.
-        */}
-        <View style={[rowStyle, { alignItems: 'baseline', gap: 5, marginTop: 6, flexWrap: 'wrap' }]}>
-          <Text style={[{ color: noteColor, fontSize: 11.5, lineHeight: 18 }, textStyle]}>
-            {t('savings.ofGoalsLead')}
-          </Text>
-          {/* المبلغان عبر `MoneyText`: رقمٌ في `<Text>` ورمزٌ في آخر — لا نصّ مختلط */}
-          <MoneyText
-            amount={targetSyp}
-            currency="SYP"
-            hidden={hide}
-            color={noteColor}
-            textStyle={{ fontSize: 11.5, fontWeight: '700' }}
-          />
-          <Text style={{ color: noteColor, fontSize: 11.5, lineHeight: 18 }}>+</Text>
-          <MoneyText
-            amount={targetUsd}
-            currency="USD"
-            hidden={hide}
-            color={noteColor}
-            textStyle={{ fontSize: 11.5, fontWeight: '700' }}
-          />
-        </View>
-      </RoyalPanel>}
+      {goals.length > 0 && (
+        <BalanceSummaryCard title={t('savings.total')} width={width} totals={savings?.totals ?? null}
+          count={showAddButton ? goals.length : undefined} unit={t('units.goal')}>
+          {savings && (
+            <View style={[rowStyle, { alignItems: 'center', gap: 6, flexWrap: 'wrap', minHeight: 48,
+              borderTopWidth: 1, borderTopColor: inkHero.divider, paddingVertical: 8 }]}>
+              <Text style={[textStyle, { color: inkHero.footer, fontSize: 13 }]}>{t('savings.ofGoalsLead')}</Text>
+              <MoneyText amount={savings.targetSyp} currency="SYP" fitNumber color={inkHero.footer}
+                style={{ maxWidth: '100%' }} textStyle={{ fontSize: 13, fontWeight: '600' }} />
+              <MoneyText amount={savings.targetUsd} currency="USD" prefix="≈ " fitNumber color={inkHero.secondary}
+                style={{ maxWidth: '100%' }} textStyle={{ fontSize: 13, fontWeight: '600' }} />
+            </View>
+          )}
+        </BalanceSummaryCard>
+      )}
 
       {db.goals.length === 0 ? (
         <Card>

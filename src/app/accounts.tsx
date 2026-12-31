@@ -1,5 +1,6 @@
 import { ProtectedNotice } from '../components/ui';
-import { breakpoints, getTypeScale, inkHero, motion, roseAction } from '../theme/design-tokens';
+import { inkHero, roseAction } from '../theme/design-tokens';
+import { BalanceSummaryCard, CardIdentityLines } from '../components/BalanceSummaryCard';
 import { JadeCard, MotionPress, ScreenTransition, StaggerItem } from '../components/JadeMotion';
 import { hasAccountPayments } from '../lib/payment-integrity';
 import { TransactionDetails, useTransactionSelection } from '../components/TransactionDetails';
@@ -9,8 +10,7 @@ import { KeyboardAwareModal } from '../components/KeyboardAwareModal';
 import { subscribeAppLocked } from '../lib/lock-signal';
 import { AppIcon, resolveAppIconName } from '../components/AppIcon';
 import React, { useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { Pressable, View } from 'react-native';
 import { Text } from '../components/AppText';
 import { useRouter } from 'expo-router';
 import { TabBar } from '../components/TabBar';
@@ -19,7 +19,6 @@ import {
   Btn,
   Card,
   Chip,
-  CountText,
   Empty,
   Header,
   MoneyText,
@@ -39,7 +38,6 @@ import {
 } from '../components/ResponsiveNavigation';
 import { countLabel, moneyText, currencyShortOf, currencySymbolOf } from '../lib/money';
 import { HIDDEN_AMOUNT } from '../lib/privacy';
-import { isolateBidi } from '../lib/rtl';
 import { accountSummaries, summarizeWealth } from '../lib/selectors';
 import {
   appendAudit,
@@ -51,7 +49,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { SavingsSection } from '../components/SavingsSection';
-import type { Account, Currency, Tx } from '../lib/types';
+import type { Account, Tx } from '../lib/types';
 
 const KIND_LABEL: Record<string, string> = {
   cash: 'accounts.kind.cash',
@@ -61,33 +59,6 @@ const KIND_LABEL: Record<string, string> = {
 
 const accountGlyph = (kind: string) =>
   kind === 'bank' ? 'landmark' : kind === 'wallet' ? 'wallet' : 'banknote';
-
-/** v4.6.0 — أقواس الحبر الزخرفية بنفس هندسة بطاقة الرئيسية (`RoyalBalanceCard`). */
-const SUMMARY_WAVES = Array.from({ length: 22 }, (_, i) =>
-  `M${-110 + 6 * i} 210 C ${60 + 6 * i} ${180 - 5 * i},${-35 + 6 * i} ${30 - 4 * i},${245 + 6 * i} ${-25 - 4 * i}`);
-
-const SummaryWaves = React.memo(function SummaryWaves() {
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}>
-      <Svg width="100%" height="100%" viewBox="0 0 360 200" preserveAspectRatio="none"
-        accessible={Platform.OS === 'web' ? undefined : false} aria-hidden>
-        {SUMMARY_WAVES.map(d => <Path key={d} d={d} stroke={inkHero.wave} strokeWidth={0.75} opacity={0.14} fill="none" />)}
-      </Svg>
-    </View>
-  );
-});
-
-/** شارة العدد الزمردية الخفيفة: توازن عنوان الملخص على الطرف المقابل مثل زر العين في الرئيسية. */
-const SUMMARY_BADGE = {
-  alignItems: 'center',
-  justifyContent: 'center',
-  minHeight: 30,
-  paddingHorizontal: 10,
-  borderRadius: 999,
-  borderWidth: 1,
-  borderColor: `${motion.emeraldGlow}47`,
-  backgroundColor: `${motion.emeraldGlow}1A`,
-} as const;
 
 /**
  * اسم معروض لحساب افتراضي: يُترجم فقط إن لم يعدّله المستخدم.
@@ -169,8 +140,6 @@ export default function AccountsScreen() {
   const { t, currencyLabel, locale } = useI18n();
   const router = useRouter();
   const { isMasterDetail, isRail, width } = useResponsiveLayout();
-  const wideSummary = width >= breakpoints.mediumMin;
-  const summaryType = getTypeScale(width);
   /** اسم الحساب المعروض — مترجم إن كان افتراضياً لم يعدّله المستخدم */
   const accountLabel = (account: Account): string =>
     shownName(account.id, account.name, locale);
@@ -310,6 +279,7 @@ export default function AccountsScreen() {
     return (
       <JadeCard mode={theme.name} selected={highlighted}
         style={{ width: '100%', minHeight: 96, paddingTop: 2, paddingBottom: 10, paddingHorizontal: 12 }}>
+        <CardIdentityLines surface={theme.name} />
         <View style={{ width: '100%', alignItems: 'center' }}>
           {reorderHandle}
         </View>
@@ -343,9 +313,13 @@ export default function AccountsScreen() {
             </View>
             <MotionPress onPress={() => pressAccount(account)} accessibilityRole="button"
               style={[rowStyle, { width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: 10 }]}>
-              <MoneyText amount={balance} currency={account.currency} hidden={hide} fitNumber align="start"
-                style={{ flexShrink: 1, minWidth: 0 }}
-                textStyle={{ fontSize: isRail ? 23 : 21, fontWeight: '700' }} />
+              {hide ? (
+                <Text style={[textStyle, { color: theme.muted, fontSize: isRail ? 23 : 21, fontWeight: '700' }]}>{HIDDEN_AMOUNT}</Text>
+              ) : (
+                <MoneyText amount={balance} currency={account.currency} fitNumber align="start"
+                  style={{ flexShrink: 1, minWidth: 0 }}
+                  textStyle={{ fontSize: isRail ? 23 : 21, fontWeight: '700' }} />
+              )}
               <Text numberOfLines={1}
                 style={[textStyle, { color: theme.muted, fontSize: 12, lineHeight: 20, flexShrink: 1 }]}>
                 {t(KIND_LABEL[account.kind])}{!hide && ' · ' + countLabel(txs, t('units.tx'), locale)}
@@ -444,8 +418,9 @@ export default function AccountsScreen() {
         <SectionTitle right={<Tag label={account.currency} color={theme.primary} bg={theme.primarySoft} />}>
           {accountLabel(account)}
         </SectionTitle>
-        <MoneyText amount={balance} currency={account.currency} hidden={hide} fitNumber
-          textStyle={{ fontSize: 25, fontWeight: '600' }} />
+        {hide ? <Text style={[textStyle, { color: theme.muted, fontSize: 25, fontWeight: '600' }]}>{HIDDEN_AMOUNT}</Text>
+          : <MoneyText amount={balance} currency={account.currency} fitNumber
+            textStyle={{ fontSize: 25, fontWeight: '600' }} />}
         <Text style={[textStyle, { color: theme.muted, fontSize: 13 }]}>
           {t(KIND_LABEL[account.kind])} · {currencyLabel(account.currency)}
           {!hide && ' · ' + t('accounts.txs', { n: count })}
@@ -496,50 +471,15 @@ export default function AccountsScreen() {
   };
 
   const header = <Header title={t('accounts.title')} right={<AddButton onPress={() => router.push('/account-form')} label={t('accounts.add')} />} />;
-  const unavailableTotal = (currency: Currency) => (
-    <Text style={[textStyle, { color: inkHero.secondary }]}>
-      {t('rates.totalUnavailable')}{' · '}{isolateBidi(currency)}
-    </Text>
-  );
-
   const totalsRow = (
-    <JadeCard mode={theme.name} hero style={{
-      overflow: 'hidden', backgroundColor: inkHero.surface, justifyContent: 'center', gap: 7,
-      paddingHorizontal: wideSummary ? 24 : 20, paddingTop: wideSummary ? 20 : 13,
-      paddingBottom: wideSummary ? 12 : 8,
-    }}>
-      <SummaryWaves />
-      <View style={[rowStyle, { alignItems: 'center', justifyContent: 'space-between', gap: 8 }]}>
-        <Text style={[textStyle, { color: inkHero.secondary, flex: 1, fontSize: 14, fontWeight: '500' }]}>
-          {t('accounts.totalBalance')}
-        </Text>
-        {!hide && (
-          <View style={[rowStyle, SUMMARY_BADGE]}>
-            <CountText count={activeAccounts.length} unit={t('units.account')} color={inkHero.secondary}
-              textStyle={{ fontSize: 12, fontWeight: '600' }} />
-          </View>
-        )}
-      </View>
-      <View style={{ minHeight: wideSummary ? 96 : 78, justifyContent: 'center' }}>
-        {hide ? (
-          <Text style={[textStyle, { ...summaryType.balance, color: inkHero.ink, fontWeight: '600' }]}>{HIDDEN_AMOUNT}</Text>
-        ) : <>
-          {wealth.primaryMinor === null ? unavailableTotal(wealth.primaryCurrency)
-            : <MoneyText animate align="start" amount={wealth.primaryMinor} currency={wealth.primaryCurrency} fitNumber
-              unitSize={18} color={inkHero.ink} style={{ width: '100%' }}
-              textStyle={{ ...summaryType.balance, fontWeight: '600' }} />}
-          {wealth.secondaryMinor === null ? unavailableTotal(wealth.secondaryCurrency)
-            : <MoneyText align="start" prefix="≈ " amount={wealth.secondaryMinor} currency={wealth.secondaryCurrency} fitNumber
-              color={inkHero.secondary} style={{ width: '100%' }}
-              textStyle={{ fontSize: 15, lineHeight: 21, fontWeight: '500' }} />}
-        </>}
-      </View>
+    <BalanceSummaryCard title={t('accounts.totalBalance')} width={width} totals={hide ? null : wealth}
+      count={activeAccounts.length} unit={t('units.account')}>
       {!hide && wealth.isPartialTotal && (
         <Text accessibilityLiveRegion="polite" style={[textStyle, { color: inkHero.secondary, fontSize: 13 }]}>
           {t('rates.partialTotal')}
         </Text>
       )}
-    </JadeCard>
+    </BalanceSummaryCard>
   );
 
   /** نتيجة آخر دمج: العدد المنقول + تأكيد الحفظ في سجل التدقيق */
@@ -632,7 +572,8 @@ export default function AccountsScreen() {
 
         {archivedOpen
           ? archivedAccounts.map((account) => (
-              <Card key={account.id} style={{ gap: 8 }}>
+              <Card key={account.id} style={{ gap: 8, overflow: 'hidden' }}>
+                <CardIdentityLines surface={theme.name} />
                 <View style={{ ...rowStyle, alignItems: 'center', gap: 8 }}>
                   <AppIcon name={accountGlyph(account.kind)} color={theme.primary} size={22} />
                   <Text
@@ -647,13 +588,12 @@ export default function AccountsScreen() {
                   >
                     {accountLabel(account)}
                   </Text>
-                  <MoneyText
+                  {hide ? <Text style={{ color: theme.muted, fontWeight: '800', fontSize: 13.5 }}>{HIDDEN_AMOUNT}</Text> : <MoneyText
                     amount={summaries.get(account.id)!.balance}
                     currency={account.currency}
-                    hidden={hide}
                     color={theme.muted}
                     textStyle={{ fontWeight: '800', fontSize: 13.5 }}
-                  />
+                  />}
                 </View>
                 <View style={{ ...rowStyle, alignItems: 'center', gap: 14 }}>
                   <Tag

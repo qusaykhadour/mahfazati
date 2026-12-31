@@ -53,7 +53,7 @@ jest.mock('expo-router', () => ({ useRouter: () => mockRouter, usePathname: () =
 jest.mock('expo-notifications', () => ({}));
 jest.mock('../../lib/share', () => ({}));
 jest.mock('../ExportProof', () => ({}));
-jest.mock('../WalletMark', () => ({ WalletMark: () => null }));
+jest.mock('../WalletMark', () => ({ WalletMark: () => null, useWalletMarkInset: () => 105 }));
 jest.mock('../KeyboardAwareModal', () => ({
   KeyboardAwareModal: ({ visible, children, footer }: React.PropsWithChildren<{ visible?: boolean; footer?: React.ReactNode }>) =>
     visible ? <>{children}{footer}</> : null,
@@ -262,28 +262,33 @@ it('T7 removes the splash immediately when reduce-motion switches on during the 
   expect(tree.toJSON()).toBeNull();
 });
 
-it.each([false, true])('T8 ignores earlier layout callbacks and snaps after a new measurement (rail=%p)', async (rail) => {
+it.each([false, true])('T8 snaps to the measured inner group after rotation and direction change (rail=%p)', async (rail) => {
   mockWidth = rail ? 800 : 390;
+  mockPath = '/transactions';
   let store!: ReturnType<typeof useNavCapsuleStore>;
   function Probe() { const value = useNavCapsuleStore(); React.useEffect(() => { store = value; }, [value]); return null; }
   const view = () => <NavCapsuleProvider sessionKey="session">{rail ? <NavigationRail /> : <TabBar />}<Probe /></NavCapsuleProvider>;
   const tree = await mount(view());
-  const handler = () => tree.root.findAllByType(Pressable).find(node => node.props.accessibilityState?.selected)?.props.onLayout;
-  const layout = (x: number) => ({ nativeEvent: { layout: { x, y: 3, width: 60, height: 55 } } } as LayoutChangeEvent);
-  const previous = handler();
-  await act(async () => { previous(layout(9)); });
-  expect(store.x.value).toBe(9);
+  const measure = (width: number, height: number) => {
+    const group = tree.root.findByProps({ testID: 'nav-tab-group' });
+    group.props.onLayout({ nativeEvent: { layout: { x: 9, y: 3, width, height } } } as LayoutChangeEvent);
+  };
+  expect(tree.root.findAllByProps({ testID: 'nav-capsule' })).toHaveLength(0);
+  await act(async () => { measure(rail ? 70 : 384, rail ? 392 : 69); });
+  expect(store.target).toEqual(rail ? { x: 0, y: 80, width: 70, height: 72 }
+    : { x: 384 / 5, y: 0, width: 384 / 5, height: 69 });
   expect(store.opacity.value).toBe(1);
   const spring = jest.spyOn(animations, 'withSpring');
   mockLocale = 'ar'; mockWidth = rail ? 1280 : 550; mockHeight = rail ? 800 : 390;
   await act(async () => { tree.update(view()); });
-  expect(store.opacity.value).toBe(0);
-  await act(async () => { previous(layout(12)); });
-  expect(store.opacity.value).toBe(0);
-  await act(async () => { handler()(layout(31)); });
-  expect(store.x.value).toBe(31);
+  await act(async () => { measure(rail ? 183 : 544, rail ? 312 : 69); });
+  expect(store.target).toEqual(rail ? { x: 0, y: 64, width: 183, height: 56 }
+    : { x: 3 * (544 / 5), y: 0, width: 544 / 5, height: 69 });
   expect(store.opacity.value).toBe(1);
   expect(spring).not.toHaveBeenCalled();
+  mockPath = '/settings';
+  await act(async () => { tree.update(view()); });
+  expect(tree.root.findAllByProps({ testID: 'nav-capsule' })).toHaveLength(0);
 });
 
 it('T9 scans the ledger once, preserving negative, archived, and transfer-leg semantics', () => {

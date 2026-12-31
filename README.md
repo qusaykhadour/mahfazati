@@ -23,10 +23,10 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 [الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
 
-![v4.6.7](https://img.shields.io/badge/Version-v4.6.7-09675E?style=flat-square)
+![v4.6.8](https://img.shields.io/badge/Version-v4.6.8-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
-![Tests: 2,074 run, 10 failed](https://img.shields.io/badge/Tests-2%2C074_run_%C2%B7_10_failed-B45309?style=flat-square)
-![Build 40](https://img.shields.io/badge/Android-Build_40-103843?style=flat-square)
+![Tests: 2,104 run, 0 failed](https://img.shields.io/badge/Tests-2%2C104_run_%C2%B7_0_failed-09675E?style=flat-square)
+![Build 41](https://img.shields.io/badge/Android-Build_41-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB check](https://img.shields.io/badge/Android-16KB_Check-103843?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
@@ -44,7 +44,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**الإصدار 4.6.7 · versionCode 40.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**الإصدار 4.6.8 · versionCode 41.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
@@ -60,15 +60,16 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 تتعلق شارة **Android 16KB Check** بفحوص محاذاة الحزمة في مسار البناء السحابي. تُنشر الحزمة الموقّعة بعد اجتياز التحقق.
 
-### جديد في الإصدار 4.6.7
+### جديد في الإصدار 4.6.8
 
-يعيد الإصدار تحديث أسعار سوق دمشق ويمنع كشف الخلفية الافتراضية قبل جاهزية القفل أو أثناء تبديل الشاشات. تبقى إصلاحات التدقيق في الإصدار السابق محفوظة.
+يتطابق شعار البداية مع شاشة القفل، وتبقى خلفية التبويبات والإعدادات معتمة أثناء الانتقال. للمدخرات الآن ملخّص مستقل عن رصيد الحسابات.
 
-| المجال | ما تغيّر في ٤.٦.٧ | الأثر |
+| المجال | ما تغيّر في ٤.٦.٨ | الأثر |
 |---|---|---|
-| أسعار السوق | يقبل `sp-today.com` السعر الجديد، أو يحوّل السعر القديم الوارد منه وفق ١٠٠:١ | يبقى آخر سعر صالح عند فشل الشبكة، ولا تُحوّل الأسعار اليدوية أو التاريخية |
-| شاشة البداية والتنقّل | تنتظر الشاشة الأصلية خلفية المظهر وأول تخطيط آمن للقفل؛ لا يتلاشى محتوى التبويب مرتين | انتقال مستقر في المظهرين، مع احترام تقليل الحركة |
-| الاختبارات | **٢٬٠٧٤ اختباراً في ١٣٩ مجموعة: ٢٬٠٦٤ ناجحاً و١٠ فاشلة، بلا تخطٍّ** | بوابة الاختبارات غير مجتازة، والتحقق على الأجهزة منفصل |
+| التنقّل والإدخال | خلفية داكنة `#0D1715`، وكبسولة محسوبة من عرض الشريط الداخلي، وانزلاق النموذج مع لوحة المفاتيح | يحافظ التحديد على موضعه عند تدوير الجهاز أو تبديل اللغة |
+| الحسابات والمدخرات | خطوط الهوية على بطاقات الحسابات، وقالب ملخّص مشترك مع حساب مستقل للمدخرات | لا يضاف مبلغ الهدف إلى رصيد الحساب |
+| المخططات | يظهر خطّا الدخل والمصروف ومنحنى السعر تدريجياً خلال ٥٢٠ ملّي ثانية | رسم كامل فور تقليل الحركة، ولا قيم أو تلميحات عند الإخفاء |
+| الاختبارات | **نجحت الاختبارات الـ٢٬١٠٤ في ١٤٥ مجموعة، بلا إخفاق أو تخطٍّ** | التحقق على الأجهزة منفصل عن الاختبارات المحلية |
 
 ### أساس الإصدار: فيزياء الحركة الحريرية
 
@@ -76,9 +77,9 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 | المجال | ما تغيّر في أساس الإصدار | الأثر |
 |---|---|---|
-| فيزياء الحركة | تلاشي خروج شاشة البداية (`scale 1→1.12` + `opacity 1→0` خلال `240ms`)، بطاقة رئيسية `16→0` خلال `200ms`، انضغاط ناعم للعناصر 1..5 (`-6→0` بنابض `310/26/0.85` وتدرّج `18ms`)، أقسام الإعدادات `22→0` بانسدال `-8→0` خلال `190ms` ودوران سهم `0→180°`، محور مشترك أفقي للتبويبات (`±10dp`، `200ms`) وعمق رأسي للإعدادات (`14→0`، `200ms`)، وضغط لمسي `0.97`؛ كل حركات `withTiming` بمنحنى `Easing.out(Easing.cubic)` | موجة حركة متصلة حريرية بلا ارتداد متقطّع، مع احترام تقليل الحركة وRTL/LTR |
-| انتقالات التنقّل | `animation: 'fade'` و`animationTypeForReplace: 'push'` في `_layout.tsx`، تجاهل النقر على التبويب النشط، وتوحيد `/savings` مع `/accounts` | تنقّل بتلاشٍ هادئ من دون انزلاق أفقي أو حركة مزدوجة |
-| إعادة التدرّج والنوافذ | جلسة تدرّج جديدة عند كل تركيز عبر `ScreenTransition`، وستارة `KeyboardAwareModal` `200ms` منفصلة عن الصفيحة النابضة | ظهور أكثر حيوية للشاشات ونوافذ أهدأ مع احترام تقليل الحركة |
+| فيزياء الحركة | تلاشي خروج شاشة البداية (`scale 1→1.12` + `opacity 1→0` خلال `240ms`)، بطاقة رئيسية `16→0` خلال `200ms`، انضغاط ناعم للعناصر 1..5 (`-6→0` بنابض `310/26/0.85` وتدرّج `18ms`)، أقسام الإعدادات `22→0` بانسدال `-8→0` خلال `190ms` ودوران سهم `0→180°`، محور مشترك أفقي للتبويبات (`±6dp`، `140ms`) وانزلاق الإعدادات من الأسفل (`200ms`)، وضغط لمسي `0.97`؛ كل حركات `withTiming` بمنحنى `Easing.out(Easing.cubic)` | موجة حركة متصلة حريرية بلا ارتداد متقطّع، مع احترام تقليل الحركة وRTL/LTR |
+| انتقالات التنقّل | لا تلاشي للمكدّس بين التبويبات، مع تجاهل النقر على التبويب النشط وربط `/savings` بالحسابات | لا حركة مزدوجة عند التبديل |
+| إعادة التدرّج والنوافذ | لا يُعاد إخفاء البطاقات عند تركيز التبويب، وستارة `KeyboardAwareModal` `200ms` منفصلة عن الصفيحة النابضة | ظهور أكثر حيوية للشاشات ونوافذ أهدأ مع احترام تقليل الحركة |
 | الحركة والإيماءات (M0–M1) | تفعيل `react-native-gesture-handler` و`expo-haptics`، رموز حركة موحّدة، سحب للتعديل/الحذف، إعادة ترتيب الحسابات بالمقبض، تراجع ذرّي، صفائح تفاعلية | تفاعل أسرع على خيط الواجهة مع احترام RTL/LTR وتقليل الحركة |
 | الحركة البصرية (M2) | كبسولة تنقّل منزلقة، دخول متدرّج (18ms لأول 5 عناصر)، عدّاد رصيد جدولي، توحيد دخول النوافذ، زر إضافة عائم | تجربة أكثر هدوءاً مع بقاء تركيز القفل والطبقات محفوظاً |
 | الحفظ الصفّي (M3) | دفتر `src/db/live-ledger.ts` في SQLite خلف علم `mahfazati.ledger.source.v1` (الافتراضي `async`)، ترحيل idempotent قابل للاستئناف بمطابقة مالية كاملة، ورجوع بقلب العلم | حفظ صفّي أسرع بعد الترحيل المتحقّق، مع بقاء مصدر `AsyncStorage` المشفّر دون تغيير |
@@ -96,11 +97,11 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
-### ضوابط الأمان في الإصدار ٤.٦.٧
+### ضوابط الأمان في الإصدار ٤.٦.٨
 
 تشمل الاختبارات خصوصية النماذج والمعاينة والأسعار الناقصة واستئناف الدفعات، والحفظ الصفّي الاختياري في SQLite (M3)، والحركة وفصل العملة (M4). شمل التحقق أيضاً محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل؛ ليست قياساً على جهاز فعلي.
 
-| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٧ |
+| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٨ |
 |---|---|---|
 | **سلامة الحزمة** | التحقق من التوقيع قبل التثبيت | تُفحص الحزمة المبنية بحثاً عن `META-INF/MANIFEST.MF` ونتيجة `apksigner` لمخططي V1 وV2 قبل الرفع. |
 | **توافق صفحات 16KB** | التحقق من الحزم قبل الرفع | يفحص CI كل ملف `APK` مبني بالأمر `zipalign -c -P 16 -v 4` إضافة إلى مقاطع `LOAD` للمكتبات الأصلية. |
@@ -164,7 +165,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Release 4.6.7 · versionCode 40.** [Release notes and historical changelog](CHANGELOG.md).
+**Release 4.6.8 · versionCode 41.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
@@ -180,15 +181,16 @@ Updated December 31, 2026.
 
 The **Android 16KB Check** badge refers to alignment checks in the cloud build workflow. Signed release assets are published only after verification.
 
-### What's new in 4.6.7
+### What's new in 4.6.8
 
-This release restores Damascus market prices and addresses startup and transition flashes without changing the previous release's privacy or ledger protections.
+The launch and lock screens share one wallet mark. Tabs and Settings stay opaque through transitions. Savings now have a separate summary from account balances.
 
-| Area | What changed in 4.6.7 | Impact |
+| Area | What changed in 4.6.8 | Impact |
 |---|---|---|
-| Damascus rates | Accept direct new-SYP quotes and normalize validated old-SYP quotes from `sp-today.com` at 100:1 | Keeps the last good quote offline and does not rescale manual or historical values |
-| Startup and navigation | Wait for the first safe layout and use one themed backdrop and one fade | No intermediate default canvas; respects Reduce Motion |
-| Tests | **2,074 tests run across 139 suites: 2,064 passed, 10 failed, 0 skipped** | The test gate did not pass; local results are separate from physical-device verification |
+| Navigation and input | A `#0D1715` dark canvas, equal-width tab slots and a keyboard-aware slide | The capsule follows rotation and language changes |
+| Accounts and savings | Account cards carry identity lines; the summaries share a layout, not their totals | Savings stay separate from account balances |
+| Charts | Income, expenses and rates appear progressively over 520 ms | Reduce Motion shows the full plot immediately; privacy mode removes values and tooltips |
+| Tests | **2,104 tests run across 145 suites: 2,104 passed, 0 failed, 0 skipped** | Local results are separate from physical-device verification |
 
 ### Foundation: the silky motion physics
 
@@ -196,9 +198,9 @@ The silky-motion release: the full spring-cascade physics upgrade — radial spl
 
 | Area | What changed in the foundation | Impact |
 |---|---|---|
-| Motion physics | Radial splash exit (`scale 1→1.12` + `opacity 1→0`, 240 ms), hero entry `16→0` over 200 ms, accordion cascade for items 1..5 (`-6→0`, spring `310/26/0.85`, 18 ms step), settings sections `22→0` with options unfolding `-8→0` over 190 ms and a `0→180°` chevron, shared-axis X tabs (`±10dp`, 200 ms), vertical-depth settings (`14→0`, 200 ms) and tactile press `0.97`; every `withTiming` uses `Easing.out(Easing.cubic)` | One continuous silky motion wave with no choppy overshoot, honoring Reduce Motion and RTL/LTR |
-| Navigation transitions | `animation: 'fade'` and `animationTypeForReplace: 'push'` in `_layout.tsx`, active-tab taps ignored, `/savings` normalized to `/accounts` | Calm cross-fade navigation with no horizontal slide or double animation |
-| Focus stagger and sheets | A fresh reveal session on every focus through `ScreenTransition`, and a 200 ms `KeyboardAwareModal` backdrop separate from the spring-driven sheet | Livelier screen entry and calmer sheets while honoring Reduce Motion |
+| Motion physics | Radial splash exit (`scale 1→1.12` + `opacity 1→0`, 240 ms), hero entry `16→0` over 200 ms, accordion cascade for items 1..5 (`-6→0`, spring `310/26/0.85`, 18 ms step), settings sections `22→0` with options unfolding `-8→0` over 190 ms and a `0→180°` chevron, shared-axis X tabs (`±6dp`, 140 ms), Settings sliding from below (200 ms) and tactile press `0.97`; every `withTiming` uses `Easing.out(Easing.cubic)` | One continuous silky motion wave with no choppy overshoot, honoring Reduce Motion and RTL/LTR |
+| Navigation transitions | Tabs skip the Stack fade, ignore active-tab taps and map `/savings` to `/accounts` | No competing tab animations |
+| Focus stagger and sheets | Tab focus does not restart the card stagger, and a 200 ms `KeyboardAwareModal` backdrop separate from the spring-driven sheet | Livelier screen entry and calmer sheets while honoring Reduce Motion |
 | Motion and gestures (M0–M1) | Enabled `react-native-gesture-handler` and `expo-haptics`, one motion token set, swipe to edit/delete, grip-based account reordering, atomic undo, interactive sheets | UI-thread interaction that respects RTL/LTR and system Reduce Motion |
 | Motion polish (M2) | Sliding navigation capsule, staggered entry (18 ms for items 1..5), tabular balance counter, unified modal entrance, floating add button | Calmer motion with lock and layer ownership preserved |
 | Row-level storage (M3) | `src/db/live-ledger.ts` in SQLite behind `mahfazati.ledger.source.v1` (default `async`), idempotent resumable migration with full financial parity, rollback after verified synchronization | Faster per-row saves after verified migration while the encrypted `AsyncStorage` source stays untouched |
@@ -218,11 +220,11 @@ The silky-motion release: the full spring-cascade physics upgrade — radial spl
 
 Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
-### Security controls in v4.6.7
+### Security controls in v4.6.8
 
 Coverage includes masked edit and preview fields, exchange-rate validation, partial totals, failed export destinations, verified ledger rollback and mixed-storage recovery. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints; it was not a device benchmark.
 
-| Control | Banking practice | Mahfazati v4.6.7 |
+| Control | Banking practice | Mahfazati v4.6.8 |
 |---|---|---|
 | **Package integrity** | Verify signatures before installation | The built package is checked for `META-INF/MANIFEST.MF` and V1/V2 `apksigner` results before upload. |
 | **16 KB page alignment** | Verify packages before upload | CI runs `zipalign -c -P 16 -v 4` on every built `APK`, alongside the native-library `LOAD` segment check. |
@@ -250,7 +252,7 @@ This comparison describes common banking controls. Mahfazati records personal fi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.7 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
+  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.8 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
 </picture>
 
 ### Everyday use and documentation
