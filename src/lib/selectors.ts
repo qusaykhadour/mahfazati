@@ -1,6 +1,7 @@
 import { linkedCategory } from './transfer-group';
 import type { Account, Budget, Category, Currency, DB, Settings, Tx, TxSplit } from './types';
-import { addMinor, safeMinor, fromSypMinor, minorAtRate, toSypMinor } from './money';
+import { addMinor, convertBigMinor, CURRENCY_ORDER, rateQuote, safeMinor } from './money';
+import { withWholePercentages } from './whole-percentages';
 
 /**
  * قيمة الحركة بالليرة (أصغر وحدة) مع احترام اللقطة المجمّدة.
@@ -8,9 +9,16 @@ import { addMinor, safeMinor, fromSypMinor, minorAtRate, toSypMinor } from './mo
  * هذا ما يمنع تغيّر أرقام التقارير القديمة بأثر رجعي بعد تحديث أسعار الصرف.
  */
 export function txSypMinor(tx: Tx, settings: Settings): number {
-  if (tx.currency === 'SYP') return safeMinor(tx.amount);
-  if (tx.appliedRate && tx.appliedRate.buy > 0) return minorAtRate(tx.amount, tx.currency, tx.appliedRate);
-  return toSypMinor(tx.amount, tx.currency, settings);
+  return pricedTxSypMinor(tx, settings) ?? 0;
+}
+
+function pricedTxSypMinor(tx: Tx, settings: Settings): number | null {
+  const buy = tx.appliedRate?.buy;
+  const pricing = buy !== undefined && Number.isFinite(buy) && buy > 0 ? { sourceBuy: buy, targetBuy: 1 } : settings;
+  const amount = BigInt(safeMinor(tx.amount));
+  if (amount === 0n) return 0;
+  const converted = convertBigMinor(amount, tx.currency, 'SYP', pricing);
+  return converted === null ? null : safeMinor(Number(converted));
 }
 
 /* ==================== تقسيم الحركة (splits) — حساب دقيق بـBigInt ==================== */
@@ -240,26 +248,117 @@ export function accountSummaries(accounts: readonly Pick<Account, 'id' | 'openin
   return summaries;
 }
 
+/** Aggregate active balances in native minor units, without reading movements again. */
+export function accountBalancesByCurrency(accounts: readonly Account[], summaries: ReturnType<typeof accountSummaries>) {
+  const buckets = new Map<Currency, bigint>();
+  for (const { id, currency, archived } of accounts) {
+    if (archived) continue;
+    const balance = summaries.get(id)?.balance;
+    if (balance !== undefined) buckets.set(currency, (buckets.get(currency) ?? 0n) + BigInt(balance));
+  }
+  return buckets;
+}
+
+type BalanceDB = Pick<DB, 'accounts' | 'txs' | 'settings'>;
+
+interface PricingStatus {
+  missingCurrencies: Currency[];
+  isPartialTotal: boolean;
+}
+
+export interface WealthRow {
+  code: Currency;
+  nativeMinor: number;
+  sypMinor: number | null;
+  sharePct: number | null;
+}
+
+export interface WealthSummary extends PricingStatus {
+  primaryMinor: number | null;
+  secondaryMinor: number | null;
+  primaryCurrency: Currency;
+  secondaryCurrency: Currency;
+  /** Compatibility alias for the original home-card selector. */
+  unpriced: Currency[];
+  rows: WealthRow[];
+}
+
+export function balancePair(settings: Settings): [Currency, Currency] {
+  const primary = CURRENCY_ORDER.find(c => c === (settings.balancePrimary ?? settings.baseCurrency)) ?? 'SYP';
+  const secondary = CURRENCY_ORDER.find(c => c === settings.balanceSecondary && c !== primary);
+  return [primary, secondary ?? (primary === 'USD' ? 'SYP' : 'USD')];
+}
+
+/** Round each native currency bucket directly to the requested currency, then sum in BigInt. */
+function valueBalanceBuckets(buckets: ReadonlyMap<Currency, bigint>, currency: Currency, settings: Settings) {
+  let total = 0n;
+  let hasPricedBalance = false;
+  const missing = new Set<Currency>();
+  const rows = Array.from(buckets, ([code, nativeMinor]) => {
+    const converted = nativeMinor === 0n ? 0n : convertBigMinor(nativeMinor, code, currency, settings);
+    if (converted === null) missing.add(code);
+    else {
+      total += converted;
+      if (nativeMinor !== 0n) hasPricedBalance = true;
+    }
+    return { code, nativeMinor, converted };
+  });
+  const missingCurrencies = CURRENCY_ORDER.filter(code => missing.has(code));
+  return { total: missing.size > 0 && !hasPricedBalance ? null : total, missingCurrencies, rows };
+}
+
+function checkedTotal(total: bigint | null): number | null {
+  return total === null ? null : safeMinor(Number(total));
+}
+
+/** Current-space balance used by both the home and accounts headers. */
+export function summarizeWealth(db: BalanceDB,
+  summaries = accountSummaries(db.accounts.filter(account => !account.archived), db.txs)): WealthSummary {
+  const { settings } = db;
+  const buckets = accountBalancesByCurrency(db.accounts, summaries);
+  const { total, missingCurrencies, rows } = valueBalanceBuckets(buckets, 'SYP', settings);
+  const [primaryCurrency, secondaryCurrency] = balancePair(settings);
+  const amountIn = (currency: Currency): number | null => {
+    if (currency === 'SYP') return checkedTotal(total);
+    if (rateQuote(settings, currency).buy <= 0) return null;
+    return checkedTotal(valueBalanceBuckets(buckets, currency, settings).total);
+  };
+  const absoluteTotal = Math.abs(Number(total ?? 0n));
+  return {
+    primaryCurrency, secondaryCurrency,
+    primaryMinor: amountIn(primaryCurrency),
+    secondaryMinor: amountIn(secondaryCurrency),
+    missingCurrencies, isPartialTotal: missingCurrencies.length > 0, unpriced: missingCurrencies,
+    rows: rows.map(({ code, nativeMinor, converted: syp }) => ({
+      code, nativeMinor: safeMinor(Number(nativeMinor)),
+      sypMinor: syp === null ? null : safeMinor(Number(syp)),
+      sharePct: syp === null || absoluteTotal === 0 ? null : Math.round(Math.abs(Number(syp)) * 100 / absoluteTotal),
+    })).sort((a, b) => {
+      if (a.sypMinor === null) return b.sypMinor === null ? 0 : 1;
+      if (b.sypMinor === null) return -1;
+      return Math.abs(b.sypMinor) - Math.abs(a.sypMinor);
+    }),
+  };
+}
+
 export function accountBalance(db: DB, accountId: string): number {
   const account = accountById(db, accountId) ?? { id: accountId, opening: 0 };
   return accountSummaries([account], db.txs).get(accountId)!.balance;
 }
 
-/** مجموع كل الحسابات محوّلاً إلى عملة واحدة (بالسوق المعتد) */
+/** Numeric compatibility for callers that do not display pricing status. */
 export function sumAccountsIn(db: DB, currency: Currency,
   summaries = accountSummaries(db.accounts.filter(a => !a.archived), db.txs)): number {
-  const syp = db.accounts.reduce(
-    (sum, a) => addMinor(sum, a.archived ? 0 : toSypMinor(summaries.get(a.id)!.balance, a.currency, db.settings)),
-    0
-  );
-  return fromSypMinor(syp, currency, db.settings);
+  const buckets = accountBalancesByCurrency(db.accounts, summaries);
+  return checkedTotal(valueBalanceBuckets(buckets, currency, db.settings).total) ?? 0;
 }
 
 /** إجمالي الثروة: كل العملات محوّلة للليرة، وما يعادلها بالدولار */
 export function totalWealth(db: DB): { syp: number; usd: number } {
-  const syp = sumAccountsIn(db, 'SYP');
-  const usd = fromSypMinor(syp, 'USD', db.settings);
-  return { syp, usd };
+  const summaries = accountSummaries(db.accounts.filter(a => !a.archived), db.txs);
+  const buckets = accountBalancesByCurrency(db.accounts, summaries);
+  const totalIn = (currency: Currency) => checkedTotal(valueBalanceBuckets(buckets, currency, db.settings).total) ?? 0;
+  return { syp: totalIn('SYP'), usd: totalIn('USD') };
 }
 
 export function monthKey(date: string | Date): string {
@@ -291,14 +390,37 @@ export function periodTotals(txs: readonly Tx[], settings: Settings): { income: 
 }
 
 export function monthTotals(db: DB, key: string): MonthTotals {
-  let income = 0;
-  let expense = 0;
-  for (const tx of db.txs) {
-    if (!inMonth(tx.date, key)) continue;
-    if (tx.kind === 'income') income = addMinor(income, txSypMinor(tx, db.settings));
-    else if (tx.kind === 'expense') expense = addMinor(expense, txSypMinor(tx, db.settings));
-  }
+  const { income, expense } = monthTotalsWithPricing(db, key);
   return { income, expense };
+}
+
+export function monthTotalsWithPricing(db: DB, key: string): MonthTotals & PricingStatus & {
+  available: Record<'income' | 'expense' | 'net', boolean>;
+} {
+  const totals = { income: 0, expense: 0 };
+  const priced = { income: false, expense: false };
+  const unpriced = { income: false, expense: false };
+  const missing = new Set<Currency>();
+  for (const tx of db.txs) {
+    if (tx.kind !== 'income' && tx.kind !== 'expense') continue;
+    if (!inMonth(tx.date, key)) continue;
+    const amount = pricedTxSypMinor(tx, db.settings);
+    if (amount === null) {
+      unpriced[tx.kind] = true;
+      missing.add(tx.currency);
+    } else {
+      totals[tx.kind] = addMinor(totals[tx.kind], amount);
+      if (tx.amount !== 0) priced[tx.kind] = true;
+    }
+  }
+  return {
+    ...totals, missingCurrencies: CURRENCY_ORDER.filter(code => missing.has(code)), isPartialTotal: missing.size > 0,
+    available: {
+      income: !unpriced.income || priced.income,
+      expense: !unpriced.expense || priced.expense,
+      net: missing.size === 0 || priced.income || priced.expense,
+    },
+  };
 }
 
 export interface DayGroup {
@@ -418,12 +540,12 @@ export function categoryBreakdown(db: DB, kind: 'expense' | 'income', month: str
  * شرائح دائرة المصروف: أعلى سبعة تصنيفات مسمّاة ثم «أخرى» لكل ما تبقى.
  * يُعزل معرّف cat-other قبل الترتيب ويُضم مرة واحدة؛ مجموع الناتج يساوي المصدر.
  */
-export function expensePieBreakdown(db: DB, month: string): CategorySlice[] {
+export function expensePieSlices(db: DB, month: string) {
   const all = categoryBreakdown(db, 'expense', month);
   const otherId = 'cat-other';
   const existingOther = all.find((slice) => slice.categoryId === otherId);
   const named = all.filter((slice) => slice.categoryId !== otherId && slice.total > 0);
-  named.sort((a, b) => b.total - a.total || a.categoryId.localeCompare(b.categoryId));
+  named.sort((a, b) => b.total - a.total || (a.categoryId < b.categoryId ? -1 : a.categoryId > b.categoryId ? 1 : 0));
   const top = named.slice(0, 7);
   const remainder = named.slice(7);
   const otherTotal = (existingOther?.total ?? 0) + remainder.reduce((sum, slice) => sum + slice.total, 0);
@@ -441,6 +563,10 @@ export function expensePieBreakdown(db: DB, month: string): CategorySlice[] {
     output.push({ ...fallback, total: otherTotal, share: sourceTotal > 0 ? otherTotal / sourceTotal : 0 });
   }
   return output.map((slice) => ({ ...slice, share: sourceTotal > 0 ? slice.total / sourceTotal : 0 }));
+}
+
+export function expensePieBreakdown(db: DB, month: string) {
+  return withWholePercentages(expensePieSlices(db, month));
 }
 
 export function debtRemaining(paid: number, amount: number): number {

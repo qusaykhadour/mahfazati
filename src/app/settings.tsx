@@ -90,13 +90,16 @@ import {
 import { guardPlaintextExport } from '../lib/pdf-guard';
 import { requestExportProof } from '../components/ExportProof';
 import {
+  decodeSafName,
   initFolder,
   listAllBackups,
   readAnyText,
-  requestFolderPermission,
+  requestFolderSelection,
   saveBackupQuiet,
+  selectedFolderName,
   type FolderEntry,
   type FolderPermission,
+  type SavedCopies,
 } from '../lib/mahfazati-folder';
 import {
   createSpace,
@@ -118,7 +121,7 @@ import type { Currency, RateQuote } from '../lib/types';
 import { useI18n } from '../lib/i18n';
 import { getMigrationStatus, migrateCryptoV1ToV2, type MigrationStatus } from '../lib/migration';
 import { monthlyReportHtml, txsToCsv } from '../lib/export';
-import { forceExtension, saveCsvQuietly, savePdfQuietly, shareTextFile } from '../lib/share';
+import { forceExtension, saveCsvToFolders, savePdfToFolders, shareTextFile } from '../lib/share';
 import { refreshNotifications } from '../lib/notifications';
 import { todayMonthKey } from '../lib/selectors';
 import { runIntegrityCheck } from '../lib/analytics';
@@ -533,19 +536,16 @@ export default function SettingsScreen() {
       verify: () => requestExportProof(exportPreview.kind),
     });
     if (!allowed) return false;
+    const destination = folderPerm;
+    const failed = exportPreview.kind === 'pdf' ? 'export.saveFailed' : 'export.csvFailed';
     try {
-      if (exportPreview.kind === 'pdf') {
-        const ok = await savePdfQuietly(exportPreview.html, exportPreview.fileName);
-        setExportMsg(ok ? t('export.savedFolder', { name: exportPreview.fileName }) : t('export.saveFailed'));
-        return ok;
-      }
-      const ok = await saveCsvQuietly(exportPreview.text ?? '', exportPreview.fileName);
-      setExportMsg(
-        ok ? t('export.csvSavedFolder', { name: exportPreview.fileName }) : t('export.csvFailed')
-      );
-      return ok;
+      const saved = exportPreview.kind === 'pdf'
+        ? await savePdfToFolders(exportPreview.html, exportPreview.fileName, destination)
+        : await saveCsvToFolders(exportPreview.text ?? '', exportPreview.fileName, destination);
+      setExportMsg(saveDestinationMessage(saved, destination, failed));
+      return !!(saved.internal || saved.external);
     } catch {
-      setExportMsg(exportPreview.kind === 'pdf' ? t('export.saveFailed') : t('export.csvFailed'));
+      setExportMsg(t(failed));
       return false;
     }
   };
@@ -880,11 +880,27 @@ export default function SettingsScreen() {
    */
   const featureSections = featureSpaceId ? getEnabledSettingsSections({ ...flags }) : [];
 
-  // مجلد محفظتي (SAF) — التصريح والملفات
+  // Optional Android SAF destination; the private Mahfazati folder is separate.
   const [folderPerm, setFolderPerm] = useState<FolderPermission | null>(null);
   const [folderFiles, setFolderFiles] = useState<FolderEntry[]>([]);
   const [folderBusy, setFolderBusy] = useState(false);
   const [folderMsg, setFolderMsg] = useState('');
+
+  const folderLabel = (permission: FolderPermission | null) => {
+    const name = selectedFolderName(permission);
+    return name ? t('folder.namedDestination', { name }) : t('folder.selectedDestination');
+  };
+
+  const saveDestinationMessage = (saved: SavedCopies, permission: FolderPermission | null, failed: string) => {
+    const lines: string[] = [];
+    const folder = folderLabel(permission);
+    if (saved.internal) lines.push(t('folder.savedPrivate', { name: decodeSafName(saved.internal) }));
+    if (saved.external) lines.push(t('folder.savedSelected', { folder }));
+    if (lines.length === 0) lines.push(t(failed));
+    if (permission && !saved.external) lines.push(t('folder.saveSelectedFailed', { folder }));
+    if (saved.external && !saved.internal) lines.push(t('folder.savePrivateFailed'));
+    return lines.join('\n');
+  };
 
   const refreshFolderList = async () => {
     try {
@@ -907,15 +923,15 @@ export default function SettingsScreen() {
     setFolderBusy(true);
     setFolderMsg('');
     try {
-      const perm = await requestFolderPermission();
-      if (!perm) {
-        setFolderMsg(t('folder.missing'));
+      const selection = await requestFolderSelection();
+      if (selection.status !== 'selected') {
+        setFolderMsg(t(selection.status === 'cancelled' ? 'folder.selectionCancelled' : 'folder.selectionFailed'));
         return;
       }
-      setFolderPerm(perm);
+      setFolderPerm(selection.permission);
       await refreshFolderList();
     } catch {
-      setFolderMsg(t('folder.missing'));
+      setFolderMsg(t('folder.selectionFailed'));
     } finally {
       setFolderBusy(false);
     }
@@ -1016,18 +1032,14 @@ export default function SettingsScreen() {
       const name = buildMfzFileName(bundle.user.name);
 
       if (pinPanel === 'share') {
-        const ok = await shareTextFile(text, name, 'application/json');
-        setBackupMsg(ok ? t('backup.shared') : t('backup.exportFailed'));
+        const ok = await shareTextFile(text, name, 'application/octet-stream');
+        setBackupMsg(ok ? t('backup2.shareSheetOpened') : t('backup.exportFailed'));
       } else {
-        const saved = await saveBackupQuiet(name, text);
+        const destination = folderPerm;
+        const saved = await saveBackupQuiet(name, text, destination);
+        setBackupMsg(saveDestinationMessage(saved, destination, 'backup2.failed'));
         if (saved.internal || saved.external) {
-          const lines = [t('backup2.saved', { name })];
-          if (saved.internal) lines.push(t('backup2.savedInternal', { name }));
-          if (saved.external) lines.push(t('backup2.savedExternal', { name }));
-          setBackupMsg(lines.join('\n'));
           await refreshFolderList();
-        } else {
-          setBackupMsg(t('backup2.failed'));
         }
       }
       setBackupPin('');
@@ -2432,11 +2444,9 @@ export default function SettingsScreen() {
             </Text>
 
             {/*
-              📁 مجلد محفظتي (SAF) — التصريح والحالة.
-              🔷 4A-4: يختفي كلياً على الويب لأن المتصفح لا يوفّر نظام ملفات
-              مصرَّحاً، فلا معنى لبطاقة «غير مصرّح» هناك.
+              Android-only system folder permission and actual destination.
             */}
-            {Platform.OS === 'web' ? null : (
+            {Platform.OS === 'android' ? (
               <>
                 <Text
                   style={{
@@ -2446,7 +2456,7 @@ export default function SettingsScreen() {
                     textAlign: alignText, writingDirection: writingDir,
                   }}
                 >
-                  {folderPerm ? t('folder.granted') : t('folder.missing')}
+                  {folderPerm ? t('folder.connectedDestination', { folder: folderLabel(folderPerm) }) : t('folder.missing')}
                 </Text>
                 <View style={{ ...rowStyle, gap: 8 }}>
                   <Btn
@@ -2458,7 +2468,7 @@ export default function SettingsScreen() {
                   />
                 </View>
               </>
-            )}
+            ) : null}
             {folderMsg ? (
               <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{folderMsg}</Text>
             ) : null}

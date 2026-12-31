@@ -11,3 +11,9 @@ export function wholePercentages(amounts: readonly number[]): number[] {
   for (const { i } of order.slice(0, missing)) result[i]++;
   return result;
 }
+
+/** Allocate after grouping, in the same deterministic order used to display the rows. */
+export function withWholePercentages<T extends { total: number }>(rows: readonly T[]) {
+  const percentages = wholePercentages(rows.map(row => row.total));
+  return rows.map((row, index) => ({ ...row, percentage: percentages[index] }));
+}

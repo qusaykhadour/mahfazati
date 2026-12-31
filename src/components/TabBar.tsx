@@ -23,10 +23,10 @@ import { hapticTabSwitch } from '../lib/haptics';
 import { useReducedMotionSetting } from './JadeMotion';
 import {
   capsuleBaseStyle,
+  useNavCapsuleMeasurements,
   useNavCapsuleStore,
   useNavCapsuleStyle,
   useNavCapsuleTransition,
-  type CapsuleRect,
 } from './NavCapsule';
 
 // التبويبات معرّفة في وحدة نقية قابلة للاختبار: src/lib/tabs.ts
@@ -123,22 +123,14 @@ export function TabBar() {
   const layout = useAppLayout();
   const { isRail } = useResponsiveLayout();
   const { isRTL } = layout;
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const reduced = useReducedMotionSetting();
-  const [rects, setRects] = React.useState<Record<string, CapsuleRect>>({});
-  const onItemLayout = React.useCallback((route: string, event: LayoutChangeEvent) => {
-    const { x, y, width: w, height: h } = event.nativeEvent.layout;
-    setRects((previous) => {
-      const old = previous[route];
-      if (old && old.x === x && old.y === y && old.width === w && old.height === h) return previous;
-      return { ...previous, [route]: { x, y, width: w, height: h } };
-    });
-  }, []);
   const isTabActive = (route: string) => pathname === route || (pathname === '/savings' && route === '/accounts');
   const activeRoute = TAB_ITEMS.find((item) => isTabActive(item.route))?.route ?? '';
   const capsule = useNavCapsuleStore();
-  const signature = `bar:${isRTL ? 'rtl' : 'ltr'}:${locale}:${width}x${height}`;
-  useNavCapsuleTransition(capsule, { activeKey: activeRoute, rects, signature, reduced });
+  const signature = `bar:${isRTL ? 'rtl' : 'ltr'}:${locale}:${width}x${height}:${fontScale}:${insets.bottom}`;
+  const { rects, onItemLayout } = useNavCapsuleMeasurements(signature);
+  useNavCapsuleTransition(capsule, { activeKey: activeRoute, rects, signature, reduced, enabled: !isRail });
   const capsuleStyle = useNavCapsuleStyle(capsule);
 
   if (isRail) return null;
@@ -148,14 +140,14 @@ export function TabBar() {
       paddingBottom: insets.bottom + 6, paddingHorizontal: 3,
       borderTopWidth: 1, borderTopColor: theme.border, backgroundColor: theme.card,
     }}>
-      <Animated.View pointerEvents="none"
-        style={[capsuleBaseStyle(theme.activeSurface ?? theme.addSurface ?? theme.primary, theme.addBorder), capsuleStyle]} />
+      {rects[activeRoute] && <Animated.View pointerEvents="none"
+        style={[capsuleBaseStyle(theme.activeSurface ?? theme.addSurface ?? theme.primary, theme.addBorder), capsuleStyle]} />}
       {TAB_ITEMS.map(item => {
         const active = isTabActive(item.route);
         const label = t(item.key);
         return (
           <TabButton
-            key={item.route}
+            key={`${signature}:${item.route}`}
             item={item}
             active={active}
             label={label}

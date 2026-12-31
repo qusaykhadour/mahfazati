@@ -1,21 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { boundedBackupText, validBackupSize } from './backup-bounds';
 
 /**
- * مجلد «محفظتي» على ذاكرة الهاتف — عبر Storage Access Framework في أندرويد.
- *
- * الفكرة: المستخدم يمنح التطبيق تصريحاً على مجلد واحد اسمه Mahfazati في الجذر،
- * فتُحفظ فيه النسخ المشفّرة (‎.mfz) وملفات PDF المصدَّرة. التصريح يُحفظ مرة واحدة
- * في AsyncStorage، ويُعاد التحقق منه في كل تشغيل؛ فإن سُحب (حُذف المجلد أو أُلغي
- * التصريح من إعدادات النظام) نمسح الـ URI المحفوظ ونطلب التصريح من جديد.
- *
- * كل المسارات هنا content:// (SAF) لا مسارات ملفات حقيقية، وكل وحدة نظام تُحمَّل
- * عبر require **داخل** الدالة — بنفس نمط receipts.ts و cleanup.ts — حتى تبقى الوحدة
- * قابلة للتحميل في Node/jest حيث لا توجد وحدات أصلية. ولا دالة هنا ترمي استثناءً
- * أبداً: الفشل يُعاد كـ null أو [] كي لا تتعطل شاشة الإعدادات.
+ * Verified export writes to the private Mahfazati folder and the optional
+ * Android SAF folder selected by the user. Mahfazati is only a picker hint.
  */
 
-/** اسم المجلد الذي يطلبه التطبيق من المستخدم في جذر الذاكرة */
+/** Private directory name and optional hint for the Android folder picker. */
 export const MFZ_FOLDER_NAME = 'Mahfazati';
 
 /** مفتاح تخزين تصريح المجلد في AsyncStorage */
@@ -27,6 +19,15 @@ export interface FolderPermission {
   grantedAt: number;
 }
 
+export type FolderSelection =
+  | { status: 'selected'; permission: FolderPermission }
+  | { status: 'cancelled' | 'failed' };
+
+export interface SavedCopies {
+  internal: string | null;
+  external: string | null;
+}
+
 /** نسخة احتياطية واحدة داخل المجلد */
 export interface FolderEntry {
   name: string;
@@ -34,10 +35,8 @@ export interface FolderEntry {
 }
 
 /** نوع امتداد مدعوم داخل المجلد */
-type SupportedExt = '.mfz' | '.pdf';
-
-/** شكل نتيجة منتقي المجلدات كما يعيدها SAF (‎granted وحدها مضمونة) */
-type DirectoryPermissionResult = { granted: boolean; directoryUri?: string };
+type SupportedExt = '.mfz' | '.pdf' | '.csv';
+type ExportEncoding = 'utf8' | 'base64';
 
 /** نوع وحدة الملفات القديمة (Namespace الـ SAF يعيش فيها فقط) */
 type LegacyModule = typeof import('expo-file-system/legacy');
@@ -48,6 +47,9 @@ const MAX_STEM_LENGTH = 80;
 
 /** ذاكرة داخلية لآخر URI معروف — تُقرأ متزامنة من الواجهة */
 let cachedUri: string | null = null;
+let safWrites: Promise<unknown> = Promise.resolve();
+let localBackupWrites: Promise<unknown> = Promise.resolve();
+let tempFileSequence = 0;
 
 /**
  * يستورد وحدة expo-file-system القديمة عند الطلب فقط.
@@ -74,6 +76,22 @@ function safModule(legacy: LegacyModule | null): LegacyModule['StorageAccessFram
 /** آخر URI محفوظ في الذاكرة — null قبل أول قراءة أو بعد المسح */
 export function getCachedFolderUri(): string | null {
   return cachedUri;
+}
+
+/** Only the Android external-storage provider exposes a path in its tree ID. */
+export function selectedFolderName(permission: FolderPermission | null): string | null {
+  const match = /^content:\/\/com\.android\.externalstorage\.documents\/tree\/([^/?#]+)(?:[/?#]|$)/.exec(permission?.uri ?? '');
+  if (!match) return null;
+  try {
+    const treeId = decodeURIComponent(match[1]);
+    const colon = treeId.indexOf(':');
+    if (colon < 0) return null;
+    const name = treeId.slice(colon + 1).split('/').filter(Boolean).pop()?.trim();
+    // eslint-disable-next-line no-control-regex
+    return name && name !== '.' && name !== '..' && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(name) ? name : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -131,12 +149,12 @@ export function isBackupName(name: string): boolean {
 
 /**
  * اسم ملف آمن للكتابة داخل المجلد: بلا فواصل مسار ولا أحرف محجوزة،
- * بلا «..»، وبلا اسم فارغ — مع الحفاظ على امتداد .mfz أو .pdf إن وُجد.
+ * بلا «..»، وبلا اسم فارغ — مع الحفاظ على امتداد .mfz أو .pdf أو .csv إن وُجد.
  */
 export function sanitizeFileName(name: string): string {
   try {
     const raw = typeof name === 'string' ? name.trim() : '';
-    const extMatch = /\.(mfz|pdf)$/i.exec(raw);
+    const extMatch = /\.(mfz|pdf|csv)$/i.exec(raw);
     const ext: SupportedExt = extMatch ? (`.${extMatch[1].toLowerCase()}` as SupportedExt) : '.mfz';
     let stem = extMatch ? raw.slice(0, extMatch.index) : raw;
 
@@ -162,7 +180,7 @@ export function sanitizeFileName(name: string): string {
 
 /** يبدّل الامتداد المطلوب مع الإبقاء على بقية الاسم — للنسخ والـ PDF */
 function forceExtension(fileName: string, ext: SupportedExt): string {
-  const withoutKnownExt = fileName.replace(/\.(mfz|pdf)$/i, '');
+  const withoutKnownExt = fileName.replace(/\.(mfz|pdf|csv)$/i, '');
   const stem = withoutKnownExt.replace(/[.\s_]+$/, '') || 'mahfazati-backup';
   return `${stem}${ext}`;
 }
@@ -237,38 +255,30 @@ export async function initFolder(): Promise<FolderPermission | null> {
   }
 }
 
-/** SAF: يفتح منتقي المجلدات. يعيد null إن رفض المستخدم أو تعذّر */
-export async function requestFolderPermission(): Promise<FolderPermission | null> {
+export async function requestFolderSelection(): Promise<FolderSelection> {
   try {
-    const legacy = legacyModule();
-    if (!legacy) return null;
-    const saf = safModule(legacy);
-    if (!saf || typeof saf.requestDirectoryPermissionsAsync !== 'function') return null;
-
-    let result: DirectoryPermissionResult | null = null;
-    // نبدأ على المجلد المطلوب إن أمكن — المنتقي يفتح على جذر الجهاز في كل الأحوال
-    const initialUrl = initialTreeUri(saf);
-    if (initialUrl) {
-      try {
-        result = await saf.requestDirectoryPermissionsAsync(initialUrl);
-      } catch {
-        result = null;
-      }
-    }
-    if (!result) result = await saf.requestDirectoryPermissionsAsync(null);
-    if (!result || !result.granted) return null;
+    const saf = safModule(legacyModule());
+    if (!saf || typeof saf.requestDirectoryPermissionsAsync !== 'function') return { status: 'failed' };
+    const result = await saf.requestDirectoryPermissionsAsync(initialTreeUri(saf));
+    if (result?.granted === false) return { status: 'cancelled' };
+    if (!result?.granted) return { status: 'failed' };
 
     const uri = typeof result.directoryUri === 'string' ? result.directoryUri.trim() : '';
-    if (!uri) return null;
+    if (!uri.startsWith('content://')) return { status: 'failed' };
 
-    // قد يختار المستخدم مجلداً آخر — نقبله (قراره بيده) ونتوقف عن الإصرار على الاسم
     const permission: FolderPermission = { uri, grantedAt: Date.now() };
     await AsyncStorage.setItem(FOLDER_KEY, JSON.stringify(permission));
     cachedUri = uri;
-    return permission;
+    return { status: 'selected', permission };
   } catch {
-    return null;
+    return { status: 'failed' };
   }
+}
+
+/** Legacy caller contract: cancellation and picker failure both return null. */
+export async function requestFolderPermission(): Promise<FolderPermission | null> {
+  const result = await requestFolderSelection();
+  return result.status === 'selected' ? result.permission : null;
 }
 
 /** URI المجلد Mahfazati في الجذر — يُستخدم كتلميح افتتاح للمنتقي فقط */
@@ -293,26 +303,52 @@ export async function clearFolderPermission(): Promise<void> {
   }
 }
 
-/** يحذف ملفاً بنفس الاسم قبل الإنشاء — createFileAsync يفشل على ملف موجود */
-async function removeExisting(
-  saf: LegacyModule['StorageAccessFramework'],
-  dirUri: string,
-  fileName: string
-): Promise<void> {
+function versionedName(fileName: string, stamp: number, index: number): string {
+  const dot = fileName.lastIndexOf('.');
+  return `${fileName.slice(0, dot)}-${stamp}${index ? `-${index}` : ''}${fileName.slice(dot)}`;
+}
+
+/** Never delete a pre-existing destination to make room for a write. */
+async function discardCandidate(fs: Pick<LegacyModule, 'deleteAsync'>, uri: string): Promise<void> {
   try {
-    const entries = await saf.readDirectoryAsync(dirUri);
-    if (!Array.isArray(entries)) return;
-    for (const entryUri of entries) {
-      try {
-        if (decodeSafName(entryUri) !== fileName) continue;
-        await saf.deleteAsync(entryUri, { idempotent: true });
-      } catch {
-        // تعذّر حذف مدخل واحد — الإنشاء سيبلغ عن الفشل بدلاً من الكتابة فوق قديم
-      }
-    }
+    await fs.deleteAsync(uri, { idempotent: true });
   } catch {
-    // تعذّرت القراءة — الإنشاء سيرمي وسنرد null
+    // A revoked grant or a busy file can prevent cleanup.
   }
+}
+
+/** SAF cannot atomically rename over a document. Keep old versions on collision. */
+function writeExternalFile(
+  permission: FolderPermission | null,
+  fileName: string,
+  mime: string,
+  content: string,
+  encoding: ExportEncoding
+): Promise<string | null> {
+  const write = safWrites.then(async () => {
+    const saf = safModule(legacyModule());
+    if (!permission || !saf) return null;
+    const entries = await saf.readDirectoryAsync(permission.uri);
+    if (!Array.isArray(entries)) return null;
+    const names = new Set(entries.map((entry) => decodeSafName(entry).toLowerCase()));
+    let nextName = fileName;
+    const stamp = Date.now();
+    for (let index = 0; names.has(nextName.toLowerCase()); index++) {
+      nextName = versionedName(fileName, stamp, index);
+    }
+    const target = await saf.createFileAsync(permission.uri, nextName, mime);
+    if (!target || entries.includes(target)) return null;
+    try {
+      await saf.writeAsStringAsync(target, content, { encoding });
+      if (await saf.readAsStringAsync(target, { encoding }) === content) return target;
+    } catch {
+      // Only the newly created document may be incomplete.
+    }
+    await discardCandidate(saf, target);
+    return null;
+  }).catch(() => null);
+  safWrites = write;
+  return write;
 }
 
 /**
@@ -362,41 +398,16 @@ export async function listBackups(): Promise<FolderEntry[]> {
 }
 
 /**
- * يكتب نسخة احتياطية باسمها داخل المجلد (ينشئها أو يستبدل القديمة بنفس الاسم).
+ * يكتب نسخة احتياطية باسمها داخل المجلد (اسم مستقل عند وجود نسخة قديمة).
  * يعيد URI الملف المكتوب، أو null عند غياب التصريح أو أي فشل.
  */
-export async function saveBackup(name: string, content: string): Promise<string | null> {
-  try {
-    const fileName = forceExtension(sanitizeFileName(name), '.mfz');
-    if (!isBackupName(fileName) || !boundedBackupText(content)) return null;
-    const permission = await getFolderPermission();
-    if (!permission) return null;
-    const legacy = legacyModule();
-    const saf = safModule(legacy);
-    if (!saf) return null;
-
-    const entries = await saf.readDirectoryAsync(permission.uri);
-    const duplicate = entries.some(entry => decodeSafName(entry) === fileName);
-    const nextName = duplicate ? fileName.slice(0, -4) + '-' + Date.now() + '.mfz' : fileName;
-    if (!isBackupName(nextName)) return null;
-    const target = await saf.createFileAsync(
-      permission.uri,
-      nextName,
-      'application/octet-stream'
-    );
-    if (!target) return null;
-    if (entries.includes(target)) return null;
-    try {
-      await saf.writeAsStringAsync(target, content, { encoding: 'utf8' });
-      if (await saf.readAsStringAsync(target, { encoding: 'utf8' }) !== content) throw Error('backup-readback');
-      return target;
-    } catch {
-      await saf.deleteAsync(target, { idempotent: true }).catch(() => undefined);
-      return null;
-    }
-  } catch {
-    return null;
-  }
+export async function saveBackup(
+  name: string, content: string, permission?: FolderPermission | null
+): Promise<string | null> {
+  const fileName = forceExtension(sanitizeFileName(name), '.mfz');
+  if (!isBackupName(fileName) || !boundedBackupText(content)) return null;
+  const selected = permission === undefined ? await getFolderPermission() : permission;
+  return writeExternalFile(selected, fileName, 'application/octet-stream', content, 'utf8');
 }
 
 /** يقرأ نصاً من أي URI يمنحه النظام (‎.mfz محفوظ في المجلد) — null عند الفشل */
@@ -419,26 +430,10 @@ export async function readText(uri: string): Promise<string | null> {
  * في كاش التطبيق). يعيد URI النسخة، أو null إن لم يوجد تصريح أو تعذّرت الكتابة.
  */
 export async function savePdfCopy(name: string, sourceUri: string): Promise<string | null> {
-  try {
-    if (typeof sourceUri !== 'string' || !sourceUri.trim()) return null;
-    const fileName = forceExtension(sanitizeFileName(name), '.pdf');
-    const permission = await getFolderPermission();
-    if (!permission) return null;
-    const legacy = legacyModule();
-    const saf = safModule(legacy);
-    if (!legacy || !saf) return null;
-
-    const base64 = await legacy.readAsStringAsync(sourceUri, { encoding: 'base64' });
-    if (typeof base64 !== 'string' || !base64) return null;
-
-    await removeExisting(saf, permission.uri, fileName);
-    const target = await saf.createFileAsync(permission.uri, fileName, 'application/pdf');
-    if (!target) return null;
-    await saf.writeAsStringAsync(target, base64, { encoding: 'base64' });
-    return target;
-  } catch {
-    return null;
-  }
+  const permission = await getFolderPermission();
+  if (!permission) return null;
+  const base64 = await readPdf(sourceUri);
+  return base64 ? writeExternalFile(permission, forceExtension(sanitizeFileName(name), '.pdf'), 'application/pdf', base64, 'base64') : null;
 }
 
 /* ==================== المجلد الداخلي (دائماً متاح، بلا تصريح) ==================== */
@@ -489,21 +484,23 @@ async function mtimeOf(legacy: LegacyModule | null, uri: string): Promise<number
 }
 
 /** يكتب نصاً في المجلد الداخلي باسم آمن — URI الملف أو null */
-async function writeInternal(fileName: string, content: string): Promise<string | null> {
+async function writeInternalBackup(fileName: string, content: string): Promise<string | null> {
   try {
     if (!isBackupName(fileName)) return null;
     const prepared = await ensureInternalFolder();
     if (!prepared) return null;
     if (!boundedBackupText(content)) return null;
-    const current = await prepared.legacy.getInfoAsync(prepared.dir + fileName);
-    const target = prepared.dir + (current.exists ? fileName.slice(0, -4) + '-' + Date.now() + '.mfz' : fileName);
-    if (current.exists && (await prepared.legacy.getInfoAsync(target)).exists) return null;
+    let target = prepared.dir + fileName;
+    const stamp = Date.now();
+    for (let index = 0; (await prepared.legacy.getInfoAsync(target)).exists; index++) {
+      target = prepared.dir + versionedName(fileName, stamp, index);
+    }
     try {
       await prepared.legacy.writeAsStringAsync(target, content, { encoding: 'utf8' });
       if (await readText(target) !== content) throw Error('backup-readback');
       return target;
     } catch {
-      await prepared.legacy.deleteAsync(target, { idempotent: true }).catch(() => undefined);
+      await discardCandidate(prepared.legacy, target);
       return null;
     }
   } catch {
@@ -517,17 +514,15 @@ async function writeInternal(fileName: string, content: string): Promise<string 
  */
 export async function saveBackupQuiet(
   name: string,
-  content: string
-): Promise<{ internal: string | null; external: string | null }> {
+  content: string,
+  permission?: FolderPermission | null
+): Promise<SavedCopies> {
   const fileName = forceExtension(sanitizeFileName(name), '.mfz');
   const text = typeof content === 'string' ? content : '';
-  const internal = await writeInternal(fileName, text);
-  let external: string | null = null;
-  try {
-    external = await saveBackup(fileName, text);
-  } catch {
-    external = null;
-  }
+  const write = localBackupWrites.then(() => writeInternalBackup(fileName, text));
+  localBackupWrites = write;
+  const internal = await write;
+  const external = await saveBackup(fileName, text, permission);
   return { internal, external };
 }
 
@@ -619,39 +614,67 @@ export function isInternalUri(uri: string): boolean {
   }
 }
 
-/**
- * نسخة PDF صامتة: الداخلي دائماً ثم الخارجي عند التصريح.
- * تُستخدم من `savePdfQuietly` — لا نافذة مشاركة إطلاقاً.
- */
-export async function savePdfCopyQuiet(
-  name: string,
-  sourceUri: string
-): Promise<{ internal: string | null; external: string | null }> {
-  let internal: string | null = null;
+async function readPdf(sourceUri: string): Promise<string | null> {
   try {
-    if (typeof sourceUri === 'string' && sourceUri.trim()) {
-      const fileName = forceExtension(sanitizeFileName(name), '.pdf');
-      const prepared = await ensureInternalFolder();
-      if (prepared) {
-        const base64 = await prepared.legacy.readAsStringAsync(sourceUri, { encoding: 'base64' });
-        if (typeof base64 === 'string' && base64) {
-          const target = `${prepared.dir}${fileName}`;
-          await prepared.legacy.writeAsStringAsync(target, base64, { encoding: 'base64' });
-          internal = target;
-        }
+    if (typeof sourceUri !== 'string' || !sourceUri.trim()) return null;
+    return (await legacyModule()?.readAsStringAsync(sourceUri, { encoding: 'base64' })) || null;
+  } catch {
+    return null;
+  }
+}
+
+async function publishInternalReport(fileName: string, content: string, encoding: ExportEncoding): Promise<string | null> {
+  const prepared = await ensureInternalFolder();
+  if (!prepared) return null;
+  const { legacy, dir } = prepared;
+  const stamp = Date.now();
+  let candidate = '';
+  try {
+    let stage: string;
+    do {
+      stage = `${dir}.mahfazati-export-${stamp}-${++tempFileSequence}.tmp`;
+    } while ((await legacy.getInfoAsync(stage)).exists);
+    candidate = stage;
+    await legacy.writeAsStringAsync(candidate, content, { encoding });
+    if (await legacy.readAsStringAsync(candidate, { encoding }) !== content) return null;
+
+    let target = `${dir}${fileName}`;
+    // Expo's legacy Android file:// move uses native renameTo. On other
+    // platforms do not request an overwrite of an existing destination.
+    if (Platform.OS !== 'android') {
+      for (let index = 0; (await legacy.getInfoAsync(target)).exists; index++) {
+        target = dir + versionedName(fileName, stamp, index);
       }
     }
+    await legacy.moveAsync({ from: candidate, to: target });
+    candidate = '';
+    return target;
   } catch {
-    internal = null;
+    return null;
+  } finally {
+    if (candidate) await discardCandidate(legacy, candidate);
   }
+}
 
-  let external: string | null = null;
-  try {
-    external = await savePdfCopy(name, sourceUri);
-  } catch {
-    external = null;
-  }
+async function saveReportCopies(
+  fileName: string, content: string, mime: string, encoding: ExportEncoding, permission?: FolderPermission | null
+): Promise<SavedCopies> {
+  const selected = permission === undefined ? await getFolderPermission() : permission;
+  const internal = await publishInternalReport(fileName, content, encoding);
+  const external = await writeExternalFile(selected, fileName, mime, content, encoding);
   return { internal, external };
+}
+
+/** Quiet saves attempt each destination independently and report verified copies only. */
+export async function savePdfCopyQuiet(name: string, sourceUri: string, permission?: FolderPermission | null): Promise<SavedCopies> {
+  const base64 = await readPdf(sourceUri);
+  if (!base64) return { internal: null, external: null };
+  return saveReportCopies(forceExtension(sanitizeFileName(name), '.pdf'), base64, 'application/pdf', 'base64', permission);
+}
+
+export async function saveCsvCopyQuiet(name: string, text: string, permission?: FolderPermission | null): Promise<SavedCopies> {
+  if (typeof text !== 'string' || !text.trim()) return { internal: null, external: null };
+  return saveReportCopies(forceExtension(sanitizeFileName(name), '.csv'), text, 'text/csv', 'utf8', permission);
 }
 
 /** تصفير الذاكرة الداخلية للاختبارات فقط — لا يُستدعى من التطبيق */

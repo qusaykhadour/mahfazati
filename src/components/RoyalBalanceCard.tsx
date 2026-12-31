@@ -10,138 +10,17 @@ import { fetchRatesSafe } from '../lib/rates';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { MoneyText, useAppLayout, useTheme } from './ui';
-import { accountBalance } from '../lib/selectors';
-import { decimalRatio, minorFactor, rateQuote, safeMinor } from '../lib/money';
+import { accountSummaries, balancePair, summarizeWealth } from '../lib/selectors';
+import { CURRENCY_ORDER, rateQuote } from '../lib/money';
 import { countActiveAccounts } from '../lib/account-count';
 import { isolateBidi } from '../lib/rtl';
 import { breakpoints, inkHero, components, getTypeScale, touch } from '../theme/design-tokens';
 import { HIDDEN_AMOUNT } from '../lib/privacy';
-import type { Currency, DB, Settings } from '../lib/types';
+import type { Currency } from '../lib/types';
 
-/* ==================== جمع BigInt للمال ==================== */
-
-function bigToSafeNumber(value: bigint): number {
-  return safeMinor(Number(value));
-}
-
-/** قسمة BigInt بتقريب نصف-بعيداً-عن-الصفر — سالب الأرصدة (سحب على المكشوف) يبقى سالباً */
-function divRound(numerator: bigint, denominator: bigint): bigint {
-  if (denominator === 0n) return 0n;
-  const negative = numerator < 0n !== denominator < 0n;
-  const absN = numerator < 0n ? -numerator : numerator;
-  const absD = denominator < 0n ? -denominator : denominator;
-  const quotient = (absN * 2n + absD) / (absD * 2n);
-  return negative ? -quotient : quotient;
-}
-
-function sypFromBig(minor: bigint, code: Currency, settings: Settings): bigint | null {
-  if (code === 'SYP') return minor;
-  const rate = rateQuote(settings, code).buy;
-  if (!Number.isFinite(rate) || rate <= 0) return null;
-  const [n, d] = decimalRatio(rate);
-  return divRound(minor * n, BigInt(minorFactor(code)) * d);
-}
-
-function fromSypBig(sypMinor: bigint, code: Currency, settings: Settings): bigint | null {
-  if (code === 'SYP') return sypMinor;
-  const rate = rateQuote(settings, code).buy;
-  if (!Number.isFinite(rate) || rate <= 0) return null;
-  const [n, d] = decimalRatio(rate);
-  return divRound(sypMinor * BigInt(minorFactor(code)) * d, n);
-}
-
-export interface WealthRow {
-  code: Currency;
-  /** رصيد كل حسابات هذه العملة بأصغر وحدتها (قد يكون سالباً) */
-  nativeMinor: number;
-  /** ما يعادله بالليرة — null إن كانت العملة بلا سعر */
-  sypMinor: number | null;
-  /** نسبة من الثروة 0..100 — null إن كانت بلا سعر */
-  sharePct: number | null;
-}
-
-export interface WealthSummary {
-  /** الإجمالي بالعملة الأساس (أصغر وحدة) — جمع BigInt ثم تحويل واحد */
-  primaryMinor: number;
-  /** ما يعادله بعملة العرض الثانية (الدولار عادة) */
-  secondaryMinor: number;
-  primaryCurrency: Currency;
-  secondaryCurrency: Currency;
-  /** العملات بلا سعر — مستبعدة من الإجمالي */
-  unpriced: Currency[];
-  /** شرائح العملات مرتّبة تنازلياً بقيمتها */
-  rows: WealthRow[];
-}
-
-/**
- * ملخّص الثروة: جمع أرصدة الحسابات غير المؤرشفة لكل عملة (BigInt)، ثم تحويل كل
- * حزمة إلى الليرة بسعرها المجمّد، ثم جمع الإجمالي بـBigInt، وأخيراً تحويل واحد
- * للعملة الأساس وواحد لعملة العرض. لا جمع عائم في أي خطوة.
- */
-export const balanceCodes: Currency[] = ['SYP','USD','TRY','EUR'];
-
-export function balancePair(settings: Settings): [Currency, Currency] {
-  const a = balanceCodes.find(c => c === (settings.balancePrimary ?? settings.baseCurrency)) ?? 'SYP';
-  const b = balanceCodes.find(c => c === settings.balanceSecondary && c !== a);
-  return [a, b ?? (a === 'USD' ? 'SYP' : 'USD')];
-}
-
-export function summarizeWealth(db: DB): WealthSummary {
-  const settings = db.settings;
-  const buckets = new Map<Currency, bigint>();
-
-  for (const account of db.accounts) {
-    if (account.archived) continue;
-    const balance = accountBalance(db, account.id);
-    buckets.set(account.currency, (buckets.get(account.currency) ?? 0n) + BigInt(balance));
-  }
-
-  let totalSyp = 0n;
-  const unpriced: Currency[] = [];
-  const raw: Array<{ code: Currency; nativeMinor: bigint; syp: bigint | null }> = [];
-
-  for (const [code, nativeMinor] of buckets) {
-    const syp = sypFromBig(nativeMinor, code, settings);
-    if (syp === null) unpriced.push(code);
-    else totalSyp += syp;
-    raw.push({ code, nativeMinor, syp });
-  }
-
-  const totalAbs = totalSyp < 0n ? -totalSyp : totalSyp;
-  const rows: WealthRow[] = raw
-    .map(({ code, nativeMinor, syp }) => {
-      const pct =
-        syp === null || totalAbs === 0n
-          ? null
-          : Math.round((Number(syp < 0n ? -syp : syp) * 100) / Number(totalAbs));
-      return {
-        code,
-        nativeMinor: bigToSafeNumber(nativeMinor),
-        sypMinor: syp === null ? null : bigToSafeNumber(syp),
-        sharePct: pct,
-      };
-    })
-    .sort((a, b) => {
-      // الشرائح المسعّرة أولاً، وكلٌّ بقيمته المطلقة تنازلياً
-      if (a.sypMinor === null && b.sypMinor === null) return 0;
-      if (a.sypMinor === null) return 1;
-      if (b.sypMinor === null) return -1;
-      return Math.abs(b.sypMinor) - Math.abs(a.sypMinor);
-    });
-
-  const [base, secondary] = balancePair(settings);
-  const primaryBig = fromSypBig(totalSyp, base, settings) ?? 0n;
-  const secondaryBig = fromSypBig(totalSyp, secondary, settings);
-
-  return {
-    primaryMinor: bigToSafeNumber(primaryBig),
-    secondaryMinor: secondaryBig === null ? 0 : bigToSafeNumber(secondaryBig),
-    primaryCurrency: base,
-    secondaryCurrency: secondary,
-    unpriced,
-    rows,
-  };
-}
+export { balancePair, summarizeWealth } from '../lib/selectors';
+export type { WealthRow, WealthSummary } from '../lib/selectors';
+export const balanceCodes: readonly Currency[] = CURRENCY_ORDER;
 
 const waves = [
   "M-110 210 C 60 180,-35 30,245 -25",
@@ -195,7 +74,9 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
   const tablet = width >= breakpoints.mediumMin && !compact;
   const scale = getTypeScale(width);
   const hidden = db.settings.hideAmounts === true;
-  const wealth = React.useMemo(() => summarizeWealth(db), [db]);
+  const { accounts, txs, settings } = db;
+  const summaries = React.useMemo(() => accountSummaries(accounts.filter(account => !account.archived), txs), [accounts, txs]);
+  const wealth = React.useMemo(() => summarizeWealth({ accounts, txs, settings }, summaries), [accounts, txs, settings, summaries]);
   const activeAccounts = countActiveAccounts(db);
   const [detail, setDetail] = React.useState(false);
   const [picker, setPicker] = React.useState<'primary' | 'secondary' | null>(null);
@@ -262,12 +143,12 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
               return <MotionPress key={slot} accessibilityRole="button"
                 accessibilityHint={t('wallet.currency')} onPress={() => setPicker(slot)}
                 style={{minHeight:48,justifyContent:'center',marginLeft:first?0:52}}>
-                {rateQuote(db.settings,currency).buy > 0 ?
+                 {amount !== null ?
                   <MoneyText amount={amount} currency={currency} prefix={first ? '' : '≈ '}
                     animate={first}
                     fitNumber unitSize={first ? 18 : 12} color={first ? inkHero.ink : inkHero.secondary}
                     textStyle={first ? { ...base, fontWeight:'600' } : {fontSize:15,lineHeight:21,fontWeight:'500'}} />
-                  : <Text style={[textStyle,{color:inkHero.secondary}]}>{'— '+currency}</Text>}
+                   : <Text style={[textStyle,{color:inkHero.secondary}]}>{t('rates.totalUnavailable')}{' · '}{isolateBidi(currency)}</Text>}
               </MotionPress>;
             })}
           </>
@@ -279,6 +160,11 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
           <AppIcon name={refreshing?'clock':'refresh-cw'} color={inkHero.link} size={19}/>
         </Pressable>
       </View>
+      {!hidden && wealth.isPartialTotal && (
+        <Text accessibilityLiveRegion="polite" style={[textStyle, { color: inkHero.secondary, fontSize: 13 }]}>
+          {t('rates.partialTotal')}
+        </Text>
+      )}
       {notice ? <Text accessibilityLiveRegion="polite" style={[textStyle,{color:inkHero.secondary,fontSize:13}]}>{notice}</Text> : null}
       <KeyboardAwareModal title={t('wallet.currency')} presentation="sheet" visible={picker !== null} onClose={() => setPicker(null)}>
         {balanceCodes.map(code => <Pressable key={code} accessibilityRole="button" onPress={()=>choose(code)}

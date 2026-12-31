@@ -715,7 +715,7 @@ describe('v4.6.0 / M3 — row-level writes, atomicity, revisions and isolation',
     expectEqualLedger(sourceA, stillA!);
   });
 
-  it('activates only after a verified migration and rolls back by flipping the flag only', async () => {
+  it('activates only after a verified migration and rolls back only after a verified copy', async () => {
     const h = harness();
     const source = makeSource();
     const flags: Array<{ space: string; source: string }> = [];
@@ -733,12 +733,22 @@ describe('v4.6.0 / M3 — row-level writes, atomicity, revisions and isolation',
     expect(activation.ok).toBe(true);
     expect(flags).toEqual([{ space: SPACE, source: 'sqlite' }]);
 
-    await rollbackLiveLedger(SPACE, { handle: h.fake, resolveKeys, setSource });
+    await expect(rollbackLiveLedger(SPACE, { handle: h.fake, resolveKeys, setSource }))
+      .rejects.toThrow('rollback-sync-required');
+    expect(flags).toEqual([{ space: SPACE, source: 'sqlite' }]);
+
+    await expect(rollbackLiveLedger(SPACE, {
+      handle: h.fake, resolveKeys, setSource,
+      syncToLegacy: async (snapshot) => {
+        expectEqualLedger(source, snapshot);
+        expect(flags).toEqual([{ space: SPACE, source: 'sqlite' }]);
+      },
+    })).resolves.toEqual({ synced: true });
     expect(flags).toEqual([
       { space: SPACE, source: 'sqlite' },
       { space: SPACE, source: 'async' },
     ]);
-    // المصدر/الهدف لم يُمسّا بالرجوع
+    // Rollback does not delete the SQLite source rows.
     expect(h.fake.count('transactions')).toBe(source.txs.length);
     expect((await verifyLiveLedger(h.fake, SPACE, source, { resolveKeys })).ok).toBe(true);
   });

@@ -8,10 +8,11 @@
  *
  * الدوال نقية تماماً وقابلة للاختبار بلا React:
  *  - `stripHtml`: تنظيف الوسوم والأنماط وكيانات HTML.
- *  - `maskAmountsInText`: يحترم `hideAmounts` فيستبدل كل رقم بنقطة عمياء.
+ *  - `maskAmountsInText`: يستبدل قيمة رقمية كاملة بقناع ثابت.
  *  - `htmlToPreviewLines`: قائمة أسطر غير فارغة بسقف أعلى.
  */
 import type { Locale } from './i18n';
+import { HIDDEN_AMOUNT } from './privacy';
 
 /** سقف أسطر المعاينة — تقرير ضخم لا يُغرق النافذة ولا الذاكرة */
 export const MAX_PREVIEW_LINES = 240;
@@ -52,27 +53,36 @@ export function stripHtml(html: string): string {
   );
 }
 
-/** يستبدل كل رقم (لاتيني أو عربي-هندي) بنقطة عمياء — وضع «إخفاء المبالغ» */
+const digit = '[0-9٠-٩۰-۹]';
+const grouping = "[,.٬ '\u00a0\u202f’]";
+const decimal = '[.,٫]';
+const symbol = '[$€¥₺]';
+const space = '[ \u00a0\u202f]';
+const integer = `(?:${digit}{1,3}(?:${grouping}${digit}{3})+(?!${digit})|${digit}+)`;
+const numericToken = new RegExp(
+  `[-+−]?(?:${symbol}${space}*)?(?:${integer}(?:${decimal}${digit}+)?|${decimal}${digit}+)(?:${space}*${symbol})?`, 'gu',
+);
+
+/** Consume the whole signed number, including decimal/group separators, before formatting. */
 export function maskAmountsInText(text: string): string {
-  return text.replace(/[0-9٠-٩۰-۹]/g, '•');
+  return text.replace(numericToken, HIDDEN_AMOUNT);
 }
 
 /**
- * أسطر المعاينة: تنظيف، ضغط الفراغات، إسقاط الأسطر الفارغة، ثم تطبيق الإخفاء
- * إن طُلب. لا يعيد أكثر من `maxLines` سطراً.
+ * أسطر المعاينة: إخراج النص من HTML وتقنيعه قبل تنسيق الفراغات.
  */
 export function htmlToPreviewLines(
   html: string,
   opts?: { hideAmounts?: boolean; maxLines?: number }
 ): string[] {
   const limit = Math.max(1, Math.min(opts?.maxLines ?? MAX_PREVIEW_LINES, 1000));
-  const text = stripHtml(html);
+  const plain = stripHtml(html);
+  const text = opts?.hideAmounts ? maskAmountsInText(plain) : plain;
   const lines = text
     .split(/\n+/)
     .map((line) => line.replace(/[ \t\u00a0]+/g, ' ').trim())
     .filter((line) => line.length > 0);
-  const trimmed = lines.slice(0, limit);
-  return opts?.hideAmounts ? trimmed.map(maskAmountsInText) : trimmed;
+  return lines.slice(0, limit);
 }
 
 /** ترويسة المعاينة: عنوان التقرير الحالي (شهر/كشف) بلغة الواجهة */
@@ -98,11 +108,11 @@ export function reportPreviewTitle(
  *
  * الغرض: كل مسارات التصدير تمرّ بـ`ReportPreviewModal`، ومنها CSV الذي لا HTML له.
  * القواعد:
- *  - كل سطر مصدر = سطر معاينة (لا دمج)، وتُستبدل الفواصل بمسافة مزدوجة لتُقرأ
- *    الأعمدة ككلمات منفصلة بلا حشو.
+ *  - كل سطر مصدر = سطر معاينة. تبقى فواصل CSV خارج الحقول، بينما يُقنّع
+ *    المبلغ داخل الحقل المقتبس كاملاً حتى إن احتوى فاصلة تجميع.
  *  - الأسطر الفارغة تُسقط (ملف CSV كثيراً ما ينتهي بسطر فارغ).
  *  - سقف أعلى `maxLines` يحمي الذاكرة والتمرير (افتراضياً `MAX_PREVIEW_LINES`).
- *  - `hideAmounts` يحوّل كل رقم إلى نقطة عمياء تماماً كما في مسار HTML.
+ *  - `hideAmounts` يستعمل القناع نفسه كما في مسار HTML.
  */
 export function textToPreviewLines(
   text: string,
@@ -112,8 +122,11 @@ export function textToPreviewLines(
   const raw = typeof text === 'string' ? text : '';
   const lines = raw
     .split(/\r?\n/)
+    .map((line) => opts?.hideAmounts
+      ? line.replace(/"(?:[^"]|"")*"|[^",]+/g, maskAmountsInText)
+      : line)
     .map((line) => line.replace(/\t/g, ' · ').replace(/ {2,}/g, ' ').trim())
     .filter((line) => line.length > 0)
     .slice(0, limit);
-  return opts?.hideAmounts ? lines.map(maskAmountsInText) : lines;
+  return lines;
 }

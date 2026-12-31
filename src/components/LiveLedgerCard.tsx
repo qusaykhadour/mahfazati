@@ -28,7 +28,7 @@ export function LiveLedgerCard(): React.JSX.Element {
   const { t } = useI18n();
   const { reloadActiveProfile } = useStore();
   const supported = isLiveLedgerSupported();
-  const [source, setSource] = useState<LedgerSource>('async');
+  const [source, setSource] = useState<LedgerSource | null>(supported ? null : 'async');
   const [loading, setLoading] = useState(supported);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -40,10 +40,11 @@ export function LiveLedgerCard(): React.JSX.Element {
       setLoading(false);
       return;
     }
+    setLoading(true);
     try {
       setSource(await getActiveLedgerSource());
     } catch {
-      setSource('async');
+      setSource(null);
     } finally {
       setLoading(false);
     }
@@ -54,7 +55,7 @@ export function LiveLedgerCard(): React.JSX.Element {
   }, [refresh]);
 
   const handleActivate = useCallback(async () => {
-    if (!supported || busy) return;
+    if (!supported || busy || loading || source !== 'async') return;
     const confirmed = await requestConfirm({
       title: t('ledger.activateConfirmTitle'),
       message: t('ledger.activateConfirmBody'),
@@ -87,10 +88,10 @@ export function LiveLedgerCard(): React.JSX.Element {
     } finally {
       setBusy(false);
     }
-  }, [busy, reloadActiveProfile, supported, t]);
+  }, [busy, loading, reloadActiveProfile, source, supported, t]);
 
   const handleRollback = useCallback(async () => {
-    if (!supported || busy) return;
+    if (!supported || busy || loading || source !== 'sqlite') return;
     const confirmed = await requestConfirm({
       title: t('ledger.rollbackConfirmTitle'),
       message: t('ledger.rollbackConfirmBody'),
@@ -103,9 +104,10 @@ export function LiveLedgerCard(): React.JSX.Element {
     setIsError(false);
     try {
       const result = await rollbackSqliteLedgerToAsync();
-      if (!result.ok) {
+      if (!result.ok || !result.synced) {
         setIsError(true);
         setStatusMsg(t('ledger.rollbackFailed'));
+        await refresh();
         return;
       }
       await reloadActiveProfile();
@@ -114,10 +116,11 @@ export function LiveLedgerCard(): React.JSX.Element {
     } catch {
       setIsError(true);
       setStatusMsg(t('ledger.rollbackFailed'));
+      await refresh();
     } finally {
       setBusy(false);
     }
-  }, [busy, reloadActiveProfile, supported, t]);
+  }, [busy, loading, refresh, reloadActiveProfile, source, supported, t]);
 
   return (
     <>
@@ -134,7 +137,9 @@ export function LiveLedgerCard(): React.JSX.Element {
             ? t('ledger.checking')
             : source === 'sqlite'
               ? t('ledger.modeSqlite')
-              : t('ledger.modeAsync')}
+              : source === 'async'
+                ? t('ledger.modeAsync')
+                : t('ledger.sourceUnavailable')}
         </Text>
         {!supported ? (
           <Text style={[textStyle, { color: theme.muted, fontSize: 11.5 }]}>
@@ -144,7 +149,7 @@ export function LiveLedgerCard(): React.JSX.Element {
           <View style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
             <ActivityIndicator color={theme.primary} />
           </View>
-        ) : source === 'sqlite' ? (
+        ) : loading || source === null ? null : source === 'sqlite' ? (
           <Btn
             label={t('ledger.rollbackBtn')}
             icon="refresh"

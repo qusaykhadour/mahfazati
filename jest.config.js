@@ -2,6 +2,9 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
+  // Bound concurrent ts-jest workers on eight-core, 8 GB release hosts.
+  // Keep all suites and their existing test timeouts intact.
+  maxWorkers: 2,
   // الاختبارات تعيش بجانب الوحدات في src، وتحت plugins/ لاختبار إضافات Expo
   roots: ['<rootDir>/src', '<rootDir>/plugins'],
   testMatch: ['**/__tests__/**/*.test.ts?(x)'],

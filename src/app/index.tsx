@@ -38,18 +38,20 @@ import { getContentMaxWidth } from '../theme/design-tokens';
 import { recurringDue } from '../lib/recurring';
 import { debtsDueSoon, nettingPairs } from '../lib/netting';
 import { currencyExposure, fxSensitivity } from '../lib/exposure';
-import { currencySymbolOf, formatNumber, fromSypMinor, moneyText } from '../lib/money';
+import { convertMinor, currencySymbolOf, formatNumber, moneyText, rateQuote } from '../lib/money';
 import { resumePendingShortcutRoute } from '../lib/pending-route';
 import {
   accountById,
   budgetRows,
-  categoryBreakdown,
   categoryById,
   dayKey,
+  expensePieBreakdown,
+  inMonth,
   monthKey,
-  monthTotals,
+  monthTotalsWithPricing,
 } from '../lib/selectors';
-import type { Tx } from '../lib/types';
+import type { Currency, Tx } from '../lib/types';
+import { getRateHistorySpace, rateFreshness } from '../lib/rates';
 import { maybeAutoRefreshRates } from '../lib/rates-auto';
 import { onboardingAllowedAfterLoad } from '../lib/space-delete';
 import { useStore } from '../lib/store';
@@ -248,20 +250,25 @@ export default function HomeScreen() {
    * الأسعار المحفوظة تُستخدم كما هي عند الفشل، وفشل CORS على الويب يُبتلع بصمت
    * داخل `maybeAutoRefreshRates` (لا رمي ولا تلويث Console).
    */
+  const latestRates = React.useRef(db.settings.rates);
+  React.useEffect(() => { latestRates.current = db.settings.rates; }, [db.settings.rates]);
   React.useEffect(() => {
     if (!ready) return;
+    const requestedSpace = getRateHistorySpace();
     void maybeAutoRefreshRates(db.settings).then((result) => {
-      if (!result) return;
-      const nextRates = { ...db.settings.rates };
+      if (!result || requestedSpace !== getRateHistorySpace()) return;
+      const currentRates = latestRates.current;
+      let nextRates: typeof currentRates | undefined;
       for (const code of result.found) {
         const quote = result.quotes[code];
-        if (!quote) continue;
+        if (!quote || currentRates[code]?.parallel !== db.settings.rates[code]?.parallel) continue;
+        nextRates ??= { ...currentRates };
         nextRates[code] = {
           parallel: quote,
-          official: nextRates[code]?.official ?? { buy: 0, sell: 0, manual: true },
+          official: currentRates[code]?.official ?? { buy: 0, sell: 0, manual: true },
         };
       }
-      updateSettings({ rates: nextRates });
+      if (nextRates) updateSettings({ rates: nextRates });
     });
   }, [ready, db.settings, updateSettings]);
 
@@ -346,9 +353,29 @@ export default function HomeScreen() {
   useFocusEffect(React.useCallback(() => { void resumePendingShortcutRoute(); }, []));
 
   const month = monthKey(new Date());
-  const totals = React.useMemo(() => monthTotals(db, month), [db, month]);
+  const totals = React.useMemo(() => monthTotalsWithPricing(db, month), [db, month]);
+  const hasUsdRate = rateQuote(db.settings, 'USD').buy > 0;
+  const monthlyLiveCurrencies = React.useMemo(() => {
+    const income = new Set<Currency>(['USD']);
+    const expense = new Set<Currency>(['USD']);
+    if (!hide) for (const tx of db.txs) {
+      // Historical snapshots intentionally never expire; only live rates affect this badge.
+      if (tx.kind === 'transfer' || tx.currency === 'SYP' || !tx.amount ||
+        (tx.appliedRate && Number.isFinite(tx.appliedRate.buy) && tx.appliedRate.buy > 0) || !inMonth(tx.date, month)) continue;
+      (tx.kind === 'income' ? income : expense).add(tx.currency);
+    }
+    return { income, expense };
+  }, [db.txs, hide, month]);
+  const rateAgeLabel = (kind: 'income' | 'expense'): string | null => {
+    if (hide || !totals[kind]) return null;
+    const freshness = rateFreshness(Array.from(monthlyLiveCurrencies[kind], code => rateQuote(db.settings, code)));
+    if (!freshness.stale) return null;
+    if (freshness.ageHours === null) return locale === 'ar' ? 'عمر سعر الصرف غير معروف' : 'Rate age unknown';
+    const hours = isolateBidi(String(freshness.ageHours));
+    return locale === 'ar' ? `سعر قديم · ${hours} س` : `Stale rate · ${hours} h`;
+  };
   const leading = React.useMemo(() => hide || totals.expense <= 0 ? undefined :
-    categoryBreakdown(db, 'expense', month)[0], [db, month, hide, totals.expense]);
+    expensePieBreakdown(db, month)[0], [db, month, hide, totals.expense]);
   const due = hide ? [] : debtsDueSoon(db);
   const net = totals.income - totals.expense;
   const headerAction = { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' } as const;
@@ -371,35 +398,53 @@ export default function HomeScreen() {
     <>
         <Card style={{ gap: 12 }}>
           <View style={[rowStyle, { alignItems: 'stretch' }]}>
-            {(['income', 'expense'] as const).map(kind => (
-              <React.Fragment key={kind}>
-                {kind === 'expense' && <View style={{ width: 1, backgroundColor: theme.border, marginHorizontal: 12 }} />}
-                <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                  <Text style={[textStyle, { color: theme.muted, fontSize: 13 }]}>
-                    {kind === 'income' ? t('home.monthIncome') : t('home.monthExpense')}
-                  </Text>
-                  <MoneyText amount={totals[kind]} currency="SYP" hidden={hide} fitNumber unitSize={11}
-                    color={theme.text} textStyle={{ fontWeight: '600', fontSize: 16 }} />
-                  {!hide && <MoneyText amount={fromSypMinor(totals[kind], 'USD', db.settings)} currency="USD" hidden={hide}
-                    fitNumber unitSize={11} color={theme.muted} textStyle={{ fontWeight: '600', fontSize: 15 }} />}
-                </View>
-              </React.Fragment>
-            ))}
+            {(['income', 'expense'] as const).map(kind => {
+              const ageLabel = rateAgeLabel(kind);
+              return (
+                <React.Fragment key={kind}>
+                  {kind === 'expense' && <View style={{ width: 1, backgroundColor: theme.border, marginHorizontal: 12 }} />}
+                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                    <Text style={[textStyle, { color: theme.muted, fontSize: 13 }]}>
+                      {kind === 'income' ? t('home.monthIncome') : t('home.monthExpense')}
+                    </Text>
+                     {hide ? <Text style={[textStyle, { color: theme.text, fontSize: 16 }]}>{HIDDEN_AMOUNT}</Text>
+                       : !totals.available[kind] ? <Text style={[textStyle, { color: theme.muted }]}>{t('rates.totalUnavailable')}</Text>
+                       : <>
+                         <MoneyText amount={totals[kind]} currency="SYP" fitNumber unitSize={11}
+                           color={theme.text} textStyle={{ fontWeight: '600', fontSize: 16 }} />
+                         {hasUsdRate ? <MoneyText amount={convertMinor(totals[kind], 'SYP', 'USD', db.settings)} currency="USD"
+                           fitNumber unitSize={11} color={theme.muted} textStyle={{ fontWeight: '600', fontSize: 15 }} />
+                           : <Text style={[textStyle, { color: theme.muted }]}>{t('rates.totalUnavailable')}{' · USD'}</Text>}
+                       </>}
+                    {ageLabel && <Text style={[textStyle, { color: theme.muted, fontSize: 11 }]}>{ageLabel}</Text>}
+                  </View>
+                </React.Fragment>
+              );
+            })}
           </View>
           <View style={[rowStyle, { borderTopWidth: 1, borderTopColor: theme.border, alignItems: 'center',
             justifyContent: 'space-between', paddingTop: 12, gap: 8 }]}>
             <Text style={[textStyle, { color: theme.text, fontSize: 13 }]}>{t('home.monthNet')}</Text>
-            <MoneyText amount={net} currency="SYP" hidden={hide} fitNumber unitSize={11} align="end"
-              style={{ flex: 1 }} color={hide || !net ? theme.text : net < 0 ? theme.expense : theme.income}
-              textStyle={{ fontSize: 16, fontWeight: '600' }} />
+             {hide || !totals.available.net ? (
+               <Text style={[textStyle, { color: theme.text, fontSize: 16 }]}>
+                 {hide ? HIDDEN_AMOUNT : t('rates.totalUnavailable')}
+               </Text>
+             ) : <MoneyText amount={net} currency="SYP" fitNumber unitSize={11} align="end"
+               style={{ flex: 1 }} color={!net ? theme.text : net < 0 ? theme.expense : theme.income}
+               textStyle={{ fontSize: 16, fontWeight: '600' }} />}
           </View>
+          {!hide && totals.isPartialTotal && (
+            <Text accessibilityLiveRegion="polite" style={[textStyle, { color: theme.muted, fontSize: 13 }]}>
+              {t('rates.partialTotal')}
+            </Text>
+          )}
         </Card>
           {!hide && (leading || due.length > 0) ? (
             <View style={{ gap: 6 }}>
               <SectionTitle>{t('home.insightsHeading')}</SectionTitle>
               {leading && <Insight icon="chart-pie" route="/reports">
                 {t('home.leadingSpend', { name: shownName(leading.categoryId, leading.name, locale),
-                  percent: isolateBidi(Math.round(leading.share * 100) + '%') })}
+                   percent: isolateBidi(leading.percentage + '%') })}
               </Insight>}
               {due.length > 0 && <Insight icon="calendar-clock" route="/debts">
                 {due.map(({ debt, daysLeft }) => daysLeft < 0 ? t('debts.overdue', { person: debt.person })

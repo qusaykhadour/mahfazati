@@ -1,37 +1,25 @@
 import * as Print from 'expo-print';
-import { requestNotice } from './confirm-queue';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import {
-  decodeSafName,
-  getFolderPermission,
-  internalFolderUri,
+  saveCsvCopyQuiet,
   savePdfCopy,
   savePdfCopyQuiet,
+  type FolderPermission,
+  type SavedCopies,
 } from './mahfazati-folder';
 
 /**
- * المشاركة الخارجية للملفات المصدَّرة — بلا رفع لأي خادم.
- *
- * الملفات المؤقتة تُكتب في كاش التطبيق فقط، وتُمسح بعد المشاركة:
- * ‏PDF: النسخة المقصودة للمستخدم تُنسخ إلى مجلد «محفظتي» (بعد تصريح SAF)،
- * ونسخة الكاش تُحذف دائماً في finally حتى لا يبقى PDF مالي صريح في ذاكرة التطبيق.
- *
- * ملاحظة على المسار «الصامت» (بلا نافذة مشاركة): لا يُنشأ ملف مؤقت إطلاقاً —
- * النص يُكتب مباشرة في مجلد «محفظتي» الداخلي وفي مجلد SAF الخارجي عند وجود تصريح،
- * فلا حاجة لتنظيف مؤقتات، ولا تبقى نسخة نصية صريحة في الكاش.
+ * Local exports only. The system share sheet is separate from the SAF folder
+ * picker. Cache cleanup is best-effort and never removes saved copies.
  */
 
 /** مهلة قبل مسح الملف النصي المؤقت — تكفي التطبيق المستلم لنسخ الملف */
 const TEMP_CLEANUP_DELAY_MS = 30_000;
 
-/** نوع CSV كما يعرفه نظام الملفات — يُستخدم في مجلد SAF الخارجي */
 const CSV_MIME = 'text/csv';
-
-/** حد طول جذع الاسم — يحمي من أسماء ملفات مفتعَلة ضخمة */
-const MAX_STEM_LENGTH = 80;
 
 /** الاسم البديل حين يكون الاسم المطلوب فارغاً بعد التنقية */
 const FALLBACK_STEM = 'mahfazati-export';
@@ -41,6 +29,8 @@ const DEFAULT_SWEEP_AGE_MS = 60_000;
 
 /** امتدادات ملفات التطبيق التي قد تبقى في الكاش: PDF وكشوف ونسخ احتياطية */
 const TEMP_EXPORT_EXTS = ['.pdf', '.csv', '.mfz', '.json'] as const;
+const protectedTempUris = new Set<string>();
+let lastSharedStamp = 0;
 
 /** نوع وحدة الملفات القديمة (Namespace الـ SAF والكتابة النصية يعيشان فيه) */
 type LegacyModule = typeof import('expo-file-system/legacy');
@@ -71,29 +61,6 @@ export function forceExtension(fileName: string, ext: string): string {
   return `${stem || FALLBACK_STEM}${cleanExt}`;
 }
 
-/**
- * ينقّي اسماً نصياً للكتابة داخل مجلد «محفظتي»: بلا فواصل مسار ولا أحرف محجوزة،
- * بلا «..»، وبطول محدود — مع فرض الامتداد المطلوب في النهاية.
- */
-function sanitizeTextName(fileName: string, ext: string): string {
-  const forced = forceExtension(fileName, ext);
-  const stem = forced.slice(0, Math.max(0, forced.length - ext.length));
-  let clean = stem
-    // أحرف تحكّم أو محارف غير مرئية تفتح باب التلاعب بالاسم
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001F\u007F]/g, ' ')
-    .replace(/[\\/:*?"<>|]/g, '_')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/\.{2,}/g, '_')
-    .replace(/^[.\s_]+/, '')
-    .replace(/[.\s_]+$/, '');
-  if (clean.length > MAX_STEM_LENGTH) {
-    clean = clean.slice(0, MAX_STEM_LENGTH).replace(/[.\s_]+$/, '');
-  }
-  return `${clean || FALLBACK_STEM}${ext}`;
-}
-
 /** يحذف ملفاً مؤقتاً عبر الواجهة القديمة — لا يرمي أبداً */
 async function deleteTempFile(uri: string | null | undefined): Promise<void> {
   if (!uri) return;
@@ -106,14 +73,20 @@ async function deleteTempFile(uri: string | null | undefined): Promise<void> {
   }
 }
 
+async function releaseTempFile(uri: string | null): Promise<void> {
+  if (!uri) return;
+  await deleteTempFile(uri);
+  protectedTempUris.delete(uri);
+}
+
 /** يمسح ملفاً نصياً مؤقتاً بعد مهلة قصيرة — التطبيق المستلم قد ينسخ المحتوى ببطء */
 function scheduleTempCleanup(uri: string): void {
   try {
     setTimeout(() => {
-      void deleteTempFile(uri);
+      void releaseTempFile(uri);
     }, TEMP_CLEANUP_DELAY_MS);
   } catch {
-    // لا مؤقتات في هذه البيئة — يبقى الملف حتى تنظيف الكاش
+    protectedTempUris.delete(uri);
   }
 }
 
@@ -164,6 +137,7 @@ export async function sweepTempExports(maxAgeMs: number = DEFAULT_SWEEP_AGE_MS):
       try {
         // المجلدات تُتجاهل دائماً: الحذف هنا للملفات النصية فقط
         if (!(entry instanceof File)) continue;
+        if (protectedTempUris.has(entry.uri)) continue;
         const name = typeof entry.name === 'string' ? entry.name : '';
         if (!looksLikeOurTemp(name)) continue;
         const lower = name.toLowerCase();
@@ -193,71 +167,7 @@ function kickTempSweep(): void {
 }
 
 /**
- * يكتب نصاً في مجلد «محفظتي» الداخلي (مساحة التطبيق المعزولة) — متاح دائماً
- * بلا تصريح. يعيد URI الملف، أو null عند الفشل.
- *
- * مكافئ نصي لـ`saveBackupQuiet`/`savePdfCopyQuiet` في mahfazati-folder.ts: تلك
- * الوحدة تقبل `.mfz` و`.pdf` فقط، والتصدير النصي (CSV) يحتاج مساراً خاصاً.
- */
-async function writeInternalText(fileName: string, text: string): Promise<string | null> {
-  try {
-    const legacy = legacyModule();
-    const dir = internalFolderUri();
-    if (!legacy || !dir) return null;
-    try {
-      await legacy.makeDirectoryAsync(dir, { intermediates: true });
-    } catch {
-      // موجود مسبقاً — نكمل، فالكتابة هي الحكم
-    }
-    const target = `${dir}${fileName}`;
-    await legacy.writeAsStringAsync(target, text, { encoding: 'utf8' });
-    return target;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * يكتب نصاً في مجلد SAF الخارجي (بعد تصريح المستخدم) — يعيد URI أو null.
- * يحذف ملفاً بنفس الاسم أولاً لأن `createFileAsync` يفشل على ملف موجود.
- */
-async function writeExternalText(
-  fileName: string,
-  text: string,
-  mimeType: string
-): Promise<string | null> {
-  try {
-    const permission = await getFolderPermission();
-    if (!permission) return null;
-    const legacy = legacyModule();
-    const saf = legacy?.StorageAccessFramework;
-    if (!legacy || !saf) return null;
-
-    try {
-      const entries = await saf.readDirectoryAsync(permission.uri);
-      for (const entryUri of Array.isArray(entries) ? entries : []) {
-        try {
-          if (decodeSafName(entryUri) !== fileName) continue;
-          await saf.deleteAsync(entryUri, { idempotent: true });
-        } catch {
-          // تعذّر حذف مدخل واحد — الإنشاء سيبلّغ عن الفشل بدل الكتابة فوق قديم
-        }
-      }
-    } catch {
-      // تعذّرت القراءة — نكمل بالمحاولة، والفشل يُعاد كـ null
-    }
-
-    const target = await saf.createFileAsync(permission.uri, fileName, mimeType);
-    if (!target) return null;
-    await saf.writeAsStringAsync(target, text, { encoding: 'utf8' });
-    return target;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * يولّد PDF من HTML ويشاركه — يعيد true عند نجاح المشاركة.
+ * Opens the share sheet for a PDF; a resolved share request is not proof of delivery.
  *
  * الترتيب المقصود: طباعة ← مشاركة ← نسخة في مجلد محفظتي ← حذف المؤقت في finally.
  * النسخة في المجلد تصدير يراه المستخدم صراحةً، أما نسخة الكاش فمؤقتة دائماً.
@@ -270,16 +180,13 @@ export async function sharePdf(html: string, fileName: string): Promise<boolean>
     const printed = await Print.printToFileAsync({ html });
     tempUri = printed.uri || null;
     if (!tempUri) return false;
+    protectedTempUris.add(tempUri);
 
-    if (!(await Sharing.isAvailableAsync())) {
-      // 🪟 v3.9.1: تعذّر فتح نافذة المشاركة — تنبيه بهوية التطبيق لا نافذة نظام
-      void requestNotice(tempUri, { title: pdfName, icon: '📄' });
-      return false;
-    }
+    if (!(await Sharing.isAvailableAsync())) return false;
 
     await Sharing.shareAsync(tempUri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
 
-    // أفضل جهد: نسخة PDF مقصودة داخل مجلد محفظتي (تحتاج تصريح المجلد)
+    // Best-effort permanent copy in the selected SAF folder, if any.
     try {
       await savePdfCopy(pdfName, tempUri);
     } catch {
@@ -287,90 +194,89 @@ export async function sharePdf(html: string, fileName: string): Promise<boolean>
     }
 
     return true;
+  } catch {
+    return false;
   } finally {
-    // الحذف في finally يجري قبل إتمام الوعد، فلا تبقى نسخة صريحة في الكاش
-    await deleteTempFile(tempUri);
+    await releaseTempFile(tempUri);
     // كنسة خلفية لأي مخلفات سابقة (بلا انتظار: لا تُبطئ المشاركة)
     kickTempSweep();
   }
 }
 
-/**
- * حفظ PDF هادئ بلا نافذة مشاركة: طباعة ← نسخ إلى مجلد «محفظتي» ← حذف المؤقت.
- * يعيد true إذا نجح حفظ نسخة واحدة على الأقل (داخلية أو خارجية).
- */
-export async function savePdfQuietly(html: string, fileName: string): Promise<boolean> {
+/** Quiet PDF save; cache deletion is attempted immediately after the save attempt. */
+export async function savePdfToFolders(
+  html: string, fileName: string, permission?: FolderPermission | null
+): Promise<SavedCopies> {
   let tempUri: string | null = null;
   // أي تقرير يُحفظ من الإعدادات يجب أن ينتهي بـ`.pdf` مهما كان نص الاسم القادم
   const pdfName = forceExtension(fileName, '.pdf');
   try {
     const printed = await Print.printToFileAsync({ html });
     tempUri = printed.uri || null;
-    if (!tempUri) return false;
-    const saved = await savePdfCopyQuiet(pdfName, tempUri);
-    return !!(saved.internal || saved.external);
+    if (!tempUri) return { internal: null, external: null };
+    protectedTempUris.add(tempUri);
+    return await savePdfCopyQuiet(pdfName, tempUri, permission);
   } catch {
-    return false;
+    return { internal: null, external: null };
   } finally {
-    // حذف النسخة المؤقتة إجباري: PDF مالي لا يبقى في الكاش بعد الحفظ
-    await deleteTempFile(tempUri);
+    await releaseTempFile(tempUri);
     kickTempSweep();
   }
 }
 
-/**
- * حفظ CSV هادئ بلا نافذة مشاركة: كتابة مباشرة في مجلد «محفظتي» الداخلي،
- * ثم نسخة في مجلد SAF الخارجي عند وجود تصريح.
- *
- * لا ملف مؤقت ولا تنظيف: الملف يُكتب مرة واحدة في مكانه النهائي، فلا تبقى
- * نسخة من حركات المستخدم في كاش التطبيق.
- * يعيد true إذا نجح حفظ نسخة واحدة على الأقل (داخلية أو خارجية).
- */
+/** Compatibility wrappers for callers that only need any-destination success. */
+export async function savePdfQuietly(html: string, fileName: string): Promise<boolean> {
+  const saved = await savePdfToFolders(html, fileName);
+  return !!(saved.internal || saved.external);
+}
+
+export function saveCsvToFolders(csv: string, fileName: string, permission?: FolderPermission | null): Promise<SavedCopies> {
+  return saveCsvCopyQuiet(forceExtension(fileName, '.csv'), csv, permission);
+}
+
 export async function saveCsvQuietly(csv: string, fileName: string): Promise<boolean> {
-  const text = typeof csv === 'string' ? csv : '';
-  // لا نص = لا ملف: لا نكتب ملفاً فارغاً ثم نبلّغ «تم الحفظ»
-  if (!text.trim()) return false;
-  const name = sanitizeTextName(fileName, '.csv');
-  const internal = await writeInternalText(name, text);
-  const external = await writeExternalText(name, text, CSV_MIME);
-  return !!(internal || external);
+  const saved = await saveCsvToFolders(csv, fileName);
+  return !!(saved.internal || saved.external);
 }
 
 /** يحفظ CSV في ذاكرة التطبيق المؤقتة ثم يشاركه كملف محلي */
 export async function shareCsv(csv: string, fileName: string): Promise<boolean> {
-  const shared = await shareTextFile(csv, fileName, CSV_MIME);
-  // كنسة في نهاية مسار CSV تحديداً: الملف النصي هو الأخطر إن بقي
-  kickTempSweep();
-  return shared;
+  return shareTextFile(csv, forceExtension(fileName, '.csv'), CSV_MIME);
 }
 
 /**
  * يكتب نصاً في ملف مؤقت ويشاركه عبر نافذة مشاركة النظام.
- * يُستخدم للنسخ الاحتياطية (‎.json) وللتصدير النصي عموماً — بلا رفع لأي خادم.
- * الملف المؤقت يُبرمَج حذفه بعد مهلة قصيرة كي لا يبقى نص صريح في الكاش،
- * مع إبقائه متاحاً للتطبيق المستلم أثناء النسخ.
+ * CSV, JSON, and encrypted MFZ use a 30-second best-effort deletion timer
+ * after the share request settles, not a guarantee of delivery or deletion.
  */
 export async function shareTextFile(
   text: string,
   fileName: string,
   mimeType = 'application/json'
 ): Promise<boolean> {
-  if (Platform.OS === 'web' || !(await Sharing.isAvailableAsync())) return false;
-  const safeName = fileName.replace(/[\\/:*?"<>|]/g, '_');
-  const baseName = safeName || 'export.json';
-  const hasExt = /\.[A-Za-z0-9]{2,5}$/.test(baseName);
-  const finalName = hasExt ? baseName : `${baseName}.json`;
-  const file = new File(Paths.cache, `${Date.now()}-${finalName}`);
-  await file.write(text);
+  let uri: string | null = null;
+  let readyToShare = false;
   try {
-    await Sharing.shareAsync(file.uri, {
+    if (Platform.OS === 'web' || !(await Sharing.isAvailableAsync())) return false;
+    const safeName = fileName.replace(/[\\/:*?"<>|]/g, '_');
+    const baseName = safeName || 'export.json';
+    const finalName = /\.[A-Za-z0-9]{2,5}$/.test(baseName) ? baseName : `${baseName}.json`;
+    lastSharedStamp = Math.max(Date.now(), lastSharedStamp + 1);
+    const file = new File(Paths.cache, `${lastSharedStamp}-${finalName}`);
+    uri = file.uri;
+    protectedTempUris.add(uri);
+    await file.write(text);
+    readyToShare = true;
+    await Sharing.shareAsync(uri, {
       mimeType,
       dialogTitle: fileName,
     });
     return true;
+  } catch {
+    return false;
   } finally {
-    scheduleTempCleanup(file.uri);
-    // كنسة فورية خلفية لمخلفات سابقة: الملف الحالي أحدث من المهلة فلا يُمَس
+    if (uri && readyToShare) scheduleTempCleanup(uri);
+    else if (uri) await releaseTempFile(uri);
     kickTempSweep();
   }
 }

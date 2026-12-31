@@ -37,8 +37,10 @@ import {
   ResponsiveNavigation,
   useResponsiveLayout,
 } from '../components/ResponsiveNavigation';
-import { fromSypMinor, countLabel, moneyText, currencyShortOf, currencySymbolOf } from '../lib/money';
-import { accountSummaries, sumAccountsIn } from '../lib/selectors';
+import { countLabel, moneyText, currencyShortOf, currencySymbolOf } from '../lib/money';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
+import { isolateBidi } from '../lib/rtl';
+import { accountSummaries, summarizeWealth } from '../lib/selectors';
 import {
   appendAudit,
   archiveAccount,
@@ -49,7 +51,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { SavingsSection } from '../components/SavingsSection';
-import type { Account, Tx } from '../lib/types';
+import type { Account, Currency, Tx } from '../lib/types';
 
 const KIND_LABEL: Record<string, string> = {
   cash: 'accounts.kind.cash',
@@ -173,9 +175,9 @@ export default function AccountsScreen() {
   const accountLabel = (account: Account): string =>
     shownName(account.id, account.name, locale);
   const hide = db.settings.hideAmounts === true;
-  const summaries = React.useMemo(() => accountSummaries(db.accounts, db.txs), [db.accounts, db.txs]);
-  const totalSyp = sumAccountsIn(db, 'SYP', summaries);
-  const totalUsd = fromSypMinor(totalSyp, 'USD', db.settings);
+  const { accounts, txs, settings } = db;
+  const summaries = React.useMemo(() => accountSummaries(accounts, txs), [accounts, txs]);
+  const wealth = React.useMemo(() => summarizeWealth({ accounts, txs, settings }, summaries), [accounts, txs, settings, summaries]);
   const activeAccounts = db.accounts.filter((account) => !account.archived);
   const archivedAccounts = db.accounts.filter((account) => account.archived === true);
 
@@ -494,6 +496,11 @@ export default function AccountsScreen() {
   };
 
   const header = <Header title={t('accounts.title')} right={<AddButton onPress={() => router.push('/account-form')} label={t('accounts.add')} />} />;
+  const unavailableTotal = (currency: Currency) => (
+    <Text style={[textStyle, { color: inkHero.secondary }]}>
+      {t('rates.totalUnavailable')}{' · '}{isolateBidi(currency)}
+    </Text>
+  );
 
   const totalsRow = (
     <JadeCard mode={theme.name} hero style={{
@@ -514,13 +521,24 @@ export default function AccountsScreen() {
         )}
       </View>
       <View style={{ minHeight: wideSummary ? 96 : 78, justifyContent: 'center' }}>
-        <MoneyText animate align="start" amount={totalSyp} currency="SYP" hidden={hide} fitNumber
-          unitSize={18} color={inkHero.ink} style={{ width: '100%' }}
-          textStyle={{ ...summaryType.balance, fontWeight: '600' }} />
-        <MoneyText align="start" prefix="≈ " amount={totalUsd} currency="USD" hidden={hide} fitNumber
-          color={inkHero.secondary} style={{ width: '100%' }}
-          textStyle={{ fontSize: 15, lineHeight: 21, fontWeight: '500' }} />
+        {hide ? (
+          <Text style={[textStyle, { ...summaryType.balance, color: inkHero.ink, fontWeight: '600' }]}>{HIDDEN_AMOUNT}</Text>
+        ) : <>
+          {wealth.primaryMinor === null ? unavailableTotal(wealth.primaryCurrency)
+            : <MoneyText animate align="start" amount={wealth.primaryMinor} currency={wealth.primaryCurrency} fitNumber
+              unitSize={18} color={inkHero.ink} style={{ width: '100%' }}
+              textStyle={{ ...summaryType.balance, fontWeight: '600' }} />}
+          {wealth.secondaryMinor === null ? unavailableTotal(wealth.secondaryCurrency)
+            : <MoneyText align="start" prefix="≈ " amount={wealth.secondaryMinor} currency={wealth.secondaryCurrency} fitNumber
+              color={inkHero.secondary} style={{ width: '100%' }}
+              textStyle={{ fontSize: 15, lineHeight: 21, fontWeight: '500' }} />}
+        </>}
       </View>
+      {!hide && wealth.isPartialTotal && (
+        <Text accessibilityLiveRegion="polite" style={[textStyle, { color: inkHero.secondary, fontSize: 13 }]}>
+          {t('rates.partialTotal')}
+        </Text>
+      )}
     </JadeCard>
   );
 

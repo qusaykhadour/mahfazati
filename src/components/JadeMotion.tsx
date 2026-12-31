@@ -55,16 +55,28 @@ export function MotionProvider({ children }: React.PropsWithChildren) {
   return <Reduced.Provider value={reduced}><MotionReady.Provider value={ready}>{children}</MotionReady.Provider></Reduced.Provider>;
 }
 
+function usePressScaleValue(still: boolean) {
+  const scale = useSharedValue(1);
+  useLayoutEffect(() => {
+    if (still) {
+      cancelAnimation(scale);
+      scale.value = 1;
+    }
+    return () => cancelAnimation(scale);
+  }, [scale, still]);
+  return scale;
+}
+
 export function MotionPress({ style, children, ...props }: Omit<React.ComponentProps<typeof Pressable>,
   'style' | 'children' | 'onPressIn' | 'onPressOut'> & { style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
   const reduced = useContext(Reduced);
-  const scale = useSharedValue(1);
-  const animated = useAnimatedStyle(() => ({ transform: [{ scale: reduced ? 1 : scale.value }] }));
   const disabled = props.disabled === true;
+  const still = reduced || disabled;
+  const scale = usePressScaleValue(still);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: still ? 1 : scale.value }] }));
   function press(value: number) {
     // النابض الموحّد من الرموز؛ لا قيم محلية. المعطّل لا يتحرك إطلاقاً.
-    scale.value = reduced || disabled ? 1 : withSpring(value, { ...motion.spring,
-      reduceMotion: ReduceMotion.System });
+    if (!still) scale.value = withSpring(value, motion.spring);
   }
   return <AnimatedPressable {...props} onPressIn={() => {
     press(motion.press.scale);
@@ -94,11 +106,12 @@ export function JadePressable({ style, children, onPressIn, onPressOut, disabled
     haptic?: boolean;
   }) {
   const reduced = useReducedMotionSetting();
-  const scale = useSharedValue(1);
   const off = disabled === true;
-  const animated = useAnimatedStyle(() => ({ transform: [{ scale: reduced ? 1 : scale.value }] }));
+  const still = reduced || off;
+  const scale = usePressScaleValue(still);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: still ? 1 : scale.value }] }));
   function press(value: number) {
-    scale.value = reduced || off ? 1 : withSpring(value, { ...motion.spring, reduceMotion: ReduceMotion.System });
+    if (!still) scale.value = withSpring(value, motion.spring);
   }
   return (
     <Animated.View style={animated}>
@@ -139,12 +152,10 @@ export function PressScale({ pressed, disabled = false, style, children, testID 
   const scale = useSharedValue(1);
   useEffect(() => {
     cancelAnimation(scale);
-    scale.value = reduced || disabled ? 1 : withSpring(pressed ? motion.press.scale : 1, {
-      ...motion.spring,
-      reduceMotion: ReduceMotion.System,
-    });
+    scale.value = reduced || disabled ? 1 : withSpring(pressed ? motion.press.scale : 1, motion.spring);
+    return () => cancelAnimation(scale);
   }, [pressed, disabled, reduced, scale]);
-  const animated = useAnimatedStyle(() => ({ transform: [{ scale: reduced ? 1 : scale.value }] }));
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: reduced || disabled ? 1 : scale.value }] }));
   return <Animated.View testID={testID} style={[style, animated]}>{children}</Animated.View>;
 }
 

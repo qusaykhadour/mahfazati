@@ -2,6 +2,8 @@ import { ProtectedNotice } from '../components/ui';
 import { hasAccountPayments } from '../lib/payment-integrity';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { CurrencySheet } from '../components/ChoiceSheet';
+import { MaskedEditAmount, useEditAmountReveal } from '../components/MaskedEditAmount';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { Text } from '../components/AppText';
@@ -46,6 +48,7 @@ export default function AccountFormScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = db.accounts.find((a) => a.id === id);
+  const { locked, reveal } = useEditAmountReveal(!!existing && db.settings.hideAmounts === true, existing?.id);
 
   // الحساب الافتراضي غير المعدَّل يظهر بلغة الواجهة (الاسم المخزَّن يبقى كما هو)
   const [name, setName] = useState(
@@ -53,9 +56,7 @@ export default function AccountFormScreen() {
   );
   const [kind, setKind] = useState<AccountKind>(existing?.kind ?? 'cash');
   const [currency, setCurrency] = useState<Currency>(existing?.currency ?? 'SYP');
-  const [opening, setOpening] = useState(
-    existing ? amountToInput(existing.opening, existing.currency) : ''
-  );
+  const [openingDraft, setOpening] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -70,7 +71,8 @@ export default function AccountFormScreen() {
       setError(t('accounts.form.errName'));
       return;
     }
-    const openingMinor = parseAmount(opening, currency);
+    const openingMinor = existing && (locked || openingDraft === null)
+      ? existing.opening : parseAmount(openingDraft ?? '', currency);
     if (existing) {
       updateAccount(existing.id, {
         name: name.trim(),
@@ -109,13 +111,18 @@ export default function AccountFormScreen() {
           </Text>
         ) : <CurrencySheet value={currency} onChange={setCurrency} />}
 
-        <Field
-          label={t('accounts.form.opening', { sym: CURRENCIES[currency].symbol })}
-          value={opening}
-          onChangeText={setOpening}
-          placeholder="0"
-          keyboardType="decimal-pad"
-        />
+        {locked ? <>
+          <MaskedEditAmount label={t('accounts.form.opening', { sym: CURRENCIES[currency].symbol })} />
+          <Btn label={t('common.revealAmountForEdit')} variant="soft" onPress={reveal} />
+        </> : (
+          <Field
+            label={t('accounts.form.opening', { sym: CURRENCIES[currency].symbol })}
+            value={openingDraft ?? (existing ? amountToInput(existing.opening, existing.currency) : '')}
+            onChangeText={setOpening}
+            placeholder="0"
+            keyboardType="decimal-pad"
+          />
+        )}
         <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
           {t('accounts.form.openingNote')}
         </Text>
@@ -131,12 +138,12 @@ export default function AccountFormScreen() {
           <Text style={{ color: ink.note, fontSize: 12, ...textStyle }}>
             {t('accounts.form.current')}
           </Text>
-          <MoneyText
+          {db.settings.hideAmounts ? <Text style={[textStyle, { color: ink.figure, fontSize: 22 }]}>{HIDDEN_AMOUNT}</Text> : <MoneyText
             amount={accountBalance(db, existing.id)}
             currency={existing.currency}
             color={ink.figure}
             textStyle={{ fontSize: 22, fontWeight: '900' }}
-          />
+          />}
         </RoyalPanel>
       ) : null}
 

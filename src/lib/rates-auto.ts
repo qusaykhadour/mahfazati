@@ -28,9 +28,9 @@
 import type { Currency, RateQuote, Settings } from './types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  RATE_STALE_MS,
+  AUTO_RATE_CURRENCIES,
   fetchRatesSafe,
-  lastRateUpdate,
+  isStale,
   type FetchedRates,
 } from './rates';
 
@@ -106,7 +106,7 @@ export interface MaybeAutoRefreshOptions {
  *
  * ترتيب التنفيذ مقصود ومُختبَر:
  *  ١) **الحجز المتزامن أولاً** (أول سطر — قبل أي `await`): طلب واحد لكل نافذة ٣٠ دقيقة.
- *  ٢) ثم فحص «هل الأسعار المحفوظة أحدث من ٢٤ ساعة؟» — عندها لا شبكة، لكن الحجز
+ *  ٢) ثم فحص كل زوج موازٍ قابل للجلب على حدة — إن كانت كلها حديثة فلا شبكة، لكن الحجز
  *     يبقى مستهلكاً فلا تتكرّر حتى هذه القراءة قبل انقضاء النافذة.
  *  ٣) ثم الجلب الآمن (`fetchRatesSafe` لا يرمي)، وتحرير `inFlight` في `finally`.
  * أي فشل شبكة/CORS يقع داخل `fetchRatesSafe` فتُعاد `null` بصمت.
@@ -131,9 +131,9 @@ export async function maybeAutoRefreshRates(
       return null;
     }
 
-    // ٣) الأسعار حديثة كفاية: لا طلب أصلاً.
-    const newest = lastRateUpdate(settings);
-    if (newest && attemptAt - Date.parse(newest) < RATE_STALE_MS) return null;
+    // ٣) A fresh official quote or another currency cannot stand in for a stale parallel pair.
+    const asOf = new Date(attemptAt);
+    if (AUTO_RATE_CURRENCIES.every(code => !isStale(settings.rates[code]?.parallel, asOf))) return null;
 
     // ٤) احفظ الحجز الدائم قبل الشبكة؛ فشل الكتابة يمنع أي طلب غير مضمون.
     await storage.setItem(AUTO_RATES_ATTEMPT_KEY, String(attemptAt));

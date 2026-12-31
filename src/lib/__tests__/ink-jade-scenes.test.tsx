@@ -209,8 +209,8 @@ it('invokes the settings refresh button and preserves all prices on a later outa
     if (props.label===t('settings.rates.refreshBtn') && !props.disabled) press=props.onPress;
     return <Button {...props} />;
   });
-  const body = JSON.stringify({rates:[['USD',15750],['EUR',17130],['TRY',309]].map(([code,buy])=>({
-    code,cities:{damascus:{buy,sell:Number(buy)+10}},
+  const body = JSON.stringify({rates:[['USD',157.5,157.6],['EUR',171.3,171.4],['TRY',3.09,3.19]].map(([code,buy,sell])=>({
+    code,cities:{damascus:{buy,sell}},
   }))});
   try {
     mockUpdateSettings.mockClear();

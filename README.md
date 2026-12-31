@@ -23,10 +23,10 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 [الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
 
-![v4.6.5](https://img.shields.io/badge/Version-v4.6.5-09675E?style=flat-square)
+![v4.6.6](https://img.shields.io/badge/Version-v4.6.6-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-1%2C969_passed-09675E?style=flat-square)
-![Build 38](https://img.shields.io/badge/Android-Build_38-103843?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-2%2C065_passed-09675E?style=flat-square)
+![Build 39](https://img.shields.io/badge/Android-Build_39-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB check](https://img.shields.io/badge/Android-16KB_Check-103843?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
@@ -44,13 +44,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**مرشّح للإصدار 4.6.5 · versionCode 38.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**الإصدار 4.6.6 · versionCode 39.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
 [أحدث إصدار منشور لأندرويد](https://github.com/qusaykhadour/mahfazati/releases/latest) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases)
 
-آخر تحديث 25 ديسمبر 2026.
+آخر تحديث 31 ديسمبر 2026.
 
 > **خصوصية التجربة** — استخدم بيانات وهمية فقط. تعود المحفظة التجريبية إلى حالتها الأولى عند إعادة تحميل الصفحة. النسخ والتشفير والبصمة محاكاة للواجهة.
 
@@ -58,18 +58,18 @@ Explore a sample wallet in your browser. No sign-up or installation.
 2. أنشئ حسابك الأول، ثم اضبط رمز الدخول إن رغبت.
 3. احفظ نسخة احتياطية مشفّرة ومفتاح الطوارئ في مكان آمن خارج الهاتف.
 
-تتعلق شارة **Android 16KB Check** بفحوص محاذاة الحزمة في مسار البناء. يتطلب تأكيد توافق النسخة المرشّحة فحص الحزمة الموقّعة.
+تتعلق شارة **Android 16KB Check** بفحوص محاذاة الحزمة في مسار البناء السحابي. تُنشر الحزمة الموقّعة بعد اجتياز التحقق.
 
-### جديد في الإصدار 4.6.5
+### جديد في الإصدار 4.6.6
 
-إصدار «المرحلة البصرية الأولى»: هوية بصرية أهدأ داخل التطبيق مع الحفاظ على الكود والأمان والحركة القائمة — شعار بداية خطّي جديد (`WalletMark`) ورسومات فراغ (`EmptyStateArt`) في أربع شاشات، مع مزامنة الوثائق والرسومات والموقع.
+يغلق الإصدار ٢٦ بنداً من التدقيق الشامل: ٧ حرجة و١٠ متوسطة و٩ تحسينية. بقيت هوية «الحبر واليشم»، وشملت الإصلاحات الخصوصية ودقة المال وسلامة الدفتر.
 
-| المجال | ما تغيّر في ٤.٦.٥ | الأثر |
+| المجال | ما تغيّر في ٤.٦.٦ | الأثر |
 |---|---|---|
-| شعار البداية | `WalletMark` في `SplashIntro`: هندسة محفظة خطّية (الجسم والبطاقة والإبزيم) ونقطة ذهبية بتوهّج زمردي من `motion.emeraldGlow`، بدل أيقونة الدرع | بداية أكثر هدوءاً بهوية «الحبر واليشم»، مع احترام تقليل الحركة واتجاه اللغتين |
-| رسومات الفراغ | `EmptyStateArt` في الحركات والديون والادخار والتقارير عبر خاصية `art` الاختيارية في `Empty` وبمقاس 96 | حالات فراغ أوضح بلا أرقام، وبقاء الشكل القديم لكل نداء بلا الخاصية |
-| الاختبارات | 6 اختبارات جديدة في `visual-identity-phase1.test.tsx`؛ الإجمالي **1,969 اختباراً ناجحاً عبر 132 مجموعة، 0 متخطّاة** | التحقق من التركيب والألوان والاتجاه وتقليل الحركة وقاعدة إخفاء المبالغ |
-| الإصدار والوثائق | رفع الإصدار إلى `4.6.5` (`versionCode 38`) وتحديث `README` و`CHANGELOG` والوثائق والموقع والرسومات المرجعية | مرشّح إصدار جديد مدفوع وموسوم بموافقة المالك؛ بوابة الجهاز معلّقة |
+| الخصوصية | حجب مبالغ نماذج التعديل الأربعة ومعاينة التقارير بقناع ثابت | لا أرقام مخفية في الحقول أو الملخصات، ولا تغيير للمبالغ عند تعديل غير مالي |
+| الأسعار والأرصدة | رفض الأسعار القديمة دون تحجيم، وحداثة لكل عملة، واحتساب موحّد للرصيد | تمييز الإجماليات الجزئية والأسعار المفقودة عن الصفر |
+| التصدير والدفتر | حماية نسخة التقرير السابقة، وتطابق الإفصاحات، ورجوع متحقّق ودفعات مختلطة قابلة للاستئناف | لا تبديل لمصدر الدفتر قبل التحقق، ولا حذف للنسخة الخارجية السابقة قبل اكتمال الحفظ |
+| الاختبارات | **2,065 اختباراً ناجحاً عبر 138 مجموعة، 0 متخطّاة** | النتائج المحلية لا تُحسب تحققاً على جهاز فعلي |
 
 ### أساس الإصدار: فيزياء الحركة الحريرية
 
@@ -97,11 +97,11 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
-### ضوابط الأمان في الإصدار ٤.٦.٥
+### ضوابط الأمان في الإصدار ٤.٦.٦
 
-نتيجة الاختبارات للإصدار ٤.٦.٥: **١٬٩٦٩ اختبارًا** في ١٣٢ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل، وطبقة الحفظ الصفّي في SQLite (M3) خلف علم ميزة افتراضي `async`، واختبارات M4 للبطاقة الموحّدة وفصل العملة وسلامة التصيير، واختبارات فيزياء الحركة الحريرية، واختبارات v4.6.5 للثبات وبوابات الجودة.
+نتيجة الاختبارات للإصدار ٤.٦.٦: **٢٬٠٦٥ اختبارًا** في ١٣٨ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل، وطبقة الحفظ الصفّي في SQLite (M3) خلف علم ميزة افتراضي `async`، واختبارات M4 للبطاقة الموحّدة وفصل العملة وسلامة التصيير، واختبارات فيزياء الحركة الحريرية، واختبارات خصوصية النماذج والأسعار الناقصة واستئناف الدفعات.
 
-| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٥ |
+| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٦ |
 |---|---|---|
 | **سلامة الحزمة** | التحقق من التوقيع قبل التثبيت | تُفحص الحزمة المبنية بحثاً عن `META-INF/MANIFEST.MF` ونتيجة `apksigner` لمخططي V1 وV2 قبل الرفع. |
 | **توافق صفحات 16KB** | التحقق من الحزم قبل الرفع | يفحص CI كل ملف `APK` مبني بالأمر `zipalign -c -P 16 -v 4` إضافة إلى مقاطع `LOAD` للمكتبات الأصلية. |
@@ -117,7 +117,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 ### الأمان وحدوده
 
-- **الدفتر الحي:** المسار `store.tsx` → `storage.ts` يحفظ حمولة مشفّرة في `AsyncStorage` بواسطة AES-256-CTR وHMAC-SHA256، وهو الافتراضي. أضاف M3 دفتراً صفّياً محلياً في SQLite (`src/db/live-ledger.ts`) خلف علم ميزة لكل مساحة (`mahfazati.ledger.source.v1`، الافتراضي `async`) لا يُستعمل إلا بعد ترحيل idempotent قابل للاستئناف ومطابقة مالية كاملة، والرجوع بقلب العلم؛ لذلك بنية `expo-sqlite` وWAL وتشفير الحقول وحدها **ليست الدفتر الحي**، ولا نستخدم SQLCipher، ولم تُمسّ حمولة `AsyncStorage` المصدر.
+- **الدفتر الحي:** المسار `store.tsx` → `storage.ts` يحفظ حمولة مشفّرة في `AsyncStorage` بواسطة AES-256-CTR وHMAC-SHA256، وهو الافتراضي. أضاف M3 دفتراً صفّياً محلياً في SQLite (`src/db/live-ledger.ts`) خلف علم ميزة لكل مساحة (`mahfazati.ledger.source.v1`، الافتراضي `async`) لا يُستعمل إلا بعد ترحيل idempotent قابل للاستئناف ومطابقة مالية كاملة، والرجوع بعد التحقق من أحدث لقطة ومطابقة الحمولة بالقراءة الراجعة قبل تبديل العلم؛ لذلك بنية `expo-sqlite` وWAL وتشفير الحقول وحدها **ليست الدفتر الحي**، ولا نستخدم SQLCipher، ولم تُمسّ حمولة `AsyncStorage` المصدر.
 - **إخفاء المبالغ:** عند `hideAmounts` يُستبدل كل مبلغ في شجرة العرض حرفياً بـ`•••••` قبل تركيب أي نص أو عدّاد رقمي، ويُستبعد الرقم الحقيقي من النصوص وخصائص الوصول ورسائل التراجع؛ لا يُعتمد على التمويه أو طبقة تغطية.
 - **الملفات والعتاد:** الملفات عبر منتقي النظام و`SAF` فقط، بلا `MANAGE_EXTERNAL_STORAGE` ولا صلاحيات تخزين واسعة؛ والعتاد (البصمة/الوجه، الكاميرا، الهاتف) اختياري `android:required="false"`، و`PIN` مستقل عن البصمة.
 - **حماية المفاتيح:** تخزين مدعوم بـAndroid Keystore. رمز الدخول مستقل عن البصمة الاختيارية؛ التشفير يفشل مغلقاً ولا يتحول إلى نص صريح.
@@ -165,13 +165,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Release candidate 4.6.5 · versionCode 38.** [Release notes and historical changelog](CHANGELOG.md).
+**Release 4.6.6 · versionCode 39.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
 [Live Interactive Demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en) · [Latest published Android release](https://github.com/qusaykhadour/mahfazati/releases/latest) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases)
 
-Updated December 25, 2026.
+Updated December 31, 2026.
 
 > **Demo privacy** — Use fictional data only. Reload to reset the sample wallet. Backups, encryption and biometrics are simulated.
 
@@ -179,18 +179,18 @@ Updated December 25, 2026.
 2. Create your first account and set an app PIN if desired.
 3. Keep an encrypted backup and your Emergency Recovery Key somewhere safe outside the phone.
 
-The **Android 16KB Check** badge refers to alignment checks in the build workflow. Confirmation for this candidate requires the signed package.
+The **Android 16KB Check** badge refers to alignment checks in the cloud build workflow. Signed release assets are published only after verification.
 
-### What's new in 4.6.5
+### What's new in 4.6.6
 
-The visual-identity phase 1 release: a calmer in-app look while keeping the existing motion, security and data code unchanged — a new line-art splash mark (`WalletMark`) and empty-state art (`EmptyStateArt`) across four screens, with synchronized docs, SVGs and site.
+This release closes 26 audit findings: 7 critical, 10 medium and 9 improvements. It retains the Ink & Jade identity and improves privacy, financial accuracy and ledger resilience.
 
-| Area | What changed in 4.6.5 | Impact |
+| Area | What changed in 4.6.6 | Impact |
 |---|---|---|
-| Splash mark | `WalletMark` in `SplashIntro`: a line-art wallet (body, card, clasp) with a golden dot and an emerald glow from `motion.emeraldGlow`, replacing the shield icon | A calmer Ink & Jade opening that honors Reduce Motion and both writing directions |
-| Empty-state art | `EmptyStateArt` in transactions, debts, savings and reports through the optional `art` prop of `Empty`, at the approved 96 box | Clearer, number-free empty states; calls without the prop keep the previous look |
-| Tests | 6 new tests in `visual-identity-phase1.test.tsx`; total **1,969 tests passed across 132 suites, 0 skipped** | Covers rendering, colors, direction, Reduce Motion and the hidden-amount contract |
-| Release and docs | Version `4.6.5` (`versionCode 38`) and synchronized README, CHANGELOG, docs, site and reference SVGs | A new release candidate pushed and tagged with owner approval; the device gate remains pending |
+| Privacy | Fixed masking in four edit forms and report previews | Hidden amounts stay out of inputs and summaries; non-financial edits preserve the original values |
+| Rates and balances | Reject obsolete rate scales, track freshness per currency and share one balance calculation | Partial or unavailable totals no longer look like zero |
+| Exports and ledger | Preserve prior reports, align disclosures, verify rollback and resume mixed-storage batches | Source flags change only after verification and a failed external save does not erase the prior file |
+| Tests | **2,065 tests passed across 138 suites, 0 skipped** | Local results are separate from physical-device verification |
 
 ### Foundation: the silky motion physics
 
@@ -203,7 +203,7 @@ The silky-motion release: the full spring-cascade physics upgrade — radial spl
 | Focus stagger and sheets | A fresh reveal session on every focus through `ScreenTransition`, and a 200 ms `KeyboardAwareModal` backdrop separate from the spring-driven sheet | Livelier screen entry and calmer sheets while honoring Reduce Motion |
 | Motion and gestures (M0–M1) | Enabled `react-native-gesture-handler` and `expo-haptics`, one motion token set, swipe to edit/delete, grip-based account reordering, atomic undo, interactive sheets | UI-thread interaction that respects RTL/LTR and system Reduce Motion |
 | Motion polish (M2) | Sliding navigation capsule, staggered entry (18 ms for items 1..5), tabular balance counter, unified modal entrance, floating add button | Calmer motion with lock and layer ownership preserved |
-| Row-level storage (M3) | `src/db/live-ledger.ts` in SQLite behind `mahfazati.ledger.source.v1` (default `async`), idempotent resumable migration with full financial parity, rollback by flag flip | Faster per-row saves after verified migration while the encrypted `AsyncStorage` source stays untouched |
+| Row-level storage (M3) | `src/db/live-ledger.ts` in SQLite behind `mahfazati.ledger.source.v1` (default `async`), idempotent resumable migration with full financial parity, rollback after verified synchronization | Faster per-row saves after verified migration while the encrypted `AsyncStorage` source stays untouched |
 | Preview polish (M4) | One solid hero-ink surface with no inner rectangles, a soft peripheral emerald glow, no shared-value access during render, and an NBSP + bidi isolation between the number and «ل.س» | Cleaner balance cards in both themes, a Reanimated-warning-free console, and clearer Arabic amounts |
 | Cleanup and closeout | synchronized docs, `REPORT.md`, archived planning files | Foundation complete locally and ready for the cloud build/device gate |
 
@@ -220,11 +220,11 @@ The silky-motion release: the full spring-cascade physics upgrade — radial spl
 
 Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
-### Security controls in v4.6.5
+### Security controls in v4.6.6
 
-Test result for 4.6.5: **1,969 tests passed** across 132 suites, with 0 tests skipped. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints, the feature-flagged row-level SQLite live ledger (M3) is covered, M4 adds contracts for the unified hero surface, currency separation and render-time safety, the motion foundation adds the spring-cascade, shared-axis and Reduce-Motion contracts, and v4.6.5 adds the stability and quality-gate contracts.
+Test result for 4.6.6: **2,065 tests passed** across 138 suites, with 0 tests skipped. Coverage includes masked edit and preview fields, exchange-rate validation, partial totals, failed export destinations, verified ledger rollback and mixed-storage recovery. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints; it was not a device benchmark.
 
-| Control | Banking practice | Mahfazati v4.6.5 |
+| Control | Banking practice | Mahfazati v4.6.6 |
 |---|---|---|
 | **Package integrity** | Verify signatures before installation | The built package is checked for `META-INF/MANIFEST.MF` and V1/V2 `apksigner` results before upload. |
 | **16 KB page alignment** | Verify packages before upload | CI runs `zipalign -c -P 16 -v 4` on every built `APK`, alongside the native-library `LOAD` segment check. |
@@ -252,7 +252,7 @@ This comparison describes common banking controls. Mahfazati records personal fi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.5 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
+  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.6 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
 </picture>
 
 ### Everyday use and documentation

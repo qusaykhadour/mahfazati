@@ -260,12 +260,13 @@ describe('rates-auto: الحجز المتزامن يمنع الطلبات الم
   it('الحجز يقع قبل فحص «الأسعار حديثة» — لا طلب ولا استهلاك مزدوج', async () => {
     const now = 9_000_000;
     const db = defaultDB();
+    const updatedAt = new Date(now).toISOString();
+    const official = { buy: 0, sell: 0, manual: true };
     db.settings.rates = {
       ...db.settings.rates,
-      USD: {
-        parallel: { buy: 15000, sell: 15100, updatedAt: new Date().toISOString() },
-        official: { buy: 0, sell: 0, manual: true },
-      },
+      USD: { parallel: { buy: 150, sell: 151, updatedAt }, official },
+      EUR: { parallel: { buy: 170, sell: 171, updatedAt }, official },
+      TRY: { parallel: { buy: 3, sell: 3.1, updatedAt }, official },
     };
     const fetchSafe = jest.fn(async () => fetched);
     await maybeAutoRefreshRates(db.settings, { now: () => now, fetchSafe });

@@ -23,7 +23,7 @@ import {
   SectionTitle,
   useAppLayout,
 } from '../components/ui';
-import { moneyText, fromSypMinor } from '../lib/money';
+import { CURRENCY_ORDER, fromSypMinor, moneyText, rateQuote } from '../lib/money';
 import { LineChart } from '../components/LineChart';
 import { RateChart } from '../components/RateChart';
 import { monthlyCompare } from '../lib/monthly-compare';
@@ -39,10 +39,10 @@ import { getActiveProfileId, listProfiles } from '../lib/profiles';
 import type { Currency } from '../lib/types';
 import {
   categoryBreakdown,
-  expensePieBreakdown,
+  expensePieSlices,
   monthKey,
   monthLabel,
-  monthTotals,
+  monthTotalsWithPricing,
   shiftMonth,
   monthlySeries,
 } from '../lib/selectors';
@@ -88,8 +88,9 @@ export default function ReportsScreen() {
    * إذا لم يُثبَّت `writingDirection` على نفس النص.
    */
 
-  const totals = monthTotals(db, month);
-  const slices = useMemo(() => expensePieBreakdown(db, month), [db, month]);
+  const totals = useMemo(() => monthTotalsWithPricing(db, month), [db, month]);
+  const hasUsdRate = rateQuote(db.settings, 'USD').buy > 0;
+  const slices = useMemo(() => expensePieSlices(db, month), [db, month]);
   const incomeSlices = useMemo(() => categoryBreakdown(db, 'income', month), [db, month]);
 
   const compare = useMemo(() => monthlyCompare(db, month), [db, month]);
@@ -270,8 +271,9 @@ export default function ReportsScreen() {
         <StaggerItem entryKey="reports:summary" index={1}>
         <RoyalPanel style={{ gap: 12, padding: 16 }}>
           <View style={[rowStyle, {gap:12}]}>
-            {([income,expense] as const).map((value,index) => (
-              <React.Fragment key={index}>
+            {([income,expense] as const).map((value, index) => {
+              const kind = index === 0 ? 'income' : 'expense';
+              return <React.Fragment key={kind}>
                 {index===1 && <View style={{width:1,backgroundColor:theme.border}} />}
                 <View style={{flex:1,minWidth:0,gap:3}}>
                 <View style={[rowStyle, { alignItems: 'center', gap: 6 }]}>
@@ -281,30 +283,42 @@ export default function ReportsScreen() {
                     {t(index ? 'reports.expense':'reports.income')}
                   </Text>
                 </View>
-                  <MoneyText amount={value} currency="SYP" hidden={hide} fitNumber
-                    textStyle={{fontWeight:'600',fontSize:16}} />
-                  {!hide && <MoneyText amount={fromSypMinor(value,'USD',db.settings)} currency="USD" fitNumber
-                    color={theme.muted} textStyle={{fontWeight:'600',fontSize:15}} />}
+                   {hide ? <Text style={[textStyle, { color: theme.text, fontSize: 16 }]}>{HIDDEN_AMOUNT}</Text>
+                     : !totals.available[kind] ? <Text style={[textStyle, { color: theme.muted }]}>{t('rates.totalUnavailable')}</Text>
+                     : <>
+                       <MoneyText amount={value} currency="SYP" fitNumber textStyle={{fontWeight:'600',fontSize:16}} />
+                       {hasUsdRate ? <MoneyText amount={fromSypMinor(value, 'USD', db.settings)} currency="USD" fitNumber
+                         color={theme.muted} textStyle={{fontWeight:'600',fontSize:15}} />
+                         : <Text style={[textStyle, { color: theme.muted }]}>{t('rates.totalUnavailable')}{' · USD'}</Text>}
+                     </>}
                 </View>
-              </React.Fragment>
-            ))}
+              </React.Fragment>;
+            })}
           </View>
           <Divider />
             <View style={[rowStyle, { alignItems:'center', gap:10, padding:12, borderRadius:16, borderWidth:1,
               borderColor: hide ? theme.border : net < 0 ? theme.expense : theme.income,
               backgroundColor: hide ? theme.cardAlt : net < 0 ? theme.expenseSoft : theme.incomeSoft }]}>
             <Text style={[textStyle,{color:theme.text,fontSize:13}]}>{t('reports.net')}</Text>
-            <MoneyText amount={net} currency="SYP" hidden={hide} fitNumber align="end" style={{flex:1}}
-              sign={net>0} color={hide?theme.muted:net<0?theme.expense:theme.income}
-              textStyle={{fontSize:16,fontWeight:'600'}} />
+             {hide || !totals.available.net ? (
+               <Text style={[textStyle, { flex: 1, color: theme.muted, fontSize: 16 }]}>
+                 {hide ? HIDDEN_AMOUNT : t('rates.totalUnavailable')}
+               </Text>
+             ) : <MoneyText amount={net} currency="SYP" fitNumber align="end" style={{flex:1}}
+               sign={net>0} color={net<0?theme.expense:theme.income} textStyle={{fontSize:16,fontWeight:'600'}} />}
           </View>
+          {!hide && totals.isPartialTotal && (
+            <Text accessibilityLiveRegion="polite" style={[textStyle, { color: theme.muted, fontSize: 13 }]}>
+              {t('rates.partialTotal')}
+            </Text>
+          )}
         </RoyalPanel>
         </StaggerItem>
         {!hide && hasData ? (
           <StaggerItem entryKey="reports:categories" index={2}>
           <Card style={{gap:10}}>
             <SectionTitle right={<Text style={{color:theme.primary,fontSize:13,fontVariant:['tabular-nums']}}>
-              {percentages.reduce((sum,value)=>sum+value,0)}%
+              {percentages.reduce((sum, value) => sum + value, 0)}%
             </Text>}>{t('reports.byCategory')}</SectionTitle>
             <View style={{alignItems:'center',justifyContent:'center',marginTop:6,marginBottom:16}}>
               <PieChart slices={chartSlices} hide={hide} size={202} thickness={25.25} />
@@ -327,7 +341,7 @@ export default function ReportsScreen() {
             ))}
           </Card>
           </StaggerItem>
-        ) : hide ? null : (
+        ) : hide || !totals.available.expense ? null : (
           <Card><Empty emoji="chart-pie" art="reports" text={t('reports.noExpenses')} hint={t('reports.noExpensesHint')} /></Card>
         )}
           </View>
@@ -342,7 +356,7 @@ export default function ReportsScreen() {
         <StaggerItem entryKey="reports:rates" index={4}>
         <Card style={{ gap: 10 }}>
           <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 8 }}>
-            {(['USD', 'EUR', 'TRY', 'CNY'] as Currency[]).map((code) => (
+            {CURRENCY_ORDER.filter(code => code !== 'SYP').map((code) => (
               <Chip
                 key={code}
                 label={currencyLabel(code)}

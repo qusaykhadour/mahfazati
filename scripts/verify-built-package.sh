@@ -3,7 +3,7 @@
 # فحص الحزمة **المبنية فعلياً** (AAB وليس مصدر المانيفست) قبل رفعها إلى المتجر:
 #   ١) debuggable=false
 #   ٢) allowBackup=false
-#   ٣) غياب MANAGE_EXTERNAL_STORAGE (في المانيفست المطبوع وفي مدخل الحزمة الخام)
+#   ٣) غياب MANAGE_EXTERNAL_STORAGE وREQUEST_INSTALL_PACKAGES (في البيان المدمج)
 #   ٤) توافق صفحات 16 KB: كل مقطع LOAD في كل مكتبة arm64-v8a محاذى 0x4000
 #   ٥) التحقق الإلزامي من محاذاة zip في APK باستخدام -P 16
 #   ٦) توقيع APK الصارم: وجود META-INF/MANIFEST.MF داخل الـAPK، ونجاح
@@ -177,19 +177,21 @@ else
     fail "the built bundle has allowBackup not proven false (value: \"$val\")"
   fi
 
-  # ٢ج) الصلاحية الممنوعة
-  if grep -qi 'MANAGE_EXTERNAL_STORAGE' <<<"$dump"; then
-    fail "MANAGE_EXTERNAL_STORAGE is present in the built bundle manifest"
-  fi
-  note "built manifest: MANAGE_EXTERNAL_STORAGE absent"
+  # ٢ج) الصلاحيات الممنوعة
+  for permission in MANAGE_EXTERNAL_STORAGE REQUEST_INSTALL_PACKAGES; do
+    if grep -qi "$permission" <<<"$dump"; then
+      fail "$permission is present in the built bundle manifest"
+    fi
+    note "built manifest: $permission absent"
+  done
 fi
 
 # Check the actual raw entry too. Consume all bytes so pipefail catches extraction errors.
 raw_scan="$(unzip -p "$AAB" base/manifest/AndroidManifest.xml | LC_ALL=C awk '
-  /MANAGE_EXTERNAL_STORAGE/ { forbidden=1 }
+  /MANAGE_EXTERNAL_STORAGE|REQUEST_INSTALL_PACKAGES/ { forbidden=1 }
   END { if (NR == 0) exit 1; print forbidden+0 }
 ')" || fail "cannot read packaged manifest"
-[ "$raw_scan" = 0 ] || fail "MANAGE_EXTERNAL_STORAGE found in the packaged AndroidManifest of the AAB"
+[ "$raw_scan" = 0 ] || fail "restricted storage or install permission found in the packaged AndroidManifest of the AAB"
 
 # ---------- ٤) توافق صفحات 16 KB ----------
 elf_tool=""
@@ -337,6 +339,15 @@ if ! grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$ap
   fail "apksigner did not report 'Verified using v2 scheme (APK Signature Scheme v2): true' for $APK"
 fi
 note "APK signature verified: v1 scheme (JAR signing)=true, v2 scheme=true"
+
+# jarsigner may exit successfully for an unsigned archive, so require its
+# positive verification result. Android release certificates can be self-signed.
+command -v jarsigner >/dev/null 2>&1 || fail "jarsigner is unavailable"
+aab_sig="$(jarsigner -J-Duser.language=en -J-Duser.country=US -verify "$AAB" 2>&1)" || fail "jarsigner could not verify the release AAB"
+if ! grep -Fxq 'jar verified.' <<<"$aab_sig" || grep -Eiq 'unsigned entries|treated as unsigned' <<<"$aab_sig"; then
+  fail "release AAB is unsigned or contains unsigned entries"
+fi
+note "AAB JAR signature verified"
 
 note "verify-built-package: OK"
 exit 0

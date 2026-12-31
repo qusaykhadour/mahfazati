@@ -23,7 +23,7 @@ import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn, SoftButton, useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
-import { htmlToPreviewLines, textToPreviewLines } from '../lib/report-preview';
+import { htmlToPreviewLines, maskAmountsInText, textToPreviewLines } from '../lib/report-preview';
 import { useCloseOnAppStateLoss } from '../lib/app-state-close';
 import { borderWidth, radius, spacing } from '../theme/design-tokens';
 
@@ -73,6 +73,8 @@ export function ReportPreviewModal({
   const insets = useSafeAreaInsets();
   const [sharing, setSharing] = React.useState(false);
   const [error, setError] = React.useState('');
+  const displayedTitle = hideAmounts ? maskAmountsInText(title) : title;
+  const displayedSummary = hideAmounts && summary ? maskAmountsInText(summary) : summary;
 
   const lines = React.useMemo(
     () =>
@@ -155,7 +157,7 @@ export function ReportPreviewModal({
               ]}
               numberOfLines={2}
             >
-              {title}
+              {displayedTitle}
             </Text>
             <Pressable
               onPress={onClose}
@@ -170,9 +172,9 @@ export function ReportPreviewModal({
             </Pressable>
           </View>
 
-          {summary ? (
+          {displayedSummary ? (
             <Text style={[textStyle, { color: theme.muted, fontSize: 12, lineHeight: 18 }]}>
-              {summary}
+              {displayedSummary}
             </Text>
           ) : null}
 

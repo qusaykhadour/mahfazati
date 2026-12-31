@@ -2,20 +2,20 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 
 ## Current state
 
-- Release candidate `4.6.5`, `versionCode 38` (December 25, 2026). `app.json` is the single source of truth. Owner approval is required before committing, pushing, tagging or publishing. Tagged builds require release credentials, V1/V2 verification, verified manifests and 16 KB alignment.
-- `v4.6.5` is visual identity phase 1: `WalletMark` (line-art wallet, golden dot, `motion.emeraldGlow`) replaces the shield icon in `SplashIntro` only, and `EmptyStateArt` adds decorative, number-free line art to transactions, debts, savings and reports through the optional `art` prop of `Empty` (96 box). Colors come from design tokens, motion from the additive `motion.art` block; launcher icon and `BrandLogo` are unchanged. The visual work adds 6 tests for 1,969 tests passed across 132 suites, 0 skipped.
-- F4 uses the local QA contract in `docs/01-workplan.md` for `qusaykhadour/mahfazati-qa-agents`. Baseline of 1,969 tests passed across 132 suites, 0 skipped. Exercise phone and Redmi Pad 2 (1280x800) in Arabic and English. Record device results separately.
+- Release `4.6.6`, `versionCode 39` (December 31, 2026). `app.json` is the single source of truth. Owner approval is required before committing, pushing, tagging or publishing. Tagged builds require release credentials, V1/V2 verification, verified manifests and 16 KB alignment.
+- `v4.6.6` closes 26 audit findings: four edit-form masks and the report preview, per-currency rate freshness, one balance calculation with partial-total disclosure, verified report replacement and export disclosures, safe SQLite rollback and resumable mixed-storage batches. It retains the existing `WalletMark` and `EmptyStateArt` visual identity.
+- F4 uses the local QA contract in `docs/01-workplan.md` for `qusaykhadour/mahfazati-qa-agents`. Baseline of 2,065 tests passed across 138 suites, 0 skipped. Exercise phone and Redmi Pad 2 (1280x800) in Arabic and English. Record device results separately.
 - Recover the encrypted ledger journal before profile selection. Resolve staged PIN envelopes against the stored verifier revision before authentication.
 - Keep payment writes and restores recoverable. Fail closed on ledger or key read errors. Verify committed envelope state before cleanup and PIN absence after deletion. Convert totals once, allocate by largest remainder and guard integer sums. Export PIN checks include cooldown. Biometric preference indicates hardware support only. The fast backup wait is 45 s.
 - `v4.1.0` ships the **Ink & Jade** identity across 22 screens and 52 modal/sheet surfaces: local Plex/Inter/Mono fonts, Lucide vector icons, one window-layer owner (`src/lib/modal-layers.ts`), largest-remainder percentages, and a decorative-SVG fix that keeps the web console clean (`accessible={Platform.OS === 'web' ? undefined : false}`). `v4.0.0` added the five-tab navigation, normalized Arabic search, `Inline Accordion` settings, the durable 30-minute rate-refresh lock and atomic space deletion; `v3.9.2` added the strict auto-lock.
-- Offline-first personal finance app (`com.mahfazati.app`): expo-router, TypeScript, Hermes. Live UI ledger: `store.tsx` → `storage.ts`; the default remains the encrypted AsyncStorage payload. M3 (local) adds a feature-flagged row-level SQLite live ledger (`src/db/live-ledger.ts`, flag key `mahfazati.ledger.source.v1`, default `async`) that is used only per space after a verified idempotent migration with full financial parity; the AsyncStorage source is never modified and rollback is a flag flip. `expo-sqlite` + WAL already supplies initialization/schema, migrations and key-envelope infrastructure (field-level repositories, no SQLCipher).
+- Offline-first personal finance app (`com.mahfazati.app`): expo-router, TypeScript, Hermes. Live UI ledger: `store.tsx` → `storage.ts`; the default remains the encrypted AsyncStorage payload. The optional row-level SQLite ledger (`src/db/live-ledger.ts`, flag key `mahfazati.ledger.source.v1`, default `async`) is enabled per space after verified migration. Rollback compares the latest snapshot with storage readback before it switches the flag. `expo-sqlite` + WAL supplies initialization/schema, migrations and key-envelope infrastructure (field-level repositories, no SQLCipher).
 - M0–M4, the transition hotfix, the silky spring-cascade motion upgrade, `v4.6.3` (`versionCode 36`), and `v4.6.4` (`versionCode 37`, release candidate) are on `main` after explicit owner approval of commit, tag and push: Android/Hermes PIN bootstrap fix (`sha256Hex` in `src/core/registry/migrations.ts`, explicit `PinBootstrapError` and error-cause UI), modal `useMotionReady` gating and unmount `cancelAnimation` cleanups, zero-loss SQLite-to-AsyncStorage rollback with `LiveLedgerCard` in Settings, `LocalInsightsCard` in Reports (strict `hideAmounts` masking), updated docs/SVGs, and refreshed status files. Do not commit, push or tag without explicit owner approval.
 - v4.6.4 keeps the existing motion tokens and adds the `Easing.out(Easing.cubic)` curve to modal/FAB/nav/lock `withTiming` calls, a `finished === true` guard on pan dismiss, `useMotionReady` gating for cold-start stability, unmount animation cancellation, 20 s timeouts plus timer cleanup for the live-ledger haptic and atomic-undo suites, `lint` + `check:headers` in CI, Reduce Motion-aware `SplashIntro`, refreshed Ink & Jade comments, and a backup GTS Root R4 pin with a documented rotation plan (strict intermediate pins unchanged). The real-device gate (release APK, p95 measurements on phone and Redmi Pad 2, kill/fill tests, backup round-trip with the previous release) remains pending explicit owner approval.
 - RTL/LTR comes from the app language only (`src/lib/rtl.ts`); never call `I18nManager.forceRTL`.
 - The printed **Emergency Recovery Key** (v3.9.0) lives in `src/security/recovery/`: Base32 Crockford, 8 groups × 5 characters with a per-group `mod-37` check, the `MFZREC01` seal, atomic `expo-secure-store` storage, a PIN-only gate and an opt-in yearly reminder. No camera and no QR.
 - Read `PROJECT_HANDOVER.md` §15 first: current state, ecosystem, frozen files, hard rules, cloud-QA results, roadmap (`v4.1.0` Ink & Jade; post-quantum work is not started).
 
-## Mandatory motion rules for v4.6.5 (versionCode 38)
+## Mandatory motion rules for v4.6.6 (versionCode 39)
 
 - Follow `docs/10-motion-performance.md` §§2–4, 6–7 and 13. The target values take precedence over demo CSS. Use only `motion` from `src/theme/design-tokens.ts` for motion parameters. Pass `motion.spring` unchanged to springs, use `motion.duration` for timed effects and reuse `motion.emeraldGlow`. Never duplicate literals in screens.
 - Motion values: `motion.spring` {300, 26, 0.9}, `springAccordion` {310, 26, 0.85}, `springSettings` {320, 28, 0.85}, `stagger` { step: 18, maxItems: 5, offset: -6, hero: { offset: 16, duration: 200 } }, `press.scale` 0.97, `settings.unfoldOffset` -8 and `settings.unfoldDuration` 190. Every `withTiming` uses `Easing.out(Easing.cubic)` (Flutter `Curves.easeOutCubic`); never duplicate these literals in screens.
@@ -94,3 +94,43 @@ After every work step, append to `docs/02-progress-log.md`. Failures go to its "
 ## Skills
 
 Before each work phase, load the matching skill listed in `docs/06-skills.md` (android build, app security, QA checklist are mandatory in their phases).
+
+# Session quality, multi-agent work and automatic handoff at 78–80 turns (Codex CLI / AGENTS.md)
+
+Follow these six rules when working with Codex CLI on free.pirten.com, from assigning tasks to running tests. For long tasks, write `HANDOFF.md` automatically at about 78–80 turns and ask the user to open a new session.
+
+## Six rules for session quality and multi-agent work
+
+1. **Develop and verify in the same session.** Each independent session should cover a real coding task from editing the code to running the tests. Include at least 2 user turns and at least 15 assistant replies and tool calls combined. Keep one-off questions, single-line lookups and small tasks that need no tools in the main session. Never add turns just to reach a threshold.
+2. **Give each agent a distinct assignment.** When working in parallel, assign a separate module or subtask to each session and keep the scopes distinct. Avoid sending the same problem or identical prompt to multiple sessions. Duplicate tasks earn no pass reward.
+3. **Keep the full context and stay with the same model.** Turn off automatic context compaction in the client. Avoid manual compaction (`/compact`) and switching to a model outside this site midway through a session.
+4. **Use an official coding client.** Choose Codex CLI, Claude Code, OpenCode or Cline. Use `/v1/responses` if your client supports Responses. In newer versions of Codex, set `approvals_reviewer = "user"` at the top level of `~/.codex/config.toml`. This gives the user control of approvals and disables `codex-auto-review`, which is unavailable here.
+5. **Protect keys, credentials and private code.** Keep real API keys, tokens, PEM private keys, sensitive personal information, code from private company repositories and confidential company or client materials out of prompts, terminal output, logs, unit tests and handoff files. Use the [isolation scripts](https://free.pirten.com/isolation?lang=en) to share only the current project directory.
+6. **Hand off early and withdraw sessions carefully.** At about 78–80 turns or 180K–200K tokens of context, follow the steps below to write `HANDOFF.md` and remind the user to open a new session before the 100-call limit. Withdrawing a passed or pending session on the quality page counts as a failure and lowers the pass rate.
+
+## Automatic handoff at 78–80 turns
+
+Each session has a limit of 100 calls and 250K input tokens. Context compaction is disabled on this site. Use the following procedure for long tasks.
+
+1. **Track progress and watch for limits.**
+   - Keep track of the total assistant turns, tool calls and context size as you work.
+   - During normal development, focus on implementing, verifying and debugging the change without interrupting the task early.
+
+2. **Start the handoff as soon as either threshold is reached.**
+   - The current session reaches **78–80 assistant turns and tool calls combined**.
+   - The estimated input context approaches **180K–200K tokens**. Start earlier if the session includes long logs or large files.
+
+3. **Write `HANDOFF.md` and stop.**
+   - Finish the smallest change in progress, leaving the code in a state that builds or with a clearly identified issue. Avoid starting a large refactor near the limit.
+   - Create or replace `HANDOFF.md` in the project root with these five sections.
+     1. **Goal and acceptance criteria** — State the intended outcome and how to verify it in one sentence.
+     2. **Completed changes** — List exact file paths, key functions or symbols, and what changed.
+     3. **Checks and actual results** — Include the commands, passing checks, remaining failures and relevant excerpts from the original errors.
+     4. **Remaining work and first action** — Give the next session one to three steps in order.
+     5. **Constraints and lessons learned** — Record boundaries and approaches that have already failed.
+   - After saving `HANDOFF.md`, tell the user:
+     > This session is near the 80-turn handoff point. I saved the progress, changed files and next steps in `HANDOFF.md`. Open a new session and send `Read HANDOFF.md and continue the task.`
+
+4. **Resume in the next session.**
+   - When the user asks to continue, read `HANDOFF.md` and the key files it references. Start with the first remaining action and avoid repeating completed work.
+   - After all acceptance checks pass, update or clean up `HANDOFF.md` as appropriate.

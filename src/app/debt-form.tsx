@@ -2,6 +2,7 @@ import { ProtectedNotice } from '../components/ui';
 import { hasDebtPayments } from '../lib/payment-integrity';
 import { KeyboardActions } from '../components/KeyboardScrollView';
 import { CurrencySheet } from '../components/ChoiceSheet';
+import { MaskedEditAmount } from '../components/MaskedEditAmount';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { Text } from '../components/AppText';
@@ -22,6 +23,7 @@ export default function DebtFormScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; direction?: string }>();
   const existing = db.debts.find((d) => d.id === params.id);
+  const masked = !!existing && db.settings.hideAmounts === true;
   const protectedDebt = existing && hasDebtPayments(db, existing.id);
 
   const [direction, setDirection] = useState<DebtDirection>(
@@ -36,8 +38,10 @@ export default function DebtFormScreen() {
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const totalMinor = parseAmount(amount, currency);
-  const paidMinor = parseAmount(paid, currency);
+  const totalMinor = masked ? existing.amount : parseAmount(amount, currency);
+  const paidMinor = masked ? existing.paid : parseAmount(paid, currency);
+  const savedDirection = masked ? existing.direction : direction;
+  const savedCurrency = masked ? existing.currency : currency;
 
   const save = () => {
     setError('');
@@ -49,7 +53,7 @@ export default function DebtFormScreen() {
       setError(t('debts.form.errAmount'));
       return;
     }
-    if (protectedDebt && (paidMinor !== existing.paid || direction !== existing.direction || currency !== existing.currency)) {
+    if (protectedDebt && (paidMinor !== existing.paid || savedDirection !== existing.direction || savedCurrency !== existing.currency)) {
       setError(t('debts.paymentProtected'));
       return;
     }
@@ -63,11 +67,11 @@ export default function DebtFormScreen() {
       return;
     }
     const payload = {
-      direction,
+      direction: savedDirection,
       person: person.trim(),
       amount: totalMinor,
       paid: paidMinor,
-      currency,
+      currency: savedCurrency,
       note: note.trim() || undefined,
       dueDate: dueDateValue || undefined,
     };
@@ -81,20 +85,22 @@ export default function DebtFormScreen() {
       <BackBar title={existing ? t('debts.form.editTitle') : t('debts.form.newTitle')} onBack={() => router.back()} />
 
       <Card form style={{ gap: 12 }}>
-        {protectedDebt ? <Text style={[textStyle, { color: theme.text }]}>
-          {t(direction === 'owed' ? 'debts.kindOwed' : 'debts.kindOwing')} · {currency}
-        </Text> : <>
-        <Segmented
+        {protectedDebt || masked ? <Text style={[textStyle, { color: theme.text }]}>
+          {t(savedDirection === 'owed' ? 'debts.kindOwed' : 'debts.kindOwing')} · {savedCurrency}
+        </Text> : <Segmented
           value={direction}
           onChange={setDirection}
           options={[
             { value: 'owed', label: t('debts.kindOwed') },
             { value: 'owing', label: t('debts.kindOwing'), warm: true },
           ]}
-        />
-        <Field label={t("debts.form.person")} value={person} onChangeText={setPerson} placeholder={t("debts.form.personPh")} />
-        <CurrencySheet value={currency} onChange={setCurrency} />
-        </>}
+        />}
+        {!protectedDebt && <Field label={t("debts.form.person")} value={person} onChangeText={setPerson} placeholder={t("debts.form.personPh")} />}
+        {!protectedDebt && !masked && <CurrencySheet value={currency} onChange={setCurrency} />}
+        {masked ? <>
+          <MaskedEditAmount label={t('debts.form.amount', { sym: CURRENCIES[savedCurrency].symbol })} />
+          <MaskedEditAmount label={t('debts.form.paid', { sym: CURRENCIES[savedCurrency].symbol })} />
+        </> : <>
         <Field
           label={t('debts.form.amount', { sym: CURRENCIES[currency].symbol })}
           value={amount}
@@ -111,6 +117,7 @@ export default function DebtFormScreen() {
           placeholder="0"
           keyboardType="decimal-pad"
         />
+        </>}
         {protectedDebt && <ProtectedNotice label={t('debts.paymentProtected')} />}
         {/*
           🗓️ v3.9.1: موعد الاستحقاق من تقويم تفاعلي (يوم/شهر/سنة + شرائح سنوات
@@ -127,7 +134,12 @@ export default function DebtFormScreen() {
         <Field label={t("debts.form.note")} value={note} onChangeText={setNote} placeholder={t("debts.form.notePh")} />
       </Card>
 
-      {totalMinor > 0 ? (
+      {masked ? (
+        <Card style={{ gap: 8 }}>
+          <MaskedEditAmount label={t('debts.form.remaining')} />
+          <MaskedEditAmount label={t('common.progressPercent')} />
+        </Card>
+      ) : totalMinor > 0 ? (
         <Card style={{ gap: 8 }}>
           <View style={{ ...rowStyle, alignItems: 'baseline', gap: 8 }}>
             <Text style={[{ color: theme.muted, fontSize: 12 }, textStyle]}>{t('debts.form.remaining')}</Text>

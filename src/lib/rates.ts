@@ -1,8 +1,17 @@
 import { acceptsResponseURL } from './response-origin';
 import type { Currency, RateMarket, RatePoint, RateQuote, Settings } from './types';
-import { CURRENCY_ORDER, minorFactor, rateQuote } from './money';
+import { CURRENCY_ORDER, convertMinor, rateQuote } from './money';
 
 const PAGE_URL = 'https://sp-today.com/';
+const PARALLEL_SOURCE = 'س بي توداي · السوق الموازي';
+/** CNY may be parsed if present, but is not a reliable automatic feed. */
+export const AUTO_RATE_CURRENCIES = ['USD', 'EUR', 'TRY'] as const;
+const PARSED_RATE_CURRENCIES: readonly Currency[] = [...AUTO_RATE_CURRENCIES, 'CNY'];
+
+function isDirectAutoQuote(code: Currency, { buy, sell }: Pick<RateQuote, 'buy' | 'sell'>): boolean {
+  const ceiling = code === 'TRY' || code === 'CNY' ? 100 : 1000;
+  return Number.isFinite(buy) && Number.isFinite(sell) && buy > 0 && sell >= buy && sell < ceiling;
+}
 
 /* ================== منافذ التخزين (Ports) ================== */
 
@@ -173,9 +182,7 @@ function decodePayload(html: string): string {
 /** يستخرج أسعار دمشق لكل عملة معروفة من النص الخام */
 export function parseRatesFromHtml(html: string): Partial<Record<Currency, RateQuote>> {
   const clean = decodePayload(html);
-  const old: Partial<Record<Currency, RateQuote>> = {};
   const quotes: Partial<Record<Currency, RateQuote>> = {};
-  const wanted: Currency[] = ['USD', 'EUR', 'TRY', 'CNY'];
 
   const marker = clean.search(/"rates"\s*:\s*\[/);
   const region =
@@ -186,7 +193,7 @@ export function parseRatesFromHtml(html: string): Partial<Record<Currency, RateQ
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];
     const code = entry[1] as Currency;
-    if (!wanted.includes(code) || quotes[code]) continue;
+    if (!PARSED_RATE_CURRENCIES.includes(code) || quotes[code]) continue;
     const record = region.slice(entry.index, entries[index + 1]?.index ?? region.length);
     const city = /"damascus"\s*:\s*\{([^{}]*)\}/.exec(record)?.[1];
     if (!city) continue;
@@ -200,29 +207,10 @@ export function parseRatesFromHtml(html: string): Partial<Record<Currency, RateQ
     };
     const buy = numberOf('buy');
     const sell = numberOf('sell');
-    if (!Number.isFinite(buy) || !Number.isFinite(sell) || buy <= 0 || sell <= 0 || sell < buy || sell >= 100000) continue;
+    if (!isDirectAutoQuote(code, { buy, sell })) continue;
 
-    const updatedMatch = /"updated_at"\s*:\s*"([^"]+)"/.exec(city);
-    // The source still publishes old pounds in some feeds. Never infer the
-    // denomination from TRY alone (its old quote also has only three digits).
-    const large = code === 'TRY' || code === 'CNY' ? buy >= 100 : buy >= 1000;
-    const target = large ? old : quotes;
-    target[code] = {
-      buy,
-      sell,
-      updatedAt: updatedMatch ? updatedMatch[1] : new Date().toISOString(),
-      source: 'س بي توداي · السوق الموازي',
-    };
-  }
-
-  const usd = old.USD, eur = old.EUR;
-  if (usd && eur && usd.buy >= 5000 && eur.buy >= 5000 &&
-      eur.buy / usd.buy > 0.6 && eur.buy / usd.buy < 1.8) {
-    for (const code of wanted) {
-      const row = old[code];
-      if (!row || quotes[code] || row.buy < 100 || row.sell / row.buy > 1.35) continue;
-      quotes[code] = {...row, buy:row.buy / 100, sell:row.sell / 100};
-    }
+    const updatedAt = /"updated_at"\s*:\s*"([^"]+)"/.exec(city)?.[1];
+    quotes[code] = { buy, sell, source: PARALLEL_SOURCE, ...(updatedAt ? { updatedAt } : {}) };
   }
   return quotes;
 }
@@ -350,18 +338,14 @@ export function guardFetchedQuotes(
     const quote = incoming[code];
     if (!quote) continue;
     const before = previous?.[code];
-    if (before) {
-      // Older feeds could store TRY in old pounds while USD/EUR were unavailable.
-      const legacy = code === 'TRY' && !before.manual && !quote.manual &&
-        before.source === 'س بي توداي · السوق الموازي' && before.source === quote.source &&
-        before.buy >= 100 && quote.sell < 10;
-      const unit = legacy ? 100 : 1;
-      const jumpedBuy = isAnomalousJump(before.buy / unit, quote.buy, maxRatio);
-      const jumpedSell = isAnomalousJump(before.sell / unit, quote.sell, maxRatio);
-      if (jumpedBuy || jumpedSell) {
-        rejected.push(code);
-        continue;
-      }
+    // A legacy automatic quote is not a valid jump baseline; never rescale it.
+    const legacyBaseline = before && !before.manual && before.source === PARALLEL_SOURCE &&
+      !isDirectAutoQuote(code, before);
+    if (before && !legacyBaseline && (
+      isAnomalousJump(before.buy, quote.buy, maxRatio) || isAnomalousJump(before.sell, quote.sell, maxRatio)
+    )) {
+      rejected.push(code);
+      continue;
     }
     // نسخة سطحية: لا نُعيد مراجع كائنات المستدعي كي لا يمسّها تعديل لاحق بالخطأ
     accepted[code] = { ...quote };
@@ -502,6 +486,28 @@ export async function fetchRatesSafe(
  */
 export const RATE_STALE_MS = 24 * 60 * 60 * 1000;
 
+/** Age of the oldest quote used, or unknown if any required quote has no usable timestamp. */
+export function rateFreshness(
+  quotes: readonly (RateQuote | undefined | null)[],
+  now: Date = new Date(),
+  maxAgeMs: number = RATE_STALE_MS
+): { ageHours: number | null; stale: boolean } {
+  const nowMs = now.getTime();
+  if (quotes.length === 0 || !Number.isFinite(nowMs)) return { ageHours: null, stale: true };
+  let oldest = nowMs;
+  for (const quote of quotes) {
+    const at = quote?.updatedAt ? Date.parse(quote.updatedAt) : Number.NaN;
+    if (!quote || !(Number.isFinite(quote.buy) && Number.isFinite(quote.sell) && quote.buy > 0 && quote.sell > 0) ||
+      !Number.isFinite(at)) {
+      return { ageHours: null, stale: true };
+    }
+    // Clamp negative age when the device clock is behind the provider's clock.
+    oldest = Math.min(oldest, at);
+  }
+  const ageMs = nowMs - oldest;
+  return { ageHours: Math.floor(ageMs / (60 * 60 * 1000)), stale: ageMs > maxAgeMs };
+}
+
 /**
  * هل السعر قديم؟ الغياب وعدم المعرفة يُحسبان قِدَماً: سعر مفقود أو بلا
  * `updatedAt` أو بوقت غير مقروء → true. المقارنة بسيطة (أقدم من النافذة).
@@ -512,14 +518,10 @@ export function isStale(
   now: Date = new Date(),
   maxAgeMs: number = RATE_STALE_MS
 ): boolean {
-  if (!quote) return true;
-  if (!quote.updatedAt) return true;
-  const at = Date.parse(quote.updatedAt);
-  if (!Number.isFinite(at)) return true;
-  return now.getTime() - at > maxAgeMs;
+  return rateFreshness([quote], now, maxAgeMs).stale;
 }
 
-/** أحدث وقت تحديث بين أسعار كل العملات النشطة (الليرة مستثناة: سعرها ثابت ١) — ISO أو null */
+/** Latest update event for display only; not a freshness signal for any individual quote. */
 export function lastRateUpdate(settings: Settings): string | null {
   let newest = 0;
   for (const code of CURRENCY_ORDER) {
@@ -537,7 +539,7 @@ export function lastRateUpdate(settings: Settings): string | null {
 }
 
 /**
- * سعر التحويل المباشر من عملة إلى أخرى = سعر(from) ÷ سعر(to) مقابل الليرة،
+ * نسبة السعر للعرض فقط = سعر(from) ÷ سعر(to) مقابل الليرة،
  * بسعر الشراء (كم ليرة تُدفع لشراء وحدة واحدة)، والليرة سعرها ١ دائماً.
  * لا يعبر بـ toSypMinor/fromSypMinor إطلاقاً. صفر = أحد الطرفين بلا سعر.
  */
@@ -555,12 +557,7 @@ export function directRate(
 }
 
 /**
- * تحويل مبلغ بأصغر وحدة من عملة إلى أخرى بتقريب واحد فقط:
- *   (١) نفكّ الكسور: وحدات كبرى بعملة المصدر،
- *   (٢) نضرب بالنسبة المباشرة مرة واحدة،
- *   (٣) نقرّب مرة واحدة على أصغر وحدة في العملة الهدف.
- * المرور بـ toSypMinor ثم fromSypMinor يقرّب مرتين فيتراكم انحراف وحدة أو أكثر،
- * وهذا المسار يتفاداه. صفر = سعر ناقص أو مبلغ غير صالح.
+ * Compatibility entry point for integer minor units. All monetary rounding lives in convertMinor.
  */
 export function convertDirect(
   amountMinor: number,
@@ -569,10 +566,6 @@ export function convertDirect(
   settings: Settings,
   market?: RateMarket
 ): number {
-  if (!Number.isFinite(amountMinor)) return 0;
-  if (from === to) return Math.round(amountMinor);
-  const ratio = directRate(from, to, settings, market);
-  if (!(ratio > 0)) return 0;
-  const major = amountMinor / minorFactor(from);
-  return Math.round(major * ratio * minorFactor(to));
+  if (!Number.isSafeInteger(amountMinor)) return 0;
+  return convertMinor(amountMinor, from, to, settings, market);
 }

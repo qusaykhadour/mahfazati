@@ -1,5 +1,6 @@
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
-import React, { createContext, useContext, useEffect, useMemo } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { LayoutChangeEvent } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -77,6 +78,31 @@ function sameRect(a: CapsuleRect | null, b: CapsuleRect): boolean {
   return !!a && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
+const noRects: Record<string, CapsuleRect> = {};
+
+/** Pair native events to the generation that mounted their measuring views. */
+export function useNavCapsuleMeasurements(signature: string) {
+  const generation = useMemo(() => ({ signature }), [signature]);
+  const current = useRef<typeof generation | null>(null);
+  const [measured, setMeasured] = useState<{ generation: typeof generation; rects: Record<string, CapsuleRect> }>();
+  useLayoutEffect(() => {
+    current.current = generation;
+    return () => { current.current = null; };
+  }, [generation]);
+  const onItemLayout = useCallback((route: string, event: LayoutChangeEvent) => {
+    if (current.current !== generation) return;
+    const { x, y, width, height } = event.nativeEvent.layout;
+    if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return;
+    const rect = { x, y, width, height };
+    setMeasured(previous => {
+      const rects = previous?.generation === generation ? previous.rects : noRects;
+      if (sameRect(rects[route] ?? null, rect)) return previous;
+      return { generation, rects: { ...rects, [route]: rect } };
+    });
+  }, [generation]);
+  return { rects: measured?.generation === generation ? measured.rects : noRects, onItemLayout };
+}
+
 /**
  * يقود الانتقال بين مستطيلات العناصر: أول قياس فوري، ثم نابض `motion.spring`
  * من الموضع الجاري إلى الهدف. تغيّر اللغة/الأبعاد/نمط الشريط (signature) أو
@@ -87,19 +113,32 @@ export function useNavCapsuleTransition(store: NavCapsuleStore, params: {
   rects: Record<string, CapsuleRect>;
   signature: string;
   reduced: boolean;
+  enabled?: boolean;
 }): void {
-  const { activeKey, rects, signature, reduced } = params;
+  const { activeKey, rects, signature, reduced, enabled = true } = params;
   useEffect(() => {
-    if (!activeKey) {
+    if (!enabled) return;
+    const hide = (resetPlacement: boolean) => {
       cancelAnimation(store.x);
       cancelAnimation(store.y);
       cancelAnimation(store.width);
       cancelAnimation(store.height);
       store.opacity.value = 0;
+      if (resetPlacement) {
+        store.signature = signature;
+        store.placed = false;
+        store.target = null;
+      }
+    };
+    if (!activeKey) {
+      hide(true);
       return;
     }
     const target = rects[activeKey];
-    if (!target) return;
+    if (!target) {
+      hide(store.signature !== signature);
+      return;
+    }
     const snap = reduced || !store.placed || store.signature !== signature;
     if (snap) {
       cancelAnimation(store.x);
@@ -122,7 +161,7 @@ export function useNavCapsuleTransition(store: NavCapsuleStore, params: {
     store.routeKey = activeKey;
     store.target = target;
     store.opacity.value = 1;
-  }, [activeKey, rects, signature, reduced, store]);
+  }, [activeKey, rects, signature, reduced, enabled, store]);
 }
 
 export function useNavCapsuleStyle(store: NavCapsuleStore) {

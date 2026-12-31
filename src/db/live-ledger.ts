@@ -91,6 +91,11 @@ CREATE TABLE IF NOT EXISTS live_ledger_migration (
   started_at_ms INTEGER NOT NULL,
   updated_at_ms INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS live_ledger_outbox (
+  id TEXT PRIMARY KEY NOT NULL,
+  intent_id TEXT NOT NULL,
+  ciphertext TEXT NOT NULL
+);
 `;
 
 /* ==================== أخطاء ==================== */
@@ -147,7 +152,7 @@ async function resolveHandle(explicit?: SqliteHandle): Promise<SqliteHandle> {
 
 async function ensureLiveTables(handle: SqliteHandle): Promise<void> {
   // المخطط الأساسي في الإنتاج يُطبَّق داخل openMahfazatiDb؛ هنا نضمن جداول
-  // الدفتر الصفّي الثلاثة فقط. في الاختبارات (fake-sqlite) تُسجَّل CREATE وتُتجاهل.
+  // الدفتر الصفّي الإدارية فقط. في الاختبارات (fake-sqlite) تُسجَّل CREATE وتُتجاهل.
   await handle.execAsync(LIVE_LEDGER_TABLES_SQL);
 }
 
@@ -489,7 +494,8 @@ async function readSnapshotWithHandle(
   handle: SqliteHandle,
   resolveKeys: SpaceKeysResolver,
   clock: () => number,
-  spaceId: string
+  spaceId: string,
+  verifyForRollback = false
 ): Promise<LiveLedgerSnapshot | null> {
   const stateRow = await handle.getFirstAsync<{ revision: number }>(
     'SELECT revision FROM live_ledger_state WHERE space_id = ?',
@@ -551,6 +557,31 @@ async function readSnapshotWithHandle(
   };
   const db = logicalizeDb(spaceId, rawDb);
   applyMeta(db, meta);
+  if (verifyForRollback) {
+    // Normal reads can tolerate missing order entries and repository defaults; rollback cannot.
+    if (!Number.isSafeInteger(stateRow.revision) || stateRow.revision < 0 ||
+        canonicalJson(JSON.parse(metaRow.meta_json)) !== canonicalJson(buildLiveMeta(db))) {
+      throw Error('rollback-snapshot-incomplete');
+    }
+    const settingsRow = await handle.getFirstAsync<{ space_id: string }>(
+      'SELECT space_id FROM app_settings WHERE space_id = ? LIMIT 1', [spaceId]
+    );
+    const txRows = await handle.getAllAsync<{ id: string }>(
+      'SELECT id FROM transactions WHERE space_id = ?', [spaceId]
+    );
+    const splitRows = await handle.getAllAsync<{ id: string }>(
+      'SELECT id FROM transaction_splits WHERE space_id = ?', [spaceId]
+    );
+    const matchesRows = (rows: { id: string }[], items: { id: string }[]): boolean => {
+      const ids = new Set(items.map(({ id }) => id));
+      return ids.size === items.length && rows.length === items.length &&
+        rows.every(({ id }) => ids.delete(toLogicalId(spaceId, id)));
+    };
+    if (settingsRow?.space_id !== spaceId || !matchesRows(txRows, db.txs) ||
+        !matchesRows(splitRows, db.txs.flatMap(tx => tx.splits ?? []))) {
+      throw Error('rollback-snapshot-incomplete');
+    }
+  }
   const revision = Number(stateRow.revision) || 0;
   return { db, revision, meta };
 }
@@ -947,6 +978,44 @@ export interface LiveCommitOptions extends LiveLedgerOptions {
   expectedRevision?: number;
 }
 
+interface MixedLedgerOutbox {
+  id: string;
+  writes: ReadonlyMap<string, string>;
+}
+
+export async function readMixedLedgerOutbox(id: string): Promise<ReadonlyMap<string, string> | null> {
+  const handle = await resolveHandle();
+  await ensureLiveTables(handle);
+  const rows = await handle.getAllAsync<{ intent_id: string; id: string; ciphertext: string }>(
+    'SELECT intent_id, id, ciphertext FROM live_ledger_outbox'
+  );
+  if (rows.length === 0) return null;
+  const writes = new Map<string, string>();
+  for (const { intent_id, id: record_key, ciphertext } of rows) {
+    if (intent_id !== id || !/^mahfazati\..+\.(?:db\.v2|recovery\.v1)$/.test(record_key) || !ciphertext) {
+      throw Error('mixed-ledger-outbox-invalid');
+    }
+    writes.set(record_key, ciphertext);
+  }
+  for (const key of writes.keys()) {
+    const peer = key.endsWith('.db.v2') ? key.replace(/\.db\.v2$/, '.recovery.v1') : key.replace(/\.recovery\.v1$/, '.db.v2');
+    if (!writes.has(peer)) throw Error('mixed-ledger-outbox-incomplete');
+  }
+  return writes;
+}
+
+export async function clearMixedLedgerOutbox(id: string): Promise<void> {
+  const handle = await resolveHandle();
+  await withTransaction(handle, txn => deleteMixedLedgerOutbox(txn, id));
+}
+
+async function deleteMixedLedgerOutbox(txn: SqliteHandle, id: string): Promise<void> {
+  await txn.runAsync('DELETE FROM live_ledger_outbox WHERE intent_id = ?', [id]);
+  if ((await txn.getAllAsync('SELECT intent_id FROM live_ledger_outbox')).length) {
+    throw Error('mixed-ledger-outbox-cleanup-unverified');
+  }
+}
+
 /**
  * يكتب فرق الحالة القادمة صفّاً بصفّ داخل معاملة واحدة.
  * لا تُحدَّث اللقطة ولا يُعاد النجاح إلا بعد التزام المعاملة فعلياً.
@@ -1004,7 +1073,7 @@ export async function commitLiveLedger(
  */
 export async function commitLiveLedgers(
   entries: Map<string, DB>,
-  options: LiveLedgerOptions = {}
+  options: LiveLedgerOptions & { mixedIntent?: MixedLedgerOutbox } = {}
 ): Promise<Map<string, LiveCommitResult>> {
   const handle = await resolveHandle(options.handle);
   await ensureLiveTables(handle);
@@ -1028,19 +1097,31 @@ export async function commitLiveLedgers(
       prepared.push({ id, db, snapshot, keys });
     }
     const results = new Map<string, LiveCommitResult>();
-    await withTransaction(handle, async (txn) => {
-      for (const entry of prepared) {
-        const { revision, diff } = await applyDiffInTransaction(
-          txn,
-          entry.id,
-          entry.snapshot,
-          entry.db,
-          entry.keys,
-          clock
-        );
-        results.set(entry.id, { revision, changed: diffToCounts(diff) });
-      }
-    });
+    try {
+      await withTransaction(handle, async (txn) => {
+        if (options.mixedIntent) {
+          if ((await txn.getAllAsync('SELECT intent_id FROM live_ledger_outbox')).length) {
+            throw Error('mixed-ledger-outbox-busy');
+          }
+          const { id, writes } = options.mixedIntent;
+          if (!writes.size || !prepared.length) throw Error('mixed-ledger-outbox-empty');
+          for (const [key, ciphertext] of writes) {
+            await txn.runAsync('INSERT INTO live_ledger_outbox (id, intent_id, ciphertext) VALUES (?, ?, ?)',
+              [key, id, ciphertext]);
+          }
+        }
+        for (const entry of prepared) {
+          const { revision, diff } = await applyDiffInTransaction(
+            txn, entry.id, entry.snapshot, entry.db, entry.keys, clock
+          );
+          results.set(entry.id, { revision, changed: diffToCounts(diff) });
+        }
+      });
+    } catch (error) {
+      // A native error can leave the commit outcome unknown to JS. Reload before diffing again.
+      for (const id of ids) snapshots.delete(id);
+      throw error;
+    }
     for (const entry of prepared) {
       const result = results.get(entry.id);
       if (result) snapshots.set(entry.id, { db: entry.db, revision: result.revision, meta: buildLiveMeta(entry.db) });
@@ -1050,13 +1131,13 @@ export async function commitLiveLedgers(
 }
 
 /**
- * استعادة تعويضية داخلية (Rollback) لمساحات SQLite عند فشل الكتابة المقابلة
- * في AsyncStorage ضمن دفعة دين مختلطة. لا تُستدعى إلا كتعويض فوري بعد فشل
- * الالتزام الثاني، وتحافظ على تصاعد رقم المراجعة.
+ * Restore explicit snapshots in one SQLite transaction, keeping revisions monotonic.
+ * A mixed batch can compensate after verified AsyncStorage undo. The outbox stays
+ * recoverable until it is deleted atomically with the SQLite compensation.
  */
 export async function restoreLiveLedgersSnapshot(
   previous: Map<string, DB>,
-  options: LiveLedgerOptions = {}
+  options: LiveLedgerOptions & { discardMixedIntent?: string } = {}
 ): Promise<void> {
   if (previous.size === 0) return;
   const handle = await resolveHandle(options.handle);
@@ -1075,19 +1156,20 @@ export async function restoreLiveLedgersSnapshot(
       prepared.push({ id, db: prevDb, snapshot, keys });
     }
     const revisions = new Map<string, number>();
-    await withTransaction(handle, async (txn) => {
-      for (const entry of prepared) {
-        const { revision } = await applyDiffInTransaction(
-          txn,
-          entry.id,
-          entry.snapshot,
-          entry.db,
-          entry.keys,
-          clock
-        );
-        revisions.set(entry.id, revision);
-      }
-    });
+    try {
+      await withTransaction(handle, async (txn) => {
+        for (const entry of prepared) {
+          const { revision } = await applyDiffInTransaction(
+            txn, entry.id, entry.snapshot, entry.db, entry.keys, clock
+          );
+          revisions.set(entry.id, revision);
+        }
+        if (options.discardMixedIntent) await deleteMixedLedgerOutbox(txn, options.discardMixedIntent);
+      });
+    } catch (error) {
+      for (const id of ids) snapshots.delete(id);
+      throw error;
+    }
     for (const entry of prepared) {
       const revision = revisions.get(entry.id);
       if (revision !== undefined) {
@@ -1624,6 +1706,12 @@ export interface LiveMigrationReport {
 export async function migrateLiveLedger(
   options: LiveMigrationOptions
 ): Promise<LiveMigrationReport> {
+  return enqueueWrite(ledgerStorageId(options.spaceId), () => migrateLiveLedgerUnderLock(options));
+}
+
+async function migrateLiveLedgerUnderLock(
+  options: LiveMigrationOptions
+): Promise<LiveMigrationReport> {
   const handle = options.handle ?? (await resolveHandle());
   const resolveKeys = resolverOf(options);
   const clock = options.now ?? Date.now;
@@ -1844,37 +1932,41 @@ export async function migrateLiveLedger(
 export async function activateLiveLedger(
   spaceId: string,
   source: DB,
-  options: LiveLedgerOptions & { setSource?: (spaceId: string, source: 'sqlite' | 'async') => Promise<void> } = {}
+  options: LiveLedgerOptions & {
+    setSource?: (spaceId: string, source: 'sqlite' | 'async') => Promise<void>;
+    confirmSource?: () => Promise<boolean>;
+  } = {}
 ): Promise<{ ok: boolean; reason?: string; verify?: LiveVerifyReport }> {
   const id = ledgerStorageId(spaceId);
-  const handle = await resolveHandle(options.handle);
-  await ensureLiveTables(handle);
-  const sourceHash = await hashCanonicalDb(source);
-  const state = await readLiveMigrationState(handle, id);
-  if (!state || state.phase !== 'verified' || state.source_hash !== sourceHash) {
-    return { ok: false, reason: 'migration-not-verified' };
-  }
-  const verify = await verifyLiveLedger(handle, id, source, {
-    resolveKeys: resolverOf(options),
-    now: options.now,
-  });
-  if (!verify.ok) return { ok: false, reason: verify.reason ?? 'verify-failed', verify };
-  const setSource =
-    options.setSource ??
-    (async (space: string, source_: 'sqlite' | 'async') => {
-      const { setLedgerSource } = await import('../lib/ledger-source');
-      await setLedgerSource(space, source_);
+  return enqueueWrite(id, async () => {
+    const handle = await resolveHandle(options.handle);
+    await ensureLiveTables(handle);
+    const sourceHash = await hashCanonicalDb(source);
+    const state = await readLiveMigrationState(handle, id);
+    if (!state || state.phase !== 'verified' || state.source_hash !== sourceHash) {
+      return { ok: false, reason: 'migration-not-verified' };
+    }
+    const verify = await verifyLiveLedger(handle, id, source, {
+      resolveKeys: resolverOf(options),
+      now: options.now,
     });
-  // لقطة قديمة من دورة ترحيل/رجوع سابقة لم تعد مرجعاً صالحاً للفرق
-  snapshots.delete(id);
-  await setSource(id === LEGACY_LEDGER_SPACE ? '' : id, 'sqlite');
-  return { ok: true, verify };
+    if (!verify.ok) return { ok: false, reason: verify.reason ?? 'verify-failed', verify };
+    if (options.confirmSource && !await options.confirmSource()) {
+      return { ok: false, reason: 'migration-source-changed', verify };
+    }
+    if (options.setSource) await options.setSource(id === LEGACY_LEDGER_SPACE ? '' : id, 'sqlite');
+    else {
+      const { setLedgerSource } = await import('../lib/ledger-source');
+      await setLedgerSource(id, 'sqlite', 'async');
+    }
+    snapshots.delete(id);
+    return { ok: true, verify };
+  });
 }
 
 /**
- * الرجوع الآمن إلى async: إن مُرِّر `syncToLegacy` يُقرأ أحدث دفتر من SQLite
- * (داخل طابور الكتابة نفسه منعاً لأي سباق) ويُسلَّم للحفظ المتحقَّق في AsyncStorage
- * **قبل** قلب العلم. عند أي فشل يبقى العلم على sqlite ولا يضيع أي سجل.
+ * الرجوع الآمن إلى async: لا تبديل من دون لقطة مكتملة وحفظ متحقّق.
+ * القراءة والنسخ والتبديل ضمن طابور الكتابة نفسه؛ لا يُمسح أي صف.
  */
 export async function rollbackLiveLedger(
   spaceId: string,
@@ -1885,22 +1977,20 @@ export async function rollbackLiveLedger(
 ): Promise<{ synced: boolean }> {
   const id = ledgerStorageId(spaceId);
   return enqueueWrite(id, async () => {
-    let synced = false;
-    if (options.syncToLegacy) {
-      const latest = await readLiveLedger(id, options);
-      if (latest) {
-        await options.syncToLegacy(latest);
-        synced = true;
-      }
-    }
-    const setSource =
-      options.setSource ??
-      (async (space: string, source_: 'sqlite' | 'async') => {
-        const { setLedgerSource } = await import('../lib/ledger-source');
-        await setLedgerSource(space, source_);
-      });
-    await setSource(id === LEGACY_LEDGER_SPACE ? '' : id, 'async');
-    return { synced };
+    const { getLedgerSource, setLedgerSource } = await import('../lib/ledger-source');
+    if (!options.setSource && await getLedgerSource(id) !== 'sqlite') return { synced: false };
+    if (!options.syncToLegacy) throw Error('rollback-sync-required');
+
+    const handle = await resolveHandle(options.handle);
+    await ensureLiveTables(handle);
+    const snapshot = await readSnapshotWithHandle(handle, resolverOf(options), options.now ?? Date.now, id, true);
+    if (!snapshot) throw new LiveLedgerNotInitializedError(id);
+    await options.syncToLegacy(snapshot.db);
+
+    if (options.setSource) await options.setSource(id === LEGACY_LEDGER_SPACE ? '' : id, 'async');
+    else await setLedgerSource(id, 'async', 'sqlite');
+    snapshots.delete(id);
+    return { synced: true };
   });
 }
 
@@ -1941,6 +2031,7 @@ export async function purgeAllLiveLedgers(options: LiveLedgerOptions = {}): Prom
       'live_ledger_meta',
       'live_ledger_state',
       'live_ledger_migration',
+      'live_ledger_outbox',
     ]) {
       await txn.runAsync(`DELETE FROM ${table}`);
     }

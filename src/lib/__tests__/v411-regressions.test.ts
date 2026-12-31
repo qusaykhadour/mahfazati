@@ -34,20 +34,18 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it('normalizes related old quotes once, accepts direct quotes and refuses ambiguous values', () => {
-  for (const factor of [1,100]) {
-    const q = parseRatesFromHtml(feed(factor));
-    expect([q.USD?.buy,q.EUR?.buy,q.TRY?.buy]).toEqual([157.5,171.3,3.09]);
-  }
+it('rejects related old quotes without rescaling, accepts direct quotes and refuses ambiguous values', () => {
+  expect(parseRatesFromHtml(feed(100))).toEqual({});
   expect(parseRatesFromHtml('{"rates":[{"code":"TRY","damascus":{"buy":309,"sell":320}}]}')).toEqual({});
   const q = parseRatesFromHtml(feed());
+  expect([q.USD?.buy,q.EUR?.buy,q.TRY?.buy]).toEqual([157.5,171.3,3.09]);
   const previous = {...q.TRY!,buy:309,sell:320};
   expect(guardFetchedQuotes(q,{TRY:previous}).rejected).toEqual([]);
   expect(guardFetchedQuotes(q,{TRY:{...previous,manual:true}}).rejected).toContain('TRY');
 });
 
 it('serves the real provider contract and leaves cached quotes untouched on network failure',async () => {
-  setRateFetchImpl(async () => ({ok:true,url:'https://sp-today.com/',headers:{get:(k:string)=>k==='content-type'?'text/html':null},text:async()=>feed(100)}) as unknown as Response);
+  setRateFetchImpl(async () => ({ok:true,url:'https://sp-today.com/',headers:{get:(k:string)=>k==='content-type'?'text/html':null},text:async()=>feed()}) as unknown as Response);
   const rows = await getLegacyRateProvider().getQuotes(['EUR','USD','TRY']);
   expect(rows.map(r=>r.currency).sort()).toEqual(['EUR','TRY','USD']);
   setRateFetchImpl(async () => { throw Error('offline'); });

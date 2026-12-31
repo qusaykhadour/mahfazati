@@ -69,7 +69,7 @@ describe('تنظيف HTML إلى أسطر معاينة', () => {
     const joined = masked.join(' ');
     expect(joined).not.toMatch(/[0-9٠-٩]/);
     expect(joined).toContain('•');
-    expect(maskAmountsInText('1٢3')).toBe('•••');
+    expect(maskAmountsInText('1٢3')).toBe('•••••');
   });
 
   it('عنوان المعاينة يتبع اللغة', () => {

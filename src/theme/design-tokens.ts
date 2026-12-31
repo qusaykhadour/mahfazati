@@ -669,6 +669,10 @@ export const motion = {
     backdrop: 180,
     // البند #1 — تلاشي شاشة البداية الشعاعي (Scale + Opacity).
     splashExit: 240,
+    splashStay: 1250,
+    splashLogoFade: 420,
+    splashTitleSettle: 340,
+    splashExitSafetySlack: 80,
     // البند #2 — دخول البطاقة الرئيسية (TranslateY + Opacity).
     heroEntry: 200,
     // البند #6 — التنقل الأفقي بين التبويبات الخمسة (Shared-Axis X).
@@ -696,7 +700,7 @@ export const motion = {
     verticalDepthOffset: 14,
   },
   // البند #1 — خروج Splash الشعاعي: scale 1 → 1.12 مع opacity 1 → 0.
-  splash: { exitScale: 1.12 },
+  splash: { exitScale: 1.12, logoStartScale: 0.82, titleStartOffset: 14 },
   // البندان #4/#5 — أقسام الإعدادات الستة وانسدال الخيارات.
   settings: {
     // خطوة صعود الأقسام الستة.

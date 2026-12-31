@@ -191,15 +191,15 @@ describe('المحطة ١ — قفل أسعار الصرف: طلب واحد + ن
     ).resolves.toBeNull();
   });
 
-  it('الأسعار الأحدث من ٢٤ ساعة لا تُطلق أي طلب ولا تستهلك القفل', async () => {
+  it('لا طلب عندما تكون كل الأسعار الموازية القابلة للجلب أحدث من ٢٤ ساعة', async () => {
     const db = defaultDB();
     const fresh = new Date().toISOString();
+    const official = { buy: 0, sell: 0, manual: true };
     db.settings.rates = {
       ...db.settings.rates,
-      USD: {
-        parallel: { buy: 15000, sell: 15100, updatedAt: fresh },
-        official: { buy: 0, sell: 0, manual: true },
-      },
+      USD: { parallel: { buy: 150, sell: 151, updatedAt: fresh }, official },
+      EUR: { parallel: { buy: 170, sell: 171, updatedAt: fresh }, official },
+      TRY: { parallel: { buy: 3, sell: 3.1, updatedAt: fresh }, official },
     };
     const fetchSafe = jest.fn(async () => ({
       quotes: {},

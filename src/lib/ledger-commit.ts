@@ -12,6 +12,89 @@ export function assertStandaloneWrite(current: DB, next: DB, allowImportedRows =
 let tail: Promise<void> = Promise.resolve();
 const readOnlyLocked = new Set<string | null>();
 
+// A small discovery marker keeps ordinary AsyncStorage-only startup independent of SQLite.
+export const MIXED_LEDGER_PENDING_KEY = 'mahfazati.ledger.mixed-pending.v1';
+let mixedTail: Promise<void> = Promise.resolve();
+let intentSequence = 0;
+
+function serializeMixed<T>(operation: () => Promise<T>): Promise<T> {
+  const result = mixedTail.then(operation);
+  mixedTail = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+async function clearMixedLedgerMarker(): Promise<void> {
+  await AsyncStorage.removeItem(MIXED_LEDGER_PENDING_KEY);
+  if (await AsyncStorage.getItem(MIXED_LEDGER_PENDING_KEY) !== null) throw Error('mixed-ledger-cleanup-unverified');
+}
+
+async function recoverMixedLedgerIntent(recoverStandalone = false): Promise<void> {
+  const id = await AsyncStorage.getItem(MIXED_LEDGER_PENDING_KEY);
+  // Undo a partially applied foreground AsyncStorage commit before replaying its final bytes.
+  if (recoverStandalone || id !== null) await recoverJournal();
+  if (id === null) return;
+  if (!/^\d+:\d+$/.test(id)) throw Error('mixed-ledger-marker-invalid');
+  const { readMixedLedgerOutbox, clearMixedLedgerOutbox } = await import('../db/live-ledger');
+  const writes = await readMixedLedgerOutbox(id);
+  if (writes) {
+    // Recovery replaces immutable encrypted values. It never applies the SQLite changes again.
+    await AsyncStorage.multiSet([...writes]);
+    for (const [key, value] of writes) {
+      if (await AsyncStorage.getItem(key) !== value) throw Error('mixed-ledger-write-unverified');
+    }
+    await clearMixedLedgerOutbox(id);
+  }
+  // No outbox means SQLite rolled back, or both sides were already verified before cleanup.
+  await clearMixedLedgerMarker();
+}
+
+/** No ledger read sees the gap between SQLite's commit and AsyncStorage's verified writes. */
+export function withMixedLedgerRead<T>(read: () => Promise<T>): Promise<T> {
+  return serializeMixed(async () => {
+    await recoverMixedLedgerIntent();
+    return read();
+  });
+}
+
+/** Caller holds withLedgerWrite; commitSqlite must persist its outbox in the same transaction. */
+export function commitMixedLedger(
+  commitSqlite: (intentId: string) => Promise<unknown>,
+  rollbackSqlite: (intentId: string) => Promise<void>,
+  scope: string | null,
+  asyncScopes: string[],
+): Promise<void> {
+  return serializeMixed(async () => {
+    await recoverMixedLedgerIntent();
+    const id = `${Date.now()}:${++intentSequence}`;
+    await AsyncStorage.setItem(MIXED_LEDGER_PENDING_KEY, id);
+    if (await AsyncStorage.getItem(MIXED_LEDGER_PENDING_KEY) !== id) throw Error('mixed-ledger-marker-unverified');
+    let reverted = false;
+    try {
+      await commitSqlite(id);
+      const { readMixedLedgerOutbox, clearMixedLedgerOutbox } = await import('../db/live-ledger');
+      const writes = await readMixedLedgerOutbox(id);
+      if (!writes) throw Error('mixed-ledger-outbox-missing');
+      try {
+        await commitRecords(new Map(writes), asyncScopes);
+      } catch (error) {
+        // commitRecords verified its undo unless it explicitly reported that undo failed.
+        if (error instanceof Error && error.message === 'ledger-rollback-failed') throw error;
+        await rollbackSqlite(id); // Restore rows AND remove the outbox in one transaction.
+        await clearMixedLedgerMarker();
+        reverted = true;
+        throw error;
+      }
+      await clearMixedLedgerOutbox(id);
+      await clearMixedLedgerMarker();
+    } catch (error) {
+      if (reverted) throw error;
+      // Commit outcome may be unknown. Require a verified reload before a new payment can be made.
+      lockLedger(scope);
+      throw Error('mixed-ledger-recovery-required');
+    }
+  });
+}
+
 export function lockLedger(scope: string | null) {
   readOnlyLocked.add(scope);
 }
@@ -31,7 +114,7 @@ export function markLedgerVerified(scope: string | null) {
 /** Serialize the read/modify/write sequence, including compensation. */
 export function withLedgerWrite<T>(operation: () => Promise<T>): Promise<T> {
   const result = tail.then(async () => {
-    await recoverJournal();
+    await serializeMixed(() => recoverMixedLedgerIntent(true));
     return operation();
   });
   tail = result.then(() => undefined, () => undefined);

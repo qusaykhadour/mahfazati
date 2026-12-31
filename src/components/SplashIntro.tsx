@@ -18,9 +18,9 @@ export function SplashIntro() {
   const motionReady = useMotionReady();
   const [visible, setVisible] = useState(true);
   const [exiting, setExiting] = useState(false);
-  const [logoScale] = useState(() => new Animated.Value(0.82));
+  const [logoScale] = useState(() => new Animated.Value(motion.splash.logoStartScale));
   const [logoOpacity] = useState(() => new Animated.Value(0));
-  const [titleShift] = useState(() => new Animated.Value(14));
+  const [titleShift] = useState(() => new Animated.Value(motion.splash.titleStartOffset));
   const mountedRef = useRef(true);
   const exitedRef = useRef(false);
 
@@ -41,32 +41,25 @@ export function SplashIntro() {
 
   useEffect(() => {
     // Wait for the provider's first Reduce Motion read before revealing the logo:
-    // unresolved stays at the initial frame, reduced settles instantly with no motion.
-    if (!motionReady) return undefined;
-    if (reducedMotion) {
-      logoOpacity.setValue(1);
-      logoScale.setValue(1);
-      titleShift.setValue(0);
-      return undefined;
-    }
+    // Unresolved stays at the initial frame; reduced motion skips the intro.
+    if (!motionReady || reducedMotion) return undefined;
     const entrance = Animated.sequence([
       Animated.parallel([
         Animated.timing(logoOpacity, {
           toValue: 1,
-          duration: 420,
+          duration: motion.duration.splashLogoFade,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: USE_NATIVE,
         }),
         Animated.spring(logoScale, {
           toValue: 1,
-          friction: 7,
-          tension: 60,
+          ...motion.spring,
           useNativeDriver: USE_NATIVE,
         }),
       ]),
       Animated.timing(titleShift, {
         toValue: 0,
-        duration: 340,
+        duration: motion.duration.splashTitleSettle,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: USE_NATIVE,
       }),
@@ -77,20 +70,24 @@ export function SplashIntro() {
 
   useEffect(() => {
     if (!motionReady) return undefined;
+    if (reducedMotion) {
+      handleExited();
+      return undefined;
+    }
     const timer = setTimeout(() => {
       setExiting(true);
-    }, 1250);
+    }, motion.duration.splashStay);
     return () => clearTimeout(timer);
-  }, [motionReady]);
+  }, [motionReady, reducedMotion, handleExited]);
 
   // أمان: إن لم يصل نداء الإنهاء من طبقة الخروج (كأن تُلغى حركة)، نُنهي مرة واحدة.
   useEffect(() => {
-    if (!exiting) return;
-    const safety = setTimeout(handleExited, motion.duration.splashExit + 80);
+    if (!exiting || reducedMotion) return;
+    const safety = setTimeout(handleExited, motion.duration.splashExit + motion.duration.splashExitSafetySlack);
     return () => clearTimeout(safety);
-  }, [exiting, handleExited]);
+  }, [exiting, reducedMotion, handleExited]);
 
-  if (!visible) return null;
+  if (!visible || (motionReady && reducedMotion)) return null;
 
   return (
     <SplashExitOverlay

@@ -5,6 +5,8 @@ import { KeyboardActions } from './KeyboardScrollView';
 import { exchangeDifference } from '../lib/transfer-group';
 import { ChoiceSheet } from './ChoiceSheet';
 import { KeyboardAwareModal } from './KeyboardAwareModal';
+import { MaskedEditAmount, useEditAmountReveal } from './MaskedEditAmount';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { requestConfirm } from '../lib/confirm-queue';
 import { AppIcon, resolveAppIconName } from './AppIcon';
 import React, { useEffect, useState } from 'react';
@@ -89,6 +91,10 @@ export function TxForm({
   onSheetClose?: () => void;
 }) {
   const { db, addTx, updateTx, removeTx } = useStore();
+  const { locked: amountsLocked, reveal } = useEditAmountReveal(
+    db.settings.hideAmounts === true && (!!initial || prefill?.amount != null), initial?.id,
+  );
+  const lockedTx = amountsLocked ? initial : undefined;
   const protectedPayment = isDebtPayment(initial) ||
     (initial && isDebtPayment(db.txs.find(tx => tx.id === initial.id)));
   const { t, locale } = useI18n();
@@ -102,7 +108,8 @@ export function TxForm({
     { value: 'transfer', label: t('tx.kindTransfer'), emoji: 'arrow-right-left' },
   ];
 
-  const [kind, setKind] = useState<TxKind>(initial?.kind ?? prefill?.kind ?? defaultKind);
+  const [draftKind, setKind] = useState<TxKind>(initial?.kind ?? prefill?.kind ?? defaultKind);
+  const kind = lockedTx?.kind ?? draftKind;
   const [amount, setAmount] = useState(
     initial
       ? amountToInput(initial.amount, initial.currency)
@@ -110,7 +117,7 @@ export function TxForm({
         ? amountToInput(prefill.amount, prefill.currency ?? 'SYP')
         : ''
   );
-  const [accountId, setAccountId] = useState(
+  const [draftAccountId, setAccountId] = useState(
     initial?.accountId ??
       (prefill?.currency
         ? activeAccounts.find((account) => account.currency === prefill.currency)?.id
@@ -118,7 +125,9 @@ export function TxForm({
       activeAccounts[0]?.id ??
       ''
   );
-  const [toAccountId, setToAccountId] = useState(initial?.toAccountId ?? '');
+  const [draftToAccountId, setToAccountId] = useState(initial?.toAccountId ?? '');
+  const accountId = lockedTx?.accountId ?? draftAccountId;
+  const toAccountId = lockedTx ? lockedTx.toAccountId ?? '' : draftToAccountId;
   const [commission,setCommission]=useState(()=>initial?.transferFx?.commissionMinor
     ? amountToInput(initial.transferFx.commissionMinor,initial.transferFx.currency) : '');
   const [rateInput, setRateInput] = useState('');
@@ -138,7 +147,8 @@ export function TxForm({
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   // تقسيم الحركة على عدة تصنيفات: الوضع مطويّ إلا إذا كانت الحركة المحفوظة مقسومة
-  const [splitMode, setSplitMode] = useState<boolean>((initial?.splits?.length ?? 0) > 0);
+  const [draftSplitMode, setSplitMode] = useState<boolean>((initial?.splits?.length ?? 0) > 0);
+  const splitMode = lockedTx ? !!lockedTx.splits?.length : draftSplitMode;
   const [splitRows, setSplitRows] = useState<SplitDraftRow[]>(() =>
     (initial?.splits ?? []).map((split) => ({
       id: split.id,
@@ -169,8 +179,8 @@ export function TxForm({
 
   const title = initial ? t('tx.editTitle') : t('tx.newTitle');
   const draftSignature = JSON.stringify({
-    kind, amount, accountId, toAccountId, commission, rateInput, toAmount, categoryId,
-    note, date, splitMode, splitRows, receiptRemoved, receiptUri: receiptUri ? true : false,
+    draftKind, amount, draftAccountId, draftToAccountId, commission, rateInput, toAmount, categoryId,
+    note, date, draftSplitMode, splitRows, receiptRemoved, receiptUri: receiptUri ? true : false,
   });
   const baselineRef = React.useRef<string | null>(null);
   if (baselineRef.current === null) baselineRef.current = draftSignature;
@@ -230,7 +240,7 @@ export function TxForm({
   }, [existingReceipt, db.settings.hideAmounts]);
 
   const account = db.accounts.find((a) => a.id === accountId);
-  const currency = account?.currency ?? 'SYP';
+  const currency = lockedTx?.currency ?? account?.currency ?? 'SYP';
   const targetAccount = db.accounts.find((a) => a.id === toAccountId);
   const targetCurrency = targetAccount?.currency ?? currency;
 
@@ -250,7 +260,11 @@ export function TxForm({
   const splitRest = splitRemaining(amountMinor, splitDrafts);
   const splitSumOk = splitsBalanced(amountMinor, splitDrafts);
   const splitCategoriesOk = splitDrafts.every((split) => split.categoryId.length > 0);
-  const splitValid = splitActive ? splitSumOk && splitCategoriesOk : true;
+  const splitValid = amountsLocked || !splitActive || (splitSumOk && splitCategoriesOk);
+  const splitMetadata = new Map(splitRows.map(({ id, categoryId, note }) => [id, { categoryId, note }]));
+  const visibleSplitRows = lockedTx ? (lockedTx.splits ?? []).map(({ id, categoryId, note }) => ({
+    id, amount: '', ...(splitMetadata.get(id) ?? { categoryId, note: note ?? '' }),
+  })) : splitRows;
 
   const setSplitRow = (id: string, patch: Partial<SplitDraftRow>) =>
     setSplitRows((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
@@ -340,8 +354,9 @@ export function TxForm({
     }
   };
   const saveDraft = async () => {
-    if (protectedPayment) return;
+    if (protectedPayment || (amountsLocked && !lockedTx)) return;
     setError('');
+    if (!lockedTx) {
     if (!account) {
       setError(t('tx.errNoAccount'));
       return;
@@ -371,6 +386,7 @@ export function TxForm({
         return;
       }
     }
+    }
     const txId = initial?.id ?? newId('tx');
 
     // الإيصال: يُضغط ويُشفَّر ويُكتب على القرص قبل حفظ الحركة — فشله يمنع الحفظ
@@ -386,16 +402,32 @@ export function TxForm({
       receiptRef = saved;
     }
 
-    const base = {
-      kind,
-      amount: amountMinor,
-      currency,
-      accountId: account.id,
+    const metadata = {
       note: note.trim() || undefined,
       date,
       receipt: receiptRef,
     };
-
+    if (lockedTx) {
+      // Merge metadata into the stored movement without recomputing any money or rates.
+      const patch: Partial<Tx> = { ...metadata };
+      if (lockedTx.kind !== 'transfer') {
+        if (lockedTx.splits?.length) {
+          const splits = lockedTx.splits.map(split => {
+            const draft = splitMetadata.get(split.id);
+            return draft ? { ...split, categoryId: draft.categoryId, note: draft.note.trim() || undefined } : split;
+          });
+          if (splits.some((split, index) => split.categoryId !== lockedTx.splits![index].categoryId ||
+            split.note !== lockedTx.splits![index].note)) {
+            patch.splits = splits;
+            patch.categoryId = splits[0].categoryId;
+          }
+        } else if (categoryId !== (lockedTx.categoryId ?? '')) {
+          patch.categoryId = activeCategoryId || undefined;
+        }
+      }
+      updateTx(lockedTx.id, patch);
+    } else {
+    const base = { ...metadata, kind, amount: amountMinor, currency, accountId };
     if (kind === 'transfer') {
       if (!targetAccount) return;
       const payload = {
@@ -424,6 +456,7 @@ export function TxForm({
       };
       if (initial) updateTx(initial.id, payload);
       else addTx(payload, txId);
+    }
     }
 
     if (receiptRemoved && existingReceipt && !receiptRef) void removeReceiptFile(existingReceipt);
@@ -501,7 +534,7 @@ export function TxForm({
     );
   }
 
-  if (activeAccounts.length === 0) {
+  if (activeAccounts.length === 0 && !initial) {
     const content = (
       <>
         <Card>
@@ -556,14 +589,14 @@ export function TxForm({
             label={initial ? t('tx.saveEdit') : t('tx.save')}
             onPress={onSave}
             // تقسيم غير مطابق/بجزء غير موجب يعطّل الحفظ (نفس الشرط مفروض داخل onSave)
-            disabled={!splitValid}
+            disabled={!splitValid || (amountsLocked && !lockedTx)}
           />
         </>
   );
 
   const body = (
     <>
-      <Segmented
+      {!lockedTx && <Segmented
         value={kind}
         onChange={(next) => {
           setKind(next);
@@ -571,27 +604,40 @@ export function TxForm({
           if (next === 'transfer') setSplitMode(false);
         }}
         options={KIND_OPTIONS}
-      />
+      />}
 
       <Card form style={{ gap: 12 }}>
-        <Field
+        {amountsLocked ? <>
+          <MaskedEditAmount label={t('tx.amount', { sym: CURRENCIES[currency].symbol })} />
+          <Btn label={t('common.revealAmountForEdit')} variant="soft" onPress={reveal} />
+        </> : <Field
           label={t('tx.amount', { sym: CURRENCIES[currency].symbol })}
           value={amount}
           onChangeText={setAmount}
           placeholder="0"
           keyboardType="decimal-pad"
           inputStyle={{ fontSize: 26, fontWeight: '800', paddingVertical: 14 }}
-        />
-        {amountMinor > 0 && !db.settings.hideAmounts ? (
+        />}
+        {amountMinor > 0 && !amountsLocked && (!db.settings.hideAmounts || !!initial) ? (
           <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>
             {moneyText(amountMinor, currency)}
           </Text>
         ) : null}
 
-        <ChoiceSheet title={kind === 'transfer' ? t('tx.fromAccount') : t('tx.account')}
-          options={accountOptions} value={accountId} onChange={value => { setAccountId(value); setCommission(''); setRateInput(''); setToAmount(''); }} />
+        {lockedTx ? <Text style={[textStyle, { color: theme.muted }]}>
+          {KIND_OPTIONS.find(option => option.value === kind)?.label}{account ? ` · ${shownName(account.id, account.name, locale)}` : ''}
+        </Text> : <ChoiceSheet title={kind === 'transfer' ? t('tx.fromAccount') : t('tx.account')}
+          options={accountOptions} value={accountId} onChange={value => { setAccountId(value); setCommission(''); setRateInput(''); setToAmount(''); }} />}
 
-        {kind === 'transfer' ? (
+        {kind === 'transfer' ? amountsLocked ? (
+          <>
+            {targetAccount && <Text style={[textStyle, { color: theme.muted }]}>
+              {t('tx.toAccount')} · {shownName(targetAccount.id, targetAccount.name, locale)}
+            </Text>}
+            <MaskedEditAmount label={t('tx.fxNet')} />
+            <MaskedEditAmount label={t('tx.commission')} />
+          </>
+        ) : (
           <>
             <ChoiceSheet title={t('tx.toAccount')} options={accountOptions.filter(item => item.value !== accountId)}
               value={toAccountId} placeholder={t('tx.chooseTarget')}
@@ -631,14 +677,14 @@ export function TxForm({
           <>
             {!splitMode && <ChoiceSheet title={t('tx.category')} value={activeCategoryId} onChange={setCategoryId}
               options={categories.map(c=>({value:c.id,label:shownName(c.id,c.name,locale),icon:resolveAppIconName(c.emoji)}))} />}
-            <Btn label={splitMode ? t('split.summary',{n:splitRows.length}) : t('split.title')} icon="split" variant="soft"
+            {(!amountsLocked || splitMode) && <Btn label={splitMode ? t('split.summary',{n:visibleSplitRows.length}) : t('split.title')} icon="split" variant="soft"
               onPress={() => {
-                setBeforeSplit({active:splitMode,rows:splitRows});
+                setBeforeSplit({active:draftSplitMode,rows:splitRows});
                 if (!splitMode) toggleSplit();
-              }} />
-            {beforeSplit ? (
+              }} />}
+            {beforeSplit && (!amountsLocked || splitMode) ? (
               <KeyboardAwareModal visible presentation="sheet" title={t('split.title')} onClose={cancelSplit}>
-                {splitRows.map((splitRow, index) => (
+                {visibleSplitRows.map((splitRow, index) => (
                   <View
                     key={splitRow.id}
                     style={{
@@ -666,7 +712,7 @@ export function TxForm({
                         «حذف الجزء» قرص واضح بإطار وخلفية ناعمة للمصروف:
                         هدف لمس ≥ 40dp، ودور «زر». نفس الوظيفة ونفس التسمية.
                       */}
-                      <Pressable
+                       {!amountsLocked && <Pressable
                         onPress={() => removeSplitRow(splitRow.id)}
                         disabled={splitRows.length <= 1}
                         accessibilityRole="button"
@@ -683,7 +729,7 @@ export function TxForm({
                         })}
                       >
                         <AppIcon name="trash2" color={theme.expense} size={20} />
-                      </Pressable>
+                       </Pressable>}
                     </View>
 
                     <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 6 }}>
@@ -698,13 +744,13 @@ export function TxForm({
                       ))}
                     </View>
 
-                    <Field
+                    {amountsLocked ? <MaskedEditAmount label={t('split.amount')} /> : <Field
                       label={`${t('split.amount')} (${CURRENCIES[currency].symbol})`}
                       value={splitRow.amount}
                       onChangeText={(text) => setSplitRow(splitRow.id, { amount: text })}
                       placeholder="0"
                       keyboardType="decimal-pad"
-                    />
+                    />}
                     <Field
                       label={t('split.note')}
                       value={splitRow.note}
@@ -719,19 +765,19 @@ export function TxForm({
                       النقرة ويُظنّ أن الإضافة لا تعمل (لقطات en-phone-dark 142–147).
                       صار بعرض كامل وارتفاع ≥48dp، ويُضيف صفاً فارغاً جاهزاً للكتابة.
                     */}
-                    <Btn
+                    {!amountsLocked && <Btn
                       variant="soft"
                       icon="plus"
                       label={t('split.add')}
                       onPress={addSplitRow}
                       style={{ minHeight: 48, alignSelf: 'stretch' }}
-                    />
+                    />}
 
                 <View style={{ gap: 4 }}>
                   <Text style={{ color: theme.muted, fontSize: 12, ...textStyle }}>
-                    {t('split.remaining')}: {moneyText(splitRest, currency, {hidden:db.settings.hideAmounts})}
+                    {t('split.remaining')}: {amountsLocked ? HIDDEN_AMOUNT : moneyText(splitRest, currency, {hidden:db.settings.hideAmounts})}
                   </Text>
-                  <Text
+                  {!amountsLocked && <Text
                     style={{
                       color: splitSumOk && splitCategoriesOk ? theme.income : theme.expense,
                       fontSize: 12,
@@ -740,12 +786,12 @@ export function TxForm({
                     }}
                   >
                     {splitSumOk && splitCategoriesOk ? t('split.match') : t('split.mismatch')}
-                  </Text>
+                  </Text>}
                 </View>
                 <KeyboardActions>
                   <Btn label={t('split.done')} disabled={!splitValid} onPress={() => setBeforeSplit(null)} />
                 </KeyboardActions>
-                <Btn label={t('split.disable')} variant="ghost" onPress={() => {setSplitMode(false);setBeforeSplit(null);}} />
+                {!amountsLocked && <Btn label={t('split.disable')} variant="ghost" onPress={() => {setSplitMode(false);setBeforeSplit(null);}} />}
               </KeyboardAwareModal>
             ) : null}
           </>

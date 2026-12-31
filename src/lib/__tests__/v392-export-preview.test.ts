@@ -43,8 +43,8 @@ describe('معاينة نص CSV', () => {
     const masked = textToPreviewLines(SAMPLE_CSV, { hideAmounts: true }).join(' ');
     expect(masked).not.toMatch(/[0-9٠-٩]/);
     expect(masked).toContain('•');
-    // الأرقام تُقنَّع، وعلامات الترقيم تبقى (الفواصل ليست مبالغ)
-    expect(maskAmountsInText('12,500')).toBe('••,•••');
+    // فاصلة التجميع جزء من المبلغ ولا تبقى بعد تقنيعه.
+    expect(maskAmountsInText('12,500')).toBe('•••••');
   });
 
   it('قيم فاسدة لا ترمي', () => {

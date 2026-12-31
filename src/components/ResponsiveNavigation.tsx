@@ -1,6 +1,6 @@
 import { KeyboardScrollView } from './KeyboardScrollView';
 import { LockAction } from './LockAction';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { Text } from './AppText';
 import Animated, { Easing, ReduceMotion, cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -18,10 +18,10 @@ import { phoneTabOverlay, screenBottomPadding } from '../lib/keyboard-insets';
 import { useReducedMotionSetting } from './JadeMotion';
 import {
   capsuleBaseStyle,
+  useNavCapsuleMeasurements,
   useNavCapsuleStore,
   useNavCapsuleStyle,
   useNavCapsuleTransition,
-  type CapsuleRect,
 } from './NavCapsule';
 import {
   breakpoints,
@@ -229,21 +229,13 @@ export function NavigationRail() {
   const { railWidth, layoutClass } = useResponsiveLayout();
   const expanded = layoutClass === 'expanded';
   const { isRTL } = layout;
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const reduced = useReducedMotionSetting();
-  const [rects, setRects] = useState<Record<string, CapsuleRect>>({});
-  const onItemLayout = React.useCallback((route: string, event: LayoutChangeEvent) => {
-    const { x, y, width: w, height: h } = event.nativeEvent.layout;
-    setRects((previous) => {
-      const old = previous[route];
-      if (old && old.x === x && old.y === y && old.width === w && old.height === h) return previous;
-      return { ...previous, [route]: { x, y, width: w, height: h } };
-    });
-  }, []);
   const activeRoute = TAB_ITEMS.find((item) => pathname === item.route
     || (pathname === '/savings' && item.route === '/accounts'))?.route ?? '';
   const capsule = useNavCapsuleStore();
-  const signature = `rail:${isRTL ? 'rtl' : 'ltr'}:${expanded ? 'expanded' : 'collapsed'}:${railWidth}:${locale}:${width}x${height}`;
+  const signature = `rail:${isRTL ? 'rtl' : 'ltr'}:${expanded ? 'expanded' : 'collapsed'}:${railWidth}:${locale}:${width}x${height}:${fontScale}:${insets.top}:${insets.bottom}`;
+  const { rects, onItemLayout } = useNavCapsuleMeasurements(signature);
   useNavCapsuleTransition(capsule, { activeKey: activeRoute, rects, signature, reduced });
   const capsuleStyle = useNavCapsuleStyle(capsule);
   const capsuleSurface = theme.activeSurface ?? theme.addSurface ?? theme.primary;
@@ -274,13 +266,13 @@ export function NavigationRail() {
         {expanded && <Text style={[layout.textStyle,{fontSize:21,fontWeight:'600',color:theme.text}]}>{t('home.title')}</Text>}
       </View>
       <View style={{ gap: 8, position: 'relative', width: '100%' }}>
-        <Animated.View pointerEvents="none"
-          style={[capsuleBaseStyle(capsuleSurface, theme.addBorder), capsuleStyle, { borderRadius: 16 }]} />
+         {rects[activeRoute] && <Animated.View pointerEvents="none"
+           style={[capsuleBaseStyle(capsuleSurface, theme.addBorder), capsuleStyle, { borderRadius: 16 }]} />}
         {TAB_ITEMS.map((item) => {
           const active = pathname === item.route || (pathname === '/savings' && item.route === '/accounts');
           return (
             <RailItem
-              key={item.route}
+               key={`${signature}:${item.route}`}
               item={item}
               active={active}
               expanded={expanded}

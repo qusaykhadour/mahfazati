@@ -1,13 +1,13 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**مرشّح للإصدار · Release candidate** · v4.6.5 · versionCode 38
-**آخر تحديث · Last updated** · 25 ديسمبر 2026 · December 25, 2026
+**الإصدار · Release** · v4.6.6 · versionCode 39
+**آخر تحديث · Last updated** · 31 ديسمبر 2026 · December 31, 2026
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
-**الدفتر الصفّي** يضيف دفتراً صفّياً محلياً في `SQLite` خلف علم ميزة لكل مساحة (`mahfazati.ledger.source.v1`، الافتراضي `async`) لا يُفعَّل إلا بعد ترحيل متحقَّق ومطابقة مالية كاملة، ويبقى الدفتر الافتراضي حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` و`storage.ts`. كما يصبح قناع المبالغ المخفية `•••••` حرفياً في شجرة العرض قبل تركيب أي نصّ أو عدّاد رقمي، ويُستبعد الرقم الحقيقي من النصوص وخصائص الوصول. الملفات تبقى عبر `SAF` فقط، والعتاد (البصمة/الوجه، الكاميرا، الهاتف) اختياري `android:required="false"`. **لا نوع بيانات جديد يُجمع أو يُشارك، ولا صلاحية جديدة، ولا نطاق شبكة جديد.**
+**الدفتر الصفّي** يضيف دفتراً صفّياً محلياً في `SQLite` خلف علم ميزة لكل مساحة (`mahfazati.ledger.source.v1`، الافتراضي `async`) لا يُفعَّل إلا بعد ترحيل متحقَّق ومطابقة مالية كاملة، ويبقى الدفتر الافتراضي حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` و`storage.ts`. تُعرض المبالغ المخفية بقناع `•••••` في النماذج والمعاينة قبل تركيب القيم أو التلميحات المالية. الكتابة المباشرة إلى المجلد الخارجي المختار تجري عبر `SAF` فقط؛ الحفظ الداخلي ومشاركة النظام عمليتان منفصلتان. العتاد (البصمة/الوجه، الكاميرا، الهاتف) اختياري `android:required="false"`. **لا نوع بيانات جديد يُجمع أو يُشارك، ولا صلاحية جديدة، ولا نطاق شبكة جديد.**
 
-**Row-level ledger** adds a local row-level `SQLite` live ledger behind a per-space feature flag (`mahfazati.ledger.source.v1`, default `async`), activated only after a verified migration with full financial parity; the default ledger remains an encrypted payload in `AsyncStorage` through `store.tsx` and `storage.ts`. Hidden amounts now render literally as `•••••` in the render tree before any numeric text or counter mounts, and the real value is excluded from text and accessibility props. Files stay on `SAF` only, and hardware (biometrics/face, camera, telephony) stays optional with `android:required="false"`. **No new data type is collected or shared, no new permission and no new network scope.**
+**Row-level ledger** adds a local row-level `SQLite` live ledger behind a per-space feature flag (`mahfazati.ledger.source.v1`, default `async`), activated only after a verified migration with full financial parity; the default ledger remains an encrypted payload in `AsyncStorage` through `store.tsx` and `storage.ts`. Edit forms and report previews render `•••••` before mounting hidden financial values or hints. Direct writes to the selected external folder are SAF-only; internal saving and system sharing are separate operations. Hardware (biometrics/face, camera, telephony) stays optional with `android:required="false"`. **No new data type is collected or shared, no new permission and no new network scope.**
 
 **٤٫٥٫١** فحص التحديثات التلقائي مفعّل افتراضياً. يمكنك إيقافه في الإعدادات ضمن «حول التطبيق والتحديثات». يجري طلب قراءة عام عند فتح التطبيق أو العودة إليه، مرة كل ٢٤ ساعة على الأكثر. يبقى زر التحقق اليدوي متاحاً. لا يرسل الطلب معرّفاً أو معلومات المحفظة أو بيانات تتبّع. يرى غيت هب عنوان الاتصال وترويسات الشبكة المعتادة. يحفظ الجهاز التفضيل وتوقيت الفحص والتأجيل ورقم الإصدار المتاح. يفتح زر التنزيل صفحة الإصدار في المتصفح الخارجي فقط.
 
@@ -95,21 +95,21 @@ profileId / profileName / exportedAt
 - **المصادقة قبل الفكّ**: أي تعديل بايت واحد في الملف يُفشل المقارنة، والمقارنة **بزمن ثابت**. والرمز الخاطئ والملف المعبوث يعطيان **الرسالة نفسها** حتى لا ينتفع أحد بالمقارنة.
 - **سقف الدورات**: ترويسة بعدد دورات ضخم تُرفَض (سقف مليون دورة) لمنع تعطيل التطبيق بملف مصنوع.
 - **نسخة واحدة لكل مستخدم**: منذ `3.2.0` الملف الواحد يحتوي **كل مساحات المستخدم النشط** داخل حمولته المشفّرة (غلاف `kind: "mahfazati-user"`)، أما الترويسة المقروءة فتحمل **معرّف المستخدم واسمه** وتاريخ التصدير. أسماء المساحات وبياناتها موجودة **داخل الحمولة المشفّرة فقط**، وكل مساحة تبقى معزولة بمفاتيحها. الاسترجاع يعيد بناء كل مساحة ببياناتها المعزولة، وملفات `.mfz`/`.json` القديمة (مساحة واحدة) تُسترجع عبر مسار التوافق.
-- **حفظ صامت**: زر «نسخ احتياطي الآن» يكتب الملف تلقائياً في مجلد محفظتي **الداخلي دائماً**، وفي المجلد **الخارجي** إن منحت إذن `SAF` مرة واحدة — دون فتح نافذة مشاركة النظام إطلاقاً. المشاركة تحدث فقط عند ضغطك على زر «مشاركة النسخة».
+- **حفظ صامت**: زر «نسخ احتياطي الآن» يحاول حفظ النسخة في مجلد `Mahfazati` الخاص بالتطبيق، ويحاول حفظ نسخة أخرى في مجلد التصدير الذي اخترته إن بقي إذن `SAF` صالحاً. زر «مشاركة النسخة» يفتح نافذة مشاركة النظام بدلاً من الحفظ الصامت.
 
 **الحدّ الصادق لهذا التصميم:** رمز من ٤–٦ أرقام يعني مساحة **١٠ آلاف إلى مليون احتمال فقط**. من يسرق الملف يمكنه تجريبها **بلا إنترنت وبلا حدود**، و150,000 دورة ترفع كلفة المحاولة لكنها **لا تجعل رمزاً قصيراً قوياً** — جهاز واحد ببطاقة رسومية قد يستنفد مساحة رمز من ٦ أرقام في ساعات، لا سنوات. لذلك التركيز على **عبارة مرور للنسخ** من ٨ أحرف على الأقل بحروف وأرقام، لا على الرمز القصير:
 
 - **لا يوجد خادم، ولا استعادة مفاتيح (key escrow)، ولا استرجاع من المطوّر.** من يفقد رمزه يفقد الملف، وليس لدى أحد — بما فينا نحن — أي وسيلة لفتحه.
 - التوصية العملية: **قفل شاشة قوي على الجهاز**، وعدم إرسال ملف `.mfz` في محادثة أو بريد إلا لقناة تثق بها، وحفظه في مكان خاص. الملف يحمي سرّيتك من العابرين، لا من خصم يملك الملف وصبراً حاسوبياً.
 
-### ٦. مجلد «محفظتي» وصلاحية التخزين
+### ٦. مجلد التصدير المختار وصلاحية التخزين
 
-- المجلد **ينشئه أو يختاره أنت** مرة واحدة عبر **Android StorageAccessFramework (SAF)** — منتقي المجلدات الرسمي في النظام.
+- **أنت تختار مجلد التصدير** عبر **Android StorageAccessFramework (SAF)**. اسم `Mahfazati` مجرد اقتراح لبدء المنتقي، وليس شرطاً. إلغاء الاختيار لا يغيّر الوجهة المحفوظة.
 - بعد اختيارك، يحفظ التطبيق **معرّف الشجرة (tree URI)** الذي منحته أنت فقط، ويتعامل مع كل الملفات عبر `content://` داخل ذلك المجلد.
 - **لا يطلب التطبيق وصولاً واسعاً لذاكرة الجهاز**: صلاحية `MANAGE_EXTERNAL_STORAGE` **غير موجودة في التطبيق إطلاقاً**، وصلاحيتا التخزين القديمتان (`READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE`) **محجوبتان وقت البناء** (داخل `blockedPermissions`). الوصول عبر SAF **لا يحتاج أي صلاحية في المانيفست**.
-- يكتب التطبيق في هذا المجلد نوعين فقط: نسخ `.mfz` المشفّرة عند طلبك، وملفات `PDF` المصدَّرة — **وحينها فقط**، وبعد تصريحك.
+- يمكن أن يكتب التطبيق في الوجهة المختارة ثلاث صيغ عند التصدير وبعد إذنك: نسخ `.mfz` المشفّرة، وتقارير `PDF` وملفات `CSV` غير المشفّرة. تُقرأ النسخة الجديدة للتحقق من اكتمالها قبل الإبلاغ عن نجاح الحفظ؛ وعند تعارض الأسماء في الوجهة الخارجية تُكتب باسم مختلف وتُترك النسخة السابقة. في أندرويد يُستبدل التقرير الداخلي بعد التحقق من ملف مرحلي خاص. عند الفشل يحاول التطبيق إزالة الملف الجديد غير المكتمل؛ وقد يتعذّر التنظيف عند الإيقاف أو سحب الإذن.
 - **قاعدة البيانات الخاصة بالتطبيق لا تُكتب هناك**: تبقى مشفّرة في تخزين التطبيق الخاص. المجلد للإخراج والنسخ فقط.
-- **كن واعياً**: المجلد ظاهر لك (ولأي تطبيق يملك وصولاً إليه). ملفات `.mfz` مشفّرة، أما ملفات `PDF` فصريحة بطبيعتها — تفاصيل الحماية في القسم ٩.
+- **كن واعياً**: المجلد ظاهر لك ولأي تطبيق يملك وصولاً إليه. سحب الإذن يمنع الحفظ فيه ولا يحذف ما حفظته هناك سابقاً. الحفظ باختيارك لا يعني جمع المطوّر للبيانات. تفاصيل المشاركة في القسم ٩.
 
 ### ٧. الوصول إلى الشبكة وأسعار الصرف
 
@@ -142,16 +142,18 @@ profileId / profileName / exportedAt
 
 **صلاحيات محجوبة عمداً** (غير موجودة في التطبيق أصلاً، وتُزال وقت البناء): الكاميرا · الميكروفون · التخزين الخارجي (`READ`/`WRITE_EXTERNAL_STORAGE`) · النافذة العائمة · **الوصول الشامل للملفات (`MANAGE_EXTERNAL_STORAGE`)** · الموقع · جهات الاتصال · الرسائل · سجل المكالمات · الإعلانات.
 
-اختيار صورة الإيصال يتم عبر **منتقي صور النظام** الذي يمنح التطبيق الصورة المختارة فقط، دون صلاحية وصول دائم إلى معرض الصور. ومجلد «محفظتي» يُمنح عبر **SAF** بلا أي صلاحية في المانيفست (القسم ٦).
+اختيار صورة الإيصال يتم عبر **منتقي صور النظام** الذي يمنح التطبيق الصورة المختارة فقط، دون صلاحية وصول دائم إلى معرض الصور. وتمنح مجلد التصدير الذي تختاره عبر **SAF** بلا أي صلاحية في المانيفست (القسم ٦).
 
-### ٩. تصدير PDF ووضع إخفاء المبالغ
+### ٩. تصدير PDF وCSV ووضع إخفاء المبالغ
 
 - **قناع العرض**: عند تفعيل إخفاء المبالغ يُستبدل كل مبلغ في شجرة العرض حرفياً بـ`•••••` **قبل** تركيب أي نصّ رقمي أو عدّاد متحرك، ويُستبعد الرقم الحقيقي من النصوص والخصائص المتحركة وعناوين إمكانية الوصول وتلميحاتها ورسائل التراجع. لا نعتمد على التمويه أو الشفافية أو أي طبقة تغطية فوق الرقم. الحجب يشمل بطاقة الرصيد والثروة وصفوف الحركات وتفاصيلها والحسابات والديون والادخار والموازنات والتقارير ورسومها.
 - ملفات `PDF` تُولَّد **محلياً على جهازك** بواسطة `expo-print` — لا رفع، ولا تحويل على خادم، ولا خدمة خارجية.
 - عند تفعيل **وضع إخفاء المبالغ**، لا يُنتج التطبيق ملفاً يحمل أرقاماً حقيقية بصمت: **يطلب إثباتاً بالرمز أو البصمة على شاشة تأكيد مخصّصة أولاً**، والمبالغ تبقى مخفية في المعاينة وفي شاشة التأكيد، وإن رفضت أو فشل التحقق فلا يُصدَّر شيء ولا يُكتب ملف مؤقت. الحارس وطبقة الخصوصية يعملان **على الجهاز فقط** ولا يُرفع أي شيء ولا تُستدعى أي خدمة خارجية.
-- بعد الإنشاء: يُشارَك الملف عبر نافذة مشاركة النظام، وقد تُحفظ نسخة داخل مجلد «محفظتي» **إن كنت قد منحت المجلد**؛ ثم يُحذف الملف المؤقت من كاش التطبيق **فوراً** في كتلة `finally`، حتى لا يبقى PDF مالي صريح في مساحة التطبيق.
-- مقدار التصدير محدود (حتى **٣٠٠ حركة** في الملف الواحد) لتظلّ الكشوفات قابلة للقراءة والطباعة.
-- **تنبيه صريح**: الـ `PDF` **غير مشفّر**. من يملك الملف يقرأ كل الأرقام. تعامل معه كوثيقة حسّاسة.
+- **الحفظ من الإعدادات**: معاينة داخل الشاشة أولاً، ثم يحاول زر «حفظ» كتابة `PDF` أو `CSV` داخل التطبيق وفي مجلد التصدير المختار إن كان الوصول متاحاً. لا تفتح هذه الخطوة مشاركة النظام؛ وتسمّي النتيجة الوجهة التي نجحت وتبيّن فشل الوجهة الأخرى عند تعذّرها.
+- **المشاركة**: نافذة مشاركة النظام ليست منتقي المجلدات `SAF`. عند اختيار «مشاركة» لمسار يدعمها، تُعرض نسخة محلية من الملف لتطبيق تختاره أنت؛ قد يحاول مسار مشاركة `PDF` حفظ نسخة دائمة أيضاً في مجلد التصدير الممنوح عند عودة طلب المشاركة. لا يرفع «محفظتي» الملف ولا يؤكّد تسليمه، وقد يحتفظ التطبيق المستلم بنسخته أو يرسلها وفق سياسته.
+- **تنظيف الكاش**: محاولة حذف ملف `PDF` المؤقت تبدأ فور انتهاء محاولة الحفظ أو المشاركة. لملفات المشاركة النصية (`CSV` و`JSON` وحاوية `.mfz` المشفّرة)، تُجدول محاولة الحذف بعد **٣٠ ثانية** من انتهاء طلب المشاركة. عند تشغيل الكنس، يحاول التطبيق حذف ملفات التصدير المعروفة في الكاش إذا بلغ عمرها **٦٠ ثانية** على الأقل، ويُستثنى الملف قيد الاستخدام. هذه محاولات وليست مواعيد حذف مضمونة؛ قد تبقى بقايا إذا توقف التطبيق، أو فشل الحذف، أو لم يتعرّف الكنس على الملف. لا يشمل الكنس النسخ المحفوظة أو المستلمة.
+- بعض كشوف الحركات التي تُنشأ للطباعة محدودة بـ**٣٠٠ حركة** لتبقى قابلة للقراءة؛ تصدير `CSV` من الإعدادات مخصّص لكل الحركات.
+- **تنبيه صريح**: `PDF` و`CSV` **غير مشفّرين**. من يملك الملف يستطيع قراءة محتواه؛ تعامل معه كوثيقة حسّاسة.
 
 ### ١٠. لا مشاركة ولا بيع ولا نقل
 
@@ -162,7 +164,7 @@ profileId / profileName / exportedAt
 - يمكنك حذف أي حركة أو حساب أو دين أو إيصال في أي وقت من داخل التطبيق.
 - **«مسح شامل»** من الإعدادات يمسح كل البيانات المشفّرة ونسخها الداخلية وإيصالاتها ومفاتيحها من الجهاز نهائياً.
 - **إلغاء تثبيت التطبيق يحذف كل بياناته** — لذلك صدّر نسخة احتياطية أولاً إن أردت الاحتفاظ بها.
-- **الملفات التي صدّرتها أنت** (`.mfz` أو `PDF` في مجلد «محفظتي» أو ما شاركته) تبقى ملكك خارج التطبيق؛ احذفها بنفسك من مدير الملفات إن أردت.
+- **النسخ خارج التطبيق** (`.mfz` و`PDF` و`CSV` في مجلد التصدير المختار أو لدى تطبيق مستلم) لا يحذفها تنظيف الكاش أو مسح بيانات التطبيق أو إلغاء تثبيته؛ احذفها من مدير الملفات أو من الوجهة المستلمة إذا أردت.
 - لا نحتاج «طلب حذف بيانات» لأننا لا نحتفظ بأي بيانات عنك.
 
 ### ١٢. الأطفال
@@ -221,7 +223,7 @@ profileId / profileName / exportedAt
 - **حزمة Google Play**: نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات» بصيغة `CSV`، ونموذج استئناف للمراجعة — كلها في `docs/play-store/`، وكلها تعيد قول ما في هذه السياسة ولا تضيف إليه.
 - **إفصاحات المتجر**: لا إعلانات ولا شراء داخل التطبيق، ولا ميزات مالية (لا منتج مالي ولا دفع ولا تحويل حقيقي)، والجمهور المعلن **١٨ سنة فأكثر** مع استبعاد التطبيق من برنامج العائلات.
 - **إجابات نموذج «أمان البيانات»** تبقى كما هي حرفياً: **لا جمع ولا مشاركة ولا حساب**، والحذف من داخل التطبيق أو من إعدادات أندرويد.
-- **الوصول إلى الملفات** يبقى عبر SAF وحده لكل ما يخرج من صندوق التطبيق (نسخ `.mfz` وملفات PDF)، و`MANAGE_EXTERNAL_STORAGE` غير مطلوبة إطلاقاً.
+- **الكتابة في مجلد التصدير المختار** تمر عبر `SAF` (`.mfz` و`PDF` و`CSV`)، و`MANAGE_EXTERNAL_STORAGE` غير مطلوبة. المشاركة عبر نافذة النظام مسار منفصل.
 - الإصدار المعلن في `app.json` و`package.json`: **3.7.0**، و`versionCode` **10**.
 
 ### ١٩. ما تغيّر في 3.7.1 — ولا بيانات جديدة
@@ -325,9 +327,9 @@ profileId / profileName / exportedAt
 - **جلسة بصمة واحدة لكل مستخدم:** حالة «تم التحقق» تُحفظ في **ذاكرى التطبيق فقط (`RAM`)**، **لا تُكتب على القرص إطلاقاً**، وتُصفَّر عند الخمول/الخلفية/تبديل المستخدم/تعطيل القفل. البصمة و`PIN` منفصلان، والعتاد يبقى اختيارياً.
 - **ديون المستخدم كلها في مكان واحد:** الشاشة تقرأ ديون مساحات المستخدم **محلياً** من مفاتيحها المشفّرة لفك عرضها مجمّعة. هذه **قراءة محلية فقط** بلا إرسال، وكل مساحة تبقى معزولة بمفتاحها. **إجمالي ثروة المستخدم** = أرصدة مساحاته + صافي ديونه مرة واحدة، ويُعرض على الشاشة وحدها.
 - **تقويم وغلاف لوحة مفاتيح ونوافذ موحّدة:** تحسينات عرض/إدخال فقط — لا تفتح كاميرا ولا ميكروفون ولا صوراً، ولا تُنتج ملفاً غير مشفّر جديداً.
-- **معاينة التقرير قبل المشاركة:** التطبيق يعرض التقرير **داخل الشاشة** أولاً، ولا تخرج أي نسخة (PDF/CSV) إلا بقرار صريح من زر «مشاركة»، ومع «إخفاء المبالغ» يبقى شرط إثبات الحضور قائماً قبل الإنتاج.
+- **معاينة التقرير:** التطبيق يعرض التقرير **داخل الشاشة** أولاً، ثم يتطلب قراراً صريحاً من زر «حفظ» أو «مشاركة» بحسب الشاشة. ومع «إخفاء المبالغ» يبقى شرط إثبات الحضور قائماً قبل الإنتاج.
 - **قفل تلقائي صارم ونافذة رمز مركّزة:** لا بيانات جديدة إطلاقاً — التغيير في **توقيت** القفل و**موضع** النافذة فقط. وضع «فوري عند الخلفية» يُنهي الجلسة بمجرد الخروج، وفتحٌ برمز `PIN` لا يُستأنف بعد إعادة التشغيل، والوسيلة الوحيدة المحفوظة هي وقت آخر فتح (مفتاح صغير بلا أي بيانات مالية).
-- **معاينة قبل كل تصدير:** كشف الديون والحركات المحددة وتقرير الشهر و`CSV` تُعرض **داخل الشاشة** قبل أي كتابة أو مشاركة؛ والاستثناء الوحيد النسخة المشفّرة `.mfz` التي تبقى عبر منتقي النظام `SAF` مباشرة — فلا نسخة صريحة جديدة ولا بيانات تُرسل.
+- **معاينة قبل كل تصدير صريح:** كشف الديون والحركات المحددة وتقرير الشهر و`CSV` تُعرض **داخل الشاشة** قبل كتابة الملف أو مشاركته. النسخة المشفّرة `.mfz` ليست تقريراً صريحاً: لها إجراء حفظ منفصل وإجراء مشاركة منفصل.
 - **إغلاق النوافذ عند الخروج:** كل نافذة منبثقة (رمز/معاينة/استرجاع) تُغلق فور خروج التطبيق، فلا يبقى حقل رمز أو معاينة مالية فوق بوابة القفل.
 - الإصدار المعلن في `app.json` و`package.json`: **3.9.2**، و`versionCode` **17**.
 
@@ -411,14 +413,14 @@ profileId / profileName / exportedAt
 - **No server, no key escrow, no developer recovery.** Lose the PIN and the file is unreadable; no one — including us — can open it.
 - Practical advice: keep a **strong device screen lock**, never send an `.mfz` over chat or email to a channel you do not trust, and store it somewhere private. The file protects you from casual observers, not from an adversary who holds the file and patience.
 
-### 5. The `Mahfazati` folder and storage access
+### 5. The selected export folder and storage access
 
-- **You** create or pick the folder once through **Android's StorageAccessFramework (SAF)** — the system folder picker.
+- **You** choose the export folder through **Android's StorageAccessFramework (SAF)**. `Mahfazati` is only a picker hint, not a required name. Cancelling the picker does not change the saved destination.
 - Afterwards the app stores only the **tree URI you granted**, and touches files through `content://` URIs inside that folder.
 - **The app requests no broad device-storage access**: `MANAGE_EXTERNAL_STORAGE` **does not exist in the app at all**, and the legacy storage permissions (`READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE`) are **removed at build time** (inside `blockedPermissions`). SAF access **requires no manifest permission**.
-- Only two kinds of files are written there: encrypted `.mfz` backups on your request, and exported `PDF` files — and only after you have granted the folder.
+- The selected destination can receive three export formats after your grant: encrypted `.mfz` backups and unencrypted `PDF` and `CSV` reports. The app reads the new copy back to verify it before reporting success; on an external name collision it uses a new name and keeps the previous copy. On Android, replacement of a private report follows verification of a private staging file. On failure the app tries to remove the new incomplete file; termination or revoked access may prevent that cleanup.
 - **The app's own database is never written there**: it stays encrypted in private app storage. The folder is an output/backup destination only.
-- **Be aware**: the folder is visible to you (and to any app with access to it). `.mfz` files are encrypted; `PDF` files are plaintext by nature — see section 9.
+- **Be aware**: the folder is visible to you and any app with access to it. Revoking access prevents further writes without deleting existing files. Saving there by your choice is not developer data collection. See section 8 for sharing.
 
 ### 6. Network access and exchange rates
 
@@ -449,18 +451,20 @@ The app **works fully offline**. The only network use is reading a public rate p
 
 **Deliberately blocked permissions** (not present in the app at all, removed at build time): camera, microphone, external storage (`READ`/`WRITE_EXTERNAL_STORAGE`), overlay windows, **all-files access (`MANAGE_EXTERNAL_STORAGE`)**, location, contacts, SMS, call log, advertising.
 
-Picking a receipt photo uses the **system photo picker**, which hands the app only the image you chose — no permanent access to your gallery. The `Mahfazati` folder is granted through **SAF** with no manifest permission at all (section 5).
+Picking a receipt photo uses the **system photo picker**, which hands the app only the image you chose — no permanent access to your gallery. You grant the selected export folder through **SAF** with no manifest permission (section 5).
 
 Hardware is entirely optional: fingerprint/face, camera, telephony and camera autofocus are declared with `android:required="false"`, so a device without a sensor is not excluded and no sensor is required to unlock with a `PIN`.
 
-### 8. PDF exports and hidden amounts
+### 8. PDF and CSV exports and hidden amounts
 
 - **Render mask**: with hidden amounts enabled, every amount is replaced in the render tree with exactly `•••••` **before** any numeric text or animated counter mounts, and the real value is excluded from text, animated props, accessibility labels/hints and undo messages. No blur, opacity or overlay above the number is used. Masking covers the balance/wealth card, transaction rows and details, accounts, debts, savings, budgets, reports and charts.
 - `PDF` files are generated **locally on your device** by `expo-print` — no upload, no server-side rendering, no external service.
 - With **hidden amounts** mode on, the app does not silently produce a file (PDF or CSV) containing real numbers: it requires **PIN or biometric proof on a dedicated confirmation screen first**, keeps the amounts masked in the preview, and exports nothing — and leaves no temporary file — if you decline or the proof fails. The guard and the privacy overlay are **on-device only**; nothing is uploaded.
-- After creation the file is shared through the system share sheet and may be copied into the `Mahfazati` folder **if you granted it**; the temporary cache file is then **deleted immediately** in a `finally` block, so no plaintext financial PDF lingers in app storage.
-- Export size is capped (up to **300 transactions** per file) so statements stay readable and printable.
-- **Explicit warning**: a `PDF` is **not encrypted**. Whoever holds the file reads every number. Treat it as a sensitive document.
+- **Saving from Settings:** after the on-screen preview, Save attempts to write the `PDF` or `CSV` inside the app's private `Mahfazati` folder and in the selected export folder if access is available. The app reports which destination succeeded and which one failed, if applicable. **Back up now** does the same for encrypted `.mfz` without a plaintext report preview. None of these Save actions opens the share sheet.
+- **Sharing:** the system share sheet is not the SAF folder picker. Share (including **Share the backup** for `.mfz`) offers a local file to an app you choose. The PDF share flow may also attempt a persistent copy in your granted export folder when the share request returns. Mahfazati does not upload the file or confirm delivery; the recipient can keep or send its own copy under its own policy.
+- **Cache cleanup is best-effort:** for a temporary `PDF`, the app attempts deletion as soon as the save or share attempt finishes; for shared text files (`CSV`, `JSON` and the encrypted `.mfz` container), it schedules a deletion attempt **30 seconds** after the share request settles. When a sweep runs, it attempts to remove recognized export files in app cache that are at least **60 seconds** old, excluding files still in use by the app. A stopped app, failed deletion or unrecognized file can leave residue. This does not delete saved or received copies.
+- Some printable transaction statements are capped at **300 transactions** for readability; the Settings `CSV` is intended for all transactions.
+- **Explicit warning**: `PDF` and `CSV` are **not encrypted**. Whoever holds either file can read its contents. Treat them as sensitive documents.
 
 ### 9. No sharing, no selling, no transfer
 
@@ -471,7 +475,7 @@ We do not sell, share, or transfer your data to any third party, because **we ne
 - You can delete any transaction, account, debt, or receipt at any time inside the app.
 - **Full wipe** in Settings permanently erases all encrypted data, internal backups, receipts, and keys from the device.
 - **Uninstalling the app deletes all of its data** — export a backup first if you want to keep it.
-- **Files you exported yourself** (`.mfz` or `PDF` in the `Mahfazati` folder, or anything you shared) remain yours outside the app; delete them from your file manager if you wish.
+- **Copies outside the app** (`.mfz`, `PDF` or `CSV` in the selected export folder or a receiving app) are not deleted by cache cleanup, wiping app data or uninstalling. Delete them through your file manager or the receiving destination if you wish.
 - There is no "data deletion request" to file, because we keep no data about you.
 
 ### 11. Children
@@ -530,7 +534,7 @@ This is a **store-only release**: no new code, no new permission, no new network
 - **The Google Play package**: the bilingual listing text, the data-safety answers as a CSV and the reviewer-appeal template all live in `docs/play-store/`; each of them restates this policy and adds nothing to it.
 - **Store declarations**: no ads and no in-app purchases, no financial features (no financial product, no real payment and no real transfer), and a declared **18+ audience** with the app excluded from the Families programme.
 - **The data-safety answers** stay exactly as they are: **nothing collected, nothing shared, no account**, with deletion from inside the app or from Android settings.
-- **File access** stays SAF-only for anything that leaves the app sandbox (`.mfz` backups and PDF files), and `MANAGE_EXTERNAL_STORAGE` is never requested.
+- **Writes to the selected export folder** use SAF (`.mfz`, `PDF` and `CSV`); `MANAGE_EXTERNAL_STORAGE` is never requested. The system share sheet is a separate path.
 - Declared version in `app.json` and `package.json`: **3.7.0**, `versionCode` **10**.
 
 ### 18. What changed in 3.7.1 — and no new data collected
@@ -634,9 +638,9 @@ This is a **systemic-fixes release**: no new permission, no new network scope, n
 - **One biometric session per user:** the verified state lives in **app memory (`RAM`) only**, is **never written to disk**, and is cleared on idle, background, user switch or disabling the lock. Biometrics and `PIN` stay separate, and hardware stays optional.
 - **All of the user's debts in one place:** the screen reads the user's spaces **locally** from their own encrypted keys to show the debts together. This is a **local read only** — nothing is sent, and every space stays isolated by its own key. **User total wealth** = the balances of those spaces plus the user's net debts once, shown on screen only.
 - **Calendar, keyboard container and unified dialogs:** display/input improvements only — they open no camera, microphone or photos, and produce no new plaintext file.
-- **Preview before sharing:** the app shows the report **on screen** first, and no PDF/CSV leaves the device except through an explicit **Share** button; with `hideAmounts` on, proof of presence is still required before a file is produced.
+- **Report preview:** the app shows the report **on screen** first and then requires an explicit **Save** or **Share** action, depending on the screen. With `hideAmounts` on, proof of presence is still required before a file is produced.
 - **Strict auto-lock and a centred PIN window:** no new data at all — only *when* the gate closes and *where* the window sits. "Immediately on background" ends the session as soon as you leave, a `PIN` unlock is not resumed after a restart, and the only stored value is the last unlock time (a tiny key with no financial data).
-- **Preview before every export:** the debts statement, selected movements, the monthly report and the `CSV` are shown **on screen** before any file is written or shared; the only exception is the encrypted `.mfz` backup, which keeps using the system `SAF` picker directly — so no new plaintext copy exists and nothing is transmitted.
+- **Preview before every plaintext export:** the debts statement, selected movements, monthly report and `CSV` are shown **on screen** before the file is written or shared. The encrypted `.mfz` backup has separate Save and Share actions and is not a plaintext report.
 - **Windows close on leaving the app:** every modal (PIN / preview / restore) closes as soon as the app leaves the foreground, so no PIN field or financial preview can sit above the lock gate.
 - Declared version in `app.json` and `package.json`: **3.9.2**, `versionCode` **17**.
 
@@ -664,7 +668,7 @@ This is a **systemic-fixes release**: no new permission, no new network scope, n
 | SQLite infrastructure: schema/migrations/envelope | Private app sandbox, `WAL`; not the live ledger · بنية SQLite وليست الدفتر الحي | **No** · لا |
 | Unlock PIN | PBKDF2 hash only, in Keystore-backed SecureStore · تجزئة فقط في SecureStore | **No** · لا |
 | `.mfz` backups | The `Mahfazati` folder / wherever you save or share them · مجلد «محفظتي» أو حيث تحفظها | Only where **you** put it · حيث تضعها أنت فقط |
-| Exported PDFs | `Mahfazati` folder / share target · مجلد «محفظتي» أو وجهة المشاركة | Only where **you** send it · حيث ترسلها أنت فقط |
+| Encrypted `.mfz` backups; unencrypted `PDF` and `CSV` reports · نسخ مشفّرة وتقارير غير مشفّرة | Private app storage, selected export folder or share target · داخل التطبيق، أو في مجلد التصدير المختار، أو لدى وجهة المشاركة | No developer collection; you control external copies · لا جمع لدى المطوّر؛ أنت تتحكم بالنسخ الخارجية |
 | Device IP + HTTP metadata during a rate read | Seen by the public rate site, like any web request · يراه موقع الأسعار كأي طلب ويب | Yes, inherent to HTTP · نعم، بطبيعة HTTP |
 
 ### Hardening summary · ملخّص التقوية
@@ -727,4 +731,4 @@ Android releases enable V1 (JAR), V2 and V3 signing and require verification bef
 
 The layout uses local field and window coordinates. It does not record or transmit typed text.
 
-[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 1,969 tests passed · 132 suites · 0 skipped.
+[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 2,065 tests passed · 138 suites · 0 skipped.

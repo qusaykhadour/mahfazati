@@ -3,7 +3,8 @@ import { bump } from '../core/epoch';
 import { KeyReadError } from './key-read-guard';
 import {
   assertStandaloneWrite,
-  assertLedgerWritable, commitRecords, isLedgerLocked, lockLedger, markLedgerVerified, withLedgerWrite,
+  assertLedgerWritable, commitMixedLedger, commitRecords, isLedgerLocked, lockLedger,
+  markLedgerVerified, MIXED_LEDGER_PENDING_KEY, withLedgerWrite, withMixedLedgerRead,
 } from './ledger-commit';
 import { Platform } from 'react-native';
 import { browserLedger, eraseWebKey } from './web-ledger';
@@ -51,6 +52,7 @@ import {
 } from './ledger-source';
 import {
   activateLiveLedger,
+  compareLedgers,
   commitLiveLedger,
   commitLiveLedgers,
   migrateLiveLedger,
@@ -71,9 +73,13 @@ export const LEGACY_KEY = 'mahfazati.db.v1';
  */
 let activeKey = LEGACY_KEY;
 let activeProfileId: string | null = null;
+let scopeRevision = 0;
 
 export function setProfileScope(profileId: string | null): void {
-  if (activeProfileId !== profileId) bump('space-switch');
+  if (activeProfileId !== profileId) {
+    scopeRevision += 1;
+    bump('space-switch');
+  }
   activeProfileId = profileId;
   activeKey = profileId ? profileDataKey(profileId, 'db.v2') : LEGACY_KEY;
   setCryptProfileScope(profileId);
@@ -736,16 +742,24 @@ export async function runDatabaseIntegrityCheck(): Promise<IntegrityReport> {
 
 export async function loadDB(options: { explicitReload?: boolean } = {}): Promise<LoadResult> {
   const scope = getProfileScope();
-  if (isLedgerLocked(scope) && !options.explicitReload) {
+  const revision = scopeRevision;
+  try {
+    return await withMixedLedgerRead(async () => {
+      if (revision !== scopeRevision || (isLedgerLocked(scope) && !options.explicitReload)) {
+        return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
+      }
+      let result = await loadDBInner();
+      if (result.ok && scope && revision === scopeRevision) result = await joinOwnedLedger(result, scope);
+      if (revision !== scopeRevision) return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
+      if (!result.ok) lockLedger(scope);
+      else if (options.explicitReload) markLedgerVerified(scope);
+      scheduleBootIntegrityCheck(result.db, result.ok);
+      return result;
+    });
+  } catch {
+    if (revision === scopeRevision) lockLedger(scope);
     return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
   }
-  let result = await loadDBInner();
-  if (result.ok && scope && scope === getProfileScope()) result = await joinOwnedLedger(result, scope);
-  if (scope !== getProfileScope()) return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
-  if (!result.ok) lockLedger(scope);
-  else if (options.explicitReload) markLedgerVerified(scope);
-  scheduleBootIntegrityCheck(result.db, result.ok);
-  return result;
 }
 
 async function joinOwnedLedger(initial:LoadResult, primary:string): Promise<LoadResult> {
@@ -760,7 +774,7 @@ async function joinOwnedLedger(initial:LoadResult, primary:string): Promise<Load
     for (const other of siblings.slice(1)) {
       if (db.ledgerSources?.includes(other.id)) continue;
       if (!await AsyncStorage.getItem(profileDataKey(other.id,'db.v2'))) continue;
-      const snapshot = await readSpaceDBSnapshot(other.id);
+      const snapshot = await readSpaceDBSnapshotInner(other.id);
       if (!snapshot.ok || activeProfileId !== primary) throw Error('ledger-unavailable');
       const { mergeLedger } = await import('./unified-ledger');
       const { copyLedgerReceipt } = await import('./receipts');
@@ -789,15 +803,15 @@ async function joinOwnedLedger(initial:LoadResult, primary:string): Promise<Load
 async function loadDBInner(): Promise<LoadResult> {
   scheduleBootCacheCleanup();
   const liveSpace = getProfileScope() ?? LEGACY_LEDGER_SPACE;
-  if (await isSqliteLedgerActive(liveSpace)) {
-    try {
+  try {
+    if (await isSqliteLedgerActive(liveSpace)) {
       const db = await readLiveLedger(liveSpace, { resolveKeys: ensureSpaceCryptoKeys });
       if (!db) return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
       return { db, ok: true };
-    } catch {
-      // Fail-closed: قراءة SQLite فاشلة لا تسقط صامتاً إلى نسخة AsyncStorage قديمة
-      return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
     }
+  } catch {
+    // Never fall back to a stale payload if routing or SQLite itself is unreadable.
+    return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
   }
   try {
     const raw = await AsyncStorage.getItem(activeKey);
@@ -935,15 +949,16 @@ export async function flushLiveSecondaryBackups(): Promise<void> {
 
 export async function saveDB(db: DB): Promise<void> {
   const scope = getProfileScope();
+  const revision = scopeRevision;
   assertLedgerWritable(scope);
   return withLedgerWrite(async () => {
-    if (scope !== getProfileScope()) throw Error('space-changed');
+    if (revision !== scopeRevision) throw Error('space-changed');
     assertLedgerWritable(scope);
-    await persistDB(db);
+    await persistDB(db, revision);
   });
 }
 
-async function persistDB(db: DB): Promise<void> {
+async function persistDB(db: DB, revision: number): Promise<void> {
   // Fail-Closed على المال: مبلغ كسري أو خارج السقف يوقف الكتابة قبل التشفير
   assertDbMoneyMinor(db);
   // Fail-Closed: التشفير شرط للكتابة. إذا تعذّر التشفير (وضع locked) لا نكتب شيئاً
@@ -952,8 +967,8 @@ async function persistDB(db: DB): Promise<void> {
   const recoveryKey = getRecoveryStorageKey();
   const liveSpace = profileId ?? LEGACY_LEDGER_SPACE;
   if (await isSqliteLedgerActive(liveSpace)) {
-    if (liveSpace !== (getProfileScope() ?? LEGACY_LEDGER_SPACE)) throw Error('space-changed');
     if (profileId && !(await ownsSpace(profileId))) throw Error('space-forbidden');
+    if (revision !== scopeRevision) throw Error('space-changed');
     // المسار الصفّي: لا تسلسل ولا تشفير للدفتر كاملاً هنا — فرق واحد داخل معاملة.
     await commitLiveLedger(liveSpace, db, { resolveKeys: ensureSpaceCryptoKeys });
     // النسخ اليومي/بطاقة الاسترجاع تُصدَّر من الذاكرة بعد الالتزام، خارج المعاملة.
@@ -968,9 +983,10 @@ async function persistDB(db: DB): Promise<void> {
     const joined = db.ledgerSources?.some(id => !current.ledgerSources?.includes(id));
     assertStandaloneWrite(current, db, joined);
   }
-  if (dataKey !== activeKey) throw Error('space-changed');
+  if (revision !== scopeRevision) throw Error('space-changed');
   const json = JSON.stringify(db);
   const payload = await encryptText(json);
+  if (revision !== scopeRevision) throw Error('space-changed');
   await AsyncStorage.setItem(dataKey, payload);
   let partial = false;
   try {
@@ -1012,15 +1028,46 @@ export async function getActiveLedgerSource(): Promise<LedgerSource> {
   return getLedgerSource(getProfileScope() ?? LEGACY_LEDGER_SPACE);
 }
 
-async function writeEncryptedPreMigrationBackup(source: DB): Promise<string> {
-  const key = activeProfileId
-    ? profileDataKey(activeProfileId, 'ledger.pre-migration.v1')
-    : 'mahfazati.ledger.pre-migration.v1';
-  const json = JSON.stringify(source);
-  const payload = await encryptText(json);
-  await AsyncStorage.setItem(key, payload);
-  if ((await AsyncStorage.getItem(key)) !== payload) throw Error('pre-migration-backup-unverified');
-  return key;
+async function writeEncryptedPreMigrationBackup(scope: string | null, raw: string): Promise<string> {
+  const encrypted = isEncryptedPayload(raw);
+  const payload = encrypted ? raw : await encryptText(raw);
+  if (!isEncryptedPayload(payload) || (!encrypted && await decryptText(payload) !== raw)) {
+    throw Error('pre-migration-backup-unverified');
+  }
+  for (let index = 0; ; index += 1) {
+    const suffix = `ledger.pre-migration${index === 0 ? '' : `.${index}`}.v1`;
+    const key = scope ? profileDataKey(scope, suffix) : `mahfazati.${suffix}`;
+    const existing = await AsyncStorage.getItem(key);
+    if (existing === payload || (!encrypted && existing && isEncryptedPayload(existing) &&
+      await decryptText(existing).catch(() => null) === raw)) return key;
+    if (existing !== null) continue; // Never replace a previous emergency copy.
+    await AsyncStorage.setItem(key, payload);
+    if (await AsyncStorage.getItem(key) !== payload) throw Error('pre-migration-backup-unverified');
+    return key;
+  }
+}
+
+/** Only prefer defaults for collections absent from old formats, never for lost financial rows. */
+async function reconciledMigrationSource(raw: string): Promise<DB> {
+  const text = isEncryptedPayload(raw) ? await decryptText(raw) : raw;
+  const parsed = JSON.parse(text);
+  if (!parsed || ![1, 2].includes(parsed.version) || !Array.isArray(parsed.accounts) || !Array.isArray(parsed.txs)) {
+    throw Error('source-parity-mismatch');
+  }
+  const original: DB = {
+    debts: [], goals: [], budgets: [], categories: [], recurring: [], rateHistory: [], ...parsed, version: 2,
+  };
+  assertDbMoneyMinor(original);
+  const clean = sanitize(parsed);
+  // An empty array has no rows to clean. Do not manufacture default accounts/categories.
+  if (original.accounts.length === 0) clean.accounts = [];
+  if (original.categories.length === 0) clean.categories = [];
+  // Settings go through the existing preference migration. Compare original financial rows,
+  // currency totals, ordering, references and ledger sources independently of those defaults.
+  if (!compareLedgers({ ...original, settings: clean.settings }, clean).ok) {
+    throw Error('source-parity-mismatch');
+  }
+  return clean;
 }
 
 /**
@@ -1030,6 +1077,8 @@ async function writeEncryptedPreMigrationBackup(source: DB): Promise<string> {
  */
 export async function migrateActiveSpaceToSqliteLedger(): Promise<LiveMigrationReport> {
   const scope = getProfileScope();
+  const dataKey = activeKey;
+  const revision = scopeRevision;
   const spaceId = scope ?? LEGACY_LEDGER_SPACE;
   const blocked = (reason: string): LiveMigrationReport => ({
     ok: false,
@@ -1042,48 +1091,37 @@ export async function migrateActiveSpaceToSqliteLedger(): Promise<LiveMigrationR
     backupKey: null,
   });
   if (!isLiveLedgerSupported()) return blocked('sqlite-ledger-web-unsupported');
-  if (await isSqliteLedgerActive(spaceId)) return blocked('already-sqlite');
-  const loaded = await loadDB({ explicitReload: true });
-  if (!loaded.ok) return blocked('source-unreadable');
-  const source = loaded.db;
+  return withLedgerWrite(async () => {
+    if (await isSqliteLedgerActive(spaceId)) return blocked('already-sqlite');
+    if (scope && !await ownsSpace(scope)) return blocked('space-forbidden');
+    if (revision !== scopeRevision) return blocked('space-changed');
+    let raw: string | null;
+    try { raw = await AsyncStorage.getItem(dataKey); } catch { return blocked('source-unreadable'); }
+    if (raw === null) return blocked('source-unreadable');
 
-  let backupKey: string | null = null;
-  try {
-    backupKey = await writeEncryptedPreMigrationBackup(source);
-  } catch (error) {
-    return {
-      ...blocked('backup-failed'),
-      reason: `backup-failed:${error instanceof Error ? error.name : 'unknown'}`,
-      phase: 'failed',
-    };
-  }
-  // لقطة يومية من نفس الصيغة القانونية (خارج أي معاملة حفظ) — أفضل جهد
-  try {
-    await saveDailyBackup(source, scope);
-  } catch {
-    noteBackupResult(scope, true);
-  }
-
-  let userId = `u-${spaceId}`;
-  let spaceName = spaceId;
-  try {
-    const profiles = await listProfiles();
-    const profile = profiles.find((row) => row.id === scope);
-    if (profile) {
-      userId = profile.userId;
-      spaceName = profile.name;
+    let backupKey: string;
+    try {
+      backupKey = await writeEncryptedPreMigrationBackup(scope, raw);
+    } catch {
+      return { ...blocked('backup-failed'), phase: 'failed' };
     }
-  } catch {
-    // أسماء العرض ليست شرطاً للترحيل — المعرّفات المالية هي الحاكمة
-  }
-
-  return migrateLiveLedger({
-    spaceId,
-    source,
-    resolveKeys: ensureSpaceCryptoKeys,
-    writeEmergencyBackup: async () => backupKey,
-    userId,
-    spaceName,
+    let source: DB;
+    try { source = await reconciledMigrationSource(raw); } catch {
+      return { ...blocked('source-parity-mismatch'), backupKey };
+    }
+    const profile = scope ? (await listProfiles()).find(row => row.id === scope) : undefined;
+    const current = await AsyncStorage.getItem(dataKey);
+    if (current !== raw || revision !== scopeRevision) {
+      return { ...blocked('migration-source-changed'), backupKey };
+    }
+    return migrateLiveLedger({
+      spaceId,
+      source,
+      resolveKeys: ensureSpaceCryptoKeys,
+      writeEmergencyBackup: async () => backupKey,
+      userId: profile?.userId ?? `u-${spaceId}`,
+      spaceName: profile?.name ?? spaceId,
+    });
   });
 }
 
@@ -1097,21 +1135,37 @@ export async function activateSqliteLedgerAfterVerification(): Promise<{
   ok: boolean;
   reason?: string;
 }> {
-  const spaceId = getProfileScope() ?? LEGACY_LEDGER_SPACE;
+  const scope = getProfileScope();
+  const spaceId = scope ?? LEGACY_LEDGER_SPACE;
+  const dataKey = activeKey;
+  const revision = scopeRevision;
   if (!isLiveLedgerSupported()) return { ok: false, reason: 'sqlite-ledger-web-unsupported' };
-  if (await isSqliteLedgerActive(spaceId)) return { ok: true };
-  const loaded = await loadDB({ explicitReload: true });
-  if (!loaded.ok) return { ok: false, reason: 'source-unreadable' };
-  const result = await activateLiveLedger(spaceId, loaded.db, {
-    resolveKeys: ensureSpaceCryptoKeys,
+  return withLedgerWrite(async () => {
+    if (scope && !await ownsSpace(scope)) return { ok: false, reason: 'space-forbidden' };
+    if (revision !== scopeRevision) return { ok: false, reason: 'space-changed' };
+    if (await isSqliteLedgerActive(spaceId)) {
+      return revision === scopeRevision ? { ok: true } : { ok: false, reason: 'space-changed' };
+    }
+    let raw: string | null;
+    try { raw = await AsyncStorage.getItem(dataKey); } catch { return { ok: false, reason: 'source-unreadable' }; }
+    if (raw === null) return { ok: false, reason: 'source-unreadable' };
+    // A verified marker from an older build may not have retained the pre-sanitization bytes.
+    try { await writeEncryptedPreMigrationBackup(scope, raw); } catch { return { ok: false, reason: 'backup-failed' }; }
+    let source: DB;
+    try { source = await reconciledMigrationSource(raw); } catch { return { ok: false, reason: 'source-parity-mismatch' }; }
+    const { ok, reason } = await activateLiveLedger(spaceId, source, {
+      resolveKeys: ensureSpaceCryptoKeys,
+      confirmSource: async () => (scope === null || await ownsSpace(scope)) &&
+        (await AsyncStorage.getItem(dataKey)) === raw && revision === scopeRevision,
+    });
+    return { ok, reason };
   });
-  return { ok: result.ok, reason: result.reason };
 }
 
 /**
  * الرجوع الآمن إلى حمولة AsyncStorage دون أي فقدان بيانات:
  * عند نشاط SQLite يُقرأ أحدث دفتر منها ويُشفَّر ويُكتب إلى `db.v2` مع قراءة تحقق
- * قبل قلب العلم إلى `async`. أي فشل يُبقي العلم على `sqlite` (Fail-Closed).
+ * قبل قلب العلم إلى `async`. لا يُطلب تبديل العلم عند غياب اللقطة أو فشل التحقق منها.
  * يجب أن يعقبه إعادة تحميل المخزن (`reloadActiveProfile`) ليطابق المصدر النشط.
  */
 export async function rollbackSqliteLedgerToAsync(): Promise<{
@@ -1125,24 +1179,22 @@ export async function rollbackSqliteLedgerToAsync(): Promise<{
   const recoveryKey = getRecoveryStorageKey();
   return withLedgerWrite(async () => {
     if (scope !== getProfileScope()) return { ok: false, synced: false, reason: 'space-changed' };
-    const active = await isSqliteLedgerActive(spaceId);
-    if (!active) {
-      if (isLiveLedgerSupported()) {
-        await rollbackLiveLedger(spaceId, { resolveKeys: ensureSpaceCryptoKeys });
-      }
-      return { ok: true, synced: false };
-    }
-    if (scope && !(await ownsSpace(scope))) {
-      return { ok: false, synced: false, reason: 'space-forbidden' };
-    }
     try {
+      if (!(await isSqliteLedgerActive(spaceId))) return { ok: true, synced: false };
+      if (scope && !(await ownsSpace(scope))) return { ok: false, synced: false, reason: 'space-forbidden' };
+      await liveSecondaryQueues.get(spaceId);
       const { synced } = await rollbackLiveLedger(spaceId, {
         resolveKeys: ensureSpaceCryptoKeys,
         syncToLegacy: async (latest) => {
-          assertDbMoneyMinor(latest);
           if (dataKey !== activeKey) throw Error('space-changed');
           const json = JSON.stringify(latest);
+          // Validate the full snapshot without replacing it with a sanitized version.
+          parseBundleLedger(JSON.parse(json));
           const payload = await encryptText(json);
+          if (!isEncryptedPayload(payload) || (await decryptText(payload)) !== json) {
+            throw Error('rollback-payload-unverified');
+          }
+          if (dataKey !== activeKey) throw Error('space-changed');
           await AsyncStorage.setItem(dataKey, payload);
           if ((await AsyncStorage.getItem(dataKey)) !== payload) {
             throw Error('rollback-write-unverified');
@@ -1155,9 +1207,10 @@ export async function rollbackSqliteLedgerToAsync(): Promise<{
             await saveDailyBackup(latest, scope);
           } catch { partial = true; }
           noteBackupResult(scope, partial);
+          if (dataKey !== activeKey) throw Error('space-changed');
         },
       });
-      return { ok: true, synced };
+      return synced ? { ok: true, synced } : { ok: false, synced, reason: 'ledger-source-changed' };
     } catch (error) {
       return {
         ok: false,
@@ -1182,6 +1235,14 @@ export async function rollbackSqliteLedgerToAsync(): Promise<{
  * بدل إسقاط الشاشة.
  */
 export async function readSpaceDBSnapshot(spaceId: string): Promise<LoadResult> {
+  try {
+    return await withMixedLedgerRead(() => readSpaceDBSnapshotInner(spaceId));
+  } catch {
+    return { db: freshDB(), ok: false, error: 'snapshot-unavailable' };
+  }
+}
+
+async function readSpaceDBSnapshotInner(spaceId: string): Promise<LoadResult> {
   if (typeof spaceId !== 'string' || !spaceId) return { db: freshDB(), ok: false };
   try {
     if (!await ownsSpace(spaceId)) return {db:freshDB(),ok:false,error:'space-forbidden'};
@@ -1207,21 +1268,24 @@ export async function readSpaceDBSnapshot(spaceId: string): Promise<LoadResult> 
  */
 export async function writeSpaceDB(spaceId: string, next: DB): Promise<void> {
   assertLedgerWritable(spaceId);
-  if (await isSqliteLedgerActive(spaceId)) {
-    return withLedgerWrite(async () => {
+  return withLedgerWrite(async () => {
+    if (await isSqliteLedgerActive(spaceId)) {
       assertLedgerWritable(spaceId);
       if (typeof spaceId !== 'string' || !spaceId) throw Error('space-id-missing');
       if (!await ownsSpace(spaceId)) throw Error('space-forbidden');
       assertDbMoneyMinor(next);
       await commitLiveLedger(spaceId, next, { resolveKeys: ensureSpaceCryptoKeys });
       scheduleLiveSecondaryBackup(spaceId, spaceId, profileDataKey(spaceId, 'recovery.v1'), next);
-    });
-  }
-  return withLedgerWrite(() => persistSpaceDB(spaceId, next));
+    } else {
+      await persistSpaceDB(spaceId, next);
+    }
+  });
 }
 
 /** Call inside withLedgerWrite after reading both current snapshots. */
 export async function commitPaymentSpaces(spaces: Map<string, DB>): Promise<void> {
+  const scope = getProfileScope();
+  const revision = scopeRevision;
   const liveSpaces = new Map<string, DB>();
   const asyncSpaces = new Map<string, DB>();
   for (const [id, db] of spaces) {
@@ -1246,37 +1310,29 @@ export async function commitPaymentSpaces(spaces: Map<string, DB>): Promise<void
     writes.set(profileDataKey(id, 'db.v2'), await encryptText(json));
     recovery.set(profileDataKey(id, 'recovery.v1'), await encryptRecovery(json));
   }
-  // التقط لقطات ما قبل الكتابة لمساحات SQLite فقط في الدفعة المختلطة لأغراض التراجع الفوري.
-  const previousLive = new Map<string, DB>();
+  if (revision !== scopeRevision) throw Error('space-changed');
+  const records = new Map([...writes, ...recovery]);
   if (liveSpaces.size > 0 && asyncSpaces.size > 0) {
+    if ([...writes.values()].some(payload => !isEncryptedPayload(payload))) throw Error('mixed-ledger-payload-invalid');
+    const previous = new Map<string, DB>();
     for (const id of liveSpaces.keys()) {
-      const snap = await readLiveLedger(id, { resolveKeys: ensureSpaceCryptoKeys });
-      if (!snap) throw Error('snapshot-unavailable');
-      previousLive.set(id, snap);
+      const snapshot = await readLiveLedger(id, { resolveKeys: ensureSpaceCryptoKeys });
+      if (!snapshot) throw Error('snapshot-unavailable');
+      previous.set(id, snapshot);
     }
-  }
-  if (liveSpaces.size > 0) {
+    await commitMixedLedger(id => {
+      if (revision !== scopeRevision) throw Error('space-changed');
+      return commitLiveLedgers(liveSpaces, {
+        resolveKeys: ensureSpaceCryptoKeys,
+        mixedIntent: { id, writes: records },
+      });
+    }, id => restoreLiveLedgersSnapshot(previous, { resolveKeys: ensureSpaceCryptoKeys, discardMixedIntent: id }),
+    scope, [...asyncSpaces.keys()]);
+  } else if (liveSpaces.size > 0) {
     // كل المساحات على SQLite ⇒ COMMIT واحد ذرّي عبر كل الصفوف.
     await commitLiveLedgers(liveSpaces, { resolveKeys: ensureSpaceCryptoKeys });
-  }
-  if (asyncSpaces.size > 0) {
-    try {
-      for (const id of asyncSpaces.keys()) {
-        assertLedgerWritable(id);
-        if (!await ownsSpace(id)) throw Error('space-forbidden');
-      }
-      await commitRecords(new Map([...writes, ...recovery]), [...asyncSpaces.keys()]);
-    } catch (error) {
-      if (previousLive.size > 0) {
-        try {
-          await restoreLiveLedgersSnapshot(previousLive, { resolveKeys: ensureSpaceCryptoKeys });
-        } catch {
-          for (const id of [...liveSpaces.keys(), ...asyncSpaces.keys()]) lockLedger(id);
-          throw Error('ledger-rollback-failed');
-        }
-      }
-      throw error;
-    }
+  } else if (asyncSpaces.size > 0) {
+    await commitRecords(records, [...asyncSpaces.keys()]);
   }
   for (const [id, db] of liveSpaces) {
     scheduleLiveSecondaryBackup(id, id, profileDataKey(id, 'recovery.v1'), db);
@@ -1305,8 +1361,15 @@ async function persistSpaceDB(spaceId: string, next: DB): Promise<void> {
 }
 
 export async function clearDB(): Promise<void> {
-  assertLedgerWritable(getProfileScope());
-  await AsyncStorage.removeItem(activeKey);
+  const scope = getProfileScope();
+  const revision = scopeRevision;
+  const key = activeKey;
+  assertLedgerWritable(scope);
+  await withLedgerWrite(async () => {
+    if (revision !== scopeRevision) throw Error('space-changed');
+    assertLedgerWritable(scope);
+    await AsyncStorage.removeItem(key);
+  });
 }
 
 /* ============ المسح الشامل: تعداد كامل + تحقق بعد الحذف ============ */
@@ -1360,6 +1423,7 @@ const PURGE_KNOWN_KEYS: readonly string[] = [
   'mahfazati.update.lastcheck.v1',
   'mahfazati.update.auto.v1',
   LEDGER_SOURCE_KEY,
+  MIXED_LEDGER_PENDING_KEY,
 ];
 
 /** لواحق مفاتيح المساحة الواحدة — تُستعمل في المسار الاحتياطي فقط */

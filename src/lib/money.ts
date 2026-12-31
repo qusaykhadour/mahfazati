@@ -101,9 +101,13 @@ export function decimalRatio(value: number): [bigint, bigint] {
   return scale < 0 ? [digits * 10n ** BigInt(-scale), 1n] : [digits, 10n ** BigInt(scale)];
 }
 
-function roundHalfUp(n: bigint, d: bigint): number {
+function roundHalfUpBigInt(n: bigint, d: bigint): bigint {
   const magnitude = ((n < 0n ? -n : n) + d / 2n) / d;
-  return safeMinor(Number(n < 0n ? -magnitude : magnitude));
+  return n < 0n ? -magnitude : magnitude;
+}
+
+function roundHalfUp(n: bigint, d: bigint): number {
+  return safeMinor(Number(roundHalfUpBigInt(n, d)));
 }
 
 export function numberToMinor(value: number, currency: Currency): number {
@@ -111,11 +115,11 @@ export function numberToMinor(value: number, currency: Currency): number {
   return roundHalfUp(n * BigInt(minorFactor(currency)), d);
 }
 
-function atRates(amount: number, from: Currency, to: Currency, buy: number, target = 1): number {
+function atRates(amount: bigint, from: Currency, to: Currency, buy: number, target: number): bigint {
   const [n, d] = decimalRatio(buy);
   const [tn, td] = decimalRatio(target);
-  return roundHalfUp(
-    BigInt(safeMinor(amount)) * n * td * BigInt(minorFactor(to)),
+  return roundHalfUpBigInt(
+    amount * n * td * BigInt(minorFactor(to)),
     d * tn * BigInt(minorFactor(from))
   );
 }
@@ -484,16 +488,24 @@ export function percent(part: number, total: number): number {
   return Math.max(0, Math.min(100, Math.round((part / total) * 100)));
 }
 
+function isPositiveRate(value: number): boolean {
+  return Number.isFinite(value) && value > 0;
+}
+
+function validRateQuote(quote: RateQuote | undefined): quote is RateQuote {
+  return !!quote && isPositiveRate(quote.buy) && isPositiveRate(quote.sell);
+}
+
 /** سعر عملة مقابل الليرة — الليرة نفسها سعرها 1/1 دائماً */
 export function rateQuote(settings: Settings, currency: Currency, market?: RateMarket): RateQuote {
   if (currency === 'SYP') return { buy: 1, sell: 1, source: moneyLocale === 'en' ? 'official' : 'أصل' };
   const preferred = market ?? settings.preferredMarket;
   const entry = settings.rates[currency];
   const quote = entry?.[preferred];
-  const fallback = entry?.parallel ?? entry?.official;
-  if (quote && quote.buy > 0 && quote.sell > 0) return quote;
-  if (fallback && fallback.buy > 0 && fallback.sell > 0) return fallback;
-  // لا سعر معروف بعد — نتعامل كأن العملة تساوي ربع دولار تقديراً آمناً من التعطيل؟ لا: نرجع صفراً ونترك الشاشات تخفي
+  const fallback = entry?.[preferred === 'parallel' ? 'official' : 'parallel'];
+  if (validRateQuote(quote)) return quote;
+  if (validRateQuote(fallback)) return fallback;
+  // Keep the unavailable sentinel for existing rate consumers.
   return { buy: 0, sell: 0, source: moneyLocale === 'en' ? 'unavailable' : 'غير متوفر' };
 }
 
@@ -504,10 +516,7 @@ export function toSypMinor(
   settings: Settings,
   market?: RateMarket
 ): number {
-  if (currency === 'SYP') return safeMinor(amountMinor);
-  const quote = rateQuote(settings, currency, market);
-  if (!quote.buy) return 0;
-  return atRates(amountMinor, currency, 'SYP', quote.buy);
+  return convertMinor(amountMinor, currency, 'SYP', settings, market);
 }
 
 /** كم يساوي مبلغ ليري (أصغر وحدة) بعملة أخرى — حسب السوق المعتد */
@@ -517,28 +526,31 @@ export function fromSypMinor(
   settings: Settings,
   market?: RateMarket
 ): number {
-  if (currency === 'SYP') return safeMinor(sypMinor);
-  const quote = rateQuote(settings, currency, market);
-  if (!quote.buy) return 0;
-  return atRates(sypMinor, 'SYP', currency, 1, quote.buy);
+  return convertMinor(sypMinor, 'SYP', currency, settings, market);
 }
 
-/** تحويل مباشر بين أي عملتين عبر الليرة (العملة الأساس) */
+type ConversionQuotes = { sourceBuy: number; targetBuy: number };
+
+/** Value an integer bucket without narrowing it; null means no usable conversion quote. */
+export function convertBigMinor(
+  amount: bigint, from: Currency, to: Currency, pricing: Settings | ConversionQuotes, market?: RateMarket
+): bigint | null {
+  if (from === to) return amount;
+  const source = 'sourceBuy' in pricing ? pricing.sourceBuy : rateQuote(pricing, from, market).buy;
+  const target = 'targetBuy' in pricing ? pricing.targetBuy : rateQuote(pricing, to, market).buy;
+  if (!isPositiveRate(source) || !isPositiveRate(target)) return null;
+  return atRates(amount, from, to, source, target);
+}
+
+/** Convert once to target minor units using current settings or explicitly frozen quotes. */
 export function convertMinor(
   amountMinor: number,
   from: Currency,
   to: Currency,
-  settings: Settings,
+  pricing: Settings | ConversionQuotes,
   market?: RateMarket
 ): number {
-  if (from === to) return safeMinor(amountMinor);
-  if (from === 'SYP') return fromSypMinor(amountMinor, to, settings, market);
-  if (to === 'SYP') return toSypMinor(amountMinor, from, settings, market);
-  // Cross-rates must not round to a whole pound before conversion to target minor units.
-  const source = rateQuote(settings, from, market).buy;
-  const target = rateQuote(settings, to, market).buy;
-  if (!(source > 0) || !(target > 0)) return 0;
-  return atRates(amountMinor, from, to, source, target);
+  return safeMinor(Number(convertBigMinor(BigInt(safeMinor(amountMinor)), from, to, pricing, market) ?? 0n));
 }
 
 /**
@@ -564,6 +576,5 @@ export function snapshotRate(
 
 /** كم ليرة (أصغر وحدة) يساوي مبلغاً بلقطة سعر مجمّدة */
 export function minorAtRate(amountMinor: number, currency: Currency, rate: AppliedRate): number {
-  if (currency === 'SYP') return safeMinor(amountMinor);
-  return atRates(amountMinor, currency, 'SYP', rate.buy);
+  return convertMinor(amountMinor, currency, 'SYP', { sourceBuy: rate.buy, targetBuy: 1 });
 }
