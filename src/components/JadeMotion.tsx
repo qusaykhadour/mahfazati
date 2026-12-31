@@ -354,14 +354,15 @@ export function sharedAxisShift(from: string, to: string, rtl: boolean): number 
  *   `motion.screen.offset`→0 بمدة `motion.duration.base`.
  * - `variant="sharedAxisX"` (البند #6 — التبويبات الخمسة): إزاحة أفقية دلالية
  *   `motion.screen.sharedAxisOffset` (10dp، تُعكس في RTL) → 0 بمدة
- *   `motion.duration.sharedAxis` (200ms) + تلاشٍ. الاتجاه من ترتيب التبويبات
+ *   `motion.duration.sharedAxis` (200ms). الاتجاه من ترتيب التبويبات
  *   (الرئيسية → الحركات → الحسابات → الديون → التقارير) ومن `rtl`.
  * - `variant="verticalDepth"` (البند #7 — الإعدادات): إزاحة رأسية
  *   `motion.screen.verticalDepthOffset` (14 → 0) بمدة `motion.duration.settingsVertical`
  *   (200ms) + تلاشٍ.
  *
- * يعيد الضبط إلى الحالة المخفية عند فقد التركيز، ويكتسب التركيز/تغيّر المسار
- * يُعيد الانتقال. يلفّ الأبناء بمزوّد جلسة تدرّج مفتاحه المسار وفراغه هو التركيز،
+ * The Stack owns the fade for shared-axis and depth scenes. All variants stay
+ * opaque on blur: the navigator may still be drawing the outgoing scene.
+ * يلفّ الأبناء بمزوّد جلسة تدرّج مفتاحه المسار وفراغه هو التركيز،
  * فيُعاد التدرّج عند كل عودة بلا إعادة تركيب. تقليل الحركة: استقرار فوري بلا
  * انتقال، مع احترام التغيير الحي. الخصائص المتحرّكة `transform`/`opacity` فقط.
  */
@@ -380,6 +381,7 @@ export function ScreenTransition({ children, style, testID, variant = 'vertical'
   const isFocused = focusedRaw !== false;
   const animateIn = isFocused && !reduced;
   const horizontal = variant === 'sharedAxisX';
+  const fadesContent = variant === 'vertical';
   const startOffset = variant === 'vertical'
     ? motion.screen.offset
     : variant === 'verticalDepth'
@@ -390,7 +392,7 @@ export function ScreenTransition({ children, style, testID, variant = 'vertical'
     : variant === 'verticalDepth'
       ? motion.duration.settingsVertical
       : motion.duration.sharedAxis;
-  const opacity = useSharedValue(animateIn ? 0 : 1);
+  const opacity = useSharedValue(animateIn && fadesContent ? 0 : 1);
   const translateY = useSharedValue(animateIn && !horizontal ? startOffset : 0);
   const translateX = useSharedValue(animateIn && horizontal
     ? sharedAxisShift(pathname, pathname, rtl) : 0);
@@ -406,36 +408,31 @@ export function ScreenTransition({ children, style, testID, variant = 'vertical'
     const routeChanged = previousPath !== pathname;
     wasFocused.current = isFocused;
     prevPathname.current = pathname;
+    if (isFocused && !reduced && !first && !focusGained && !routeChanged) return;
     cancelAnimation(opacity);
     cancelAnimation(translateY);
     cancelAnimation(translateX);
-    const signed = horizontal ? sharedAxisShift(previousPath, pathname, rtl) : 0;
-    if (!isFocused) {
-      opacity.value = 0;
-      if (horizontal) translateX.value = signed;
-      else translateY.value = startOffset;
-      return;
-    }
-    if (reduced) {
+    if (!isFocused || reduced) {
       opacity.value = 1;
       translateY.value = 0;
       translateX.value = 0;
       return;
     }
-    if (!first && !focusGained && !routeChanged) return;
-    opacity.value = 0;
+    opacity.value = fadesContent ? 0 : 1;
     if (horizontal) {
       translateY.value = 0;
-      translateX.value = signed;
+      translateX.value = sharedAxisShift(previousPath, pathname, rtl);
     } else {
       translateX.value = 0;
       translateY.value = startOffset;
     }
-    opacity.value = withTiming(1, {
-      duration,
-      easing: easeOutCubic,
-      reduceMotion: ReduceMotion.System,
-    });
+    if (fadesContent) {
+      opacity.value = withTiming(1, {
+        duration,
+        easing: easeOutCubic,
+        reduceMotion: ReduceMotion.System,
+      });
+    }
     if (horizontal) {
       translateX.value = withTiming(0, {
         duration,
@@ -449,7 +446,7 @@ export function ScreenTransition({ children, style, testID, variant = 'vertical'
         reduceMotion: ReduceMotion.System,
       });
     }
-  }, [isFocused, reduced, pathname, rtl, horizontal, startOffset, duration, opacity, translateX, translateY]);
+  }, [isFocused, reduced, pathname, rtl, horizontal, fadesContent, startOffset, duration, opacity, translateX, translateY]);
 
   useLayoutEffect(() => () => {
     cancelAnimation(opacity);

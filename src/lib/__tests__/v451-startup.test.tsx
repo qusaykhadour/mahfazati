@@ -19,18 +19,27 @@ import { MotionProvider } from '../../components/JadeMotion';
 
 const mockRoute = jest.fn();
 const mockStack = jest.fn();
+const mockStackOptions = jest.fn();
+const mockNavTheme = jest.fn();
 const mockPass = ({ children }: React.PropsWithChildren) => children;
 const mockWallet = { settings: { hasChosenLanguage: true, welcomed: false } };
+let mockTheme = { name: 'light', bg: '#F4F7F5' };
+let mockBootSurfaceReady = true;
 jest.mock('react-native', () => {
   const rn = jest.requireActual('react-native-web');
   return { ...rn, Platform: { ...rn.Platform, OS: 'android' },
     Linking: { getInitialURL: async () => null, addEventListener: () => ({ remove() {} }) } };
 });
 jest.mock('expo-font', () => ({ useFonts: jest.fn() }));
-jest.mock('expo-splash-screen', () => ({ hide: jest.fn(), hideAsync: jest.fn() }));
+jest.mock('expo-splash-screen', () => ({ hide: jest.fn(), hideAsync: jest.fn(), preventAutoHideAsync: jest.fn(async () => true) }));
+jest.mock('expo-system-ui', () => ({ setBackgroundColorAsync: jest.fn(async () => undefined) }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-router', () => ({
-  Stack: () => { mockStack(useUpdates()); return null; },
+  Stack: ({ screenOptions }: { screenOptions: unknown }) => {
+    mockStack(useUpdates()); mockStackOptions(screenOptions); return null;
+  },
+  ThemeProvider: ({ children, value }: React.PropsWithChildren<{ value: unknown }>) => { mockNavTheme(value); return children; },
+  DefaultTheme: { colors: {} }, DarkTheme: { colors: {} },
   useRouter: () => ({ replace: mockRoute }),
 }));
 jest.mock('../../theme/local-fonts', () => ({ localFonts: {} }));
@@ -38,7 +47,9 @@ jest.mock('../../components/KeyboardViewport', () => ({ KeyboardProvider: mockPa
 jest.mock('../../components/AppText', () => ({ Text: mockPass }));
 jest.mock('../../components/SplashIntro', () => ({ SplashIntro: () => 'intro' }));
 jest.mock('../../components/RootErrorBoundary', () => ({ RootErrorBoundary: mockPass }));
-jest.mock('../../components/LockGate', () => ({ LockGate: mockPass }));
+jest.mock('../../components/LockGate', () => ({ LockGate: ({ children, onBootSurfaceLayout }: React.PropsWithChildren<{ onBootSurfaceLayout?: () => void }>) =>
+  React.createElement(React.Fragment, null, children, mockBootSurfaceReady && React.createElement('boot-frame', { onLayout: onBootSurfaceLayout })),
+}));
 jest.mock('../../components/LanguageFirstRunModal', () => ({}));
 jest.mock('../../components/PrivacyOverlay', () => ({ PrivacyOverlay: () => null, usePrivacyCoverVisible: () => false }));
 jest.mock('../../components/ExportProof', () => ({ ExportProofHost: () => null }));
@@ -47,7 +58,7 @@ jest.mock('../../components/ProtectedContent', () => ({ ObscuredContent: mockPas
 jest.mock('../../context/UndoContext', () => ({ UndoProvider: mockPass }));
 jest.mock('../i18n', () => ({ I18nProvider: mockPass, useI18n: () => ({}) }));
 jest.mock('../store', () => ({ StoreProvider: mockPass, useStore: () => ({
-  theme: { name: 'light' }, db: mockWallet, ready: true, bootReady: true, profileCount: 0,
+  theme: mockTheme, db: mockWallet, ready: true, bootReady: true, profileCount: 0,
 }) }));
 jest.mock('../migration', () => ({ migrateCryptoV1ToV2: async () => {} }));
 jest.mock('../notifications', () => ({ notificationSignature: () => '', refreshNotifications: async () => {} }));
@@ -69,12 +80,19 @@ const never = () => new Promise<never>(() => {});
 const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const previous = env.IS_REACT_ACT_ENVIRONMENT;
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+const originalFrame = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
+const originalCancelFrame = Object.getOwnPropertyDescriptor(globalThis, 'cancelAnimationFrame');
 const browserAccess = jest.fn(() => { throw Error('DOM storage on native'); });
 let root: ReactTestRenderer | undefined;
 
 beforeEach(() => {
   jest.useFakeTimers();
+  Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true,
+    value: (callback: FrameRequestCallback) => setTimeout(() => callback(Date.now()), 16) });
+  Object.defineProperty(globalThis, 'cancelAnimationFrame', { configurable: true, value: clearTimeout });
   jest.clearAllMocks();
+  mockTheme = { name: 'light', bg: '#F4F7F5' };
+  mockBootSurfaceReady = true;
   env.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(globalThis, 'window', { configurable: true, value: Object.defineProperties({}, {
     localStorage: { get: browserAccess }, indexedDB: { get: browserAccess },
@@ -89,6 +107,10 @@ afterEach(async () => {
   root = undefined;
   if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
   else Reflect.deleteProperty(globalThis, 'window');
+  if (originalFrame) Object.defineProperty(globalThis, 'requestAnimationFrame', originalFrame);
+  else Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
+  if (originalCancelFrame) Object.defineProperty(globalThis, 'cancelAnimationFrame', originalCancelFrame);
+  else Reflect.deleteProperty(globalThis, 'cancelAnimationFrame');
   env.IS_REACT_ACT_ENVIRONMENT = previous;
   jest.restoreAllMocks();
   jest.useRealTimers();
@@ -99,6 +121,33 @@ async function mount() {
 async function advance(ms: number) {
   await act(async () => { await jest.advanceTimersByTimeAsync(ms); });
 }
+
+async function layoutBootSurface() {
+  await act(async () => { root!.root.findByType('boot-frame' as React.ElementType).props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } }); });
+  await advance(32);
+}
+
+test('cold boot waits for the lock surface to lay out and uses the same color in both navigation layers', async () => {
+  mockBootSurfaceReady = false;
+  mockTheme = { name: 'dark', bg: '#060D0B' };
+  await mount();
+  await advance(2500);
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+  expect(SplashScreen.hide).not.toHaveBeenCalled();
+  expect(mockNavTheme).toHaveBeenLastCalledWith(expect.objectContaining({ colors: expect.objectContaining({ background: '#060D0B' }) }));
+  expect(mockStackOptions).toHaveBeenLastCalledWith(expect.objectContaining({ contentStyle: { backgroundColor: '#060D0B' } }));
+
+  mockBootSurfaceReady = true;
+  await act(async () => { root!.update(<RootLayout />); });
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+  await act(async () => { root!.root.findByType('boot-frame' as React.ElementType).props.onLayout({ nativeEvent: { layout: { width: 0, height: 844 } } }); });
+  await advance(32);
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+  await layoutBootSurface();
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+  await layoutBootSurface();
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+});
 
 test('Android actually links motion, gesture and haptics packages, independent of Jest mocks', () => {
   const cli = join(process.cwd(), 'node_modules/expo-modules-autolinking/bin/expo-modules-autolinking.js');
@@ -140,7 +189,7 @@ test.each(['android', 'ios'])('%s window alias never selects browser storage', a
   expect(browserAccess).not.toHaveBeenCalled();
 });
 
-test('stalled Android fonts release the native splash and route at 2500 ms', async () => {
+test('stalled Android fonts fall back at 2500 ms but still wait for the safe layout', async () => {
   jest.mocked(useFonts).mockReturnValue([false, null]);
   await mount();
   const gestureRoot = root!.root.findByType(GestureHandlerRootView);
@@ -151,8 +200,10 @@ test('stalled Android fonts release the native splash and route at 2500 ms', asy
   await advance(2499);
   expect(mockRoute).not.toHaveBeenCalled();
   await advance(1);
-  expect(SplashScreen.hide).toHaveBeenCalledTimes(1);
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
   expect(mockRoute).toHaveBeenCalledWith('/onboarding');
+  await layoutBootSurface();
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
   expect(browserAccess).not.toHaveBeenCalled();
 });
 
@@ -160,8 +211,9 @@ test('stalled native hide and intro cannot outlive the deadline or remount navig
   jest.mocked(SplashScreen.hideAsync).mockImplementation(never);
   await mount();
   expect(mockRoute).toHaveBeenCalledWith('/onboarding');
+  await layoutBootSurface();
   expect(JSON.stringify(root?.toJSON())).toContain('intro');
-  await advance(2500);
+  await advance(5000);
   expect(SplashScreen.hide).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(root?.toJSON())).not.toContain('intro');
   expect(mockRoute).toHaveBeenCalledTimes(1);
@@ -171,6 +223,7 @@ test('font errors and rejected splash hide still reach navigation', async () => 
   jest.mocked(useFonts).mockReturnValue([false, Error('font')]);
   jest.mocked(SplashScreen.hideAsync).mockRejectedValueOnce(Error('hide'));
   await mount();
+  await layoutBootSurface();
   expect(SplashScreen.hide).toHaveBeenCalled();
   expect(mockRoute).toHaveBeenCalledWith('/onboarding');
 });
@@ -179,6 +232,7 @@ test('hanging preferences and motion query cannot hold the root or trigger autom
   jest.mocked(AsyncStorage.getItem).mockImplementation(never);
   jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockImplementation(never);
   await mount();
+  await layoutBootSurface();
   expect(mockRoute).toHaveBeenCalledWith('/onboarding');
   await advance(2500);
   expect(mockStack).toHaveBeenLastCalledWith(expect.objectContaining({ loaded: true, autoUpdateCheckEnabled: false }));
@@ -198,6 +252,7 @@ test('synchronous native setup exceptions keep optional services off and the rou
 test('unmount cancels the startup watchdog before a late native completion', async () => {
   jest.mocked(SplashScreen.hideAsync).mockImplementation(never);
   await mount();
+  await layoutBootSurface();
   await act(async () => { root?.unmount(); });
   root = undefined;
   await advance(2600);

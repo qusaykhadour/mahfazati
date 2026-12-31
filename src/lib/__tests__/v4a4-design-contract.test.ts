@@ -47,20 +47,20 @@ describe('الحبر واليشم في المظهرين', () => {
   it('الأسطح الداكنة وحدودها الشفافة', () => {
     const dark = themeOf('dark');
     expect([colors.bg, colors.card, colors.modal, colors.cardElevated, colors.cardAlt, colors.border, colors.text, colors.muted]).toEqual([
-      '#06110E', '#0D1F1A', '#0D1F1A', '#0D1F1A', '#122923', 'rgba(52, 211, 153, 0.16)', '#F0F5F9', '#BDD1C9',
+      '#060D0B', '#0D1F1A', '#0D1F1A', '#0D1F1A', '#122923', 'rgba(52, 211, 153, 0.16)', '#F0F5F9', '#BDD1C9',
     ]);
     expect([dark.bg, dark.card, dark.cardAlt, dark.border, dark.text, dark.muted]).toEqual([
-      '#06110E', '#0D1F1A', '#122923', 'rgba(52, 211, 153, 0.16)', '#F0F5F9', '#BDD1C9',
+      '#060D0B', '#0D1F1A', '#122923', 'rgba(52, 211, 153, 0.16)', '#F0F5F9', '#BDD1C9',
     ]);
   });
 
   it('الأسطح الفاتحة وحدودها الشفافة', () => {
     expect([lightColors.bg, lightColors.card, lightColors.border, lightColors.text, lightColors.muted]).toEqual([
-      '#F2F7F5', '#FFFFFF', 'rgba(16, 185, 129, 0.22)', '#122235', '#4E6173',
+      '#F4F7F5', '#FFFFFF', 'rgba(16, 185, 129, 0.22)', '#122235', '#4E6173',
     ]);
     const light = themeOf('light');
     expect([light.bg, light.card, light.border, light.text, light.muted]).toEqual([
-      '#F2F7F5', '#FFFFFF', 'rgba(16, 185, 129, 0.22)', '#122235', '#4E6173',
+      '#F4F7F5', '#FFFFFF', 'rgba(16, 185, 129, 0.22)', '#122235', '#4E6173',
     ]);
   });
 

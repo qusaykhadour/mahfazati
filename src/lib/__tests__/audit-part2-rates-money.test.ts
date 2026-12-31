@@ -47,9 +47,11 @@ afterEach(() => {
   __resetAutoRatesLockForTests();
 });
 
-describe('H7: automatic quotes use direct new-SYP values only', () => {
-  it('never rescales the paired legacy values or the legacy TRY row', () => {
-    expect(parseRatesFromHtml(html(row('USD', 15900, 15950), row('EUR', 17000, 17100), row('TRY', 340)))).toEqual({});
+describe('H7: automatic quotes are stored in new SYP', () => {
+  it('normalizes legacy provider pairs before they leave the parser', () => {
+    expect(parseRatesFromHtml(html(row('USD', 15900, 15950), row('EUR', 17000, 17100), row('TRY', 340)))).toMatchObject({
+      USD: { buy: 159, sell: 159.5 }, EUR: { buy: 170, sell: 171 }, TRY: { buy: 3.4, sell: 3.4 },
+    });
   });
 
   it('accepts direct values in a mixed feed and bounds both sides of each quote', () => {
@@ -58,22 +60,23 @@ describe('H7: automatic quotes use direct new-SYP values only', () => {
     ));
     expect(parsed.USD).toMatchObject({ buy: 159, sell: 159.5 });
     expect(parsed.CNY?.buy).toBe(99.99);
-    expect(parsed.EUR).toBeUndefined();
+    expect(parsed.EUR).toMatchObject({ buy: 170, sell: 171 });
     expect(parsed.TRY).toBeUndefined();
     expect(parseRatesFromHtml(html(row('USD', 999.99), row('EUR', 999.99, 1000))).USD?.buy).toBe(999.99);
     expect(parseRatesFromHtml(html(row('EUR', 1000))).EUR).toBeUndefined();
     expect(parseRatesFromHtml(html(row('EUR', 999.99, 1000))).EUR).toBeUndefined();
   });
 
-  it('does not refresh or persist rejected legacy quotes when prior valid quotes exist', async () => {
+  it('guards and persists only normalized new SYP, without changing the previous quotes', async () => {
     const previous = Object.freeze({ USD: Object.freeze(quote(159, 25)), EUR: Object.freeze(quote(170, 2)) });
     const upsertDaily = jest.fn(async () => undefined);
     setRateHistorySpace('audit-part2');
     setRateHistoryStore({ upsertDaily, append: jest.fn(), list: jest.fn() });
-    serve(row('USD', 15900, 15950), row('EUR', 17000, 17100));
+    serve(row('USD', 15900, 15950), row('EUR', 27500, 27600));
     const result = await fetchRatesSafe(previous);
-    expect(result).toMatchObject({ found: [], quotes: {} });
-    expect(upsertDaily).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ found: ['USD'], rejected: ['EUR'], quotes: { USD: { buy: 159, sell: 159.5 } } });
+    expect(upsertDaily).toHaveBeenCalledTimes(1);
+    expect(upsertDaily).toHaveBeenCalledWith('audit-part2', expect.objectContaining({ currency: 'USD', buy: 159, sell: 159.5, source: 'sp-today.com' }));
     expect(previous).toEqual({ USD: quote(159, 25), EUR: quote(170, 2) });
   });
 });
@@ -104,7 +107,7 @@ describe('M10: quote freshness and automatic refresh', () => {
       getItem: jest.fn(async () => lastAttempt),
       setItem: jest.fn(async (_key: string, value: string) => { lastAttempt = value; }),
     };
-    serve(row('USD', 15900, 15950), row('EUR', 170, 171, stamp(0)));
+    serve(row('USD', 1000, 1000), row('EUR', 170, 171, stamp(0)));
     const options = { now: () => clock, storage };
     const partial = await maybeAutoRefreshRates(rates, options);
     expect(partial?.found).toEqual(['EUR']);

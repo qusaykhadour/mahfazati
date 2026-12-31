@@ -138,7 +138,7 @@ export const palette = {
 export const colors = {
   // الخلفيات
   canvas: '#06110E',
-  bg: '#06110E',
+  bg: '#060D0B',
   card: '#0D1F1A',
   cardAlt: '#122923',
   cardElevated: '#0D1F1A',
@@ -347,7 +347,7 @@ export type ColorSchemeLight = ColorScheme & {
 export const lightColors: ColorSchemeLight = {
   // الخلفيات
   canvas: '#F2F7F5',
-  bg: '#F2F7F5',
+  bg: '#F4F7F5',
   card: '#FFFFFF',
   cardAlt: '#F7FBF9',
   cardElevated: '#FFFFFF',

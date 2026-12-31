@@ -3,14 +3,34 @@ import type { Currency, RateMarket, RatePoint, RateQuote, Settings } from './typ
 import { CURRENCY_ORDER, convertMinor, rateQuote } from './money';
 
 const PAGE_URL = 'https://sp-today.com/';
-const PARALLEL_SOURCE = 'س بي توداي · السوق الموازي';
+const PARALLEL_SOURCE = 'sp-today.com';
+const PREVIOUS_PARALLEL_SOURCE = 'س بي توداي · السوق الموازي';
+const OLD_SYP_PER_NEW_SYP = 100;
 /** CNY may be parsed if present, but is not a reliable automatic feed. */
 export const AUTO_RATE_CURRENCIES = ['USD', 'EUR', 'TRY'] as const;
 const PARSED_RATE_CURRENCIES: readonly Currency[] = [...AUTO_RATE_CURRENCIES, 'CNY'];
 
-function isDirectAutoQuote(code: Currency, { buy, sell }: Pick<RateQuote, 'buy' | 'sell'>): boolean {
-  const ceiling = code === 'TRY' || code === 'CNY' ? 100 : 1000;
-  return Number.isFinite(buy) && Number.isFinite(sell) && buy > 0 && sell >= buy && sell < ceiling;
+function inQuoteRange({ buy, sell }: Pick<RateQuote, 'buy' | 'sell'>, min: number, limit: number): boolean {
+  return Number.isFinite(buy) && Number.isFinite(sell) && buy > 0 && buy >= min && sell >= buy && sell < limit;
+}
+
+function isMajorPair(code: Currency): boolean {
+  return code === 'USD' || code === 'EUR';
+}
+
+function isDirectAutoQuote(code: Currency, quote: Pick<RateQuote, 'buy' | 'sell'>): boolean {
+  return isMajorPair(code) ? inQuoteRange(quote, 50, 1000) : inQuoteRange(quote, 0, 100);
+}
+
+function isLegacyAutoQuote(code: Currency, quote: Pick<RateQuote, 'buy' | 'sell'>): boolean {
+  if (isMajorPair(code)) return inQuoteRange(quote, 5000, 100000);
+  return code === 'TRY' && inQuoteRange(quote, 100, 10000);
+}
+
+export function isLegacyProviderQuote(code: Currency, quote?: RateQuote): boolean {
+  return !!quote && !quote.manual &&
+    (quote.source === PARALLEL_SOURCE || quote.source === PREVIOUS_PARALLEL_SOURCE) &&
+    isLegacyAutoQuote(code, quote);
 }
 
 /* ================== منافذ التخزين (Ports) ================== */
@@ -140,7 +160,8 @@ function resolveFetch(): RatesFetch {
  * صفحة س بي توداي الرئيسية تحمل بيانات السوق السودا (الموازي) داخل حمولة React Server
  * Components: مصفوفة «rates» فيها عنصر لكل عملة بصيغة:
  *   "code":"USD" ... "cities":{"damascus":{"buy":159,"sell":159.5, ...}}
- * Values are new Syrian pounds. Legacy quotes >= 1000 are rejected, never rescaled.
+ * Keep direct new SYP, or convert an entire validated old-SYP pair at 100:1.
+ * This normalization is exclusive to incoming SP Today quotes, not saved/manual prices.
  * العملات المتوفرة تلقائياً: الدولار واليورو والليرة التركية (وغيرها).
  * اليوان الصيني والسعر الرسمي (المصرف) غير متوفرين في الصفحة — يُدخلان يدوياً.
  */
@@ -179,10 +200,31 @@ function decodePayload(html: string): string {
   return html.replace(/\\"/g, '"');
 }
 
+/** Read the row-level timestamp without borrowing it from another city or row. */
+function rowUpdatedAt(record: string): string | undefined {
+  // The slice starts at the currency's "code" key, just inside its opening brace.
+  let depth = 1;
+  const tokens = /"(?:[^"\\]|\\.)*"|[{}]/g;
+  let match: RegExpExecArray | null;
+  while ((match = tokens.exec(record))) {
+    const token = match[0];
+    if (token === '{') depth += 1;
+    else if (token === '}') {
+      depth -= 1;
+      if (depth === 0) break;
+    } else if (depth === 1 && token === '"updated_at"') {
+      const timestamp = /^\s*:\s*"([^"]+)"/.exec(record.slice(tokens.lastIndex))?.[1];
+      if (timestamp) return timestamp;
+    }
+  }
+  return undefined;
+}
+
 /** يستخرج أسعار دمشق لكل عملة معروفة من النص الخام */
 export function parseRatesFromHtml(html: string): Partial<Record<Currency, RateQuote>> {
   const clean = decodePayload(html);
   const quotes: Partial<Record<Currency, RateQuote>> = {};
+  const legacy: Partial<Record<Currency, RateQuote>> = {};
 
   const marker = clean.search(/"rates"\s*:\s*\[/);
   const region =
@@ -200,17 +242,25 @@ export function parseRatesFromHtml(html: string): Partial<Record<Currency, RateQ
     const numberOf = (field: 'buy' | 'sell'): number => {
       const token = new RegExp(`"${field}"\\s*:\\s*("[^"\\r\\n]*"|-?\\d+(?:\\.\\d+)?)(?=\\s*[,}])`).exec(`${city}}`)?.[1];
       if (!token) return Number.NaN;
-      // Accept plain decimals and correctly grouped thousands, without guessing units.
+      // Accept plain decimals and correctly grouped thousands before classifying units.
       const text = token.replace(/^"|"$/g, '');
       if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text)) return Number.NaN;
       return Number(text.replace(/,/g, ''));
     };
-    const buy = numberOf('buy');
-    const sell = numberOf('sell');
-    if (!isDirectAutoQuote(code, { buy, sell })) continue;
+    // Prefer a Damascus-specific timestamp if supplied; the live feed puts it on the row.
+    const updatedAt = /"updated_at"\s*:\s*"([^"]+)"/.exec(city)?.[1] ?? rowUpdatedAt(record);
+    const quote = { buy: numberOf('buy'), sell: numberOf('sell'), source: PARALLEL_SOURCE, ...(updatedAt ? { updatedAt } : {}) };
+    if (isDirectAutoQuote(code, quote)) quotes[code] = quote;
+    else if (isLegacyAutoQuote(code, quote)) legacy[code] ??= quote;
+  }
 
-    const updatedAt = /"updated_at"\s*:\s*"([^"]+)"/.exec(city)?.[1];
-    quotes[code] = { buy, sell, source: PARALLEL_SOURCE, ...(updatedAt ? { updatedAt } : {}) };
+  // TRY alone cannot establish the feed's unit. Only use its old-scale values
+  // when a valid major pair corroborates the denomination and neither is direct.
+  const legacyFeed = !!(legacy.USD || legacy.EUR) && !quotes.USD && !quotes.EUR;
+  for (const code of AUTO_RATE_CURRENCIES) {
+    const quote = legacy[code];
+    if (!quote || quotes[code] || (code === 'TRY' && !legacyFeed)) continue;
+    quotes[code] = { ...quote, buy: quote.buy / OLD_SYP_PER_NEW_SYP, sell: quote.sell / OLD_SYP_PER_NEW_SYP };
   }
   return quotes;
 }
@@ -278,7 +328,7 @@ export async function fetchRates(): Promise<FetchedRates> {
       (code) => quotes[code] && quotes[code]!.buy > 0
     );
     if (found.length === 0) throw new Error('لم أجد أسعاراً صالحة في صفحة المصدر');
-    return { quotes, found, source: 'س بي توداي · السوق الموازي (دمشق)' };
+    return { quotes, found, source: PARALLEL_SOURCE };
   } finally {
     clearTimeout(timer);
   }
@@ -339,8 +389,7 @@ export function guardFetchedQuotes(
     if (!quote) continue;
     const before = previous?.[code];
     // A legacy automatic quote is not a valid jump baseline; never rescale it.
-    const legacyBaseline = before && !before.manual && before.source === PARALLEL_SOURCE &&
-      !isDirectAutoQuote(code, before);
+    const legacyBaseline = isLegacyProviderQuote(code, before);
     if (before && !legacyBaseline && (
       isAnomalousJump(before.buy, quote.buy, maxRatio) || isAnomalousJump(before.sell, quote.sell, maxRatio)
     )) {

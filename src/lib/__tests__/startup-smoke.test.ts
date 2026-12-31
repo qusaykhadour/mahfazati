@@ -1,5 +1,10 @@
 // Keep the app's import graph intact. Only host APIs and binary assets need stubs.
-jest.mock('expo-splash-screen', () => ({ hide: jest.fn(), hideAsync: jest.fn(async () => {}) }));
+jest.mock('expo-splash-screen', () => ({
+  preventAutoHideAsync: jest.fn(async () => true),
+  hide: jest.fn(),
+  hideAsync: jest.fn(async () => {}),
+}));
+jest.mock('expo-system-ui', () => ({ setBackgroundColorAsync: jest.fn(async () => {}) }));
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('../../theme/local-fonts', () => ({ localFonts: {} }));
 jest.mock('expo-router', () => ({ Stack: () => null, useRouter: () => ({}) }));

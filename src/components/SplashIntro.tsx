@@ -1,25 +1,25 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, View } from 'react-native';
 import { Text } from './AppText';
-import { LinearGradient } from 'expo-linear-gradient';
 import { WalletMark } from './WalletMark';
-import { inkHero, jadeSurfaces, motion } from '../theme/design-tokens';
+import { motion } from '../theme/design-tokens';
 import { useI18n } from '../lib/i18n';
-import { useAppLayout } from './ui';
+import { useAppLayout, useTheme } from './ui';
 import { SplashExitOverlay, useMotionReady, useReducedMotionSetting } from './JadeMotion';
 import { trace } from '../lib/lock-trace';
 
 const USE_NATIVE = Platform.OS !== 'web';
 
-export function SplashIntro() {
+export function SplashIntro({ started = true }: { started?: boolean }) {
   const { t } = useI18n();
   const layout = useAppLayout();
+  const theme = useTheme();
   const reducedMotion = useReducedMotionSetting();
   const motionReady = useMotionReady();
   const [visible, setVisible] = useState(true);
   const [exiting, setExiting] = useState(false);
   const [logoScale] = useState(() => new Animated.Value(motion.splash.logoStartScale));
-  const [logoOpacity] = useState(() => new Animated.Value(0));
+  const [titleOpacity] = useState(() => new Animated.Value(0));
   const [titleShift] = useState(() => new Animated.Value(motion.splash.titleStartOffset));
   const mountedRef = useRef(true);
   const exitedRef = useRef(false);
@@ -42,10 +42,10 @@ export function SplashIntro() {
   useEffect(() => {
     // Wait for the provider's first Reduce Motion read before revealing the logo:
     // Unresolved stays at the initial frame; reduced motion skips the intro.
-    if (!motionReady || reducedMotion) return undefined;
+    if (!started || !motionReady || reducedMotion) return undefined;
     const entrance = Animated.sequence([
       Animated.parallel([
-        Animated.timing(logoOpacity, {
+        Animated.timing(titleOpacity, {
           toValue: 1,
           duration: motion.duration.splashLogoFade,
           easing: Easing.out(Easing.cubic),
@@ -66,10 +66,10 @@ export function SplashIntro() {
     ]);
     entrance.start();
     return () => entrance.stop();
-  }, [motionReady, reducedMotion, logoOpacity, logoScale, titleShift]);
+  }, [started, motionReady, reducedMotion, titleOpacity, logoScale, titleShift]);
 
   useEffect(() => {
-    if (!motionReady) return undefined;
+    if (!started || !motionReady) return undefined;
     if (reducedMotion) {
       handleExited();
       return undefined;
@@ -78,7 +78,7 @@ export function SplashIntro() {
       setExiting(true);
     }, motion.duration.splashStay);
     return () => clearTimeout(timer);
-  }, [motionReady, reducedMotion, handleExited]);
+  }, [started, motionReady, reducedMotion, handleExited]);
 
   // أمان: إن لم يصل نداء الإنهاء من طبقة الخروج (كأن تُلغى حركة)، نُنهي مرة واحدة.
   useEffect(() => {
@@ -101,16 +101,12 @@ export function SplashIntro() {
         bottom: 0,
         zIndex: 100,
         direction: layout.dir,
+        backgroundColor: theme.bg,
       }}
     >
-      <LinearGradient
-        colors={jadeSurfaces.dark.hero}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
-      >
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View
-          style={{ transform: [{ scale: logoScale }], opacity: logoOpacity, alignItems: 'center' }}
+          style={{ transform: [{ scale: logoScale }], alignItems: 'center' }}
         >
           <WalletMark size={88} />
         </Animated.View>
@@ -120,13 +116,13 @@ export function SplashIntro() {
             alignItems: 'center',
             gap: 19,
             marginTop: 19,
-            opacity: logoOpacity,
+            opacity: titleOpacity,
             transform: [{ translateY: titleShift }],
           }}
         >
           <Text
             style={{
-              color: inkHero.ink,
+              color: theme.text,
               fontSize: 30,
               fontWeight: '700',
               letterSpacing: 0.5,
@@ -138,7 +134,7 @@ export function SplashIntro() {
           </Text>
           <Text
             style={{
-              color: inkHero.secondary,
+              color: theme.muted,
               fontSize: 13,
               ...layout.textStyle,
               textAlign: 'center',
@@ -155,12 +151,13 @@ export function SplashIntro() {
             ...layout.rowStyle,
             alignItems: 'center',
             gap: 6,
+            opacity: started ? 1 : 0,
           }}
         >
-          <View style={{ width: 5, height: 5, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.55)' }} />
+          <View style={{ width: 5, height: 5, borderRadius: 99, backgroundColor: theme.muted }} />
           <Text
             style={{
-              color: 'rgba(255,255,255,0.6)',
+              color: theme.muted,
               fontSize: 11,
               ...layout.textStyle,
             }}
@@ -168,7 +165,7 @@ export function SplashIntro() {
             {t('splash.currencies')}
           </Text>
         </View>
-      </LinearGradient>
+      </View>
     </SplashExitOverlay>
   );
 }

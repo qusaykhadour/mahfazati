@@ -23,10 +23,10 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 [الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
 
-![v4.6.6](https://img.shields.io/badge/Version-v4.6.6-09675E?style=flat-square)
+![v4.6.7](https://img.shields.io/badge/Version-v4.6.7-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-2%2C065_passed-09675E?style=flat-square)
-![Build 39](https://img.shields.io/badge/Android-Build_39-103843?style=flat-square)
+![Tests: 2,074 run, 10 failed](https://img.shields.io/badge/Tests-2%2C074_run_%C2%B7_10_failed-B45309?style=flat-square)
+![Build 40](https://img.shields.io/badge/Android-Build_40-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB check](https://img.shields.io/badge/Android-16KB_Check-103843?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
@@ -44,7 +44,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**الإصدار 4.6.6 · versionCode 39.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**الإصدار 4.6.7 · versionCode 40.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
@@ -60,16 +60,15 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 تتعلق شارة **Android 16KB Check** بفحوص محاذاة الحزمة في مسار البناء السحابي. تُنشر الحزمة الموقّعة بعد اجتياز التحقق.
 
-### جديد في الإصدار 4.6.6
+### جديد في الإصدار 4.6.7
 
-يغلق الإصدار ٢٦ بنداً من التدقيق الشامل: ٧ حرجة و١٠ متوسطة و٩ تحسينية. بقيت هوية «الحبر واليشم»، وشملت الإصلاحات الخصوصية ودقة المال وسلامة الدفتر.
+يعيد الإصدار تحديث أسعار سوق دمشق ويمنع كشف الخلفية الافتراضية قبل جاهزية القفل أو أثناء تبديل الشاشات. تبقى إصلاحات التدقيق في الإصدار السابق محفوظة.
 
-| المجال | ما تغيّر في ٤.٦.٦ | الأثر |
+| المجال | ما تغيّر في ٤.٦.٧ | الأثر |
 |---|---|---|
-| الخصوصية | حجب مبالغ نماذج التعديل الأربعة ومعاينة التقارير بقناع ثابت | لا أرقام مخفية في الحقول أو الملخصات، ولا تغيير للمبالغ عند تعديل غير مالي |
-| الأسعار والأرصدة | رفض الأسعار القديمة دون تحجيم، وحداثة لكل عملة، واحتساب موحّد للرصيد | تمييز الإجماليات الجزئية والأسعار المفقودة عن الصفر |
-| التصدير والدفتر | حماية نسخة التقرير السابقة، وتطابق الإفصاحات، ورجوع متحقّق ودفعات مختلطة قابلة للاستئناف | لا تبديل لمصدر الدفتر قبل التحقق، ولا حذف للنسخة الخارجية السابقة قبل اكتمال الحفظ |
-| الاختبارات | **2,065 اختباراً ناجحاً عبر 138 مجموعة، 0 متخطّاة** | النتائج المحلية لا تُحسب تحققاً على جهاز فعلي |
+| أسعار السوق | يقبل `sp-today.com` السعر الجديد، أو يحوّل السعر القديم الوارد منه وفق ١٠٠:١ | يبقى آخر سعر صالح عند فشل الشبكة، ولا تُحوّل الأسعار اليدوية أو التاريخية |
+| شاشة البداية والتنقّل | تنتظر الشاشة الأصلية خلفية المظهر وأول تخطيط آمن للقفل؛ لا يتلاشى محتوى التبويب مرتين | انتقال مستقر في المظهرين، مع احترام تقليل الحركة |
+| الاختبارات | **٢٬٠٧٤ اختباراً في ١٣٩ مجموعة: ٢٬٠٦٤ ناجحاً و١٠ فاشلة، بلا تخطٍّ** | بوابة الاختبارات غير مجتازة، والتحقق على الأجهزة منفصل |
 
 ### أساس الإصدار: فيزياء الحركة الحريرية
 
@@ -97,11 +96,11 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
-### ضوابط الأمان في الإصدار ٤.٦.٦
+### ضوابط الأمان في الإصدار ٤.٦.٧
 
-نتيجة الاختبارات للإصدار ٤.٦.٦: **٢٬٠٦٥ اختبارًا** في ١٣٨ مجموعة، دون تخطّي أي اختبار. شمل التحقق محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل، وطبقة الحفظ الصفّي في SQLite (M3) خلف علم ميزة افتراضي `async`، واختبارات M4 للبطاقة الموحّدة وفصل العملة وسلامة التصيير، واختبارات فيزياء الحركة الحريرية، واختبارات خصوصية النماذج والأسعار الناقصة واستئناف الدفعات.
+تشمل الاختبارات خصوصية النماذج والمعاينة والأسعار الناقصة واستئناف الدفعات، والحفظ الصفّي الاختياري في SQLite (M3)، والحركة وفصل العملة (M4). شمل التحقق أيضاً محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل؛ ليست قياساً على جهاز فعلي.
 
-| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٦ |
+| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٧ |
 |---|---|---|
 | **سلامة الحزمة** | التحقق من التوقيع قبل التثبيت | تُفحص الحزمة المبنية بحثاً عن `META-INF/MANIFEST.MF` ونتيجة `apksigner` لمخططي V1 وV2 قبل الرفع. |
 | **توافق صفحات 16KB** | التحقق من الحزم قبل الرفع | يفحص CI كل ملف `APK` مبني بالأمر `zipalign -c -P 16 -v 4` إضافة إلى مقاطع `LOAD` للمكتبات الأصلية. |
@@ -165,7 +164,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Release 4.6.6 · versionCode 39.** [Release notes and historical changelog](CHANGELOG.md).
+**Release 4.6.7 · versionCode 40.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
@@ -181,16 +180,15 @@ Updated December 31, 2026.
 
 The **Android 16KB Check** badge refers to alignment checks in the cloud build workflow. Signed release assets are published only after verification.
 
-### What's new in 4.6.6
+### What's new in 4.6.7
 
-This release closes 26 audit findings: 7 critical, 10 medium and 9 improvements. It retains the Ink & Jade identity and improves privacy, financial accuracy and ledger resilience.
+This release restores Damascus market prices and addresses startup and transition flashes without changing the previous release's privacy or ledger protections.
 
-| Area | What changed in 4.6.6 | Impact |
+| Area | What changed in 4.6.7 | Impact |
 |---|---|---|
-| Privacy | Fixed masking in four edit forms and report previews | Hidden amounts stay out of inputs and summaries; non-financial edits preserve the original values |
-| Rates and balances | Reject obsolete rate scales, track freshness per currency and share one balance calculation | Partial or unavailable totals no longer look like zero |
-| Exports and ledger | Preserve prior reports, align disclosures, verify rollback and resume mixed-storage batches | Source flags change only after verification and a failed external save does not erase the prior file |
-| Tests | **2,065 tests passed across 138 suites, 0 skipped** | Local results are separate from physical-device verification |
+| Damascus rates | Accept direct new-SYP quotes and normalize validated old-SYP quotes from `sp-today.com` at 100:1 | Keeps the last good quote offline and does not rescale manual or historical values |
+| Startup and navigation | Wait for the first safe layout and use one themed backdrop and one fade | No intermediate default canvas; respects Reduce Motion |
+| Tests | **2,074 tests run across 139 suites: 2,064 passed, 10 failed, 0 skipped** | The test gate did not pass; local results are separate from physical-device verification |
 
 ### Foundation: the silky motion physics
 
@@ -220,11 +218,11 @@ The silky-motion release: the full spring-cascade physics upgrade — radial spl
 
 Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
-### Security controls in v4.6.6
+### Security controls in v4.6.7
 
-Test result for 4.6.6: **2,065 tests passed** across 138 suites, with 0 tests skipped. Coverage includes masked edit and preview fields, exchange-rate validation, partial totals, failed export destinations, verified ledger rollback and mixed-storage recovery. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints; it was not a device benchmark.
+Coverage includes masked edit and preview fields, exchange-rate validation, partial totals, failed export destinations, verified ledger rollback and mixed-storage recovery. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints; it was not a device benchmark.
 
-| Control | Banking practice | Mahfazati v4.6.6 |
+| Control | Banking practice | Mahfazati v4.6.7 |
 |---|---|---|
 | **Package integrity** | Verify signatures before installation | The built package is checked for `META-INF/MANIFEST.MF` and V1/V2 `apksigner` results before upload. |
 | **16 KB page alignment** | Verify packages before upload | CI runs `zipalign -c -P 16 -v 4` on every built `APK`, alongside the native-library `LOAD` segment check. |
@@ -252,7 +250,7 @@ This comparison describes common banking controls. Mahfazati records personal fi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.6 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
+  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.7 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
 </picture>
 
 ### Everyday use and documentation

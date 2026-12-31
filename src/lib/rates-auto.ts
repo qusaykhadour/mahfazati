@@ -30,6 +30,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AUTO_RATE_CURRENCIES,
   fetchRatesSafe,
+  isLegacyProviderQuote,
   isStale,
   type FetchedRates,
 } from './rates';
@@ -131,15 +132,19 @@ export async function maybeAutoRefreshRates(
       return null;
     }
 
-    // ٣) A fresh official quote or another currency cannot stand in for a stale parallel pair.
+    // ٣) Use the same stored parallel quotes for freshness and the jump guard.
+    const previous = previousRatesOf(settings);
     const asOf = new Date(attemptAt);
-    if (AUTO_RATE_CURRENCIES.every(code => !isStale(settings.rates[code]?.parallel, asOf))) return null;
+    if (AUTO_RATE_CURRENCIES.every(code => {
+      const quote = previous[code];
+      return !isStale(quote, asOf) && !isLegacyProviderQuote(code, quote);
+    })) return null;
 
     // ٤) احفظ الحجز الدائم قبل الشبكة؛ فشل الكتابة يمنع أي طلب غير مضمون.
     await storage.setItem(AUTO_RATES_ATTEMPT_KEY, String(attemptAt));
 
     // ٥) الشبكة — طلب واحد لا غير
-    const result = await fetchSafe(previousRatesOf(settings));
+    const result = await fetchSafe(previous);
     if (result.sourceUnavailable || result.found.length === 0) return null;
     return result;
   } catch {

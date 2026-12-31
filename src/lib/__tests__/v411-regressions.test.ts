@@ -34,11 +34,19 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it('rejects related old quotes without rescaling, accepts direct quotes and refuses ambiguous values', () => {
-  expect(parseRatesFromHtml(feed(100))).toEqual({});
-  expect(parseRatesFromHtml('{"rates":[{"code":"TRY","damascus":{"buy":309,"sell":320}}]}')).toEqual({});
+it('normalizes corroborated old provider quotes, accepts direct quotes and refuses ambiguous values', () => {
+  const expected = {
+    USD: { buy: 157.5, sell: 158, source: 'sp-today.com' },
+    EUR: { buy: 171.3, sell: 173.2, source: 'sp-today.com' },
+    TRY: { buy: 3.09, sell: 3.2, source: 'sp-today.com' },
+  };
+  const oldFeed = parseRatesFromHtml(feed(100));
+  expect(oldFeed).toEqual(expected);
+  // Without the corroborating feed, the old TRY pair stays ambiguous.
+  expect(parseRatesFromHtml('{"rates":[{"code":"TRY","cities":{"damascus":{"buy":309,"sell":320}}}]}')).toEqual({});
   const q = parseRatesFromHtml(feed());
-  expect([q.USD?.buy,q.EUR?.buy,q.TRY?.buy]).toEqual([157.5,171.3,3.09]);
+  expect(q).toEqual(expected);
+  expect(guardFetchedQuotes(oldFeed, q).rejected).toEqual([]);
   const previous = {...q.TRY!,buy:309,sell:320};
   expect(guardFetchedQuotes(q,{TRY:previous}).rejected).toEqual([]);
   expect(guardFetchedQuotes(q,{TRY:{...previous,manual:true}}).rejected).toContain('TRY');

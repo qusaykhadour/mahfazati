@@ -337,7 +337,7 @@ describe('fetchRatesSafe — النجاح', () => {
     expect(quotes.USD?.updatedAt).toBe('2026-12-07T09:00:00.000Z');
   });
 
-  it('يعتمد الليرة الجديدة ويهمل الأسعار القديمة ذات أربعة أرقام فأكثر', () => {
+  it('يفضّل سعر الليرة الجديدة المباشر عند وجوده مع قيمة قديمة', () => {
     const entry = (buy: string, sell: string): string =>
       `\\"code\\":\\"USD\\",\\"cities\\":{\\"damascus\\":{\\"buy\\":${buy},\\"sell\\":${sell}}}`;
     const html = `<html><script>self.__next_f.push([1,"\\"rates\\":[{${entry('159', '159.5')}},{${entry('15900', '15950')}}]"])</script></html>`;
@@ -347,14 +347,14 @@ describe('fetchRatesSafe — النجاح', () => {
     expect(quotes.USD?.sell).toBe(159.5);
   });
 
-  it.each([15900, 15950, 1000, '15,900', '15,950'])('rejects legacy USD quote %s without rescaling it', (oldRate) => {
+  it.each([1000, 4999, 100000, '15,90', '150,950'])('rejects out-of-band or malformed USD quote %s', (oldRate) => {
     const entry = { code: 'USD', cities: { damascus: { buy: oldRate, sell: oldRate } } };
     expect(parseRatesFromHtml(JSON.stringify({ rates: [entry] })).USD).toBeUndefined();
   });
 
   it.each([false, true])('selects the new denomination regardless of entry order (%s)', (oldFirst) => {
     const entry = (buy: number, sell: number) => ({ code: 'USD', cities: { damascus: { buy, sell } } });
-    const entries = [entry(15900, 15950), entry(159, 159.5)];
+    const entries = [entry(14200, 14250), entry(159, 159.5)];
     if (!oldFirst) entries.reverse();
     expect(parseRatesFromHtml(JSON.stringify({ rates: entries })).USD).toMatchObject({ buy: 159, sell: 159.5 });
   });

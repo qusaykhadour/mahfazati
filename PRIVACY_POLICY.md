@@ -1,7 +1,7 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Release** · v4.6.6 · versionCode 39
+**الإصدار · Release** · v4.6.7 · versionCode 40
 **آخر تحديث · Last updated** · 31 ديسمبر 2026 · December 31, 2026
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
@@ -305,7 +305,7 @@ profileId / profileName / exportedAt
 هذا إصدار تحسينات استخدام وتحديث أسعار محلي: لا صلاحية جديدة ولا نطاق شبكة جديد ولا نوع بيانات جديد يُجمع، ولا خادم ولا مزامنة ولا حساب. إجابات نموذج «أمان البيانات» تبقى كما هي: **لا جمع ولا مشاركة ولا حساب**.
 
 - الهوية اللونية والتنقّل ذو التبويبات الخمسة والبحث العربي المطبّع وإعدادات `Inline Accordion` تغييرات عرض ومعالجة محلية؛ لا تُرسل نصوص البحث أو بيانات الحسابات إلى أي جهة.
-- تحديث أسعار الليرة السورية يقبل القيم الجديدة الأقل من `1000` ولا يعيد تحجيم الأسعار القديمة تلقائياً. قفل جلب الأسعار يحفظ وقت المحاولة محلياً قبل الشبكة؛ فشل القفل يمنع الطلب، وفشل الشبكة يبقي آخر الأسعار المحفوظة.
+- يقبل تحديث سوق دمشق الأسعار الجديدة من المصدر كما هي، ويوحّد وحدة الأزواج القديمة الموثوقة في ردّه قبل التحقق والحفظ. لا يتغيّر أي سعر يدوي أو تاريخي. قفل جلب الأسعار يحفظ وقت المحاولة محلياً قبل الشبكة؛ فشل القفل يمنع الطلب، وفشل الشبكة يبقي آخر الأسعار المحفوظة.
 - حذف المساحة ذري، وتحسينات التابلت تغييرات تخطيط وتفاعل؛ لا تمس مفاتيح التشفير ولا صيغة البيانات المالية.
 - الإصدار المعلن في `app.json` و`package.json`: **4.0.0**، و`versionCode` **19**.
 
@@ -616,7 +616,7 @@ This is an in-app **visual identity and interaction** release: no new permission
 This is a local usability and rate-update release: no new permission, network scope, data type collected, server, sync or account. The data-safety answers remain **nothing collected, nothing shared, no account**.
 
 - The teal/sapphire identity, five-tab navigation, normalized Arabic search and `Inline Accordion` settings are display and on-device processing changes. Search text and account data are not sent anywhere.
-- Syrian rate updates accept the new values below `1000` and never silently rescale legacy rates. The automatic-refresh lock records each attempt locally before network access; lock-storage failure prevents a request, and network failure preserves the last saved rates.
+- Damascus rate updates accept new-scale provider quotes as-is and normalize verified old-scale pairs in the live response before validation and saving. Manual and historical rates are not rescaled. The automatic-refresh lock records each attempt locally before network access; lock-storage failure prevents a request, and network failure preserves the last saved rates.
 - Space deletion is atomic, and tablet improvements affect layout and interaction only; they do not change encryption keys or financial data formats.
 - Declared version in `app.json` and `package.json`: **4.0.0**, `versionCode` **19**.
 
@@ -731,4 +731,4 @@ Android releases enable V1 (JAR), V2 and V3 signing and require verification bef
 
 The layout uses local field and window coordinates. It does not record or transmit typed text.
 
-[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 2,065 tests passed · 138 suites · 0 skipped.
+[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 2,074 tests run across 139 suites: 2,064 passed, 10 failed, 0 skipped.

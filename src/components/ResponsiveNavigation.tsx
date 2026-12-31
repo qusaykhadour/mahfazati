@@ -323,19 +323,17 @@ export function ResponsiveNavigation({
   const layout = useAppLayout();
   const { isRTL } = layout;
   const theme = useStore().theme;
+  // These custom tabs are Stack routes, not a Tabs navigator with a sceneStyle option.
+  // Keep their non-animated scene backing opaque while the nested content moves.
+  const sceneStyle: ViewStyle = {
+    flex: 1,
+    backgroundColor: theme.bg,
+    direction: 'ltr',
+    flexDirection: isRTL ? 'row-reverse' : 'row',
+  };
 
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: theme.bg,
-        // موضع الـ Rail فيزيائي صريح: `direction` مثبّت على 'ltr' (لا انعكاس Yoga)
-        // والترتيب من `flexDirection` وحده — `row-reverse` في العربية فيقع الـ Rail
-        // (أول عنصر) يمين الشاشة، و`row` في الإنجليزية فيقع يسارها.
-        direction: 'ltr',
-        flexDirection: isRTL ? 'row-reverse' : 'row',
-      }}
-    >
+    <View collapsable={false} style={sceneStyle}>
       <AmbientCanvas mode={theme.name} />
       {isRail ? <NavigationRail /> : null}
       <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>

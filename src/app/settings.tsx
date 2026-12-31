@@ -61,7 +61,8 @@ import { PINSetupModal } from '../components/PINSetupModal';
 import { LiveLedgerCard } from '../components/LiveLedgerCard';
 import { ReportPreviewModal } from '../components/ReportPreviewModal';
 import { reportPreviewTitle } from '../lib/report-preview';
-import { fetchRatesSafe, type FetchedRates } from '../lib/rates';
+import { AUTO_RATE_CURRENCIES, fetchRatesSafe } from '../lib/rates';
+import { previousRatesOf } from '../lib/rates-auto';
 import { getProfileScope, parseExternalLedger } from '../lib/storage';
 import { MAX_BACKUP_BYTES, validBackupSize } from '../lib/backup-bounds';
 import { requestConfirm, requestNotice } from '../lib/confirm-queue';
@@ -380,6 +381,7 @@ export default function SettingsScreen() {
   }, []);
   const [busy, setBusy] = useState(false);
   const [rateMsg, setRateMsg] = useState('');
+  const [rateRefreshMsg, setRateRefreshMsg] = useState('');
   const [notifyMsg, setNotifyMsg] = useState('');
 
   // حالة التعديل اليدوي لعملة واحدة
@@ -1423,45 +1425,36 @@ export default function SettingsScreen() {
     rateRequest.current = true;
     setBusy(true);
     setRateMsg('');
+    setRateRefreshMsg('');
     try {
       // آخر أسعار السوق المحفوظة — أساس حارس «القفزة الشاذة» قبل تطبيق أي سعر جديد
-      const previous: Partial<Record<Currency, RateQuote>> = {};
-      for (const code of Object.keys(db.settings.rates) as Currency[]) {
-        const quote = db.settings.rates[code]?.parallel;
-        if (quote) previous[code] = quote;
-      }
-      const result: FetchedRates = await fetchRatesSafe(previous);
+      const result = await fetchRatesSafe(previousRatesOf(db.settings));
       // فشل الشبكة لا يُفرّغ شيئاً: الأسعار المحفوظة تبقى بتاريخها ونقول ذلك صراحةً
       if (result.sourceUnavailable) {
-        setRateMsg(t('rates.sourceUnavailable'));
+        setRateRefreshMsg(t('rates.sourceUnavailable'));
         return;
       }
-      const nextRates = { ...db.settings.rates };
-      for (const code of result.found) {
-        const quote = result.quotes[code];
-        if (!quote) continue;
-        const before = nextRates[code];
-        nextRates[code] = {
-          parallel: quote,
-          official: before?.official ?? { buy: 0, sell: 0, manual: true },
-        };
+      const messages: string[] = [];
+      if (result.found.length > 0) {
+        const nextRates = { ...db.settings.rates };
+        for (const code of result.found) {
+          const quote = result.quotes[code];
+          if (!quote) continue;
+          const before = nextRates[code];
+          nextRates[code] = {
+            parallel: quote,
+            official: before?.official ?? { buy: 0, sell: 0, manual: true },
+          };
+        }
+        updateSettings({ rates: nextRates });
+        messages.push(t('settings.rates.refreshDone', { src: isolateBidi(result.source) }));
       }
-      updateSettings({ rates: nextRates });
-      const summary = result.found
-        .map((code) => `${CURRENCIES[code].short} ${result.quotes[code]?.buy}`)
-        .filter(Boolean)
-        .join(' · ');
-      const lines = [
-        t('settings.rates.fetched', { n: result.found.length, src: locale === 'en' ? 'SP Today' : result.source, summary }),
-      ];
-      // أسعار قُفزت فوق الحدّ لم تُعتمد — نُبلّغ بعددها بدل تمريرها بصمت
-      if (result.rejected && result.rejected.length) {
-        lines.push(t('rates.rejectedJump', { n: result.rejected.length }));
+      if (result.rejected?.length) {
+        messages.push(t('settings.rates.refreshRejected'));
       }
-      setRateMsg(lines.join('\n'));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : t('settings.rates.errUnknown');
-      setRateMsg(t('settings.rates.fetchFailed', { msg: message }));
+      setRateRefreshMsg(messages.join('\n'));
+    } catch {
+      setRateRefreshMsg(t('settings.rates.fetchFailed', { msg: t('settings.rates.errUnknown') }));
     } finally {
       rateRequest.current = false;
       setBusy(false);
@@ -1541,7 +1534,7 @@ export default function SettingsScreen() {
 
   const expenseCats = db.categories.filter((c) => c.kind === 'expense');
   const incomeCats = db.categories.filter((c) => c.kind === 'income');
-  const usdParallel = rateQuote(db.settings, 'USD');
+  const usdParallel = rateQuote(db.settings, 'USD', 'parallel');
   const [rateTime, setRateTime] = useState(() => Date.now());
   useFocusEffect(React.useCallback(() => {
     setRateTime(Date.now());
@@ -1559,9 +1552,9 @@ export default function SettingsScreen() {
    * مقلوباً ومبهماً في السطر العربي («غير متوفر · $» أو ملتصقاً). الآن:
    *   - توجد أسعار  ⇒ «سعر السوق المعتد: شراء 15,000 · بيع 15,200» بعربية صافية.
    *   - لا توجد أسعار ⇒ «لم تُحدَّد أسعار الصرف بعد» (حالة صريحة لا رمز مبهم).
-   * ولا تُكرَّر زر «تحديث»: الزر داخل القسم، وحالته (جاري الجلب/قديم) تُكتب هنا.
+   * زر التحديث ونتيجته يبقيان ظاهرين حتى عند طيّ تفاصيل الأسعار.
    */
-  const ratesSummary = (['USD','EUR','TRY'] as const).flatMap(code => {
+  const ratesSummary = AUTO_RATE_CURRENCIES.flatMap(code => {
     const quote = db.settings.rates[code]?.parallel;
     if (!quote?.buy || !quote.sell) return [];
     return ['\u2066' + code + '\u2069  ' + t('settings.rates.buySell', {buy:quote.buy, sell:quote.sell})];
@@ -1791,7 +1784,7 @@ export default function SettingsScreen() {
 
           <SectionTitle>{t('settings.rates.title')}</SectionTitle>
           <Card form style={{ gap: 12 }}>
-            {/* أكورديون: سطر ملخّص واحد، وكل عناصر التحكم موجودة داخل الطيّ */}
+            {/* تبقى تفاصيل الأسعار والتعديل اليدوي داخل الطيّ. */}
             <Pressable
               onPress={() => setRatesOpen((open) => !open)}
               accessibilityRole="button" accessibilityState={{expanded:ratesOpen}}
@@ -1806,19 +1799,23 @@ export default function SettingsScreen() {
               <AppIcon name={ratesOpen ? "chevron-up" : "chevron-down"} color={theme.muted} size={20} />
             </Pressable>
 
+            <Btn
+              label={busy ? t('settings.rates.refreshing') : t('settings.rates.refreshBtn')}
+              icon="refresh-cw"
+              variant="soft"
+              disabled={busy}
+              onPress={refreshRates}
+            />
+            {rateRefreshMsg ? (
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>{rateRefreshMsg}</Text>
+            ) : null}
+
             {ratesOpen && db.settings.hideAmounts ? <Text style={[textStyle,{color:theme.muted}]}>{t('rates.hideHint')}</Text> : ratesOpen ? (
               <>
                 <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                   {t('settings.rates.note')}
                 </Text>
 
-                <Btn
-                  label={busy ? t('settings.rates.refreshing') : t('settings.rates.refreshBtn')}
-                  icon="refresh-cw"
-                  variant="soft"
-                  disabled={busy}
-                  onPress={refreshRates}
-                />
                 {stale ? (
                   <Text style={{ color: theme.expense, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
                     {t('settings.rates.stale')}

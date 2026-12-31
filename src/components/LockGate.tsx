@@ -207,7 +207,10 @@ async function readDeviceLock(): Promise<BiometricStatus | null> {
  * النجاح لا يفتح التطبيق: يُنزع الغطاء فقط فتُعرض بوابة الاختيار، ثم يأتي قفل
  * المساحة المختارة كالمعتاد. جهاز بلا قفل نظامي = لا طبقة إضافية إطلاقاً.
  */
-export function LockGate({ children }: { children: React.ReactNode }) {
+export function LockGate({ children, onBootSurfaceLayout }: {
+  children: React.ReactNode;
+  onBootSurfaceLayout?: React.ComponentProps<typeof View>['onLayout'];
+}) {
   const { db, ready, bootReady, ownerId, profileCount, reloadActiveProfile } = useStore();
   const { t } = useI18n();
   const theme = useTheme();
@@ -1447,6 +1450,12 @@ export function LockGate({ children }: { children: React.ReactNode }) {
           </NavCapsuleProvider>
         </StaggerSessionProvider>
       </LockAction.Provider>
+
+      {/* Signal a new native layout only when a safe screen (or its retry cover) is committed. */}
+      {onBootSurfaceLayout && (!showBootCover || bootDelayed || gateProbe.status === 'unavailable') ? (
+        <View collapsable={false} pointerEvents="none" onLayout={onBootSurfaceLayout}
+          style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }} />
+      ) : null}
 
       {/* 👥 بوابة المستخدمين: طبقة مطلقة معتمة فوق المحتوى المركّب — لا تفكيك */}
       {showGate ? (

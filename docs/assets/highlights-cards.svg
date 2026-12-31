@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 140" width="900" height="140" role="img" aria-label="Mahfazati highlights: AES-256 encryption, offline-first, 2,065 passing tests, multi-currency"><metadata>Mahfazati v4.6.6 · versionCode 39 · 2026-12-31 · 2,065 tests passed across 138 suites, 0 skipped.</metadata>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 140" width="900" height="140" role="img" aria-label="Mahfazati highlights: AES-256 encryption, offline-first, 2,074 tests run, multi-currency"><metadata>Mahfazati v4.6.7 · versionCode 40 · 2026-12-31 · 2,074 tests run across 139 suites: 2,064 passed, 10 failed, 0 skipped.</metadata>
   <defs>
     <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#142130"/>
@@ -54,10 +54,10 @@
       <circle cx="0" cy="0" r="10"/>
       <path d="M-4.5,0.5 L-1,4 L5,-4"/>
     </g>
-    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#F0F5F9" textLength="141" lengthAdjust="spacingAndGlyphs">2,065 Passing Tests</text>
-    <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10.5" fill="#ADBDCC">CI Verified · v4.6.6</text>
+    <text x="62" y="30" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#F0F5F9" textLength="141" lengthAdjust="spacingAndGlyphs">2,074 Tests Run</text>
+    <text x="62" y="48" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="10.5" fill="#ADBDCC">10 Failed · v4.6.7</text>
     <path d="M20,72 H191" stroke="#80D6C6" stroke-opacity="0.12"/>
-    <text x="20" y="92" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="10.5" fill="#ADBDCC">١٣٨ مجموعة اختبار على كل دفعة</text>
+    <text x="20" y="92" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="10.5" fill="#ADBDCC">١٣٩ مجموعة اختبار</text>
   </g>
 
   <!-- بطاقة ٤: العملات -->

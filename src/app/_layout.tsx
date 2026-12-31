@@ -1,16 +1,17 @@
 import 'react-native-gesture-handler';
 import appConfig from '../../app.json';
-import { MotionProvider } from '../components/JadeMotion';
+import { MotionProvider, useReducedMotionSetting } from '../components/JadeMotion';
 import { UpdateProvider } from '../lib/update-state';
 import { KeyboardProvider, KeyboardViewport } from '../components/KeyboardViewport';
 import { Text } from '../components/AppText';
 import React from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, View, type LayoutChangeEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
+import * as SystemUI from 'expo-system-ui';
 import { localFonts } from '../theme/local-fonts';
-import { Stack, useRouter } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '../lib/store';
@@ -48,47 +49,88 @@ import { motion } from '../theme/design-tokens';
  */
 function noop(): void {}
 
-// Expo Router normally hides the native splash. Keep a separate deadline for
-// native hide, fonts and the JS intro, independent of wallet/auth readiness.
-function hideImmediately() {
-  try { SplashScreen.hide(); } catch { /* Router may already have dismissed it. */ }
-}
+// Claim the native splash before Expo Router mounts the first route.
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+const STARTUP_WATCHDOG_MS = 2500;
 
 function Startup() {
   const [loaded, error] = useFonts(localFonts);
   const fontsSettled = loaded || !!error;
-  const [expired, setExpired] = React.useState(false);
-  const hidden = React.useRef(false);
+  const [fontDeadline, setFontDeadline] = React.useState(false);
+  const [firstFrame, setFirstFrame] = React.useState(false);
+  const [nativeHidden, setNativeHidden] = React.useState(false);
+  const [introExpired, setIntroExpired] = React.useState(false);
   const theme = useStore().theme;
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (!hidden.current) hideImmediately();
-      setExpired(true);
-    }, 2500);
-    return () => clearTimeout(timer);
+  const onBootSurfaceLayout = React.useCallback(({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    if (layout.width > 0 && layout.height > 0) setFirstFrame(true);
   }, []);
+  const nativeBackground = React.useRef<string | undefined>(undefined);
+  const nativeHide = React.useRef<ReturnType<typeof SplashScreen.hideAsync> | null>(null);
 
   useEffect(() => {
-    if (!fontsSettled || expired || hidden.current) return;
-    let active = true;
-    void (async () => {
-      try {
-        await SplashScreen.hideAsync();
-        hidden.current = true;
-      } catch {
-        // A rejected native call must not abort the React tree.
-      } finally {
-        if (active && !hidden.current) hideImmediately();
-      }
-    })();
-    return () => { active = false; };
-  }, [fontsSettled, expired]);
+    if (fontsSettled) return;
+    const timer = setTimeout(() => setFontDeadline(true), STARTUP_WATCHDOG_MS);
+    return () => clearTimeout(timer);
+  }, [fontsSettled]);
 
-  if (!fontsSettled && !expired) {
+  useEffect(() => {
+    if (!firstFrame) return;
+    if (nativeHidden) {
+      if (nativeBackground.current !== theme.bg) {
+        nativeBackground.current = theme.bg;
+        void SystemUI.setBackgroundColorAsync(theme.bg).catch(() => undefined);
+      }
+      return;
+    }
+    let settled = false;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const finish = (fallback: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(watchdog);
+      if (fallback) {
+        try { SplashScreen.hide(); } catch { /* Already hidden or the native module is unavailable. */ }
+        // The lock/ready (or retry) surface is already laid out. Don't add
+        // another intro delay when the native handoff had to use its fallback.
+        setIntroExpired(true);
+      }
+      setNativeHidden(true);
+    };
+    // onLayout has fired in the lock/ready tree; let the renderer present the
+    // themed frame before we remove the OS cover, including on slow startup.
+    const frame = requestAnimationFrame(() => {
+      watchdog = setTimeout(() => finish(true), STARTUP_WATCHDOG_MS);
+      void (async () => {
+        nativeBackground.current = theme.bg;
+        try { await SystemUI.setBackgroundColorAsync(theme.bg); } catch { /* Use the configured window color. */ }
+        if (settled) return;
+        // A theme change can resync the background without issuing another hide.
+        try { await (nativeHide.current ??= SplashScreen.hideAsync()); finish(false); } catch { finish(true); }
+      })();
+    });
+    return () => {
+      settled = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(watchdog);
+    };
+  }, [firstFrame, nativeHidden, theme.bg]);
+
+  useEffect(() => {
+    if (!nativeHidden || introExpired) return;
+    const timer = setTimeout(() => setIntroExpired(true), STARTUP_WATCHDOG_MS);
+    return () => clearTimeout(timer);
+  }, [nativeHidden, introExpired]);
+
+  if (!fontsSettled && !fontDeadline) {
     return <View style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center' }}><ActivityIndicator color={theme.primary} /></View>;
   }
-  return <RootStack introExpired={expired} />;
+  return (
+    <RootErrorBoundary onFallbackLayout={onBootSurfaceLayout}>
+      <KeyboardProvider>
+        <RootStack introExpired={introExpired} introStarted={nativeHidden} onBootSurfaceLayout={onBootSurfaceLayout} />
+      </KeyboardProvider>
+    </RootErrorBoundary>
+  );
 }
 
 // Register the UI independently from native SQLite availability.
@@ -98,10 +140,22 @@ registerPinBootstrap(async () => {
   await bootstrapCore(handle);
 });
 
-function RootStack({ introExpired }: { introExpired: boolean }) {
+function RootStack({ introExpired, introStarted, onBootSurfaceLayout }: {
+  introExpired: boolean;
+  introStarted: boolean;
+  onBootSurfaceLayout: (event: LayoutChangeEvent) => void;
+}) {
   const { t } = useI18n();
   const backupWarning = React.useSyncExternalStore(subscribeBackupWarning, hasBackupWarning, () => false);
   const theme = useStore().theme;
+  const reduceMotion = useReducedMotionSetting();
+  const navigationTheme = useMemo(() => {
+    const base = theme.name === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: { ...base.colors, background: theme.bg, card: theme.card, text: theme.text, border: theme.border, primary: theme.primary },
+    };
+  }, [theme]);
   const { db, ready, profileCount, bootReady, ownerId, ledgerBlocked, autoSaveError, retryAutoSave } = useStore();
   const webKeyUnavailable = autoSaveError === 'web-key-unavailable';
   const insets = useSafeAreaInsets();
@@ -223,13 +277,13 @@ function RootStack({ introExpired }: { introExpired: boolean }) {
   // وهذا شرط لازب حتى لا يُعاد القفل ويُطلب الحيوي من جديد بعد كل تنقّل.
   // أي إعادة هيكلة هنا يجب أن تحافظ على هذا الموقع الثابت.
   return (
-    // الاتجاه الفيزيائي للجذر LTR دائماً — لا يُشتقّ من اللغة هنا:
-    // Yoga لا يعكس الصفوف، والانعكاس العربي يحدث في `flexDirection` (rowStyle) وحده.
+    <ThemeProvider value={navigationTheme}>
+    {/* Keep the root physically LTR; Arabic row order comes from rowStyle. */}
     <View style={{ flex: 1, backgroundColor: theme.bg, direction: 'ltr' }}>
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />
       <KeyboardViewport>
         <ObscuredContent covered={privacyCoverVisible || !!confirmation || topModalLayer !== 'root'}>
-          <LockGate>
+          <LockGate onBootSurfaceLayout={onBootSurfaceLayout}>
           {ledgerBlocked && <Text accessibilityRole="alert" style={{padding:16,color:theme.expense,backgroundColor:theme.card}}>{t('wallet.incomplete')}</Text>}
           {autoSaveError && (
             <View style={{ backgroundColor: theme.card, paddingHorizontal: 16, paddingTop: insets.top + 8 }}>
@@ -247,18 +301,15 @@ function RootStack({ introExpired }: { introExpired: boolean }) {
           {!autoSaveError && backupWarning && <Text accessibilityRole="alert" style={{padding:16, color:theme.expense, backgroundColor:theme.card, textAlign:'center'}}>{t('backup.internalWarning')}</Text>}
           <UpdateProvider installed={appConfig.expo.version}>
           <Stack
-              key={getProfileScope() ?? 'local'}
+            key={getProfileScope() ?? 'local'}
             screenOptions={{
               headerShown: false,
               contentStyle: { backgroundColor: theme.bg },
               // v4.6.0 hotfix: router.replace يستخدم افتراضياً replaceAnimation='pop'
               // على native-stack، فيبدو تبديل التبويب فورياً/مرتجفاً. الانتقال الآن
               // تلاشٍ ناعم بمدة من رموز الحركة مع دفع (push) عند الاستبدال.
-              // v4.6.4: يبقى Stack تلاشياً ثابتاً بمدة 200ms داخل الجذر ثابت الـLTR،
-              // بينما الحركة الاتجاهية تأتي من ScreenTransition: المحور الأفقي المشترك
-              // sharedAxisX بمدة 200ms للتبويبات، والعمق الرأسي verticalDepth بمدة
-              // 200ms للإعدادات (تطابق مدة خيار المسار أدناه).
-              animation: 'fade',
+              // Stack owns the fade; shared-axis scene content only translates.
+              animation: reduceMotion ? 'none' : 'fade',
               animationDuration: motion.duration.nav,
               animationTypeForReplace: 'push',
               // ملاحظة: detachInactiveScreens غير موجود في أنواع expo-router 58 /
@@ -268,7 +319,7 @@ function RootStack({ introExpired }: { introExpired: boolean }) {
           >
             <Stack.Screen
               name="settings"
-              options={{ animation: 'fade', animationDuration: motion.duration.settingsVertical }}
+              options={{ animationDuration: motion.duration.settingsVertical }}
             />
           </Stack>
           </UpdateProvider>
@@ -278,7 +329,7 @@ function RootStack({ introExpired }: { introExpired: boolean }) {
           مع كل قفل/فتح، فتُعيد حركاتها ومؤقّتها — وهو ما ظهر على الجهاز كـ«تعليق على
           شاشة البداية». هنا تُركّب مرة واحدة لكل عملية وتختفي نهائياً بعد ~١٫٦ ثانية.
         */}
-        {!introExpired && <SplashIntro />}
+        {!introExpired && <SplashIntro started={introStarted} />}
         {/*
           🈯 نافذة اللغة الأولى: تظهر فقط بعد الجاهزية وقبل اختيار اللغة، فوق شاشة
           البداية (zIndex 900 مقابل 100 لها) فلا تحجب تلاشيها ولا تمنع انتهاء مؤقتها.
@@ -317,6 +368,7 @@ function RootStack({ introExpired }: { introExpired: boolean }) {
       */}
       <ExportProofHost />
     </View>
+    </ThemeProvider>
   );
 }
 
@@ -327,9 +379,7 @@ export default function RootLayout() {
         <I18nProvider>
           <MotionProvider><StoreProvider>
             <UndoProvider>
-              <RootErrorBoundary>
-                <KeyboardProvider><Startup /></KeyboardProvider>
-              </RootErrorBoundary>
+              <Startup />
             </UndoProvider>
           </StoreProvider></MotionProvider>
         </I18nProvider>

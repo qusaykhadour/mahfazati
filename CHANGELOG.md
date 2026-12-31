@@ -1,6 +1,16 @@
 # Changelog
 
-## [4.6.6] — 2026-12-31 · versionCode 39
+## [4.6.7] — 2026-12-31 · versionCode 40
+
+- **السوق السوري:** عاد تحديث `sp-today.com` من إعدادات الأسعار والتحديث التلقائي. تُعتمد أزواج الدولار واليورو الجديدة من ٥٠ إلى أقل من ١٠٠٠ بلا تغيير؛ ويُقسم طرفا الزوج القديم، من ٥٬٠٠٠ إلى أقل من ١٠٠٬٠٠٠، على ١٠٠ قبل حارس القفزات والحفظ. تتحوّل التركية القديمة فقط إذا أكّد زوج رئيسي أن الرد بالوحدة القديمة. القفزات الشاذة والأسعار الملتبسة تُرفض بلا مساس بالأسعار اليدوية أو التاريخية.
+- **الإقلاع والتنقّل:** تتطابق خلفيات نافذة أندرويد والشعار والمكدّس ومشاهد التبويبات مع المظهر الفاتح أو الداكن. تبقى شاشة النظام حتى تخطيط سطح القفل أو غطاء إعادة المحاولة الآمن، ولا تُصفّر شفافية المشهد المغادر أثناء الانتقال. يُحترم تقليل الحركة ولا يتغيّر سلوك المصادقة.
+- **SP Today:** Restores the Damascus feed in Settings and automatic refresh. Converts verified legacy provider pairs before validation and persistence; keeps direct new-SYP values, per-currency freshness, the durable cooldown, and offline fallback.
+- **Startup and navigation:** Carries the same theme through the Android launch background, the safe first React layout, and the persistent navigator. One layer owns the fade; reduced motion remains supported.
+- **Local verification:** 2,074 tests run across 139 suites: 2,064 passed, 10 failed, 0 skipped. 135 suites passed and 4 failed. The test gate blocks release; signed package checks and hands-on device verification are separate.
+
+## [Audit closeout] — 2026-12-31
+
+<a id="audit-closeout"></a>
 
 ### محفظتي · إغلاق التدقيق الشامل: ٢٦ إصلاحاً (٧ حرجة، ١٠ متوسطة، ٩ تحسينية)
 
@@ -39,7 +49,7 @@
 8. ت٨: يُربط قياس مؤشر التنقّل بجيل التخطيط لمنع اعتماد قياس قديم عند التدوير أو تبديل اللغة.
 9. ت٩: تُحسب ملخّصات الحسابات بمسح واحد للحركات؛ لا يُعدّ ذلك قياس أداء على جهاز فعلي.
 
-### Mahfazati v4.6.6 · December 31, 2026 · Comprehensive audit fixes
+### Mahfazati · December 31, 2026 · Comprehensive audit fixes
 
 - **Privacy:** masks the four edit forms and report preview before rendering financial values, without changing saved amounts during non-financial edits.
 - **Financial accuracy:** rejects obsolete exchange-rate scales without rescaling; tracks freshness per fetchable currency; shares one balance selector and distinguishes partial totals, unavailable totals and genuine zero balances.

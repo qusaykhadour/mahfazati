@@ -50,10 +50,15 @@ const appConfig = JSON.parse(read('app.json'));
 const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
-/* exact final `npm test` figures — update together with README/CHANGELOG/assets */
-const EXPECTED_TESTS = 2065;
-const EXPECTED_SUITES = 138;
-const EXPECTED_SKIPPED = 0;
+const EXPECTED_VERSION = '4.6.7';
+const EXPECTED_VERSION_CODE = 40;
+/* Recorded full `npm test` run, not a substitute for the test gate itself. */
+const TESTS_RUN = 2074;
+const TESTS_PASSED = 2064;
+const TESTS_FAILED = 10;
+const TESTS_SKIPPED = 0;
+const SUITES_RUN = 139;
+const testSummary = `${TESTS_RUN} tests run across ${SUITES_RUN} suites: ${TESTS_PASSED} passed, ${TESTS_FAILED} failed, ${TESTS_SKIPPED} skipped`;
 const RELEASE_DATE_EN = 'December 31, 2026';
 const RELEASE_DATE_AR = '٣١ ديسمبر ٢٠٢٦';
 const RELEASE_DATE_ISO = '2026-12-31';
@@ -81,8 +86,8 @@ const pinIterations = resolveIteration(['PIN_KDF_ROUNDS', 'PIN_KDF_ITERATIONS', 
 /* 1 — version sync between app.json and package.json */
 check('app.json expo.version equals package.json version', (problems) => {
   const lock = JSON.parse(read('package-lock.json'));
-  if (version !== '4.6.6' || lock.version !== version || lock.packages?.['']?.version !== version) {
-    problems.push('app.json and both root package-lock versions must match 4.6.6');
+  if (version !== EXPECTED_VERSION || lock.version !== version || lock.packages?.['']?.version !== version) {
+    problems.push(`app.json and both root package-lock versions must match ${EXPECTED_VERSION}`);
   }
   if (appConfig.expo.extra?.releaseDate !== RELEASE_DATE_ISO) {
     problems.push('app.json expo.extra.releaseDate does not match the release date');
@@ -101,7 +106,9 @@ check(`version ${version} is stated in README/SECURITY/PRIVACY/CHANGELOG`, (prob
 
 /* 3 — the configured versionCode is documented outside the changelog */
 check(`android.versionCode is ${versionCode} and a non-CHANGELOG doc states it`, (problems) => {
-  if (versionCode !== 39) problems.push(`app.json expo.android.versionCode is ${versionCode}, expected 39`);
+  if (versionCode !== EXPECTED_VERSION_CODE) {
+    problems.push(`app.json expo.android.versionCode is ${versionCode}, expected ${EXPECTED_VERSION_CODE}`);
+  }
   const mention = new RegExp(`versionCode[^0-9]{0,12}${versionCode}\\b`, 'i');
   if (!mention.test(doc['SECURITY.md']) && !mention.test(doc['README.md'])) {
     problems.push(`neither SECURITY.md nor README.md states \`versionCode\` ${versionCode}`);
@@ -109,19 +116,22 @@ check(`android.versionCode is ${versionCode} and a non-CHANGELOG doc states it`,
 });
 
 /* 3b — the public site and agent instructions carry the release identity/date */
-check('docs/index.html and AGENTS.md match the release version, versionCode and date', (problems) => {
+check('site, demo and AGENTS.md match the release version, versionCode and date', (problems) => {
   const site = read('docs/index.html');
   const demo = read('docs/demo.html');
   const dateMetadata = `name="release-date" content="${RELEASE_DATE_ISO}"`;
-  if (!site.includes(dateMetadata) || !demo.includes(dateMetadata) ||
-      !demo.includes(`name="application-version" content="${version} (${versionCode})"`) ||
-      !squashNumbers(demo).includes(`versionCode ${versionCode} · Release · Tests: ${EXPECTED_TESTS} tests passed across ${EXPECTED_SUITES} suites, ${EXPECTED_SKIPPED} skipped`)) {
+  const versionMetadata = `name="application-version" content="${version} (${versionCode})"`;
+  if (!site.includes(dateMetadata) || !site.includes(versionMetadata)) {
+    problems.push('docs/index.html release metadata is stale');
+  }
+  if (!demo.includes(dateMetadata) || !demo.includes(versionMetadata) ||
+      !squashNumbers(demo).includes(`versionCode ${versionCode} · Release · Tests: ${testSummary}`)) {
     problems.push('docs/demo.html release metadata or test results are stale');
   }
   const lab = read('docs/01-workplan.md').split('### F4')[1]?.split('\n## ')[0] ?? '';
   for (const token of ['qusaykhadour/mahfazati-qa-agents', 'mahfazati-qa-x86_64.apk',
     'Redmi Pad 2', '1280x800', '800x1280', '390x844', version, `versionCode ${versionCode}`,
-    `${EXPECTED_TESTS} tests passed across ${EXPECTED_SUITES} suites, ${EXPECTED_SKIPPED} skipped`]) {
+     testSummary]) {
     if (!squashNumbers(lab).includes(token)) problems.push(`F4 contract missing ${token}`);
   }
   const agents = read('AGENTS.md');
@@ -167,12 +177,8 @@ check('release identity, date and test totals agree across current documents', (
       problems.push(`${label} has contradictory release status`);
     }
     if (['README.md', 'CHANGELOG.md', 'docs/index.html', 'SECURITY.md', 'PRIVACY_POLICY.md',
-      'AGENTS.md', 'docs/01-workplan.md', 'docs/03-decisions.md'].includes(label)) {
-      if (!text.includes(`${EXPECTED_TESTS} tests passed`) || !text.includes(`${EXPECTED_SKIPPED} skipped`) &&
-          !text.includes(`${EXPECTED_SKIPPED} tests skipped`)) problems.push(`${label} test results are stale`);
-      if (label !== 'docs/index.html' && !text.includes(`${EXPECTED_SUITES} suites`)) {
-        problems.push(`${label} suite count is stale`);
-      }
+      'AGENTS.md', 'docs/01-workplan.md', 'docs/03-decisions.md'].includes(label) && !text.includes(testSummary)) {
+      problems.push(`${label} test results are stale`);
     }
   }
   for (const label of ['SECURITY.md', 'PRIVACY_POLICY.md']) {
@@ -528,40 +534,45 @@ function walkSvg(dir, out) {
 }
 const SVG_COUNT_RULES = [
   {
-    kind: 'test count',
-    expected: EXPECTED_TESTS,
+    kind: 'total test count',
+    expected: TESTS_RUN,
+    pattern: /(?<![0-9])(\d+)\s+tests?\s+run\b/gi,
+  },
+  {
+    kind: 'passing test count',
+    expected: TESTS_PASSED,
     pattern: /(?<![0-9])(\d+)\+?\s+(?:tests?\s+passed|passing\s+tests?)/gi,
   },
   {
-    kind: 'test count',
-    expected: EXPECTED_TESTS,
+    kind: 'passing test count',
+    expected: TESTS_PASSED,
     pattern: /(?<![0-9])(\d+)\s+اختبار\S*\s+ناجح/gi,
   },
   {
     kind: 'skipped count',
-    expected: EXPECTED_SKIPPED,
+    expected: TESTS_SKIPPED,
     pattern: /(?<![0-9])(\d+)\s+(?:tests?\s+)?skipped\b/gi,
   },
   {
     kind: 'skipped count',
-    expected: EXPECTED_SKIPPED,
+    expected: TESTS_SKIPPED,
     pattern: /(?<![0-9])(\d+)\s+اختبار\S*\s+(?:متخط|متجاوز)/gi,
   },
   {
     kind: 'suite count',
-    expected: EXPECTED_SUITES,
+    expected: SUITES_RUN,
     pattern: /(?<![0-9])(\d+)\s+(?:test\s+)?suites?\b/gi,
   },
   {
     kind: 'suite count',
-    expected: EXPECTED_SUITES,
+    expected: SUITES_RUN,
     pattern: /(?<![0-9])(\d+)\s+مجموعة(?:\s+اختبار)?/gi,
   },
 ];
 check('Reference artwork is intact, other SVG metadata is current and paired copies stay identical', (problems) => {
   const snapshot = [...referenceArtwork].map(file => [file, read(file).replace(/\r\n/g, '\n')]);
   const digest = require('node:crypto').createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-  if (digest !== '5009a282cd23c98153cd68f5d0e28c31b4797a99ac15f51f1495e7cabda35080') {
+  if (digest !== '82560f09e3489d1f68893dd903b1ecc5645928dffc03a73f99734f40c92012d4') {
     problems.push(`Reference artwork differs from the approved v${version} text-updated snapshot`);
   }
   const roots = ['docs/assets', 'assets'];
@@ -575,7 +586,7 @@ check('Reference artwork is intact, other SVG metadata is current and paired cop
     const rel = path.relative(ROOT, abs).split(path.sep).join('/');
     const raw = fs.readFileSync(abs, 'utf8');
     const text = squashNumbers(svgVisibleText(raw));
-    if (referenceArtwork.has(rel) && !text.includes(`Mahfazati v${version} · versionCode ${versionCode} · ${RELEASE_DATE_ISO} · ${EXPECTED_TESTS} tests passed across ${EXPECTED_SUITES} suites, ${EXPECTED_SKIPPED} skipped.`)) {
+    if (referenceArtwork.has(rel) && !text.includes(`Mahfazati v${version} · versionCode ${versionCode} · ${RELEASE_DATE_ISO} · ${testSummary}.`)) {
       problems.push(`${rel}: release metadata is missing or stale`);
     }
     const seen = new Set();
@@ -605,6 +616,7 @@ check('Reference artwork is intact, other SVG metadata is current and paired cop
   }
   /* copies shared between assets/ and docs/assets/ must not drift apart */
   const docsAssets = path.join(ROOT, 'docs/assets');
+  let pairedCopies = 0;
   if (fs.existsSync(docsAssets)) {
     const walkPairs = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -613,7 +625,9 @@ check('Reference artwork is intact, other SVG metadata is current and paired cop
         else if (entry.isFile() && /\.svg$/i.test(entry.name)) {
           const rel = path.relative(docsAssets, abs);
           const rootCopy = path.join(ROOT, 'assets', rel);
-          if (fs.existsSync(rootCopy) && !fs.readFileSync(rootCopy).equals(fs.readFileSync(abs))) {
+          if (!fs.existsSync(rootCopy)) continue;
+          pairedCopies += 1;
+          if (!fs.readFileSync(rootCopy).equals(fs.readFileSync(abs))) {
             problems.push(`assets/${rel.split(path.sep).join('/')} differs from docs/assets/${rel.split(path.sep).join('/')}`);
           }
         }
@@ -621,6 +635,7 @@ check('Reference artwork is intact, other SVG metadata is current and paired cop
     };
     walkPairs(docsAssets);
   }
+  if (pairedCopies !== 10) problems.push(`expected 10 shared SVG pairs, found ${pairedCopies}`);
 });
 
 /* 13 — الترميز: لا UTF-8 BOM ولا محارف مشوّهة (Mojibake) في أي ملف نصي */
