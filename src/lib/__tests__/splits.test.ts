@@ -1,4 +1,5 @@
 import { __reset } from '../../__mocks__/async-storage';
+import { topCategoriesForYear } from '../analytics';
 import {
   accountBalance,
   totalWealth,
@@ -109,6 +110,20 @@ describe('splitsBalanced (save gate)', () => {
 /* ==================== التجميع الواعي للتقسيم ==================== */
 
 describe('split-aware category aggregation', () => {
+  it('ranks annual expenses by the same rounded split shares as the monthly report', () => {
+    const db = dbWithUsdRate();
+    db.txs = [tx({
+      categoryId: 'cat-food', currency: 'USD', amount: 2,
+      appliedRate: { buy: 150, sell: 150, market: 'parallel', at: '2026-11-10T09:00:00.000Z' },
+      splits: [split('s1', 'cat-food', 1), split('s2', 'cat-transport', 1)],
+    }), tx({ id: 'plain', categoryId: 'cat-transport', amount: 5 })];
+    const monthly = categoryBreakdown(db, 'expense', '2026-11');
+    expect(monthly.map(row => row.total)).toEqual([6, 2]);
+    expect(topCategoriesForYear(db, 2026)).toMatchObject(
+      monthly.map(({ categoryId, total }) => ({ id: categoryId, totalSypMinor: total }))
+    );
+  });
+
   it('attributes each split to its own category in SYP using the frozen rate', () => {
     const db = dbWithUsdRate();
     const divided = tx({

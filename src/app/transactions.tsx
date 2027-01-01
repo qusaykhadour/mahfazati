@@ -37,6 +37,8 @@ import {
 } from '../components/ResponsiveNavigation';
 import { TabBar } from '../components/TabBar';
 import { CURRENCY_ORDER, moneyText } from '../lib/money';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
+import { localDate, localDayKey } from '../lib/date-time';
 import { accountById, categoryById, periodTotals } from '../lib/selectors';
 import { MAX_MULTI_TX, multiTxHtml } from '../lib/export';
 import { sharePdf } from '../lib/share';
@@ -253,7 +255,7 @@ function TxRow({
           fitNumber align="end" textStyle={{ fontWeight: '600', fontSize: isRail ? 17 : 15 }}
         />
         <Text style={{ color: theme.muted, fontSize: 11, textAlign: align, writingDirection: writingDir }}>
-          {new Date(tx.date).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
+          {localDate(tx.date).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
         </Text>
       </View>
     </Pressable>
@@ -312,13 +314,16 @@ export default function TransactionsScreen() {
     () => ({ accounts: db.accounts, categories: db.categories, hideAmounts, searchText:coreFlags.sessionCacheV1 ? searchIndex(db) : undefined }),
     [db, hideAmounts]
   );
-  const results = useMemo(() => filterTxs(db.txs, filter, ctx), [db.txs, filter, ctx]);
+  // Invalidate relative ranges and headings together on the first render of a new local day.
+  const today = new Date().setHours(0, 0, 0, 0);
+  const results = useMemo(() => filterTxs(db.txs, filter, ctx, new Date(today)), [db.txs, filter, ctx, today]);
   /** نافذة العرض: نتائج التصفية مقصوصة على limit — مصدر واحد للحقيقة للتجميع والعدّ */
   const summary = useMemo(() => hideAmounts ? null : periodTotals(results, db.settings),
     [hideAmounts, results, db.settings]);
   const page = useMemo(() => paginateTxs(results, 0, limit), [results, limit]);
   /** 🗓️ مجموعات يومية بعناوين «حركات اليوم / الأمس / التاريخ» — الأحدث أولاً */
-  const blocks = useMemo(() => txRenderBlocks(groupTxsByDay(page.items, locale)), [page.items, locale]);
+  const blocks = useMemo(() => txRenderBlocks(groupTxsByDay(page.items, locale, new Date(today))),
+    [page.items, locale, today]);
   /** v4.6.0 / M2 — ترتيب ظهور الحركات المرئية (أول 8 فقط يتدرّج، والبقية فوراً). */
   const rowIndexById = useMemo(() => {
     const map = new Map<string, number>();
@@ -400,7 +405,7 @@ export default function TransactionsScreen() {
           reveal: true,
           title: t('pdf.multiTitle'),
         });
-        const stamp = new Date().toISOString().slice(0, 10);
+        const stamp = localDayKey(new Date());
         setExportPreview({
           html,
           title: reportPreviewTitle('selected', locale, t('txList.count', { n: chosen.length })),
@@ -513,16 +518,22 @@ export default function TransactionsScreen() {
       <StaggerItem entryKey="tx:summary" index={0}>
         <Card style={[rowStyle, { flexWrap: 'wrap', gap: 8, padding: 12 }]}>
           {(['income', 'expense', 'net'] as const).map(key => {
-            const ink = !summary ? theme.text : key === 'expense' || (key === 'net' && summary.net < 0)
+            const amount = summary?.[key];
+            const ink = amount == null ? theme.text : key === 'expense' || (key === 'net' && amount < 0)
               ? theme.expense : theme.income;
-            return <View key={key} style={{ flex: 1, minWidth: summary && Math.abs(summary[key]) >= 10000000 ? 150 : 78, gap: 4 }}>
+            return <View key={key} style={{ flex: 1, minWidth: amount != null && Math.abs(amount) >= 10000000 ? 150 : 78, gap: 4 }}>
               <Text style={[textStyle, { fontSize: 13, fontWeight: '600', color: theme.muted }]}>{t('reports.' + key)}</Text>
-              {summary || hideAmounts
-                ? <MoneyText amount={summary?.[key] ?? 0} currency="SYP" hidden={hideAmounts} fitNumber
+              {amount != null
+                ? <MoneyText amount={amount} currency="SYP" fitNumber
                     unitSize={11} color={ink} textStyle={{ fontSize: 15, fontWeight: '700' }} />
-                : <Text style={[textStyle, { color: theme.muted }]}>—</Text>}
+                : <Text style={[textStyle, { color: theme.muted }]}>
+                    {hideAmounts ? HIDDEN_AMOUNT : amount === null ? t('rates.totalUnavailable') : '—'}
+                  </Text>}
             </View>;
           })}
+          {summary?.isPartialTotal && summary.net !== null && (
+            <Text style={[textStyle, { width: '100%', color: theme.muted }]}>{t('rates.partialTotal')}</Text>
+          )}
         </Card>
       </StaggerItem>
       <KeyboardAwareModal visible={showFilters} presentation="sheet" title={t('txList.filters')}

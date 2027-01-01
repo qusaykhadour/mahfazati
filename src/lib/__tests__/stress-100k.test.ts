@@ -263,6 +263,9 @@ describe('stress: 100k transactions across 10 years', () => {
     for (const summary of summaries) {
       const reference = expected.get(summary.year);
       expect(reference).toBeDefined();
+      if (summary.incomeSypMinor === null || summary.expenseSypMinor === null || summary.missingCurrencies?.length) {
+        throw new Error(`Expected fully priced annual totals for ${summary.year}`);
+      }
       expect(BigInt(summary.incomeSypMinor)).toBe(reference!.income);
       expect(BigInt(summary.expenseSypMinor)).toBe(reference!.expense);
       expect(summary.netSypMinor).toBe(summary.incomeSypMinor - summary.expenseSypMinor);

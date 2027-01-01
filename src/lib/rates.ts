@@ -590,18 +590,18 @@ export function lastRateUpdate(settings: Settings): string | null {
 /**
  * نسبة السعر للعرض فقط = سعر(from) ÷ سعر(to) مقابل الليرة،
  * بسعر الشراء (كم ليرة تُدفع لشراء وحدة واحدة)، والليرة سعرها ١ دائماً.
- * لا يعبر بـ toSypMinor/fromSypMinor إطلاقاً. صفر = أحد الطرفين بلا سعر.
+ * لا يعبر بـ toSypMinor/fromSypMinor إطلاقاً. null = أحد الطرفين بلا سعر في السوق المحدد.
  */
 export function directRate(
   from: Currency,
   to: Currency,
   settings: Settings,
   market?: RateMarket
-): number {
+): number | null {
   if (from === to) return 1;
   const fromBuy = rateQuote(settings, from, market).buy;
   const toBuy = rateQuote(settings, to, market).buy;
-  if (!(fromBuy > 0) || !(toBuy > 0)) return 0;
+  if (!(fromBuy > 0) || !(toBuy > 0)) return null;
   return fromBuy / toBuy;
 }
 
@@ -614,7 +614,7 @@ export function convertDirect(
   to: Currency,
   settings: Settings,
   market?: RateMarket
-): number {
+): number | null {
   if (!Number.isSafeInteger(amountMinor)) return 0;
   return convertMinor(amountMinor, from, to, settings, market);
 }

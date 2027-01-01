@@ -1,4 +1,4 @@
-import { periodTotals } from '../selectors';
+import { periodTotals, todayMonthKey } from '../selectors';
 import * as updates from '../update-state';
 import { UpdateControls } from '../../components/Updates';
 import * as controls from '../../components/ui';
@@ -11,6 +11,7 @@ import { defaultDB } from '../storage';
 import { themes } from '../theme';
 import { setTranslateLocale, t } from '../i18n/translate';
 import { RateCard } from '../../components/RateCard';
+import * as trend from '../../components/LineChart';
 import Home from '../../app/index';
 import * as sections from '../../components/CollapsibleSection';
 import Accounts from '../../app/accounts';
@@ -95,6 +96,92 @@ function seed(empty:boolean, hidden:boolean) {
   mockDb.txs.push({id:'test',date:new Date().toISOString(),kind:'expense',amount:12345678,
     accountId:'acct-SYP',currency:'SYP',note:secretNote,categoryId:mockDb.categories[0]?.id});
 }
+
+test.each(['ar', 'en'] as const)('home shows all currency shares without a local FX scenario (%s)', locale => {
+  mockLocale = locale;
+  setTranslateLocale(locale);
+  seed(true, false);
+  mockDb.settings.homeSectionsCollapsed = { details: false };
+  const rates = { parallel: { buy: 100, sell: 100 }, official: { buy: 100, sell: 100 } };
+  mockDb.settings.rates = { USD: rates, EUR: rates };
+  mockDb.accounts = (['SYP', 'USD', 'EUR'] as const).map(currency => ({
+    id: currency, name: currency, kind: 'cash', currency, opening: 50,
+  }));
+  const shares = () => {
+    const html = renderToString(<Home />);
+    const card = html.split(t('exposure.title'))[1]?.split(t('exposure.totalLabel'))[0] ?? '';
+    expect(card.match(/±10%/g)).toHaveLength(2);
+    return Array.from(card.matchAll(/>(\d+)%</g), match => Number(match[1]));
+  };
+  expect(shares()).toEqual([34, 33, 33]);
+  mockDb.accounts[0].opening = -100;
+  expect(shares()).toEqual([50, 25, 25]);
+  mockDb.settings.hideAmounts = true;
+  expect(renderToString(<Home />).includes(t('exposure.title'))).toBe(false);
+});
+
+test.each(['ar', 'en'] as const)('local New Year: home, report and chart agree in %s', locale => {
+  mockWidth = 390;
+  mockLocale = locale;
+  setTranslateLocale(locale);
+  seed(false, false);
+  const now = new Date(2027, 0, 1, 1, 30);
+  const tx = { ...mockDb.txs[0], amount: 5000, date: now.toISOString(), note: 'new-year-coffee' };
+  mockDb.txs = [tx, {
+    ...tx, id: 'previous', amount: 700, date: new Date(2026, 11, 31, 23, 59).toISOString(), note: 'previous-day',
+  }];
+  const chart = jest.spyOn(trend, 'LineChart');
+  jest.useFakeTimers({ now });
+  try {
+    const home = renderToString(<Home />);
+    expect(home.includes('new-year-coffee')).toBe(true);
+    expect(home.includes('previous-day')).toBe(false);
+    const report = renderToString(<Reports />);
+    expect(report.includes(locale === 'ar' ? 'كانون الثاني 2027' : 'January 2027')).toBe(true);
+    expect(report.includes('5,000')).toBe(true);
+    expect(chart.mock.calls[0][0].data.slice(-2)).toMatchObject([
+      { month: '2026-12', expenseMinor: 700 },
+      { month: '2027-01', expenseMinor: 5000 },
+    ]);
+  } finally {
+    jest.useRealTimers();
+    chart.mockRestore();
+  }
+});
+
+test.each(['ar', 'en'] as const)('recurring shows the local run date after midnight (%s)', locale => {
+  mockLocale = locale;
+  setTranslateLocale(locale);
+  seed(false, false);
+  mockDb.recurring = [{
+    id: 'rent', name: 'Rent', kind: 'expense', accountId: 'acct-SYP', amount: 5000, currency: 'SYP',
+    lastRun: new Date(2027, 0, 1, 1, 30).toISOString(),
+  }];
+  expect(renderToString(<Recurring />).includes('2027-01-01')).toBe(true);
+});
+
+test.each(['ar', 'en'] as const)('missing rates in transaction and budget summaries (%s)', locale => {
+  mockWidth = 390;
+  mockLocale = locale;
+  setTranslateLocale(locale);
+  seed(false, false);
+  mockDb.settings.rates = {};
+  const expense = { ...mockDb.txs[0], amount: 1000, currency: 'USD' as const, accountId: 'acct-USD', categoryId: 'food' };
+  mockDb.txs = [expense];
+  mockDb.budgets = [{ id: 'budget', categoryId: 'food', capMinor: 5000, month: todayMonthKey() }];
+  const screens = () => [renderToString(<Transactions />), renderToString(<Budgets />)];
+  for (const html of screens()) expect(html.includes(t('rates.totalUnavailable'))).toBe(true);
+  mockDb.txs.push({ ...expense, id: 'local', accountId: 'acct-SYP', currency: 'SYP', amount: 2500 });
+  for (const html of screens()) {
+    expect(html.includes(t('rates.partialTotal'))).toBe(true);
+    expect(html.includes('2,500')).toBe(true);
+  }
+  mockDb.settings.hideAmounts = true;
+  for (const html of screens()) {
+    expect(html.includes(t('rates.partialTotal'))).toBe(false);
+    expect(html.includes('2,500')).toBe(false);
+  }
+});
 
 describe.each([390,800,1280])('Ink & Jade · width %i', width => {
   for(const locale of ['ar','en'] as const) for(const appearance of ['light','dark'] as const) {

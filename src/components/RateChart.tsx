@@ -1,7 +1,7 @@
 import { AppIcon } from './AppIcon';
 import { HIDDEN_AMOUNT } from '../lib/privacy';
 import React, { useId, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Text } from './AppText';
 import { ChartReveal } from './ChartReveal';
 import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
@@ -12,6 +12,7 @@ import { currencyShortOf } from '../lib/money';
 import { RATE_WINDOWS, rateSeries, seriesChangePct } from '../lib/rate-history';
 import type { RateSeriesPoint, RateWindow } from '../lib/rate-history';
 import type { Currency, RateMarket, RatePoint } from '../lib/types';
+import { chartSeriesStroke, getTypeScale } from '../theme/design-tokens';
 
 /**
  * مقاسات الرسم: الارتفاع ثابت و`viewBox` موسّع، والعرض يُقاس من الحاوية
@@ -121,6 +122,7 @@ function VisibleRateChart({ history, currency, market, win, setWin }: Omit<RateC
   // عقد الاتجاه: لا اتجاه `rtl` على أي حاوية — الترتيب من `rowStyle` وحده،
   // والمحاذاة الفيزيائية هنا مشتقّة من اللغة صراحةً (`isRTL`) لا من الجذر.
   const { isRTL, rowStyle, textStyle } = useAppLayout();
+  const { fontSize } = getTypeScale(useWindowDimensions().width).overline;
   const [picked, setPicked] = useState<number | null>(null);
   const [measured, setMeasured] = useState(0);
   // معرّف فريد للتدرّج: تكرار `id` ثابت في أكثر من رسم على الشاشة نفسها يجعل
@@ -190,7 +192,7 @@ function VisibleRateChart({ history, currency, market, win, setWin }: Omit<RateC
       {/* السعر الأحدث + شارة نسبة التغيّر */}
       <View style={[rowStyle, { alignItems: 'flex-start', gap: 10 }]}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[{ color: theme.muted, fontSize: 11 }, textStyle]}>
+          <Text style={[{ color: theme.muted, fontSize }, textStyle]}>
             {currencyShortOf(currency)}
           </Text>
           <Text
@@ -204,7 +206,7 @@ function VisibleRateChart({ history, currency, market, win, setWin }: Omit<RateC
           </Text>
         </View>
         <View style={{ alignItems: isRTL ? 'flex-end' : 'flex-start', gap: 3 }}>
-          <Text style={[{ color: theme.muted, fontSize: 11 }, textStyle]}>
+          <Text style={[{ color: theme.muted, fontSize }, textStyle]}>
             {t('rateHistory.change')}
           </Text>
           {change === null ? (
@@ -293,8 +295,7 @@ function VisibleRateChart({ history, currency, market, win, setWin }: Omit<RateC
           {geo.area ? (
             <ChartReveal key={`${win}:${geo.points.length}:${last.day}`} width={W} height={H}>
               <Path d={geo.area} fill={`url(#${fillId})`} />
-              <Polyline points={geo.line} fill="none" stroke={theme.primary} strokeWidth={2.5}
-                strokeLinecap="round" strokeLinejoin="round" />
+              <Polyline points={geo.line} fill="none" stroke={theme.primary} {...chartSeriesStroke} />
               {endpoint}
             </ChartReveal>
           ) : endpoint}
@@ -343,7 +344,7 @@ function VisibleRateChart({ history, currency, market, win, setWin }: Omit<RateC
               gap: 2,
             }}
           >
-            <Text style={[{ color: theme.muted, fontSize: 10.5 }, textStyle]}>
+            <Text style={[{ color: theme.muted, fontSize, fontVariant: ['tabular-nums'] }, textStyle]}>
               {focus.day.slice(5)}
             </Text>
             <Text style={[{ color: theme.text, fontSize: 12, fontWeight: '800' }, textStyle]}>
@@ -358,15 +359,15 @@ function VisibleRateChart({ history, currency, market, win, setWin }: Omit<RateC
 
       {/* أعلى وأدنى سعر في النافذة — الصف يتبع لغة التطبيق */}
       <View style={[rowStyle, { gap: 8 }]}>
-        <Text style={[{ flex: 1, color: theme.muted, fontSize: 10.5 }, textStyle]}>
+        <Text style={[{ flex: 1, color: theme.muted, fontSize }, textStyle]}>
           {`${t('rateHistory.high')} `}
-          <Text style={{ color: theme.text, fontWeight: '800' }}>
+          <Text style={{ color: theme.text, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
             {formatRate(geo.maxBuy)}
           </Text>
         </Text>
-        <Text style={[{ flex: 1, color: theme.muted, fontSize: 10.5 }, textStyle]}>
+        <Text style={[{ flex: 1, color: theme.muted, fontSize }, textStyle]}>
           {`${t('rateHistory.low')} `}
-          <Text style={{ color: theme.text, fontWeight: '800' }}>
+          <Text style={{ color: theme.text, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
             {formatRate(geo.minBuy)}
           </Text>
         </Text>

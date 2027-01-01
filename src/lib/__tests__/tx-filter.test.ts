@@ -196,8 +196,9 @@ describe('filterTxs — تطبيق المِرشِّحات', () => {
   });
 
   it('نطاق التاريخ يعمل حتى مع تاريخ يحمل وقتاً', () => {
-    const timed = tx({ id: 'timed', date: '2026-11-10T22:45:00.000Z' });
+    const timed = tx({ id: 'timed', date: new Date(2026, 10, 10, 22, 45).toISOString() });
     expect(filterTxs([timed], { from: '2026-11-10', to: '2026-11-10' }, ctx)).toHaveLength(1);
+    expect(filterTxs([timed], { from: '2026-11-11' }, ctx)).toHaveLength(0);
   });
 
   it('يدمج المِرشِّحات معاً', () => {

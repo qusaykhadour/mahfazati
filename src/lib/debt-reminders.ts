@@ -1,7 +1,10 @@
 import { Platform } from 'react-native';
 import type { Debt } from './types';
-import { formatMoney } from './money';
-import { localDayOf } from './notifications';
+import { HIDDEN_AMOUNT } from './privacy';
+import { t } from './i18n/translate';
+import {
+  localDayOf, REMINDER_CHANNEL, REMINDER_PREFIX, reminderText, scheduledTimeOf, serializeNotificationSync,
+} from './notifications';
 
 /**
  * تذكيرات الديون المحلية — ١٠٠٪ على الجهاز (expo-notifications بلا FCM ولا خادم ولا توكن دفع).
@@ -14,18 +17,12 @@ import { localDayOf } from './notifications';
  */
 
 /** يعيد استخدام سياسة الإذن نفسها في `notifications.ts` (قناة افتراضية + طلب عند الحاجة فقط) */
-export { ensureNotificationPermission } from './notifications';
+export { ensureNotificationPermission, REMINDER_CHANNEL, REMINDER_PREFIX } from './notifications';
 
 /** حالة استحقاق الدين كما تُعرض في الشاشة */
 export type DebtDueStatus = 'none' | 'upcoming' | 'today' | 'late';
 
-/** بادئة معرّف التذكير — تسمح بكنس التذكيرات اليتيمة (دين محذوف) من نظام التشغيل */
-export const REMINDER_PREFIX = 'debt-reminder:';
-/** قناة أندرويد الخاصة بالديون (مستقلة عن قناة التنبيهات العامة) */
-export const REMINDER_CHANNEL = 'debts';
-/** عنوان التذكير — عربي دائماً لأن نص الإشعار خارج شجرة الترجمة */
-const REMINDER_TITLE = 'تذكير بدين';
-/** إذا فات موعد الاستحقاق نُطلق التذكير بعد دقيقة بدل تجاهله (نفس اصطلاح notifications.ts) */
+/** Only an explicit reminder request may start a new grace minute. */
 const PAST_DELAY_MS = 60 * 1000;
 /** هامش التسامح بين موعد مخزّن في النظام وموعد محسوب قبل اعتباره «تغيّر» */
 const MATCH_TOLERANCE_MS = 60 * 1000;
@@ -111,18 +108,6 @@ async function ensureDebtChannel(
   }
 }
 
-/** نص الإشعار: الشخص + المتبقي + تاريخ الاستحقاق */
-function buildReminderBody(debt: Debt, personAmountLabel: string | undefined, at: Date): string {
-  const remaining = Math.max(0, Number(debt.amount) - Number(debt.paid));
-  const fallback = `${debt.person}: ${formatMoney(remaining, debt.currency)}`;
-  const label = typeof personAmountLabel === 'string' && personAmountLabel.trim()
-    ? personAmountLabel.trim()
-    : fallback;
-  const day = at.getDate();
-  const month = at.getMonth() + 1;
-  return `${label} — الاستحقاق ${day}/${month}/${at.getFullYear()}`;
-}
-
 /**
  * يجدول تذكيراً محلياً لدين واحد ويعيد معرّفه (يُخزَّن في `Debt.reminderId`).
  * أي فشل (لا تاريخ استحقاق، دين مسدَّد، منصة بلا دعم، استثناء نظام) يعيد null بهدوء.
@@ -130,8 +115,17 @@ function buildReminderBody(debt: Debt, personAmountLabel: string | undefined, at
  */
 export async function scheduleDebtReminder(
   debt: Debt,
-  personAmountLabel?: string
+  personAmountLabel?: string,
+  hideAmounts = false
 ): Promise<string | null> {
+  return serializeNotificationSync(async () => {
+    const id = await scheduleOne(debt, hideAmounts, personAmountLabel);
+    if (id) await cancelDebtReminder(`debt:${debt.id}`);
+    return id;
+  });
+}
+
+async function scheduleOne(debt: Debt, hideAmounts: boolean, label?: string, syncAt?: Date): Promise<string | null> {
   try {
     if (!debt || typeof debt.id !== 'string' || !debt.id) return null;
     if (!isActiveDebt(debt)) return null;
@@ -142,16 +136,14 @@ export async function scheduleDebtReminder(
     const Notifications = notificationsModule();
     await ensureDebtChannel(Notifications);
 
-    // موعد فات (دين متأخر أو الساعة ٩ مضت اليوم): يُطلق بعد دقيقة بدل تجاهله بصمت
     const now = new Date();
-    const fireAt = at.getTime() > now.getTime() ? at : new Date(now.getTime() + PAST_DELAY_MS);
+    const fireAt = syncAt ?? (at > now ? at : new Date(now.getTime() + PAST_DELAY_MS));
 
     const identifier = `${REMINDER_PREFIX}${debt.id}`;
-    await Notifications.scheduleNotificationAsync({
+    const request: import('expo-notifications').NotificationRequestInput = {
       identifier,
       content: {
-        title: REMINDER_TITLE,
-        body: buildReminderBody(debt, personAmountLabel, at),
+        ...reminderText(debt, at, hideAmounts, label),
         sound: false,
         data: { debtId: debt.id, kind: 'debt-reminder' },
       },
@@ -161,7 +153,10 @@ export async function scheduleDebtReminder(
         date: fireAt,
         channelId: REMINDER_CHANNEL,
       },
-    });
+    };
+    // Channel setup and even formatting the replacement can cross its deadline.
+    if (syncAt && syncAt.getTime() <= Date.now()) return null;
+    await Notifications.scheduleNotificationAsync(request);
     return identifier;
   } catch {
     return null;
@@ -179,32 +174,11 @@ export async function cancelDebtReminder(reminderId?: string | null): Promise<vo
   }
 }
 
-/** وقت إطلاق مأخوذ من وصف التنبيه المخزّن في النظام (null = غير معروف) */
-function scheduledTimeOf(trigger: unknown): number | null {
-  const raw = (trigger ?? {}) as { type?: unknown; date?: unknown; timestamp?: unknown };
-  const candidate = raw.date ?? raw.timestamp;
-  if (candidate instanceof Date) {
-    return Number.isNaN(candidate.getTime()) ? null : candidate.getTime();
-  }
-  if (typeof candidate === 'number' && Number.isFinite(candidate)) return candidate;
-  return null;
-}
-
-/**
- * لقطة من التنبيهات المجدولة حالياً في النظام: معرّف ← وقت الإطلاق.
- * null تعني «تعذّرت القراءة» — عندها نتّكل على المعرّفات المخزّنة فقط ولا نعيد الجدولة.
- */
-async function scheduledNotifications(): Promise<Map<string, number | null> | null> {
+async function scheduledNotifications() {
   try {
     const list = await notificationsModule().getAllScheduledNotificationsAsync();
     if (!Array.isArray(list)) return null;
-    const map = new Map<string, number | null>();
-    for (const item of list) {
-      const identifier = item?.identifier;
-      if (typeof identifier !== 'string' || !identifier) continue;
-      map.set(identifier, scheduledTimeOf(item.trigger));
-    }
-    return map;
+    return new Map(list.map(item => [item.identifier, item]));
   } catch {
     return null;
   }
@@ -218,8 +192,13 @@ async function scheduledNotifications(): Promise<Map<string, number | null> | nu
  * لا يطلب إذناً هنا: إن كان مرفوضاً يتوقف عن الجدولة ويعيد الأعداد المنجزة (بلا استثناء).
  */
 export async function syncDebtReminders(
-  debts: Debt[]
+  debts: Debt[],
+  hideAmounts = false
 ): Promise<{ scheduled: number; cancelled: number }> {
+  return serializeNotificationSync(() => syncReminders(debts, hideAmounts));
+}
+
+async function syncReminders(debts: Debt[], hideAmounts: boolean) {
   const result = { scheduled: 0, cancelled: 0 };
   try {
     const list = (Array.isArray(debts) ? debts : []).filter(
@@ -258,33 +237,45 @@ export async function syncDebtReminders(
     }
 
     // ٣) جدولة الناقص — بلا طلب إذن هنا (الطلب الحقيقي في زر الشاشة فقط)
-    const needsWork: Array<{ debt: Debt; cancelFirst: string | null }> = [];
+    const needsWork: Array<{ debt: Debt; fireAt: Date }> = [];
     for (const debt of active.values()) {
       const at = reminderDateFor(debt);
-      // الماضي لا يُجدول تلقائياً: تذكير فات وقته يُطلق مرة واحدة عند الطلب اليدوي فقط
-      if (!at || at.getTime() <= now.getTime()) continue;
+      if (!at) continue;
       const stored = reminderIdOf(debt);
-      if (!stored) {
-        // لا معرّف مخزّن = تذكير ناقص
-        needsWork.push({ debt, cancelFirst: null });
-        continue;
+      const id = stored ?? `${REMINDER_PREFIX}${debt.id}`;
+      const plannedId = `debt:${debt.id}`;
+      const individual = onDevice?.get(id);
+      const planned = onDevice?.get(plannedId);
+      if (individual && planned && id !== plannedId) await cancelOnce(plannedId);
+      const current = individual ?? planned;
+      const time = scheduledTimeOf(current?.trigger);
+      if (!onDevice && hideAmounts) {
+        await cancelOnce(id);
+        await cancelOnce(plannedId);
       }
-      // تعذّرت قراءة النظام (null) = نثق بالمعرّف المخزّن ولا نعيد الجدولة عبثاً
-      const present = onDevice === null ? true : onDevice.has(stored);
-      const scheduledTime = onDevice === null ? undefined : onDevice.get(stored);
-      const stale =
-        present && typeof scheduledTime === 'number'
-          ? Math.abs(scheduledTime - at.getTime()) > MATCH_TOLERANCE_MS
-          : false;
-      if (!present || stale) {
-        needsWork.push({ debt, cancelFirst: stale ? stored : null });
+      // Never re-arm delivered reminders; keep the original one-minute grace period.
+      const pendingAt = time !== null && time > now.getTime() ? new Date(time) : undefined;
+      const fireAt = at > now ? at : pendingAt;
+      if (!fireAt) continue;
+      if (!onDevice && stored && !hideAmounts) continue;
+      if (current) {
+        const { title, body } = current.content;
+        const masked = individual ? body === HIDDEN_AMOUNT : body?.includes(HIDDEN_AMOUNT) === true;
+        const samePrivacy = hideAmounts ? masked && title === t('debts.reminderTitle') : !masked;
+        const sameTime = at <= now || time === null || Math.abs(time - at.getTime()) <= MATCH_TOLERANCE_MS;
+        if (samePrivacy && sameTime) {
+          if (fireAt.getTime() <= Date.now()) await cancelOnce(current.identifier);
+          continue;
+        }
+        await cancelOnce(current.identifier);
       }
+      needsWork.push({ debt, fireAt });
     }
 
     if (needsWork.length > 0 && (await permissionGrantedQuietly())) {
       for (const item of needsWork) {
-        if (item.cancelFirst) await cancelOnce(item.cancelFirst);
-        const identifier = await scheduleDebtReminder(item.debt);
+        if (item.fireAt.getTime() <= Date.now()) continue;
+        const identifier = await scheduleOne(item.debt, hideAmounts, undefined, item.fireAt);
         if (identifier) result.scheduled += 1;
       }
     }

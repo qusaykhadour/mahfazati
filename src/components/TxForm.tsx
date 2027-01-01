@@ -30,6 +30,7 @@ import { amountToInput, CURRENCIES, moneyText, parseAmount, normalizeDigits, MAX
 import { newId, useStore } from '../lib/store';
 import { loadReceiptDataUri, removeReceiptFile, saveReceipt } from '../lib/receipts';
 import { singleTxHtml } from '../lib/export';
+import { localDate, localDayKey } from '../lib/date-time';
 import { savePdfQuietly, sharePdf } from '../lib/share';
 import { guardPlaintextExport } from '../lib/pdf-guard';
 import { requestExportProof } from './ExportProof';
@@ -483,12 +484,12 @@ export function TxForm({
         setReportMsg(t('pdf.failed'));
         return;
       }
-      const savedDate = initial?.date ?? date;
+      const savedDate = localDate(initial?.date ?? date);
       const prefix = action === 'save' ? 'Mahfazati-Receipt-' : 'mahfazati-receipt-';
       setPreview({
         html, action,
-        fileName: prefix + savedDate.slice(0, 10) + '.pdf',
-        title: reportPreviewTitle('receipt', locale, new Date(savedDate).toLocaleDateString(locale)),
+        fileName: prefix + localDayKey(savedDate) + '.pdf',
+        title: reportPreviewTitle('receipt', locale, savedDate.toLocaleDateString(locale)),
       });
     } catch {
       setReportMsg(t('pdf.failed'));
@@ -862,7 +863,7 @@ export function TxForm({
 
       {initial ? (
         <Text style={{ color: theme.muted, fontSize: 11.5, ...textStyle }}>
-          {t('tx.dated', { date: new Date(date).toLocaleDateString(locale) })}
+          {t('tx.dated', { date: localDate(date).toLocaleDateString(locale) })}
         </Text>
       ) : null}
 

@@ -1,3 +1,4 @@
+import { localMonthKey } from './date-time';
 import type { DB } from './types';
 
 /** حالة قاعدة متكررة بالنسبة لهذا الشهر */
@@ -28,12 +29,12 @@ export function effectiveDayOfMonth(dayOfMonth: number, ref: Date = new Date()):
 
 /** هل صار يوم التنفيذ هذا الشهر ولم تُنفَّذ؟ (بلا إشعارات نظام — تنبيه داخل التطبيق فقط) */
 export function recurringDue(db: DB, today = new Date()): RecurringDue[] {
-  const monthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  const month = localMonthKey(today);
   const day = today.getDate();
   const out: RecurringDue[] = [];
   for (const r of db.recurring) {
     if (!r.dayOfMonth) continue;
-    const ranThisMonth = (r.lastRun ?? '').startsWith(monthStr);
+    const ranThisMonth = r.lastRun != null && localMonthKey(r.lastRun) === month;
     // تُثبَّت على آخر يوم متاح في الشهر المستهدف (31 → 28 في فبراير مثلاً)
     const dueDay = effectiveDayOfMonth(r.dayOfMonth, today);
     out.push({ id: r.id, name: r.name, kind: r.kind, due: !ranThisMonth && day >= dueDay, dayOfMonth: dueDay });

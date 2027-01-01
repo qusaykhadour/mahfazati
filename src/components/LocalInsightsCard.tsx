@@ -38,7 +38,7 @@ export function buildFinancialTxsForInsights(db: DB): FinancialTx[] {
         : tx.appliedRate
           ? minorAtRate(tx.amount, tx.currency, tx.appliedRate)
           : toSypMinor(tx.amount, tx.currency, db.settings);
-    if (!Number.isSafeInteger(sypMinor) || sypMinor <= 0) continue;
+    if (sypMinor === null || !Number.isSafeInteger(sypMinor) || sypMinor <= 0) continue;
     out.push({
       id: tx.id,
       kind: tx.kind,

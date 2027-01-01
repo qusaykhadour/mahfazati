@@ -76,6 +76,33 @@ export function toDateKey(parts: Pick<DateParts, 'year' | 'month' | 'day'>): str
   return `${String(parts.year).padStart(4, '0')}-${pad2(parts.month)}-${pad2(parts.day)}`;
 }
 
+// A civil date already names a local day. Parsing it as a UTC instant would
+// move it to the previous day west of Greenwich. Only timestamps need conversion.
+export function localDate(value: string): Date {
+  if (value.length === 10) {
+    const parts = parseDateKey(value);
+    return parts ? new Date(parts.year, parts.month - 1, parts.day) : new Date(NaN);
+  }
+  return new Date(value);
+}
+
+function localKey(value: string | Date, includeDay: boolean): string {
+  const date = typeof value === 'string' ? localDate(value) : value;
+  if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return '';
+  const month = `${String(date.getFullYear()).padStart(4, '0')}-${pad2(date.getMonth() + 1)}`;
+  return includeDay ? `${month}-${pad2(date.getDate())}` : month;
+}
+
+/** Device-local YYYY-MM-DD for an instant, or the original calendar date. */
+export function localDayKey(value: string | Date): string {
+  return localKey(value, true);
+}
+
+/** Device-local YYYY-MM, with no conversion of the stored ISO timestamp. */
+export function localMonthKey(value: string | Date): string {
+  return localKey(value, false);
+}
+
 /** ISO كامل من أجزاء **محلية** — التحويل الوحيد إلى UTC */
 export function toDateTimeISO(parts: DateParts): string {
   const date = new Date(

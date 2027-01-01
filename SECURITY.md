@@ -3,7 +3,8 @@
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
 **الإصدار · Release** · v4.6.8 · versionCode 41
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**آخر تحديث · Last updated** · 31 ديسمبر 2026 · December 31, 2026
+**تاريخ الإصدار · Release date** · 31 ديسمبر 2026 · December 31, 2026
+**تحديث السياسة · Policy updated** · 1 يناير 2027 · January 1, 2027
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -271,10 +272,11 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
 - `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
-- Local result: **2,104 tests run across 145 suites: 2,104 passed, 0 failed, 0 skipped**. The suite covers tamper detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization, frozen historical FX rates, verified SQLite migration, and startup, layout and motion contracts.
+- Release baseline (2026-12-31): **2,104 tests run across 145 suites: 2,104 passed, 0 failed, 0 skipped**. The suite covers tamper detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization, frozen historical FX rates, verified SQLite migration, and startup, layout and motion contracts.
+- Local audit (2027-01-01): **2,196 tests passed in 151 suites, 0 failed, 0 skipped**. Reminder tests simulate the OS queue. Workflow tests inspect the configuration, not a live build or a published release.
 - **M3 — row-level SQLite ledger:** `src/db/live-ledger.ts` is an opt-in per-space row-level SQLite live ledger behind `mahfazati.ledger.source.v1` (default `async`). It reuses the existing field-level encryption, row MACs, WAL and repositories, never modifies the source `AsyncStorage` payload, and can be rolled back by flipping the flag. The default remains `store.tsx` → `storage.ts` → encrypted `AsyncStorage` payload. Frozen crypto modules are untouched.
 - **M4 — hidden-amount mask:** when `hideAmounts` is true, the render tree contains exactly `•••••` before any numeric text or counter mounts; real amounts are excluded from text, animated props, accessibility labels/hints and undo messages. Hardware stays optional (`android:required="false"`), files stay SAF-only with no `MANAGE_EXTERNAL_STORAGE`, and the PIN remains independent of biometrics.
-- Release builds are minified and shrunk with R8; `mapping.txt` is archived per release for crash analysis.
+- **Build and release controls:** `.github/workflows/ci.yml` pins external actions to full commit SHAs. Only the signed APK is attached to public releases. The signed Play Store AAB is retained as a private build artifact for seven days only in private repositories. The R8 crash mapping is excluded from release assets and public artifacts. Retention of the mapping is off by default: only a private repository with `MAHFAZATI_RETAIN_PRIVATE_MAPPING=true` may upload it as a private artifact for seven days. This does not remove past uploads.
 - `npm audit` is reviewed before releases; only build-time tooling advisories are accepted.
 - **v3.8.0:** data-extraction rules exclude every app domain from cloud backup and device transfer at build time (`plugins/withDataExtractionRules.js`, zero new permissions, fail-safe); the optional key envelope wraps the database keys under PIN + device key without ever replacing them (`keyEnvelopeV1`, opt-in); SAF backups are written atomically with verify-after-write; the session cache is RAM-only and flushed synchronously on lock; and the statistical assistant is 100% offline. Precise wording in section 10.8.
 - **v3.8.1:** no cryptographic, permission or storage change at all — a verified release. Eight-device cloud QA over layout, direction and keyboard avoidance; the light-mode balance card moves to the emergency-gold `#EBF3EF → #E3ECE6 → #F7F1E1` treatment with a `#C9A449` border at **WCAG AAA** contrast while the dark palette stays identical; `1280×800` tablet fixes; 48dp minimum touch targets; and the frozen `docs/09-recovery-key.md` spec for `3.9.0`, which is documentation only. Precise wording in section 10.9.
@@ -591,12 +593,16 @@ The following descriptions are version-specific. The figures are asserted by `np
 |---|---|
 | What schedules reminders? | Android's local notification API through `expo-notifications` with an absolute `date` trigger — computed on the device from the debt's due date. |
 | Is there any push service? | **No.** No FCM token, no APNs, no cloud scheduler, no background worker: the app posts local notifications itself while the OS holds the schedule. |
-| What data is sent? | **None.** The reminder text (person, remaining amount, due date) is assembled on-device and never leaves it. |
+| What data is sent? | **None over the network.** The OS schedules the reminder locally. With amounts visible, the text can include the person, remaining amount and due date. |
+| What changes when amounts are hidden? | Debt reminders use a generic title and `•••••` instead of names, free text or formatted amounts. Individual reminder metadata contains only the reminder kind and debt ID. |
+| What about pending reminders? | Changing the setting in either direction reschedules pending debt reminders. When hiding, the app cancels exposed entries before checking permission for replacements. This does not recall notifications already delivered. |
 | When is permission requested? | Only when the user turns on the **first** reminder (`POST_NOTIFICATIONS`), never at boot and never silently in the background. |
 | What cancels a reminder? | Full payment, archiving or deleting the debt — the stored identifier is cancelled; the user can also cancel explicitly from the debt card. |
 | Play compliance | Declaring and using only local notifications keeps the app inside Google Play policy; there is no push/FCM declaration to make and no background location. |
 
 **الخلاصة:** التذكيرات محلية بالكامل — تُجدول على الجهاز، ولا تُرسل أي بيانات إلى أي خدمة، والإذن يُطلب عند تفعيل أول تذكير فقط، ويُلغى التذكير فور السداد الكامل أو الأرشفة أو الحذف.
+
+عند إخفاء المبالغ، يظهر في تذكير الدين عنوان عام و`•••••` بلا اسم أو وصف أو مبلغ. يتغيّر محتوى التذكيرات المعلّقة عند الإخفاء والإظهار، ولا يسحب التطبيق إشعاراً سبق أن عرضه النظام.
 
 ---
 

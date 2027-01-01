@@ -4,8 +4,7 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import AccountsScreen from '../../app/accounts';
 import ReportsScreen from '../../app/reports';
 import { RoyalBalanceCard, summarizeWealth } from '../../components/RoyalBalanceCard';
-import ar from '../i18n/ar.json';
-import en from '../i18n/en.json';
+import { setTranslateLocale, t } from '../i18n/translate';
 import { HIDDEN_AMOUNT } from '../privacy';
 import { todayMonthKey } from '../selectors';
 import type { Account, DB, RateQuote, Settings, Tx } from '../types';
@@ -17,7 +16,7 @@ let mockLocale: 'ar' | 'en';
 jest.mock('../store', () => ({ useStore: () => ({ db: mockDb, theme: mockTheme, ready: true }) }));
 jest.mock('../i18n', () => ({ useI18n: () => ({
   locale: mockLocale,
-  t: (key: keyof typeof en) => (mockLocale === 'ar' ? ar : en)[key] ?? key,
+  t: jest.requireActual('../i18n/translate').t,
   currencyLabel: (code: string) => code,
 }) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({}) }));
@@ -39,7 +38,9 @@ jest.mock('../../components/ResponsiveNavigation', () => ({
   MasterDetailView: ({ master }: { master: React.ReactNode }) => master,
   useResponsiveLayout: () => ({ isMasterDetail: false, isRail: false, width: 390 }),
 }));
-jest.mock('../../components/KeyboardAwareModal', () => ({ KeyboardAwareModal: () => null }));
+jest.mock('../../components/KeyboardAwareModal', () => ({
+  KeyboardAwareModal: ({ visible, children }: React.PropsWithChildren<{ visible: boolean }>) => visible ? children : null,
+}));
 jest.mock('../../components/TransactionDetails', () => ({ TransactionDetails: () => null, useTransactionSelection: () => [null] }));
 jest.mock('../../components/AccountReorderList', () => ({ AccountReorderList: () => null }));
 jest.mock('../../components/SavingsSection', () => ({ SavingsSection: () => null }));
@@ -77,6 +78,7 @@ function income(currency: Tx['currency'], amount: number, appliedRate?: Tx['appl
 
 const mounted: ReactTestRenderer[] = [];
 function renderSummary(Screen: React.ComponentType, entryKey?: string): ReactTestInstance {
+  setTranslateLocale(mockLocale);
   let tree!: ReactTestRenderer;
   act(() => { tree = create(React.createElement(Screen)); });
   mounted.push(tree);
@@ -130,12 +132,15 @@ describe('audit part 3: totals and missing exchange rates', () => {
     }
   });
 
-  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])('rejects invalid quotes (%s), but uses a valid fallback', (buy) => {
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])('rejects invalid quotes (%s) even with a valid other market', (buy) => {
     const accounts = [account('euro', 'EUR', 100)];
     const invalid: RateQuote = { buy, sell: 5 };
     expect(summarizeWealth(database(accounts, { rates: { EUR: { parallel: invalid, official: invalid } } })))
       .toMatchObject({ primaryMinor: null, missingCurrencies: ['EUR'], isPartialTotal: true });
-    expect(summarizeWealth(database(accounts, { rates: { EUR: { parallel: invalid, official: { buy: 4, sell: 5 } } } })))
+    const rates = { EUR: { parallel: invalid, official: { buy: 4, sell: 5 } } };
+    expect(summarizeWealth(database(accounts, { rates })))
+      .toMatchObject({ primaryMinor: null, missingCurrencies: ['EUR'], isPartialTotal: true });
+    expect(summarizeWealth(database(accounts, { rates, preferredMarket: 'official' })))
       .toMatchObject({ primaryMinor: 4, missingCurrencies: [], isPartialTotal: false });
   });
 
@@ -171,5 +176,66 @@ describe('audit part 3: totals and missing exchange rates', () => {
       expect(labels(summary)).not.toContain(unavailable.en);
       expect(displayedAmounts(summary)).toEqual([]);
     }
+  });
+});
+
+function openDetails(root: ReactTestInstance) {
+  const button = root.find(node => typeof node.props.onPress === 'function' &&
+    node.findAllByProps({ children: t('home.currencyDetails') }).length > 0);
+  act(() => { button.props.onPress(); });
+  return labels(root).map(text => text.replace(/[\u2066-\u2069]/g, ''));
+}
+
+describe.each(['ar', 'en'] as const)('audit 2B: real balance card (%s)', locale => {
+  const parallel = { buy: 157, sell: 159 };
+  const official = { buy: 121, sell: 123 };
+  const absent = { buy: 0, sell: 0 };
+  const titles = locale === 'ar' ? ['الموازي', 'الرسمي'] : ['Parallel', 'Official'];
+  const selected = locale === 'ar' ? 'لحساب الرصيد' : 'For balance';
+  beforeEach(() => { mockLocale = locale; });
+
+  it.each(['parallel', 'official'] as const)('uses %s for the amount and marks that exact USD row', preferredMarket => {
+    mockDb = database([account('cash', 'USD', 200)], { preferredMarket, rates: { USD: { parallel, official } } });
+    const root = renderSummary(RoyalBalanceCard);
+    expect(displayedAmounts(root)).toEqual([['SYP', preferredMarket === 'parallel' ? 314 : 242], ['USD', 200]]);
+    const text = openDetails(root);
+    for (const [index, market] of (['parallel', 'official'] as const).entries()) {
+      const row = text.find(line => line.includes(titles[index]));
+      expect(row).toContain(market === 'parallel' ? '157' : '121');
+      expect(row).toContain(market === 'parallel' ? '159' : '123');
+      expect(row?.includes(selected)).toBe(market === preferredMarket);
+    }
+  });
+
+  it.each(['parallel', 'official'] as const)('does not mislabel the only available price when %s is missing', preferredMarket => {
+    const missingParallel = preferredMarket === 'parallel';
+    const USD = missingParallel ? { parallel: absent, official } : { parallel, official: absent };
+    mockDb = database([account('cash', 'SYP', 314)], { preferredMarket, rates: { USD } });
+    const root = renderSummary(RoyalBalanceCard);
+    expect(displayedAmounts(root)).toEqual([['SYP', 314]]);
+    expect(labels(root)).toContain(unavailable[locale]);
+    const text = openDetails(root);
+    const missing = text.find(line => line.includes(titles[missingParallel ? 0 : 1]));
+    expect(missing).toContain(t('rates.unavailable'));
+    expect(missing).toContain(selected);
+    expect(missing).not.toMatch(/\d/);
+    expect(text.find(line => line.includes(titles[missingParallel ? 1 : 0]))).toContain(missingParallel ? '121' : '157');
+  });
+
+  it('keeps real zero and marks both missing quotes without a fake price', () => {
+    mockDb = database([account('cash', 'SYP', 0)], { rates: {} });
+    const root = renderSummary(RoyalBalanceCard);
+    expect(displayedAmounts(root)).toContainEqual(['SYP', 0]);
+    const text = openDetails(root);
+    for (const title of titles) expect(text.find(line => line.includes(title))).toContain(t('rates.unavailable'));
+  });
+
+  it('never mounts numbers or prices in the hidden detail sheet', () => {
+    mockDb = database([account('cash', 'USD', 200)], { rates: { USD: { parallel, official } }, hideAmounts: true });
+    const root = renderSummary(RoyalBalanceCard);
+    const text = openDetails(root);
+    expect(text.filter(line => line === '•••••')).toHaveLength(3);
+    expect(text.join(' ')).not.toMatch(/\d|%/);
+    expect(displayedAmounts(root)).toEqual([]);
   });
 });

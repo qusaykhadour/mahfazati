@@ -9,7 +9,7 @@ import { Text } from './AppText';
 import { useRouter } from 'expo-router';
 import { Btn, Card, Field, Segmented, useAppLayout, useTheme } from './ui';
 import { isolateBidi } from '../lib/rtl';
-import { CURRENCIES, CURRENCY_ORDER, moneyText, parseAmount } from '../lib/money';
+import { CURRENCIES, CURRENCY_ORDER, moneyText, normalizeDigits, parseAmount, rateQuote } from '../lib/money';
 import {
   convertDirect,
   directRate,
@@ -158,13 +158,14 @@ export function RateCard() {
   }, [db.settings, applyFetchedRates]);
 
   const amountMinor = parseAmount(amountInput, from);
-  const converted = amountMinor > 0 ? convertDirect(amountMinor, from, to, db.settings) : 0;
+  const hasAmount = amountMinor > 0 || /^0+(?:\.0*)?$/.test(normalizeDigits(amountInput));
+  const converted = hasAmount ? convertDirect(amountMinor, from, to, db.settings) : null;
   const ratio = directRate(from, to, db.settings);
 
   /** العملات المسعّرة فقط — الشرط: سعر بيع وشراء أكبر من صفر */
   const priced: PricedRow[] = CURRENCY_ORDER.filter((code) => code !== 'SYP').flatMap((code) => {
-    const quote = db.settings.rates[code]?.parallel;
-    return quote && quote.buy > 0 && quote.sell > 0 ? [{ code, quote }] : [];
+    const quote = rateQuote(db.settings, code, 'parallel');
+    return quote.buy > 0 ? [{ code, quote }] : [];
   });
 
   const chartCurrency = priced.find((row) => row.code === focusCurrency)?.code ?? priced[0]?.code;
@@ -409,9 +410,9 @@ export function RateCard() {
                     writingDirection,
                   }}
                 >
-                  {ratio > 0
-                    ? isolateBidi(`${from} → ${to} × ${ratio.toFixed(4)}`)
-                    : t('rates.unavailable')}
+                  {t(db.settings.preferredMarket === 'parallel' ? 'home.marketBuy' : 'home.official', {
+                    quote: ratio === null ? t('rates.unavailable') : isolateBidi(`${from} → ${to} × ${ratio.toFixed(4)}`),
+                  })}
                 </Text>
                 <View style={{ flex: 1 }} />
                 <Text
@@ -425,7 +426,8 @@ export function RateCard() {
                   }}
                   numberOfLines={1}
                 >
-                  {hide ? HIDDEN_AMOUNT : converted > 0 ? isolateBidi(moneyText(converted, to)) : '—'}
+                  {hide ? HIDDEN_AMOUNT : !hasAmount ? '—' : converted === null
+                    ? t('rates.unavailable') : isolateBidi(moneyText(converted, to))}
                 </Text>
               </View>
               {hide ? (

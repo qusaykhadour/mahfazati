@@ -8,6 +8,7 @@ import {
   snapshotRate,
 } from './money';
 import { normalizeSearch } from './tx-filter';
+import { localDayKey } from './date-time';
 
 /* ============================ قراءة ملف CSV ============================ */
 
@@ -274,11 +275,8 @@ function convertDigits(input: string): string {
     .replace(/[۰-۹]/g, (d) => String(FA_DIGITS.indexOf(d)));
 }
 
-function pad2(value: number, size = 2): string {
-  return String(value).padStart(size, '0');
-}
-
-/** يبني تاريخ ISO (منتصف ليل UTC) بعد التأكد أن التاريخ موجود فعلاً في التقويم */
+// Preserve the existing ISO timestamp for date-only imports whenever UTC
+// midnight falls on the requested local day. Otherwise use local midnight.
 function toIsoDate(year: number, month: number, day: number): string | null {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
   if (year < 1900 || year > 2200) return null;
@@ -291,7 +289,9 @@ function toIsoDate(year: number, month: number, day: number): string | null {
   ) {
     return null; // تاريخ مستحيل مثل 2026-02-30
   }
-  return `${pad2(year, 4)}-${pad2(month)}-${pad2(day)}T00:00:00.000Z`;
+  if (date.getDate() === day) return date.toISOString();
+  const local = new Date(year, month - 1, day);
+  return local.getDate() === day ? local.toISOString() : null;
 }
 
 /**
@@ -495,7 +495,7 @@ export interface ImportContext {
 export function fingerprintOf(
   tx: Pick<Tx, 'date' | 'kind' | 'amount' | 'currency' | 'accountId' | 'note'>,
 ): string {
-  const day = typeof tx?.date === 'string' ? tx.date.slice(0, 10) : '';
+  const day = typeof tx?.date === 'string' ? localDayKey(tx.date) : '';
   return normalizeSearch(
     `${day}|${tx?.kind ?? ''}|${tx?.amount ?? 0}|${tx?.currency ?? ''}|${tx?.accountId ?? ''}|${tx?.note ?? ''}`,
   );

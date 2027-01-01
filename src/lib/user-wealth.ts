@@ -20,7 +20,7 @@
  * التلقائي للمخزن. الكتابة عبر `writeSpaceDB` ثم `reloadActiveProfile` عند اللزوم.
  */
 import type { Account, DB, Debt, Settings, Tx } from './types';
-import { addMinor, toSypMinor, snapshotRate } from './money';
+import { addPricedMinor, toSypMinor, snapshotRate } from './money';
 import { sumAccountsIn, todayISO } from './selectors';
 import { getActiveUser, spacesOfUser, type ProfileMeta } from './profiles';
 import { readSpaceDBSnapshot, writeSpaceDB, commitPaymentSpaces, getProfileScope } from './storage';
@@ -53,28 +53,28 @@ export interface SpaceWealthRow {
   id: string;
   name: string;
   /** رصيد المساحة بالليرة (أصغر وحدة) */
-  balanceSyp: number;
+  balanceSyp: number | null;
 }
 
 export interface UserWealthSummary {
   /** صف لكل مساحة — للتفصيل البصري */
   spaces: SpaceWealthRow[];
   /** مجموع أرصدة كل المساحات (بلا ديون) */
-  spacesTotalSyp: number;
+  spacesTotalSyp: number | null;
   /** لي عند الناس */
-  debtsOwedSyp: number;
+  debtsOwedSyp: number | null;
   /** عليّ للناس */
-  debtsOwingSyp: number;
+  debtsOwingSyp: number | null;
   /** صافي الديون: موجب = لصالح المستخدم */
-  debtsNetSyp: number;
+  debtsNetSyp: number | null;
   /** الإجمالي النهائي: الأرصدة + صافي الديون **مرة واحدة** */
-  totalSyp: number;
+  totalSyp: number | null;
   /** عدد ديون غير مؤرشفة وغير مسدَّدة (للعرض) */
   openDebts: number;
 }
 
 /** رصيد مساحة واحدة بالليرة: كل حساباتها غير المؤرشفة، كل عملة بسعرها */
-export function spaceBalanceSyp(db: DB): number {
+export function spaceBalanceSyp(db: DB): number | null {
   return sumAccountsIn(db, 'SYP');
 }
 
@@ -118,11 +118,9 @@ export function accountsForDebt(
 }
 
 /** صافي الديون: يعدّ الدين غير المؤرشف وغير المسدَّد فقط */
-export function debtsNetSyp(
-  debts: UserDebtRef[]
-): { owedSyp: number; owingSyp: number; netSyp: number; open: number } {
-  let owed = 0;
-  let owing = 0;
+export function debtsNetSyp(debts: UserDebtRef[]) {
+  let owed: number | null = 0;
+  let owing: number | null = 0;
   let open = 0;
   for (const entry of debts) {
     const debt = entry.debt;
@@ -131,10 +129,11 @@ export function debtsNetSyp(
     if (remaining <= 0) continue;
     const syp = toSypMinor(remaining, debt.currency, entry.settings);
     open += 1;
-    if (debt.direction === 'owed') owed = addMinor(owed, syp);
-    else owing = addMinor(owing, syp);
+    if (debt.direction === 'owed') owed = addPricedMinor(owed, syp);
+    else owing = addPricedMinor(owing, syp);
   }
-  return { owedSyp: owed, owingSyp: owing, netSyp: owed - owing, open };
+  const netSyp = owed === null || owing === null ? null : owed - owing;
+  return { owedSyp: owed, owingSyp: owing, netSyp, open };
 }
 
 /**
@@ -150,7 +149,7 @@ export function summarizeUserWealth(
     name: space.name,
     balanceSyp: spaceBalanceSyp(space.db),
   }));
-  const spacesTotalSyp = rows.reduce((sum, row) => addMinor(sum, row.balanceSyp), 0);
+  const spacesTotalSyp = rows.reduce<number | null>((sum, row) => addPricedMinor(sum, row.balanceSyp), 0);
   const net = debtsNetSyp(debts);
   return {
     spaces: rows,
@@ -158,7 +157,7 @@ export function summarizeUserWealth(
     debtsOwedSyp: net.owedSyp,
     debtsOwingSyp: net.owingSyp,
     debtsNetSyp: net.netSyp,
-    totalSyp: addMinor(spacesTotalSyp, net.netSyp),
+    totalSyp: addPricedMinor(spacesTotalSyp, net.netSyp),
     openDebts: net.open,
   };
 }

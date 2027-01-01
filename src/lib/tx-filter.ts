@@ -1,3 +1,4 @@
+import { localDayKey } from './date-time';
 import { formatMoney } from './money';
 import type { Account, Category, Currency, Tx } from './types';
 
@@ -119,14 +120,6 @@ function tokenFound(token: string, haystack: string): boolean {
   return false;
 }
 
-/** تاريخ محلي بصيغة YYYY-MM-DD (لا UTC حتى لا يزحف اليوم عند حدود منتصف الليل) */
-function isoDay(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 /**
  * حدود النطاق الزمني الجاهز بصيغة YYYY-MM-DD (شاملة الطرفين):
  *  - `today`: اليوم وحده.
@@ -143,18 +136,18 @@ export function rangeBounds(
   if (!range || range === 'all') return { from: null, to: null };
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (range === 'today') {
-    const day = isoDay(today);
+    const day = localDayKey(today);
     return { from: day, to: day };
   }
   if (range === 'week') {
     const start = new Date(today);
     start.setDate(today.getDate() - 6);
-    return { from: isoDay(start), to: isoDay(today) };
+    return { from: localDayKey(start), to: localDayKey(today) };
   }
   const first = new Date(today.getFullYear(), today.getMonth(), 1);
   // اليوم رقم 0 من الشهر التالي = آخر يوم في الشهر الحالي (بلا حسابات كبس)
   const last = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-  return { from: isoDay(first), to: isoDay(last) };
+  return { from: localDayKey(first), to: localDayKey(last) };
 }
 
 /** الأحدث (الأكبر نصياً) من تاريخين، مع تجاهل الفراغ */
@@ -193,7 +186,7 @@ function compileSearch(needle: string, ctx: FilterContext) {
     const build = () => {
       const parts = [tx?.note, categories.get(tx?.categoryId ?? ''),
         accounts.get(tx?.accountId), accounts.get(tx?.toAccountId ?? '')];
-      if (typeof tx?.date === 'string' && tx.date.length >= 10) parts.push(tx.date.slice(0, 10));
+      if (typeof tx?.date === 'string') parts.push(localDayKey(tx.date));
       if (wantsAmount) parts.push(amountDigits(tx));
       return normalizeSearch(parts.filter(Boolean).join(' '));
     };
@@ -206,9 +199,10 @@ export function matchesText(tx: Tx, needle: string, ctx: FilterContext): boolean
   return compileSearch(needle, ctx)?.(tx) ?? true;
 }
 
-/** يوم الحركة كنص YYYY-MM-DD للمقارنة النصية الشاملة */
-function dayOf(tx: Tx): string {
-  return typeof tx?.date === 'string' ? tx.date.slice(0, 10) : '';
+// Keep partially typed calendar bounds intact; a full timestamp is an instant.
+function filterDay(value?: string | null): string {
+  const day = value?.trim() ?? '';
+  return day.length > 10 ? localDayKey(day) : day;
 }
 
 /**
@@ -227,8 +221,8 @@ export function filterTxs(
   const match = compileSearch(f.text ?? '', ctx);
   const bounds = rangeBounds(f.range, now);
   // التقاطع: النطاق الجاهز و«من/إلى» اليدويان يضيّقان معاً (لا يوسّع أحدهما الآخر)
-  const from = laterDay(isSet(f.from) ? (f.from as string).slice(0, 10) : '', bounds.from);
-  const to = earlierDay(isSet(f.to) ? (f.to as string).slice(0, 10) : '', bounds.to);
+  const from = laterDay(filterDay(f.from), bounds.from);
+  const to = earlierDay(filterDay(f.to), bounds.to);
 
   // filter() ينشئ مصفوفة جديدة دائماً — الأصل لا يُلمس ولا يُرتَّب
   const result = source.filter((tx) => {
@@ -243,7 +237,7 @@ export function filterTxs(
     if (isSet(f.categoryId) && tx.categoryId !== f.categoryId) return false;
     if (f.currency && tx.currency !== f.currency) return false;
     if (from || to) {
-      const day = dayOf(tx);
+      const day = localDayKey(tx.date);
       if (!day) return false;
       // مقارنة نصية شاملة الطرفين
       if (from && day < from) return false;

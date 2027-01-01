@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { HIDDEN_AMOUNT } from '../lib/privacy';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Text } from './AppText';
 import { ChartReveal } from './ChartReveal';
 import type { LayoutChangeEvent } from 'react-native';
-import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
 import { moneyText } from '../lib/money';
 import type { MonthPoint } from '../lib/selectors';
+import { chartSeriesStroke, getTypeScale, typography } from '../theme/design-tokens';
 
 /**
  * رسم خطي خفيف (SVG) لدخل ومصروف آخر أشهر.
@@ -31,7 +32,9 @@ const PAD = 14;
 const MIN_W = 260;
 const MAX_W = 720;
 
-function poly(points: [number, number][]): string {
+type Point = [number, number];
+
+function poly(points: Point[]): string {
   return points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 }
 
@@ -41,17 +44,45 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
   const { rowStyle, textStyle } = useAppLayout();
   const { t } = useI18n();
   const [measured, setMeasured] = useState(0);
+  const { fontSize } = getTypeScale(useWindowDimensions().width).overline;
 
   if (hide) return <Text style={{ color: theme.muted, textAlign: 'center', padding: 24 }}>{HIDDEN_AMOUNT}</Text>;
 
   const W = Math.round(Math.min(MAX_W, Math.max(MIN_W, measured || 320)));
-  const max = Math.max(1, ...data.map((d) => Math.max(d.incomeMinor, d.expenseMinor)));
+  const amounts = data.flatMap(d => [d.incomeMinor, d.expenseMinor]).filter(value => value !== null);
+  const max = Math.max(1, ...amounts);
   const stepX = data.length > 1 ? (W - PAD * 2) / (data.length - 1) : 0;
-  const toPoints = (pick: (d: MonthPoint) => number): [number, number][] =>
-    data.map((d, i) => [PAD + i * stepX, H - PAD - (pick(d) / max) * (H - PAD * 2)] as [number, number]);
-
-  const incomePts = toPoints((d) => d.incomeMinor);
-  const expensePts = toPoints((d) => d.expenseMinor);
+  const series = (['income', 'expense'] as const).map(kind => {
+    const segments: Point[][] = [];
+    const partial: Point[] = [];
+    const missingMonths: string[] = [];
+    const partialMonths: string[] = [];
+    let segment: Point[] | undefined;
+    data.forEach((d, i) => {
+      const value = d[`${kind}Minor`];
+      const status = d[`${kind}Status`];
+      if (value === null || status === 'unavailable') {
+        missingMonths.push(d.month.slice(5));
+        segment = undefined;
+        return;
+      }
+      const point: Point = [PAD + i * stepX, H - PAD - (value / max) * (H - PAD * 2)];
+      // Subtotals are isolated markers, never endpoints of a trend.
+      if (status === 'partial') {
+        partialMonths.push(d.month.slice(5));
+        partial.push(point);
+        segment = undefined;
+        return;
+      }
+      if (!segment) {
+        segment = [];
+        segments.push(segment);
+      }
+      segment.push(point);
+    });
+    return { kind, color: theme[kind], segments, partial, missingMonths, partialMonths };
+  });
+  const incomplete = series.some(s => s.missingMonths.length || s.partialMonths.length);
 
   const onLayout = (event: LayoutChangeEvent) => {
     const next = Math.round(event.nativeEvent.layout.width);
@@ -61,16 +92,16 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
   return (
     <View style={{ gap: 4 }}>
       <View style={[rowStyle, { gap: 12, marginBottom: 6, alignItems: 'center' }]}>
-        <Text style={[{ color: theme.income, fontSize: 11 }, textStyle]}>{t('chart.income')}</Text>
-        <Text style={[{ color: theme.expense, fontSize: 11 }, textStyle]}>{t('chart.expense')}</Text>
+        <Text style={[{ color: theme.income, fontSize }, textStyle]}>{t('chart.income')}</Text>
+        <Text style={[{ color: theme.expense, fontSize }, textStyle]}>{t('chart.expense')}</Text>
         <Text
           style={[
-            { color: theme.muted, fontSize: 11, flex: 1, fontVariant: ['tabular-nums'] },
+            { color: theme.muted, fontSize, flex: 1, fontVariant: ['tabular-nums'] },
             textStyle,
           ]}
           numberOfLines={1}
         >
-          {moneyText(max, 'SYP')}
+          {incomplete || !amounts.length ? '—' : moneyText(Math.max(...amounts), 'SYP')}
         </Text>
       </View>
 
@@ -101,11 +132,17 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
               strokeWidth={1}
             />
           ))}
-          {data.length > 1 && (
+          {amounts.length > 0 && (
             <ChartReveal key={data.map(d => d.month).join(':')} width={W} height={H}>
-              <Polyline points={poly(incomePts)} fill="none" stroke={theme.income} strokeWidth={2.5} />
-              <Polyline points={poly(expensePts)} fill="none" stroke={theme.expense}
-                strokeWidth={2.5} strokeDasharray="5 3" />
+              {series.map(({ kind, color, segments, partial }) => (
+                <React.Fragment key={kind}>
+                  {segments.map(points => points.length === 1
+                    ? <Circle key={points[0][0]} cx={points[0][0]} cy={points[0][1]} r={3} fill={color} />
+                    : <Polyline key={points[0][0]} points={poly(points)} fill="none" stroke={color}
+                        {...chartSeriesStroke} strokeDasharray={kind === 'expense' ? '5 3' : undefined} />)}
+                  {partial.map(([x, y]) => <Circle key={x} cx={x} cy={y} r={3} fill={theme.cardAlt} stroke={color} strokeWidth={2} />)}
+                </React.Fragment>
+              ))}
             </ChartReveal>
           )}
           {/* محور الشهور داخل الرسم: تسمية مركزية تحت كل نقطة تماماً.
@@ -115,7 +152,9 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
               key={d.month}
               x={PAD + i * stepX}
               y={H - 3}
-              fontSize={11}
+              fontFamily={typography.fontFamily.latin}
+              fontWeight={typography.weight.regular}
+              fontSize={fontSize}
               fill={theme.text}
               textAnchor="middle"
             >
@@ -124,6 +163,14 @@ export function LineChart({ data, hide }: { data: MonthPoint[]; hide: boolean })
           ))}
         </Svg>
       </View>
+      {series.map(({ kind, missingMonths, partialMonths }) => (
+        <React.Fragment key={kind}>
+          {([['rates.totalUnavailable', missingMonths], ['rates.partialTotal', partialMonths]] as const).map(([key, months]) =>
+            months.length > 0 && <Text key={key} style={[textStyle, { color: theme.muted, fontSize }]}>
+              {t(kind === 'income' ? 'chart.income' : 'chart.expense')} ({months.join(', ')}): <Text>{t(key)}</Text>
+            </Text>)}
+        </React.Fragment>
+      ))}
     </View>
   );
 }

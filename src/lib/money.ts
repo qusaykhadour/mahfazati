@@ -82,6 +82,11 @@ export function addMinor(a: number, b: number): number {
   return safeMinor(safeMinor(a) + safeMinor(b));
 }
 
+/** Totals without a partial-price indicator must be fully priced. */
+export function addPricedMinor(a: number | null, b: number | null): number | null {
+  return a === null || b === null ? null : addMinor(a, b);
+}
+
 // Parse the decimal representation, including scientific notation, without multiplying floats.
 function decimalParts(text: string): [bigint, number] | null {
   if (text.length > 350 || !Number.isFinite(Number(text))) return null;
@@ -499,13 +504,9 @@ function validRateQuote(quote: RateQuote | undefined): quote is RateQuote {
 /** سعر عملة مقابل الليرة — الليرة نفسها سعرها 1/1 دائماً */
 export function rateQuote(settings: Settings, currency: Currency, market?: RateMarket): RateQuote {
   if (currency === 'SYP') return { buy: 1, sell: 1, source: moneyLocale === 'en' ? 'official' : 'أصل' };
-  const preferred = market ?? settings.preferredMarket;
-  const entry = settings.rates[currency];
-  const quote = entry?.[preferred];
-  const fallback = entry?.[preferred === 'parallel' ? 'official' : 'parallel'];
+  const quote = settings.rates[currency]?.[market ?? settings.preferredMarket];
   if (validRateQuote(quote)) return quote;
-  if (validRateQuote(fallback)) return fallback;
-  // Keep the unavailable sentinel for existing rate consumers.
+  // The empty quote is a lookup sentinel, never a price or a converted amount.
   return { buy: 0, sell: 0, source: moneyLocale === 'en' ? 'unavailable' : 'غير متوفر' };
 }
 
@@ -515,7 +516,7 @@ export function toSypMinor(
   currency: Currency,
   settings: Settings,
   market?: RateMarket
-): number {
+): number | null {
   return convertMinor(amountMinor, currency, 'SYP', settings, market);
 }
 
@@ -525,7 +526,7 @@ export function fromSypMinor(
   currency: Currency,
   settings: Settings,
   market?: RateMarket
-): number {
+): number | null {
   return convertMinor(sypMinor, 'SYP', currency, settings, market);
 }
 
@@ -535,22 +536,46 @@ type ConversionQuotes = { sourceBuy: number; targetBuy: number };
 export function convertBigMinor(
   amount: bigint, from: Currency, to: Currency, pricing: Settings | ConversionQuotes, market?: RateMarket
 ): bigint | null {
-  if (from === to) return amount;
+  if (amount === 0n || from === to) return amount;
   const source = 'sourceBuy' in pricing ? pricing.sourceBuy : rateQuote(pricing, from, market).buy;
   const target = 'targetBuy' in pricing ? pricing.targetBuy : rateQuote(pricing, to, market).buy;
   if (!isPositiveRate(source) || !isPositiveRate(target)) return null;
   return atRates(amount, from, to, source, target);
 }
 
-/** Convert once to target minor units using current settings or explicitly frozen quotes. */
-export function convertMinor(
+/** Preserve unpriced amounts through conversion; a genuine or rounded zero is still a number. */
+export function tryConvertMinor(
   amountMinor: number,
   from: Currency,
   to: Currency,
   pricing: Settings | ConversionQuotes,
   market?: RateMarket
-): number {
-  return safeMinor(Number(convertBigMinor(BigInt(safeMinor(amountMinor)), from, to, pricing, market) ?? 0n));
+): number | null {
+  const converted = convertBigMinor(BigInt(safeMinor(amountMinor)), from, to, pricing, market);
+  return converted === null ? null : safeMinor(Number(converted));
+}
+
+/** Both entry points preserve the distinction between unavailable and zero. */
+export const convertMinor = tryConvertMinor;
+
+/** A zero-only bucket cannot make a missing foreign amount look like a priced subtotal. */
+export class PricedTotal {
+  private sum = 0;
+  private priced = false;
+  private readonly missing = new Set<Currency>();
+
+  add(currency: Currency, nativeMinor: number, converted: number | null): void {
+    if (converted === null) {
+      this.missing.add(currency);
+      return;
+    }
+    this.sum = addMinor(this.sum, converted);
+    if (nativeMinor !== 0) this.priced = true;
+  }
+
+  get value(): number | null { return this.missing.size && !this.priced ? null : this.sum; }
+  get missingCurrencies(): Currency[] { return CURRENCY_ORDER.filter(code => this.missing.has(code)); }
+  get isPartialTotal(): boolean { return this.missing.size > 0; }
 }
 
 /**
@@ -575,6 +600,6 @@ export function snapshotRate(
 }
 
 /** كم ليرة (أصغر وحدة) يساوي مبلغاً بلقطة سعر مجمّدة */
-export function minorAtRate(amountMinor: number, currency: Currency, rate: AppliedRate): number {
+export function minorAtRate(amountMinor: number, currency: Currency, rate: AppliedRate): number | null {
   return convertMinor(amountMinor, currency, 'SYP', { sourceBuy: rate.buy, targetBuy: 1 });
 }

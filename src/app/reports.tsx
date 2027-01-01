@@ -27,6 +27,7 @@ import { CURRENCY_ORDER, fromSypMinor, moneyText, rateQuote } from '../lib/money
 import { LineChart } from '../components/LineChart';
 import { RateChart } from '../components/RateChart';
 import { monthlyCompare } from '../lib/monthly-compare';
+import { localMonthKey } from '../lib/date-time';
 import { monthlyStatementHtml } from '../lib/export';
 import { ReportPreviewModal } from '../components/ReportPreviewModal';
 import { LocalInsightsCard } from '../components/LocalInsightsCard';
@@ -40,11 +41,10 @@ import type { Currency } from '../lib/types';
 import {
   categoryBreakdown,
   expensePieSlices,
-  monthKey,
   monthLabel,
-  monthTotalsWithPricing,
   shiftMonth,
   monthlySeries,
+  type TotalStatus,
 } from '../lib/selectors';
 import { topCategoriesForYear, yearSummaries } from '../lib/analytics';
 import type { YearSummary } from '../lib/analytics';
@@ -64,8 +64,15 @@ function shownName(id: string, storedName: string, locale: string): string {
 /** صف سنة في «مقارنة السنوات»: ملخّص السنة + أعلى تصنيفاتها + الفرق عن السنة السابقة */
 interface YearRow extends YearSummary {
   top: Array<{ id: string; name: string; color: string; totalSypMinor: number }>;
-  /** نسبة تغيّر الصافي عن السنة المالية السابقة (null = لا سنة سابقة أو صافي صفري) */
   deltaPct: number | null;
+}
+
+function incomplete(status: TotalStatus = 'complete') {
+  return status !== 'complete';
+}
+
+function comparableNet(row?: YearSummary) {
+  return row && !incomplete(row.netStatus) ? row.netSypMinor : null;
 }
 
 export default function ReportsScreen() {
@@ -77,8 +84,11 @@ export default function ReportsScreen() {
   const { width } = useWindowDimensions();
   const contentMaxWidth = getContentMaxWidth(width);
   const { isMasterDetail: twoColumns } = useResponsiveLayout();
-  const [month, setMonth] = useState(monthKey(new Date()));
-  const atCurrentMonth = month >= monthKey(new Date());
+  const now = new Date();
+  const currentMonth = localMonthKey(now);
+  const [selectedMonth, setMonth] = useState<string | null>(null);
+  const month = selectedMonth ?? currentMonth;
+  const atCurrentMonth = month >= currentMonth;
   const [rateCurrency, setRateCurrency] = useState<Currency>('USD');
   const hide = db.settings.hideAmounts === true;
 
@@ -88,33 +98,28 @@ export default function ReportsScreen() {
    * إذا لم يُثبَّت `writingDirection` على نفس النص.
    */
 
-  const totals = useMemo(() => monthTotalsWithPricing(db, month), [db, month]);
+  const compare = useMemo(() => monthlyCompare(db, month), [db, month]);
+  const totals = compare.current;
   const hasUsdRate = rateQuote(db.settings, 'USD').buy > 0;
   const slices = useMemo(() => expensePieSlices(db, month), [db, month]);
   const incomeSlices = useMemo(() => categoryBreakdown(db, 'income', month), [db, month]);
 
-  const compare = useMemo(() => monthlyCompare(db, month), [db, month]);
   const pctLabel = (value: number | null) =>
     hide ? HIDDEN_AMOUNT : value == null ? null : `${value > 0 ? '+' : ''}${value}%`;
 
-  /**
-   * مقارنة السنوات: قراءة 10 سنوات مرة واحدة لكل تغيّر في عدد الحركات.
-   * المفتاح `db.txs.length` مقصود: أي حركة جديدة/محذوفة تُبطِل الذاكرة المؤقتة،
-   * ومعها إعادة حساب topCategoriesForYear — كلها O(txs) مرة واحدة لا في كل تصيير.
-   */
+  // A rate update can change availability even when the transaction count is unchanged.
   const years = useMemo(() => yearSummaries(db, 10), [db]);
 
   const yearRows = useMemo<YearRow[]>(() => {
     const byYear = new Map(years.map((summary) => [summary.year, summary]));
     return years.map((summary) => {
-      const previous = byYear.get(summary.year - 1);
-      const deltaPct =
-        previous && previous.netSypMinor !== 0
-          ? Math.round(((summary.netSypMinor - previous.netSypMinor) / Math.abs(previous.netSypMinor)) * 100)
-          : null;
+      const previous = comparableNet(byYear.get(summary.year - 1));
+      const current = comparableNet(summary);
+      const deltaPct = current !== null && previous !== null && previous !== 0
+        ? Math.round(((current - previous) / Math.abs(previous)) * 100) : null;
       return {
         ...summary,
-        top: topCategoriesForYear(db, summary.year, 3),
+        top: incomplete(summary.expenseStatus) ? [] : topCategoriesForYear(db, summary.year, 3),
         deltaPct,
       };
     });
@@ -122,20 +127,19 @@ export default function ReportsScreen() {
 
   /** أكبر صافي (بالقيمة المطلقة) — مرجع طول أشرطة السنوات، بلا قسمة على صفر */
   const maxAbsNet = useMemo(
-    () => Math.max(1, ...yearRows.map((row) => Math.abs(row.netSypMinor))),
+    () => Math.max(1, ...yearRows.map(comparableNet).filter(value => value !== null).map(Math.abs)),
     [yearRows]
   );
 
-  const income = totals.income;
-  const expense = totals.expense;
-  const net = income - expense;
+  const { incomeMinor: income, expenseMinor: expense, netMinor: net } = totals;
+  const neutralNet = hide || net === null || incomplete(totals.netStatus);
 
   const tile = tilePalette[theme.name];
   const chartColors = [theme.primary,theme.transfer,tile.goal,tile.warn,theme.expense,theme.income,theme.text,theme.muted];
   const chartSlices = slices.map((slice,index) => ({ value: slice.total,
     color: index === 7 ? theme.muted : chartColors[index] }));
   const percentages = wholePercentages(slices.map(slice => slice.total));
-  const hasData = slices.length > 0;
+  const hasData = expense !== null && slices.length > 0;
 
   /**
    * أسهم التنقّل بين الشهور تتبع اتجاه القراءة:
@@ -169,7 +173,10 @@ export default function ReportsScreen() {
   /** زر «الشهر التالي» (shiftMonth +1) */
   const nextMonthButton = (
     <Pressable
-      onPress={() => setMonth(shiftMonth(month, 1))}
+      onPress={() => {
+        const next = shiftMonth(month, 1);
+        setMonth(next === currentMonth ? null : next);
+      }}
       disabled={atCurrentMonth}
       hitSlop={8}
       accessibilityRole="button"
@@ -273,6 +280,7 @@ export default function ReportsScreen() {
           <View style={[rowStyle, {gap:12}]}>
             {([income,expense] as const).map((value, index) => {
               const kind = index === 0 ? 'income' : 'expense';
+              const usd = !hide && value !== null && hasUsdRate ? fromSypMinor(value, 'USD', db.settings) : null;
               return <React.Fragment key={kind}>
                 {index===1 && <View style={{width:1,backgroundColor:theme.border}} />}
                 <View style={{flex:1,minWidth:0,gap:3}}>
@@ -284,10 +292,13 @@ export default function ReportsScreen() {
                   </Text>
                 </View>
                    {hide ? <Text style={[textStyle, { color: theme.text, fontSize: 16 }]}>{HIDDEN_AMOUNT}</Text>
-                     : !totals.available[kind] ? <Text style={[textStyle, { color: theme.muted }]}>{t('rates.totalUnavailable')}</Text>
+                     : value === null ? <Text style={[textStyle, { color: theme.muted }]}>{t('rates.totalUnavailable')}</Text>
                      : <>
                        <MoneyText amount={value} currency="SYP" fitNumber textStyle={{fontWeight:'600',fontSize:16}} />
-                       {hasUsdRate ? <MoneyText amount={fromSypMinor(value, 'USD', db.settings)} currency="USD" fitNumber
+                       {totals[`${kind}Status`] === 'partial' && (
+                         <Text style={[textStyle, { color: theme.muted, fontSize: 12 }]}>{t('rates.partialTotal')}</Text>
+                       )}
+                       {usd !== null ? <MoneyText amount={usd} currency="USD" fitNumber
                          color={theme.muted} textStyle={{fontWeight:'600',fontSize:15}} />
                          : <Text style={[textStyle, { color: theme.muted }]}>{t('rates.totalUnavailable')}{' · USD'}</Text>}
                      </>}
@@ -297,17 +308,17 @@ export default function ReportsScreen() {
           </View>
           <Divider />
             <View style={[rowStyle, { alignItems:'center', gap:10, padding:12, borderRadius:16, borderWidth:1,
-              borderColor: hide ? theme.border : net < 0 ? theme.expense : theme.income,
-              backgroundColor: hide ? theme.cardAlt : net < 0 ? theme.expenseSoft : theme.incomeSoft }]}>
+              borderColor: neutralNet ? theme.border : net < 0 ? theme.expense : theme.income,
+              backgroundColor: neutralNet ? theme.cardAlt : net < 0 ? theme.expenseSoft : theme.incomeSoft }]}>
             <Text style={[textStyle,{color:theme.text,fontSize:13}]}>{t('reports.net')}</Text>
-             {hide || !totals.available.net ? (
+             {hide || net === null ? (
                <Text style={[textStyle, { flex: 1, color: theme.muted, fontSize: 16 }]}>
                  {hide ? HIDDEN_AMOUNT : t('rates.totalUnavailable')}
                </Text>
              ) : <MoneyText amount={net} currency="SYP" fitNumber align="end" style={{flex:1}}
-               sign={net>0} color={net<0?theme.expense:theme.income} textStyle={{fontSize:16,fontWeight:'600'}} />}
+               sign={net>0} color={neutralNet ? theme.muted : net<0?theme.expense:theme.income} textStyle={{fontSize:16,fontWeight:'600'}} />}
           </View>
-          {!hide && totals.isPartialTotal && (
+          {!hide && totals.netStatus === 'partial' && (
             <Text accessibilityLiveRegion="polite" style={[textStyle, { color: theme.muted, fontSize: 13 }]}>
               {t('rates.partialTotal')}
             </Text>
@@ -320,6 +331,9 @@ export default function ReportsScreen() {
             <SectionTitle right={<Text style={{color:theme.primary,fontSize:13,fontVariant:['tabular-nums']}}>
               {percentages.reduce((sum, value) => sum + value, 0)}%
             </Text>}>{t('reports.byCategory')}</SectionTitle>
+            {totals.expenseStatus === 'partial' && (
+              <Text style={[textStyle, { color: theme.muted, fontSize: 12 }]}>{t('rates.partialTotal')}</Text>
+            )}
             <View style={{alignItems:'center',justifyContent:'center',marginTop:6,marginBottom:16}}>
               <PieChart slices={chartSlices} hide={hide} size={202} thickness={25.25} />
               <View style={{position:'absolute',alignItems:'center',width:134,gap:4}}>
@@ -341,7 +355,7 @@ export default function ReportsScreen() {
             ))}
           </Card>
           </StaggerItem>
-        ) : hide || !totals.available.expense ? null : (
+        ) : hide || expense === null ? null : (
           <Card><Empty emoji="chart-pie" art="reports" text={t('reports.noExpenses')} hint={t('reports.noExpensesHint')} /></Card>
         )}
           </View>
@@ -349,7 +363,7 @@ export default function ReportsScreen() {
             <StaggerItem entryKey="reports:trend" index={3}>
             <Card style={{gap:14}}>
               <SectionTitle>{isolateBidi(t('reports.trend'))}</SectionTitle>
-              <LineChart data={monthlySeries(db, 6)} hide={db.settings.hideAmounts === true} />
+              <LineChart data={hide ? [] : monthlySeries(db, 6, now)} hide={hide} />
             </Card>
             </StaggerItem>
         <SectionTitle>{t('reports.ratesTitle')}</SectionTitle>
@@ -400,12 +414,14 @@ export default function ReportsScreen() {
                 key: 'income',
                 label: t('reports.incomeChange'),
                 value: compare.incomeChangePct,
+                unpriced: incomplete(totals.incomeStatus) || incomplete(compare.previous.incomeStatus),
                 tone: theme.income,
               },
               {
                 key: 'expense',
                 label: t('reports.expenseChange'),
                 value: compare.expenseChangePct,
+                unpriced: incomplete(totals.expenseStatus) || incomplete(compare.previous.expenseStatus),
                 tone: theme.expense,
               },
             ].map((row) => {
@@ -434,7 +450,7 @@ export default function ReportsScreen() {
                       writingDirection: writingDir,
                     }}
                   >
-                    {label ?? '—'}
+                    {label ?? (row.unpriced ? t('rates.totalUnavailable') : '—')}
                   </Text>
                 </View>
               );
@@ -452,15 +468,19 @@ export default function ReportsScreen() {
               <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection: writingDir }}>
                 {t('reports.netChange')}
               </Text>
-              <MoneyText
+              {hide || compare.netChangeMinor === null ? (
+                <Text style={[textStyle, { color: theme.muted, fontSize: 13 }]}>
+                  {hide ? HIDDEN_AMOUNT : incomplete(totals.netStatus) || incomplete(compare.previous.netStatus)
+                    ? t('rates.totalUnavailable') : '—'}
+                </Text>
+              ) : <MoneyText
                 amount={compare.netChangeMinor}
                 currency="SYP"
-                hidden={hide}
                 sign
                 color={compare.netChangeMinor >= 0 ? theme.income : theme.expense}
                 fitNumber
                 textStyle={{ fontWeight: '900', fontSize: 13 }}
-              />
+              />}
             </View>
           </View>
 
@@ -485,11 +505,11 @@ export default function ReportsScreen() {
                     </Text>
                     <View style={{ maxWidth: '65%', gap: 2, alignItems: locale === 'ar' ? 'flex-start' : 'flex-end' }}>
                       <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection: writingDir }}>
-                        {moneyText(row.currentMinor, 'SYP', { hidden: hide })}
+                        {row.currentMinor === null ? t('rates.totalUnavailable') : moneyText(row.currentMinor, 'SYP')}
                       </Text>
-                      <Text
+                      {row.currentMinor !== null && <Text
                         style={{
-                          color: label == null ? theme.muted : row.deltaMinor > 0 ? theme.expense : theme.income,
+                          color: label == null || row.deltaMinor === null ? theme.muted : row.deltaMinor > 0 ? theme.expense : theme.income,
                           fontSize: 11,
                           fontWeight: '800',
                           minWidth: 46,
@@ -497,8 +517,10 @@ export default function ReportsScreen() {
                           writingDirection: writingDir,
                         }}
                       >
-                        {label ?? t('reports.newCategory')}
-                      </Text>
+                        {row.currentStatus === 'partial' ? t('rates.partialTotal')
+                          : incomplete(row.previousStatus) ? t('rates.totalUnavailable')
+                          : label ?? t('reports.newCategory')}
+                      </Text>}
                     </View>
                   </View>
                 );
@@ -522,11 +544,8 @@ export default function ReportsScreen() {
           ) : (
             yearRows.map((row, index) => {
               const deltaLabel = pctLabel(row.deltaPct);
-              const netTone = row.netSypMinor >= 0 ? theme.income : theme.expense;
-              const barPercent = Math.max(
-                2,
-                Math.min(100, Math.round((Math.abs(row.netSypMinor) / maxAbsNet) * 100))
-              );
+              const annualNet = comparableNet(row);
+              const netTone = annualNet === null ? theme.muted : annualNet >= 0 ? theme.income : theme.expense;
               return (
                 <View key={row.year} style={{ gap: 8 }}>
                   {index > 0 ? <Divider /> : null}
@@ -565,9 +584,9 @@ export default function ReportsScreen() {
                   {/* دخل / مصروف / صافي السنة بالليرة — يحترم وضع إخفاء المبالغ */}
                   <View style={{ ...rowStyle, flexWrap: 'wrap', gap: 6 }}>
                     {[
-                      { key: 'income', label: t('reports.income'), value: row.incomeSypMinor, tone: theme.income },
-                      { key: 'expense', label: t('reports.expense'), value: row.expenseSypMinor, tone: theme.expense },
-                      { key: 'net', label: t('reports.net'), value: row.netSypMinor, tone: netTone },
+                      { key: 'income', label: t('reports.income'), value: row.incomeSypMinor, status: row.incomeStatus, tone: theme.income },
+                      { key: 'expense', label: t('reports.expense'), value: row.expenseSypMinor, status: row.expenseStatus, tone: theme.expense },
+                      { key: 'net', label: t('reports.net'), value: row.netSypMinor, status: row.netStatus, tone: netTone },
                     ].map((cell) => (
                       <View
                         key={cell.key}
@@ -591,20 +610,24 @@ export default function ReportsScreen() {
                           {cell.label}
                         </Text>
                         {/* 🔷 4B-7: كل مبالغ مقارنة السنوات عبر `MoneyText` */}
-                        <MoneyText
+                        {cell.value !== null && <MoneyText
                           amount={cell.value}
                           currency="SYP"
-                          hidden={hide}
                           color={cell.tone}
                           fitNumber
                           textStyle={{ fontSize: 11, fontWeight: '800' }}
-                        />
+                        />}
+                        {(cell.value === null || cell.status === 'partial') && (
+                          <Text style={[textStyle, { color: theme.muted, fontSize: 11 }]}>
+                            {cell.value === null ? t('rates.totalUnavailable') : t('rates.partialTotal')}
+                          </Text>
+                        )}
                       </View>
                     ))}
                   </View>
 
                   {/* شريط النسبة من ui.tsx: يمتلئ من جهة اللغة (يمين بالعربية) */}
-                  <ProgressBar value={Math.min(1, barPercent / 100)} color={netTone} />
+                  {annualNet !== null && <ProgressBar value={Math.abs(annualNet) / maxAbsNet} color={netTone} />}
 
                   {/* أعلى 3 تصنيفات في تلك السنة — المصروف حسب التصنيف بالليرة */}
                   {row.top.length > 0 ? (
@@ -652,6 +675,9 @@ export default function ReportsScreen() {
             <SectionTitle>{t('reports.incomeSources')}</SectionTitle>
             <StaggerItem entryKey="reports:incomeSources" index={7}>
             <Card style={{ gap: 8 }}>
+              {totals.incomeStatus === 'partial' && (
+                <Text style={[textStyle, { color: theme.muted, fontSize: 12 }]}>{t('rates.partialTotal')}</Text>
+              )}
               {incomeSlices.map((slice) => (
                 <View
                   key={slice.categoryId}

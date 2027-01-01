@@ -39,6 +39,7 @@ import {
 import { countLabel, moneyText, currencyShortOf, currencySymbolOf } from '../lib/money';
 import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { accountSummaries, summarizeWealth } from '../lib/selectors';
+import { localDayKey } from '../lib/date-time';
 import {
   appendAudit,
   archiveAccount,
@@ -457,7 +458,7 @@ export default function AccountsScreen() {
               <IconTile name={tx.kind === 'transfer' ? 'arrow-right-left' : resolveAppIconName(category?.emoji ?? 'shapes')} />
               <View style={{ flex: 1 }}>
                 <Text style={[textStyle, { color: theme.text, fontSize: 15, fontWeight: '600' }]}>{title}</Text>
-                <Text style={[textStyle, { color: theme.muted, fontSize: 13 }]}>{tx.date.slice(0,10)}</Text>
+                <Text style={[textStyle, { color: theme.muted, fontSize: 13 }]}>{localDayKey(tx.date)}</Text>
               </View>
               <MoneyText amount={tx.amount} currency={tx.currency} hidden={hide} fitNumber align="end"
                 style={{ maxWidth: '50%' }} forceSign={tx.kind === 'expense' ? '-' : tx.kind === 'income' ? '+' : undefined}

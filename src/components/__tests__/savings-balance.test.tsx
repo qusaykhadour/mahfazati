@@ -64,15 +64,23 @@ async function renderCards() {
 }
 
 it('keeps goal deposits and withdrawals out of both currencies and the balance breakdown', () => {
-  const { settings } = mockDb;
   const withoutGoals = { ...mockDb, goals: [] };
   const baseline = summarizeWealth(withoutGoals);
-  expect(baseline.primaryMinor).toBe(987654 + convertMinor(32109, 'USD', 'SYP', settings));
-  expect(baseline.secondaryMinor).toBe(32109 + convertMinor(987654, 'SYP', 'USD', settings));
+  expect(baseline.primaryMinor).toBe(987654 + 4013625);
+  expect(baseline.secondaryMinor).toBe(32109 + 7901);
   for (const saved of [12345, 54321, 0]) {
     mockDb.goals[0].saved = saved;
     expect(summarizeWealth(mockDb)).toEqual(baseline);
   }
+});
+
+it('does not render savings equivalents using an unselected market or a fake zero', async () => {
+  mockDb.settings.preferredMarket = 'official';
+  mockDb.settings.rates.USD = { parallel: { buy: 12500, sell: 12600 }, official: { buy: 0, sell: 0 } };
+  const savings = (await renderCards()).findByType(SavingsSection);
+  const card = savings.findAllByType(JadeCard).find(node => node.props.hero)!;
+  expect(card.findAllByType(MoneyText)).toHaveLength(0);
+  expect(card.findAllByType(Text).some(node => React.Children.toArray(node.props.children).includes('rates.totalUnavailable'))).toBe(true);
 });
 
 it('renders separate balance and savings totals on matching ink cards', async () => {

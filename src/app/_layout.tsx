@@ -248,7 +248,8 @@ function RootStack({ introExpired, introStarted, onBootSurfaceLayout }: {
   // الحماية من التكرار: بصمة الحالة (notificationSignature) — نفس البصمة لا تُعيد الجدولة.
   // إن تغيّرت البصمة قبل انتهاء المهلة نستبدل المؤقت، فلا تعمل إلا أحدث حالة.
   const notifySignature = useMemo(() => notificationSignature(db), [db]);
-  const pendingSync = React.useRef<{ signature: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const pendingSync = React.useRef<{ signature: string; startup: boolean; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const lastHideAmounts = React.useRef<boolean | undefined>(undefined);
 
   useEffect(() => {
     if (!ready) return;
@@ -256,11 +257,22 @@ function RootStack({ introExpired, introStarted, onBootSurfaceLayout }: {
     // نفس الحالة المجدولة سابقاً (الإقلاع أو تغيير غير مؤثر) — لا جدولة مكرّرة
     if (pending?.signature === notifySignature) return;
     if (pending) clearTimeout(pending.timer);
-    const timer = setTimeout(() => {
+    const hide = db.settings.hideAmounts === true;
+    const privacyChanged = lastHideAmounts.current !== undefined && lastHideAmounts.current !== hide;
+    // A replacement timer must still reconcile the initial queue, not replay past debts.
+    const startup = lastHideAmounts.current === undefined || pending?.startup === true;
+    lastHideAmounts.current = hide;
+    const sync = () => {
       pendingSync.current = null;
-      void refreshNotifications(db).catch(() => undefined);
-    }, 2000);
-    pendingSync.current = { signature: notifySignature, timer };
+      const mode = startup ? 'startup' : privacyChanged && !pending ? 'privacy' : 'full';
+      void refreshNotifications(db, new Date(), mode).catch(() => undefined);
+    };
+    // Don't leave an exposed reminder pending through the normal two-second debounce.
+    if (privacyChanged || (startup && hide)) {
+      sync();
+      return;
+    }
+    pendingSync.current = { signature: notifySignature, startup, timer: setTimeout(sync, 2000) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, notifySignature]);
 
@@ -269,6 +281,7 @@ function RootStack({ introExpired, introStarted, onBootSurfaceLayout }: {
     () => () => {
       if (pendingSync.current) clearTimeout(pendingSync.current.timer);
       pendingSync.current = null;
+      lastHideAmounts.current = undefined;
     },
     []
   );

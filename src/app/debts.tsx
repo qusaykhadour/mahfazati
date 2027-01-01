@@ -36,7 +36,8 @@ import {
   ResponsiveNavigation,
   useResponsiveLayout,
 } from '../components/ResponsiveNavigation';
-import { moneyText, fromSypMinor, parseAmount, percent, toSypMinor } from '../lib/money';
+import { addPricedMinor, moneyText, fromSypMinor, parseAmount, percent, toSypMinor } from '../lib/money';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { dayLabel, debtRemaining, todayISO } from '../lib/selectors';
 import {
   cancelDebtReminder,
@@ -208,7 +209,7 @@ export default function DebtsScreen() {
       let alive = true;
       void (async () => {
         try {
-          await syncDebtReminders(allDebts.map((entry) => entry.debt));
+          await syncDebtReminders(allDebts.map((entry) => entry.debt), hide);
           if (!alive) return;
           // دين سُدّد أو أُرشف: يُمسح معرّف تذكيره المخزّن حتى لا يبقى زر بلا تذكير
           for (const entry of allDebts) {
@@ -225,7 +226,7 @@ export default function DebtsScreen() {
         alive = false;
       };
       // البصمة تغطي كل حقول الديون المستخدمة داخل الأثر
-    }, [allDebts, patchDebt])
+    }, [allDebts, hide, patchDebt])
   );
 
   /** لون شارة الاستحقاق: متأخر أحمر، اليوم لون التطبيق، القادم باهت */
@@ -257,8 +258,7 @@ export default function DebtsScreen() {
           setActionMsg(t('debts.reminderDenied'));
           return;
         }
-        const label = `${debt.person}: ${moneyText(Math.max(0, debt.amount - debt.paid), debt.currency, { hidden: hide })}`;
-        const identifier = await scheduleDebtReminder({ ...debt, dueDate }, label);
+        const identifier = await scheduleDebtReminder({ ...debt, dueDate }, undefined, hide);
         if (!identifier) {
           setActionMsg(t('debts.reminderDenied'));
           return;
@@ -350,17 +350,15 @@ export default function DebtsScreen() {
   const archivedList = allDebts.filter(
     (entry) => entry.debt.direction === direction && entry.debt.archived === true
   );
-  const totalSyp = list.reduce(
-    (sum, entry) =>
-      sum +
-      toSypMinor(
-        debtRemaining(entry.debt.paid, entry.debt.amount),
-        entry.debt.currency,
-        entry.settings
-      ),
+  const totalSyp = list.reduce<number | null>(
+    (sum, entry) => addPricedMinor(sum, toSypMinor(
+      debtRemaining(entry.debt.paid, entry.debt.amount),
+      entry.debt.currency,
+      entry.settings
+    )),
     0
   );
-  const totalUsd = fromSypMinor(totalSyp, 'USD', db.settings);
+  const totalUsd = totalSyp === null ? null : fromSypMinor(totalSyp, 'USD', db.settings);
 
   const isOwed = direction === 'owed';
   // 🔷 v4.0.0 — ألوان دلالية محصورة بإشارات الحركات (＋دخل / －مصروف)؛
@@ -800,7 +798,9 @@ export default function DebtsScreen() {
       </View>
       {/* 🔷 4B-6: الرصيد الرئيسي والمكافئ بالدولار عبر `MoneyText` — «0 ل.س» صحيحة */}
       <View style={{ minHeight: wideSummary ? 96 : 78, justifyContent: 'center' }}>
-        <MoneyText
+        {hide || totalSyp === null ? (
+          <Text style={[textStyle, { color: inkHero.ink }]}>{hide ? HIDDEN_AMOUNT : t('rates.totalUnavailable')}</Text>
+        ) : <MoneyText
           animate align="start"
           amount={totalSyp}
           currency="SYP"
@@ -810,8 +810,10 @@ export default function DebtsScreen() {
           unitSize={18}
           style={{ width: '100%' }}
           textStyle={{ ...summaryType.balance, fontWeight: '600' }}
-        />
-        <MoneyText
+        />}
+        {!hide && totalSyp !== null && (totalUsd === null ? (
+          <Text style={[textStyle, { color: secondaryInk }]}>{t('rates.totalUnavailable')}{' · USD'}</Text>
+        ) : <MoneyText
           align="start" prefix="≈ "
           amount={totalUsd}
           currency="USD"
@@ -820,7 +822,7 @@ export default function DebtsScreen() {
           fitNumber
           style={{ width: '100%' }}
           textStyle={{ fontSize: 15, lineHeight: 21, fontWeight: '500' }}
-        />
+        />)}
       </View>
     </JadeCard>
   );

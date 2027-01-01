@@ -40,14 +40,13 @@ import { debtsDueSoon, nettingPairs } from '../lib/netting';
 import { currencyExposure, fxSensitivity } from '../lib/exposure';
 import { convertMinor, currencySymbolOf, formatNumber, moneyText, rateQuote } from '../lib/money';
 import { resumePendingShortcutRoute } from '../lib/pending-route';
+import { localDayKey, localMonthKey } from '../lib/date-time';
 import {
   accountById,
   budgetRows,
   categoryById,
-  dayKey,
   expensePieBreakdown,
   inMonth,
-  monthKey,
   monthTotalsWithPricing,
 } from '../lib/selectors';
 import type { Currency, Tx } from '../lib/types';
@@ -352,8 +351,24 @@ export default function HomeScreen() {
    */
   useFocusEffect(React.useCallback(() => { void resumePendingShortcutRoute(); }, []));
 
-  const month = monthKey(new Date());
+  const now = new Date();
+  const month = localMonthKey(now);
   const totals = React.useMemo(() => monthTotalsWithPricing(db, month), [db, month]);
+  const budgetSummary = React.useMemo(() => {
+    if (hide) return null;
+    const rows = budgetRows(db, month);
+    let over = 0;
+    let warn = 0;
+    let incomplete = false;
+    let hasPriced = false;
+    for (const row of rows) {
+      if (row.level === 'over') over++;
+      if (row.level === 'warn') warn++;
+      if (row.isPartialTotal) incomplete = true;
+      if (row.spentMinor !== null) hasPriced = true;
+    }
+    return { count: rows.length, over, warn, incomplete, hasPriced };
+  }, [db, month, hide]);
   const hasUsdRate = rateQuote(db.settings, 'USD').buy > 0;
   const monthlyLiveCurrencies = React.useMemo(() => {
     const income = new Set<Currency>(['USD']);
@@ -377,6 +392,7 @@ export default function HomeScreen() {
   const leading = React.useMemo(() => hide || totals.expense <= 0 ? undefined :
     expensePieBreakdown(db, month)[0], [db, month, hide, totals.expense]);
   const due = hide ? [] : debtsDueSoon(db);
+  const exposure = hide ? null : currencyExposure(db);
   const net = totals.income - totals.expense;
   const headerAction = { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' } as const;
   /**
@@ -384,11 +400,11 @@ export default function HomeScreen() {
    * من الأحدث للأقدم، داخل بطاقة مدمجة واحدة. قائمة التاريخ الكامل صارت في شاشة
    * «الحركات» (تبويب جذري منذ 4A-2)، فالتكرار هنا تشتيت لا فائدة.
    */
-  const todayKey = dayKey(new Date());
+  const todayKey = localDayKey(now);
   const todayTxs = React.useMemo(
     () =>
       db.txs
-        .filter((tx) => typeof tx.date === 'string' && tx.date.slice(0, 10) === todayKey)
+        .filter((tx) => localDayKey(tx.date) === todayKey)
         .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
         .slice(0, 4),
     [db.txs, todayKey]
@@ -400,6 +416,7 @@ export default function HomeScreen() {
           <View style={[rowStyle, { alignItems: 'stretch' }]}>
             {(['income', 'expense'] as const).map(kind => {
               const ageLabel = rateAgeLabel(kind);
+              const usd = !hide && totals.available[kind] && hasUsdRate ? convertMinor(totals[kind], 'SYP', 'USD', db.settings) : null;
               return (
                 <React.Fragment key={kind}>
                   {kind === 'expense' && <View style={{ width: 1, backgroundColor: theme.border, marginHorizontal: 12 }} />}
@@ -412,7 +429,7 @@ export default function HomeScreen() {
                        : <>
                          <MoneyText amount={totals[kind]} currency="SYP" fitNumber unitSize={11}
                            color={theme.text} textStyle={{ fontWeight: '600', fontSize: 16 }} />
-                         {hasUsdRate ? <MoneyText amount={convertMinor(totals[kind], 'SYP', 'USD', db.settings)} currency="USD"
+                         {usd !== null ? <MoneyText amount={usd} currency="USD"
                            fitNumber unitSize={11} color={theme.muted} textStyle={{ fontWeight: '600', fontSize: 15 }} />
                            : <Text style={[textStyle, { color: theme.muted }]}>{t('rates.totalUnavailable')}{' · USD'}</Text>}
                        </>}
@@ -591,9 +608,9 @@ export default function HomeScreen() {
                 paddingVertical: 12,
                 marginTop: 10,
                 borderWidth: 1,
-                borderColor: hide ? theme.border : budgetRows(db).some((r) => r.level === 'over')
+                borderColor: budgetSummary?.over
                   ? theme.expense
-                  : budgetRows(db).some((r) => r.level === 'warn')
+                  : budgetSummary?.warn
                     ? theme.transfer
                     : theme.border,
               }}
@@ -605,12 +622,11 @@ export default function HomeScreen() {
                     {t('budgets.strip')}
                   </Text>
                   <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: alignText, writingDirection }}>
-                    {hide ? HIDDEN_AMOUNT : budgetRows(db).length > 0
-                      ? t('budgets.stripSummary', {
-                          over: budgetRows(db).filter((r) => r.level === 'over').length,
-                          warn: budgetRows(db).filter((r) => r.level === 'warn').length,
-                        })
-                      : t('budgets.createEmpty')}
+                    {!budgetSummary ? HIDDEN_AMOUNT : budgetSummary.incomplete
+                      ? t(budgetSummary.hasPriced ? 'rates.partialTotal' : 'rates.totalUnavailable')
+                      : budgetSummary.count > 0
+                        ? t('budgets.stripSummary', { over: budgetSummary.over, warn: budgetSummary.warn })
+                        : t('budgets.createEmpty')}
                   </Text>
                 </View>
                 <AppIcon name={locale === "ar" ? "chevron-left" : "chevron-right"} color={theme.primary} size={18} />
@@ -632,16 +648,19 @@ export default function HomeScreen() {
           collapsed={detailsCollapsed}
           onToggle={() => toggleSection('details')}
         >
-        {!hide && currencyExposure(db).rows.length > 0 ? (
+        {exposure && exposure.rows.length > 0 ? (
           <Card style={{ marginTop: 10 }}>
             <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13.5, textAlign: alignText, writingDirection }}>
               {t('exposure.title')}
             </Text>
-            {currencyExposure(db).rows
-              .filter((r) => r.currency !== 'SYP')
-              .map((r) => {
-                const pct = Math.round(r.share * 100);
-                const sens = fxSensitivity(db, r.currency);
+            {exposure.rows.map((r) => {
+                const pct = r.sharePct;
+                const sens = r.currency === 'SYP' ? null : fxSensitivity(db, r.currency);
+                if (pct === null || sens?.up === null || sens?.down === null) {
+                  return <Text key={r.currency} style={[textStyle, { color: theme.muted }]}>
+                    {isolateBidi(r.currency)}{' · '}{t('rates.unavailable')}
+                  </Text>;
+                }
                 /**
                  * 🔷 Phase 4B-8 — «مؤشر التعرض للعملة» صار ثلاثة أسطر فيزيائية
                  * منفصلة بدل جملة واحدة مختلطة الاتجاهات.
@@ -655,8 +674,8 @@ export default function HomeScreen() {
                  * العملة في `<Text>` ثالث صريح — فلا شيء يعيد ترتيب نفسه.
                  */
                 const unit = currencySymbolOf('SYP', locale);
-                const upText = hide ? HIDDEN_AMOUNT : formatNumber(sens.up, 'SYP');
-                const downText = hide ? HIDDEN_AMOUNT : formatNumber(sens.down, 'SYP');
+                const upText = sens && (hide ? HIDDEN_AMOUNT : formatNumber(sens.up, 'SYP'));
+                const downText = sens && (hide ? HIDDEN_AMOUNT : formatNumber(sens.down, 'SYP'));
                 return (
                   <View key={r.currency} style={{ marginTop: 10, gap: 4 }}>
                     {/* السطر ١: العملة ثم النسبة ثم «من ثروتك» — ثلاث كتل منفصلة */}
@@ -678,6 +697,7 @@ export default function HomeScreen() {
                         {t('exposure.shareSuffix')}
                       </Text>
                     </View>
+                    {sens && <>
                     {/* السطر ٢: عنوان الأثر عند تحرك ±10% */}
                     <Text style={{ color: theme.muted, fontSize: 11, textAlign: alignText, writingDirection }}>
                       {t('exposure.impactLead', {
@@ -715,8 +735,9 @@ export default function HomeScreen() {
                       </Text>
                       <Text style={{ color: theme.muted, fontSize: 11 }}>{unit}</Text>
                     </View>
+                    </>}
                     <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.cardAlt, marginTop: 2, overflow: 'hidden' }}>
-                      <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.gold, width: `${Math.max(2, pct)}%` }} />
+                      <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.gold, width: `${pct}%` }} />
                     </View>
                   </View>
                 );
@@ -726,13 +747,15 @@ export default function HomeScreen() {
               <Text style={{ color: theme.muted, fontSize: 11 }}>
                 {t('exposure.totalLabel')}
               </Text>
-              <MoneyText
-                amount={currencyExposure(db).totalSypMinor}
+              {exposure.totalSypMinor === null ? (
+                <Text style={[textStyle, { color: theme.muted }]}>{t('rates.totalUnavailable')}</Text>
+              ) : <MoneyText
+                amount={exposure.totalSypMinor}
                 currency="SYP"
                 hidden={db.settings.hideAmounts === true}
                 color={theme.muted}
                 textStyle={{ fontSize: 11, fontWeight: '800' }}
-              />
+              />}
             </View>
           </Card>
         ) : null}
@@ -750,7 +773,7 @@ export default function HomeScreen() {
                     {nettingPairs(db)
                       .slice(0, 3)
                       .map(({ person, netSypMinor }) =>
-                        `${person}: ${moneyText(netSypMinor, 'SYP', {
+                        `${person}: ${netSypMinor === null ? t('rates.unavailable') : moneyText(netSypMinor, 'SYP', {
                           // الإشارة تُلصق بالرقم **داخل** كتلة العزل، فلا تقفز لطرف السطر
                           sign: netSypMinor > 0,
                           hidden: db.settings.hideAmounts === true,

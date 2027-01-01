@@ -107,9 +107,6 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
     } catch { setNotice(t('rates.sourceUnavailable')); }
     finally { setRefreshing(false); }
   }
-  const market = rateQuote(db.settings, 'USD');
-  const official = rateQuote(db.settings, 'USD', 'official');
-  const quote = (n: number) => n ? isolateBidi(String(n)) : '—';
   const base = compact ? scale.h2 : scale.balance;
   return (
     <JadeCard hero mode={theme.name} style={{
@@ -197,8 +194,17 @@ export function RoyalBalanceCard({ compact = false }: { compact?: boolean }) {
                 </Text>
               </View>
             ))}
-            <Text style={[textStyle, { color: theme.muted }]}>{t('home.marketBuy', { buy: quote(market.buy), sell: quote(market.sell) })}</Text>
-            <Text style={[textStyle, { color: theme.muted }]}>{t('home.official', { buy: quote(official.buy) })}</Text>
+            {(['parallel', 'official'] as const).map(market => {
+              const { buy, sell } = rateQuote(settings, 'USD', market);
+              const quote = buy > 0 ? t('settings.rates.buySell', {
+                buy: isolateBidi(String(buy)), sell: isolateBidi(String(sell)),
+              }) : t('rates.unavailable');
+              const label = t(market === 'parallel' ? 'home.marketBuy' : 'home.official', { quote });
+              const suffix = market === settings.preferredMarket ? ` · ${t('home.balanceMarket')}` : '';
+              return <Text key={market} style={[textStyle, { color: theme.muted }]}>
+                {`${isolateBidi('USD')} · ${label}${suffix}`}
+              </Text>;
+            })}
           </>
         )}
       </KeyboardAwareModal>

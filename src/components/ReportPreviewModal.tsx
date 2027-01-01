@@ -1,5 +1,4 @@
 import { SheetHandle } from './SheetHandle';
-import { jadeHeader, elevationFor } from '../theme/design-tokens';
 import { AppIcon } from './AppIcon';
 // Copyright © 2026 Qusay Khadour. All Rights Reserved.
 /**
@@ -25,7 +24,9 @@ import { Btn, SoftButton, useAppLayout, useTheme } from './ui';
 import { useI18n } from '../lib/i18n';
 import { htmlToPreviewLines, maskAmountsInText, textToPreviewLines } from '../lib/report-preview';
 import { useCloseOnAppStateLoss } from '../lib/app-state-close';
-import { borderWidth, radius, spacing } from '../theme/design-tokens';
+import { borderWidth, elevationFor, jadeHeader, radius, spacing, touch } from '../theme/design-tokens';
+
+const previewAction = { flex: 1, minWidth: touch.min, minHeight: touch.min };
 
 export interface ReportPreviewModalProps {
   visible: boolean;
@@ -163,12 +164,15 @@ export function ReportPreviewModal({
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={closeLabel ?? t('reportPreview.close')}
-              hitSlop={6} style={({ pressed }) => ({
-                ...jadeHeader,
+              style={({ pressed }) => ({
+                width: touch.min, height: touch.min, flexShrink: 0,
+                alignItems: 'center', justifyContent: 'center',
                 opacity: pressed ? 0.7 : 1,
               })}
             >
-              <AppIcon name="close" color={theme.text} size={22} />
+              <View style={jadeHeader}>
+                <AppIcon name="close" color={theme.text} size={22} />
+              </View>
             </Pressable>
           </View>
 
@@ -247,10 +251,10 @@ export function ReportPreviewModal({
           ) : null}
 
           {/* زرّا الإرادة الصريحة: مشاركة / إغلاق */}
-          <View style={[rowStyle, { gap: spacing[2] }]}>
-            <SoftButton label={closeLabel ?? t('reportPreview.close')} style={{ flex: 1 }} small onPress={onClose} />
+          <View style={[rowStyle, { gap: spacing[2], flexWrap: 'wrap' }]}>
+            <SoftButton label={closeLabel ?? t('reportPreview.close')} style={previewAction} small onPress={onClose} />
             <Btn label={sharing ? t('reportPreview.sharing') : actionLabel ?? t('reportPreview.share')}
-              icon={actionIcon} small style={{ flex: 1 }} onPress={share}
+              icon={actionIcon} small style={previewAction} onPress={share}
               busy={sharing} disabled={sharing || lines.length === 0} />
           </View>
         </View>

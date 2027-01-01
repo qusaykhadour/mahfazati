@@ -22,11 +22,16 @@ jest.mock('expo-notifications', () => ({
   setNotificationChannelAsync: jest.fn(async () => null),
   scheduleNotificationAsync: jest.fn(async (request: { identifier?: string }) => request.identifier ?? 'auto-id'),
   cancelScheduledNotificationAsync: jest.fn(async () => undefined),
+  cancelAllScheduledNotificationsAsync: jest.fn(async () => undefined),
   getAllScheduledNotificationsAsync: jest.fn(async () => []),
 }));
 
 import * as Notifications from 'expo-notifications';
 import type { Debt } from '../types';
+import { setTranslateLocale } from '../i18n/translate';
+import * as notificationPlan from '../notifications';
+import { notificationSignature, planNotifications, refreshNotifications, syncPlannedNotifications } from '../notifications';
+import { defaultDB } from '../storage';
 import {
   REMINDER_CHANNEL,
   REMINDER_PREFIX,
@@ -282,5 +287,377 @@ describe('reminderIdOf — قراءة آمنة لحقل reminderId', () => {
     expect(reminderIdOf(debtWithReminder({}, 'debt-reminder:x'))).toBe('debt-reminder:x');
     expect(reminderIdOf(debtWithReminder({}, '   '))).toBeNull();
     expect(reminderIdOf(debt({}))).toBeNull();
+  });
+});
+
+describe('debt notification privacy', () => {
+  const queue = new Map<string, Parameters<typeof Notifications.scheduleNotificationAsync>[0]>();
+  const near = debt({ dueDate: '2026-12-10', paid: 12345, person: 'Test 487,655' });
+  const far = debt({ ...near, id: 'far', dueDate: '2027-01-20' });
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW });
+    queue.clear();
+    schedule.mockImplementation(async request => {
+      const key = request.identifier!;
+      queue.set(key, request);
+      return key;
+    });
+    cancelScheduled.mockImplementation(async key => { queue.delete(key); });
+    jest.mocked(Notifications.cancelAllScheduledNotificationsAsync).mockImplementation(async () => { queue.clear(); });
+    listScheduled.mockImplementation(async () => [...queue.values()] as never);
+  });
+
+  afterEach(() => {
+    setTranslateLocale('ar');
+    jest.useRealTimers();
+  });
+
+  function expectHidden(content: unknown, title: string) {
+    expect(content).toMatchObject({ title, body: expect.stringContaining('•••••') });
+    expect(JSON.stringify(content)).not.toMatch(/487,?655|500,?000|12,?345|Test/);
+  }
+
+  it.each(['ar', 'en'] as const)('masks upcoming and overdue content in %s', async locale => {
+    setTranslateLocale(locale);
+    const title = locale === 'ar' ? 'تذكير بدين' : 'Debt reminder';
+    const db = defaultDB();
+    db.settings.hideAmounts = true;
+    db.debts = [near, debt({ ...near, id: 'late', dueDate: '2026-12-07' })];
+    const planned = planNotifications(db, NOW);
+    expect(planned).toHaveLength(2);
+    for (const item of planned) expectHidden(item, title);
+  });
+
+  it.each(['ar', 'en'] as const)('does not expose a recurring rule name while amounts are hidden in %s', async locale => {
+    setTranslateLocale(locale);
+    const db = defaultDB();
+    db.settings.hideAmounts = true;
+    db.recurring = [{
+      id: 'recurring-secret', kind: 'expense', name: 'إيجار 487,655', amount: 487655,
+      currency: 'SYP', accountId: 'acc-cash', dayOfMonth: 1, lastRun: null,
+    }];
+
+    const [planned] = planNotifications(db, NOW);
+    expect(planned).toBeDefined();
+    expect(planned?.title).not.toContain('إيجار 487,655');
+    expect(JSON.stringify(planned)).not.toMatch(/487,655|487655|إيجار/);
+    expect(planned?.title).toContain('•••••');
+    await refreshNotifications(db, NOW);
+    expect(queue.get(planned.key)?.content).toMatchObject({ title: planned.title, body: planned.body });
+  });
+
+  it('masks an already pending recurring rule without moving its trigger or replaying a delivered rule', async () => {
+    const db = defaultDB();
+    db.settings.hideAmounts = false;
+    db.recurring = [{
+      id: 'rent', kind: 'expense', name: 'Rent 487,655', amount: 487655,
+      currency: 'SYP', accountId: 'acc-cash', dayOfMonth: 1,
+    }];
+    await refreshNotifications(db, NOW);
+    const original = queue.get('recurring:rent')!;
+    expect(original.content.title).toContain('Rent 487,655');
+    db.settings.hideAmounts = true;
+    await refreshNotifications(db, new Date(NOW.getTime() + 30000), true);
+    const masked = queue.get('recurring:rent')!;
+    expect(masked.trigger).toEqual(original.trigger);
+    expect(masked.content.title).toContain('•••••');
+    expect(JSON.stringify(masked.content)).not.toMatch(/Rent|487,?655/);
+    queue.clear();
+    db.settings.hideAmounts = false;
+    await refreshNotifications(db, new Date(NOW.getTime() + 90000), true);
+    expect(queue.size).toBe(0);
+  });
+
+  it('revokes a known exposed rule if its grace minute crosses into a month when it is not due', async () => {
+    const db = defaultDB();
+    db.settings.hideAmounts = false;
+    db.recurring = [{
+      id: 'rent', kind: 'expense', name: 'Rent 487,655', amount: 487655,
+      currency: 'SYP', accountId: 'acc-cash', dayOfMonth: 31,
+    }];
+    await refreshNotifications(db, new Date(2026, 11, 31, 23, 59, 30));
+    expect(queue.get('recurring:rent')?.content.title).toContain('Rent 487,655');
+    db.settings.hideAmounts = true;
+    await refreshNotifications(db, new Date(2027, 0, 1), 'privacy');
+    expect(queue.has('recurring:rent')).toBe(false);
+  });
+
+  it.each(['denied', 'unreadable'])('revokes exposed recurring content when the queue is %s', async failure => {
+    const db = defaultDB();
+    db.recurring = [{
+      id: 'rent', kind: 'expense', name: 'Rent 487,655', amount: 487655,
+      currency: 'SYP', accountId: 'acc-cash', dayOfMonth: 1,
+    }];
+    await refreshNotifications(db, NOW);
+    expect(queue.has('recurring:rent')).toBe(true);
+    db.settings.hideAmounts = true;
+    if (failure === 'unreadable') listScheduled.mockRejectedValueOnce(new Error('unavailable'));
+    else getPermissions.mockResolvedValue({ granted: false } as never);
+    await refreshNotifications(db, NOW, true);
+    expect(queue.size).toBe(0);
+    expect(requestPermissions).not.toHaveBeenCalled();
+  });
+
+  it.each(['ar', 'en'] as const)('ignores a raw custom label and masks the automatic fallback in %s', async locale => {
+    setTranslateLocale(locale);
+    const title = locale === 'ar' ? 'تذكير بدين' : 'Debt reminder';
+    await scheduleDebtReminder(near, 'Test: 487,655', true);
+    expectHidden(queue.get('debt-reminder:d1')?.content, title);
+    await syncDebtReminders([near, far], true);
+    expect(queue.size).toBe(2);
+    for (const request of queue.values()) expectHidden(request.content, title);
+  });
+
+  it('invalidates the signature on both privacy transitions, not on an unchanged setting', () => {
+    const db = defaultDB();
+    db.debts = [near];
+    db.settings.hideAmounts = false;
+    const visible = notificationSignature(db);
+    db.settings.hideAmounts = true;
+    const hidden = notificationSignature(db);
+    expect(hidden).not.toBe(visible);
+    expect(notificationSignature(db)).toBe(hidden);
+    db.settings.hideAmounts = false;
+    expect(notificationSignature(db)).toBe(visible);
+  });
+
+  it('replaces a legacy same-time reminder, even without a saved id, only when privacy changes', async () => {
+    const key = `${REMINDER_PREFIX}${far.id}`;
+    await scheduleDebtReminder(far, 'Test: 487,655');
+    const original = queue.get(key)!.trigger;
+    await syncDebtReminders([far], true);
+    expectHidden(queue.get(key)?.content, 'تذكير بدين');
+    expect(cancelScheduled).toHaveBeenCalledWith(key);
+    await syncDebtReminders([far], true);
+    expect(schedule).toHaveBeenCalledTimes(2);
+    await syncDebtReminders([{ ...far, reminderId: key }], false);
+    expect(queue.get(key)?.content.body).toContain('487,655');
+    expect(queue.get(key)?.trigger).toEqual(original);
+    expect(queue.size).toBe(1);
+  });
+
+  it('refreshes both schedulers without duplicating a debt or dropping a distant reminder', async () => {
+    const db = defaultDB();
+    db.debts = [near, far];
+    db.settings.hideAmounts = false;
+    await refreshNotifications(db, NOW);
+    await syncDebtReminders(db.debts, false);
+    expect(queue.size).toBe(2);
+    const triggers = [...queue.values()].map(r => r.trigger);
+    for (const hide of [true, false]) {
+      db.settings.hideAmounts = hide;
+      await refreshNotifications(db, NOW);
+      expect(queue.size).toBe(2);
+      expect([...queue.values()].map(r => r.trigger)).toEqual(expect.arrayContaining(triggers));
+      for (const request of queue.values()) {
+        if (hide) expectHidden(request.content, 'تذكير بدين');
+        else expect(request.content.body).toContain('487,655');
+      }
+    }
+  });
+
+  it('does not postpone a pending overdue reminder when masking it', async () => {
+    const db = defaultDB();
+    db.debts = [debt({ ...near, dueDate: '2026-12-07' })];
+    await syncPlannedNotifications(planNotifications(db, NOW));
+    db.settings.hideAmounts = true;
+    await refreshNotifications(db, new Date(NOW.getTime() + 30000), true);
+    expect(queue.get('debt:d1')?.trigger).toMatchObject({ date: new Date(NOW.getTime() + 60000) });
+    expectHidden(queue.get('debt:d1')?.content, 'تذكير بدين');
+  });
+
+  it('a privacy-only refresh leaves unrelated recurring notifications and delivered debts alone', async () => {
+    const db = defaultDB();
+    db.debts = [near, debt({ ...near, id: 'delivered', dueDate: '2026-12-07' })];
+    await syncPlannedNotifications(planNotifications(db, NOW));
+    expect(queue.delete('debt:delivered')).toBe(true);
+    const recurring = { identifier: 'recurring:rent', content: { title: 'Rent' }, trigger: null };
+    queue.set(recurring.identifier, recurring);
+    db.settings.hideAmounts = true;
+    await refreshNotifications(db, NOW, true);
+    expectHidden(queue.get('debt:d1')?.content, 'تذكير بدين');
+    expect(queue.get(recurring.identifier)).toBe(recurring);
+    expect(queue.has('debt:delivered')).toBe(false);
+    expect(requestPermissions).not.toHaveBeenCalled();
+  });
+
+  it('does not re-schedule an overdue debt whose reminder was already delivered before startup', async () => {
+    const db = defaultDB();
+    db.debts = [debt({ id: 'delivered', dueDate: '2026-12-07', reminderId: 'debt-reminder:delivered' })];
+
+    await refreshNotifications(db, NOW);
+
+    expect(schedule).not.toHaveBeenCalled();
+    expect(queue.size).toBe(0);
+  });
+
+  it.each([false, true])('startup skips elapsed automatic debts without a stored id and keeps future debts (hide=%s)', async hide => {
+    const db = defaultDB();
+    db.settings.hideAmounts = hide;
+    db.debts = [near, debt({ id: 'late', dueDate: '2026-12-07' }), debt({ id: 'today', dueDate: '2026-12-08' })];
+    await refreshNotifications(db, NOW, 'startup');
+    expect([...queue.keys()]).toEqual(['debt:d1']);
+    expect(queue.get('debt:d1')?.trigger).toMatchObject({ date: reminderDateFor(near) });
+    await syncDebtReminders(db.debts, hide);
+    expect(schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it('adding a debt never re-arms a delivered automatic reminder without a stored id', async () => {
+    const db = defaultDB();
+    db.debts = [debt({ id: 'late', dueDate: '2026-12-07' })];
+    jest.setSystemTime(new Date(2026, 11, 7, 8));
+    await refreshNotifications(db, new Date(), 'startup');
+    jest.setSystemTime(NOW);
+    expect(queue.delete('debt:late')).toBe(true);
+
+    db.debts.push(near);
+    await syncDebtReminders(db.debts);
+    expect([...queue.keys()]).toEqual(['debt-reminder:d1']);
+    await refreshNotifications(db, NOW, 'full');
+    expect([...queue.keys()]).toEqual(['debt-reminder:d1']);
+    expect(queue.get('debt-reminder:d1')?.trigger).toMatchObject({ date: reminderDateFor(near) });
+  });
+
+  it('does not create a grace minute if the due time passes during screen sync', async () => {
+    jest.setSystemTime(new Date(2026, 11, 8, 8, 59, 59));
+    getPermissions.mockImplementationOnce(async () => {
+      jest.setSystemTime(NOW);
+      return { granted: true } as never;
+    });
+    await syncDebtReminders([debt({ dueDate: '2026-12-08' })]);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('syncDebtReminders drops a replacement 100 ms past its deadline (hide=%s)', async hide => {
+    const deadline = reminderDateFor(near)!.getTime();
+    jest.setSystemTime(deadline - 100);
+    const key = await scheduleDebtReminder(near, undefined, !hide);
+    schedule.mockClear();
+    cancelScheduled.mockClear();
+
+    // Cross the deadline after permission and channel setup, while preparing the replacement.
+    const format = notificationPlan.reminderText;
+    const formatter = jest.spyOn(notificationPlan, 'reminderText').mockImplementationOnce((...args) => {
+      const text = format(...args);
+      jest.setSystemTime(deadline + 100);
+      return text;
+    });
+    try {
+      const result = await syncDebtReminders([near], hide);
+      expect(Date.now()).toBe(deadline + 100);
+      expect(cancelScheduled).toHaveBeenCalledWith(key);
+      expect(schedule).not.toHaveBeenCalled();
+      expect(result).toEqual({ scheduled: 0, cancelled: 1 });
+      expect(queue.size).toBe(0);
+    } finally {
+      formatter.mockRestore();
+    }
+  });
+
+  it.each([false, true])('cancels an unchanged reminder that expires by 1 ms during queue lookup (hide=%s)', async hide => {
+    const deadline = reminderDateFor(near)!.getTime();
+    jest.setSystemTime(deadline - 1);
+    const key = await scheduleDebtReminder(near, undefined, hide);
+    schedule.mockClear();
+    cancelScheduled.mockClear();
+    listScheduled.mockImplementationOnce(async () => {
+      jest.setSystemTime(deadline + 1);
+      return [...queue.values()] as never;
+    });
+
+    const result = await syncDebtReminders([near], hide);
+    expect(cancelScheduled).toHaveBeenCalledWith(key);
+    expect(schedule).not.toHaveBeenCalled();
+    expect(result).toEqual({ scheduled: 0, cancelled: 1 });
+    expect(queue.size).toBe(0);
+  });
+
+  it.each([false, true])('app-wide sync skips a debt expiring 100 ms before permission returns (hide=%s)', async hide => {
+    const deadline = reminderDateFor(near)!.getTime();
+    jest.setSystemTime(deadline - 100);
+    const db = defaultDB();
+    db.debts = [near];
+    db.settings.hideAmounts = !hide;
+    await refreshNotifications(db);
+    expect(queue.has('debt:d1')).toBe(true);
+    schedule.mockClear();
+    db.settings.hideAmounts = hide;
+    getPermissions.mockImplementationOnce(async () => {
+      jest.setSystemTime(deadline + 100);
+      return { granted: true } as never;
+    });
+
+    const result = await refreshNotifications(db, new Date(), 'privacy');
+    expect(Date.now()).toBe(deadline + 100);
+    expect(cancelScheduled).toHaveBeenCalledWith('debt:d1');
+    expect(schedule).not.toHaveBeenCalled();
+    expect(result).toEqual({ ok: true, scheduled: 0 });
+    expect(queue.size).toBe(0);
+  });
+
+  it('keeps a pending grace minute at startup, then never re-arms it after delivery', async () => {
+    const db = defaultDB();
+    db.debts = [debt({ dueDate: '2026-12-07' })];
+    await syncPlannedNotifications(planNotifications(db, NOW));
+    const at = new Date(NOW.getTime() + 60000);
+    await refreshNotifications(db, new Date(NOW.getTime() + 30000), 'startup');
+    expect(queue.get('debt:d1')?.trigger).toMatchObject({ date: at });
+    await refreshNotifications(db, at, 'startup');
+    expect(queue.size).toBe(0);
+    await refreshNotifications(db, new Date(at.getTime() + 1000), 'startup');
+    expect(queue.size).toBe(0);
+  });
+
+  it('preserves a pending individual reminder at startup even after its original due time', async () => {
+    const db = defaultDB();
+    const late = debtWithReminder({ dueDate: '2026-12-07' }, 'debt-reminder:d1');
+    db.debts = [late];
+    await scheduleDebtReminder(late);
+    db.settings.hideAmounts = true;
+    await refreshNotifications(db, new Date(NOW.getTime() + 30000), 'startup');
+    expect([...queue.keys()]).toEqual(['debt-reminder:d1']);
+    expect(queue.get('debt-reminder:d1')?.trigger).toMatchObject({ date: new Date(NOW.getTime() + 60000) });
+    expectHidden(queue.get('debt-reminder:d1')?.content, 'تذكير بدين');
+  });
+
+  it('removes exposed reminders even when permission to schedule replacements is denied', async () => {
+    const db = defaultDB();
+    db.debts = [near, far];
+    await refreshNotifications(db, NOW);
+    await scheduleDebtReminder(far);
+    expect(queue.size).toBe(2);
+    getPermissions.mockResolvedValue({ granted: false } as never);
+    requestPermissions.mockResolvedValue({ granted: false } as never);
+    db.settings.hideAmounts = true;
+    await refreshNotifications(db, NOW);
+    expect(queue.size).toBe(0);
+  });
+
+  it('clears both known identifiers if the native list cannot be read while hiding', async () => {
+    const db = defaultDB();
+    db.debts = [near, far];
+    await refreshNotifications(db, NOW);
+    await scheduleDebtReminder(far);
+    listScheduled.mockRejectedValueOnce(new Error('unavailable'));
+    db.settings.hideAmounts = true;
+    const result = await refreshNotifications(db, NOW);
+    expect(result.ok).toBe(false);
+    expect(queue.size).toBe(0);
+  });
+
+  it('does not touch unrelated notifications when reconciling duplicate debt identifiers', async () => {
+    const db = defaultDB();
+    db.debts = [near];
+    await refreshNotifications(db, NOW);
+    const old = queue.get('debt:d1')!;
+    queue.set('debt-reminder:d1', { ...old, identifier: 'debt-reminder:d1' });
+    const other = { identifier: 'unrelated', content: { title: 'Other' }, trigger: null };
+    queue.set(other.identifier, other);
+    db.settings.hideAmounts = true;
+    await refreshNotifications(db, NOW);
+    expect(queue.size).toBe(2);
+    expect(queue.get('unrelated')).toBe(other);
+    expectHidden(queue.get('debt-reminder:d1')?.content, 'تذكير بدين');
   });
 });

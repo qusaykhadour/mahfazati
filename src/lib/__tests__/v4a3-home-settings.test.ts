@@ -60,7 +60,9 @@ describe('الرئيسية النظيفة — Phase 4A-3', () => {
   });
 
   it('«أحدث حركات اليوم»: ٤ حركات لليوم فقط + زر «كل الحركات» إلى /transactions', () => {
-    expect(home.includes("dayKey(new Date())")).toBe(true);
+    expect(home).toContain('const todayKey = localDayKey(now)');
+    expect(home).toContain('localDayKey(tx.date) === todayKey');
+    expect(home).toContain('const month = localMonthKey(now)');
     expect(home.includes('todayTxs')).toBe(true);
     expect(home.includes('.slice(0, 4)')).toBe(true);
     expect(home.includes("router.push('/transactions')")).toBe(true);

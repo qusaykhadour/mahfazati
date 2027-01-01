@@ -32,8 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -60,13 +60,13 @@ jobs:
       ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
       ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 17
@@ -193,7 +193,7 @@ jobs:
           done < <(find android/app/build/outputs/apk -type f -name '*.apk' | sort)
           [ "$found" -eq 1 ] || { echo "::error::no built APK found"; exit 1; }
       # الرفع يأتي قبل تطبيق التوقيع الرسمي — فيبقى هذا الـAPK بمفتاح debug كما هو مطلوب للقطات
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: app-release-test-apk
           path: android/app/build/outputs/apk/release/*.apk
@@ -285,19 +285,22 @@ jobs:
         shell: bash
         run: bash scripts/verify-built-package.sh
 
-      - name: Upload Play Store AAB
-        if: env.ANDROID_KEYSTORE_BASE64 != ''
-        uses: actions/upload-artifact@v4
+      - name: Retain signed Play Store AAB privately
+        if: github.event.repository.visibility == 'private' && env.ANDROID_KEYSTORE_BASE64 != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mahfazati-playstore-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 7
           if-no-files-found: error
-      # ملف تعيين R8: يُرفع في Play Console (Deobfuscation file) لفك رموز أعطال النسخة المنشورة
-      - name: Upload R8 mapping (deobfuscation)
-        uses: actions/upload-artifact@v4
+      # الاحتفاظ الخاص اختياري ومحصور بمستودع خاص وبمتغيّر صريح؛ لا رفع عام.
+      - name: Retain R8 mapping privately (apk)
+        if: github.event.repository.visibility == 'private' && vars.MAHFAZATI_RETAIN_PRIVATE_MAPPING == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: mahfazati-r8-mapping
+          name: mahfazati-r8-mapping-private
           path: android/app/build/outputs/mapping/release/mapping.txt
+          retention-days: 7
           if-no-files-found: warn
 
   release:
@@ -317,13 +320,13 @@ jobs:
       ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
       ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 17
@@ -398,25 +401,29 @@ jobs:
       - name: Verify built Play Store package (manifest + 16 KB pages + V1/V2 signing)
         shell: bash
         run: bash scripts/verify-built-package.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: app-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-      - name: Upload Play Store AAB (signed)
-        uses: actions/upload-artifact@v4
+      - name: Retain signed Play Store AAB privately (tagged build)
+        if: github.event.repository.visibility == 'private'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mahfazati-playstore-aab-signed
           path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 7
           if-no-files-found: error
-      # ملف تعيين R8 للوسم أيضاً — هو الملف الذي يُرفع مع الحزمة المنشورة فعلياً
-      - name: Upload R8 mapping (deobfuscation, tagged build)
-        uses: actions/upload-artifact@v4
+      # الاحتفاظ الخاص اختياري ومحصور بمستودع خاص وبمتغيّر صريح؛ لا رفع عام.
+      - name: Retain R8 mapping privately (tagged build)
+        if: github.event.repository.visibility == 'private' && vars.MAHFAZATI_RETAIN_PRIVATE_MAPPING == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: mahfazati-r8-mapping-tagged
+          name: mahfazati-r8-mapping-private-tagged
           path: android/app/build/outputs/mapping/release/mapping.txt
+          retention-days: 7
           if-no-files-found: warn
-      # تجهيز أسماء واضحة للملفات المرفقة بصفحة الإصدار (بدل app-release.*)
+      # Store bundles may embed the R8 mapping. Stage only the verified APK.
       - name: Stage release assets
         shell: bash
         working-directory: android
@@ -425,27 +432,18 @@ jobs:
           ver="${GITHUB_REF_NAME#v}"
           mkdir -p release-assets
           cp app/build/outputs/apk/release/app-release.apk "release-assets/mahfazati-${ver}.apk"
-          cp app/build/outputs/bundle/release/app-release.aab "release-assets/mahfazati-${ver}.aab"
-          if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
-            cp app/build/outputs/mapping/release/mapping.txt "release-assets/mahfazati-${ver}-mapping.txt"
-          else
-            echo "::warning::mapping.txt غير موجود — لم يُرفق ملف فك رموز الأعطال"
-          fi
           ls -lh release-assets
-      # إنشاء/تحديث صفحة الإصدار على GitHub وإرفاق APK + AAB + mapping تلقائياً
-      - name: Publish GitHub Release (APK + AAB + R8 mapping)
-        uses: softprops/action-gh-release@v2
+      - name: Publish GitHub Release (signed APK only)
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           name: "محفظتي ${{ github.ref_name }} · Mahfazati ${{ github.ref_name }}"
           generate_release_notes: true
           draft: false
           prerelease: false
           make_latest: true
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true
           files: |
             android/release-assets/*.apk
-            android/release-assets/*.aab
-            android/release-assets/*-mapping.txt
 
   # ===========================================================================
   # QA job — manual, opt-in only (workflow_dispatch with build_qa_apk=true).
@@ -461,13 +459,13 @@ jobs:
     timeout-minutes: 60
     if: github.event_name == 'workflow_dispatch' && inputs.build_qa_apk == true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 17
@@ -584,7 +582,7 @@ jobs:
           mkdir -p qa-dist
           cp "$apk" qa-dist/mahfazati-qa-x86_64.apk
           ls -lh qa-dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mahfazati-qa-x86_64-apk
           path: qa-dist/mahfazati-qa-x86_64.apk

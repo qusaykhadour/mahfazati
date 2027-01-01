@@ -1,5 +1,6 @@
 import type { Account, DB, Tx } from './types';
-import { accountBalance, accountSummaries, txSypMinor } from './selectors';
+import { localDate } from './date-time';
+import { accountBalance, accountSummaries, type FlowPricing, PricedFlow, txCategoryShares } from './selectors';
 import { addMinor } from './money';
 
 /**
@@ -54,7 +55,7 @@ function integerAdd(sum: number, value: number): number {
 /** سنة الحركة بالتوقيت المحلي (نفس منطق `monthKey` في selectors ليتبقّى التجميع متسقاً) */
 function yearOf(date: string): number | null {
   if (typeof date !== 'string') return null;
-  const d = new Date(date);
+  const d = localDate(date);
   const time = d.getTime();
   if (!Number.isFinite(time)) return null;
   return d.getFullYear();
@@ -68,11 +69,11 @@ function toBound(value: number, fallback: number, min: number): number {
 
 /* ============================ الملخّص السنوي ============================ */
 
-export interface YearSummary {
+export interface YearSummary extends FlowPricing {
   year: number;
-  incomeSypMinor: number;
-  expenseSypMinor: number;
-  netSypMinor: number;
+  incomeSypMinor: number | null;
+  expenseSypMinor: number | null;
+  netSypMinor: number | null;
   txCount: number;
 }
 
@@ -87,26 +88,23 @@ export interface YearSummary {
  * - `limit` الافتراضي 10 سنوات.
  */
 export function yearSummaries(db: DB, limit = 10): YearSummary[] {
-  const rows = new Map<number, YearSummary>();
+  const rows = new Map<number, { flow: PricedFlow; txCount: number }>();
   const txs: Tx[] = Array.isArray(db.txs) ? db.txs : [];
   for (const tx of txs) {
     const year = yearOf(tx.date);
     if (year === null) continue;
     let row = rows.get(year);
     if (!row) {
-      row = { year, incomeSypMinor: 0, expenseSypMinor: 0, netSypMinor: 0, txCount: 0 };
+      row = { flow: new PricedFlow(), txCount: 0 };
       rows.set(year, row);
     }
     row.txCount += 1;
-    if (tx.kind === 'income') {
-      row.incomeSypMinor = integerAdd(row.incomeSypMinor, txSypMinor(tx, db.settings));
-    } else if (tx.kind === 'expense') {
-      row.expenseSypMinor = integerAdd(row.expenseSypMinor, txSypMinor(tx, db.settings));
-    }
+    row.flow.add(tx, db.settings);
   }
   const summaries: YearSummary[] = [];
-  for (const row of rows.values()) {
-    summaries.push({ ...row, netSypMinor: row.incomeSypMinor - row.expenseSypMinor });
+  for (const [year, { flow, txCount }] of rows) {
+    summaries.push({ year, txCount, incomeSypMinor: flow.income.value, expenseSypMinor: flow.expense.value,
+      netSypMinor: flow.net.value, ...flow.pricing });
   }
   summaries.sort((a, b) => b.year - a.year);
   return summaries.slice(0, toBound(limit, 10, 0));
@@ -139,8 +137,9 @@ export function topCategoriesForYear(db: DB, year: number, limit = 10): TopCateg
   for (const tx of txs) {
     if (tx.kind !== 'expense') continue;
     if (yearOf(tx.date) !== year) continue;
-    const id = tx.categoryId ?? FALLBACK_CATEGORY.id;
-    sums.set(id, integerAdd(sums.get(id) ?? 0, txSypMinor(tx, db.settings)));
+    for (const { categoryId, sypMinor } of txCategoryShares(tx, db.settings)) {
+      sums.set(categoryId, integerAdd(sums.get(categoryId) ?? 0, sypMinor));
+    }
   }
   const categories = Array.isArray(db.categories) ? db.categories : [];
   const byId = new Map<string, { name: string; color: string }>();

@@ -1,24 +1,18 @@
 import { linkedCategory } from './transfer-group';
+import { localDate, localDayKey, localMonthKey } from './date-time';
 import type { Account, Budget, Category, Currency, DB, Settings, Tx, TxSplit } from './types';
-import { addMinor, convertBigMinor, CURRENCY_ORDER, rateQuote, safeMinor } from './money';
-import { withWholePercentages } from './whole-percentages';
+import { addMinor, convertBigMinor, CURRENCY_ORDER, PricedTotal, rateQuote, safeMinor, tryConvertMinor } from './money';
+import { currencyPercentages, withWholePercentages } from './whole-percentages';
 
 /**
  * قيمة الحركة بالليرة (أصغر وحدة) مع احترام اللقطة المجمّدة.
  * إن وُجدت appliedRate استُعملت قيمتها التاريخية؛ وإلا السعر الحالي من الإعدادات.
  * هذا ما يمنع تغيّر أرقام التقارير القديمة بأثر رجعي بعد تحديث أسعار الصرف.
  */
-export function txSypMinor(tx: Tx, settings: Settings): number {
-  return pricedTxSypMinor(tx, settings) ?? 0;
-}
-
-function pricedTxSypMinor(tx: Tx, settings: Settings): number | null {
+export function txSypMinor(tx: Tx, settings: Settings): number | null {
   const buy = tx.appliedRate?.buy;
   const pricing = buy !== undefined && Number.isFinite(buy) && buy > 0 ? { sourceBuy: buy, targetBuy: 1 } : settings;
-  const amount = BigInt(safeMinor(tx.amount));
-  if (amount === 0n) return 0;
-  const converted = convertBigMinor(amount, tx.currency, 'SYP', pricing);
-  return converted === null ? null : safeMinor(Number(converted));
+  return tryConvertMinor(tx.amount, tx.currency, 'SYP', pricing);
 }
 
 /* ==================== تقسيم الحركة (splits) — حساب دقيق بـBigInt ==================== */
@@ -100,12 +94,12 @@ export interface TxCategoryShare {
 }
 
 /** Convert once, then allocate by largest remainder with stable input-order ties. */
-export function txCategoryShares(tx: Tx, settings: Settings): TxCategoryShare[] {
+function categoryAllocations(tx: Tx, converted: number | null): { categoryId: string; sypMinor: number | null }[] {
   const splits = Array.isArray(tx.splits) ? tx.splits.filter(splitIsUsable) : [];
   if (splits.length === 0) {
-    return [{ categoryId: tx.categoryId || UNCATEGORIZED_ID, sypMinor: txSypMinor(tx, settings) }];
+    return [{ categoryId: tx.categoryId || UNCATEGORIZED_ID, sypMinor: converted }];
   }
-  const converted = txSypMinor(tx, settings);
+  if (converted === null) return splits.map(({ categoryId }) => ({ categoryId, sypMinor: null }));
   const total = BigInt(Math.abs(converted));
   const weights = splits.map((split) => toMinorBigInt(split.amount));
   const sum = weights.reduce((a, b) => a + b, 0n);
@@ -125,9 +119,14 @@ export function txCategoryShares(tx: Tx, settings: Settings): TxCategoryShare[] 
   }));
 }
 
+/** Charts only have slices for priced amounts. Budgets also need the unpriced categories. */
+export function txCategoryShares(tx: Tx, settings: Settings): TxCategoryShare[] {
+  return categoryAllocations(tx, txSypMinor(tx, settings)).filter((share): share is TxCategoryShare => share.sypMinor !== null);
+}
+
 /** شهر اليوم بصيغة YYYY-MM (توقيت محلي) */
 export function todayMonthKey(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return localMonthKey(d);
 }
 
 /** أرشفة/استرجاع حساب (بدون حذف سجلاته) */
@@ -140,10 +139,59 @@ export function setDebtArchived(db: DB, id: string, archived: boolean): DB {
   return { ...db, debts: db.debts.map((d) => (d.id === id ? { ...d, archived } : d)) };
 }
 
-export interface MonthPoint {
+export type TotalStatus = 'complete' | 'partial' | 'unavailable';
+
+export function totalStatus(total: PricedTotal): TotalStatus {
+  return total.value === null ? 'unavailable' : total.isPartialTotal ? 'partial' : 'complete';
+}
+
+/** Fully priced periods keep their original shape; omitted statuses mean complete. */
+export interface FlowPricing {
+  incomeStatus?: TotalStatus;
+  expenseStatus?: TotalStatus;
+  netStatus?: TotalStatus;
+  missingCurrencies?: Currency[];
+}
+
+/** One conversion per transaction, even when a comparison also needs split categories. */
+export class PricedFlow {
+  readonly income = new PricedTotal();
+  readonly expense = new PricedTotal();
+  readonly net = new PricedTotal();
+
+  add(tx: Tx, settings: Settings, categories?: Map<string, PricedTotal>): void {
+    if (tx.kind !== 'income' && tx.kind !== 'expense') return;
+    const amount = txSypMinor(tx, settings);
+    this[tx.kind].add(tx.currency, tx.amount, amount);
+    this.net.add(tx.currency, tx.amount, amount !== null && tx.kind === 'expense' ? -amount : amount);
+    if (!categories || tx.kind !== 'expense') return;
+    for (const share of categoryAllocations(tx, amount)) {
+      let total = categories.get(share.categoryId);
+      if (!total) {
+        total = new PricedTotal();
+        categories.set(share.categoryId, total);
+      }
+      total.add(tx.currency, tx.amount, share.sypMinor);
+    }
+  }
+
+  get pricing(): FlowPricing {
+    if (!this.net.isPartialTotal) return {};
+    return {
+      incomeStatus: totalStatus(this.income), expenseStatus: totalStatus(this.expense),
+      netStatus: totalStatus(this.net), missingCurrencies: this.net.missingCurrencies,
+    };
+  }
+
+  point(month: string): MonthPoint {
+    return { month, incomeMinor: this.income.value, expenseMinor: this.expense.value, ...this.pricing };
+  }
+}
+
+export interface MonthPoint extends FlowPricing {
   month: string;
-  incomeMinor: number;
-  expenseMinor: number;
+  incomeMinor: number | null;
+  expenseMinor: number | null;
 }
 
 /** دخل ومصروف آخر n شهر محوّلاً إلى الليرة السورية */
@@ -151,17 +199,13 @@ export function monthlySeries(db: DB, n = 6, now = new Date()): MonthPoint[] {
   const months: string[] = [];
   for (let i = n - 1; i >= 0; i -= 1) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    months.push(localMonthKey(d));
   }
-  const map = new Map(months.map((m) => [m, { month: m, incomeMinor: 0, expenseMinor: 0 }]));
+  const map = new Map(months.map((month) => [month, new PricedFlow()]));
   for (const tx of db.txs) {
-    const key = tx.date.slice(0, 7);
-    const point = map.get(key);
-    if (!point) continue;
-    if (tx.kind === 'income') point.incomeMinor = addMinor(point.incomeMinor, txSypMinor(tx, db.settings));
-    else if (tx.kind === 'expense') point.expenseMinor = addMinor(point.expenseMinor, txSypMinor(tx, db.settings));
+    map.get(localMonthKey(tx.date))?.add(tx, db.settings);
   }
-  return months.map((m) => map.get(m)!);
+  return months.map((month) => map.get(month)!.point(month));
 }
 
 
@@ -170,25 +214,30 @@ export function monthlySeries(db: DB, n = 6, now = new Date()): MonthPoint[] {
  * يُحتسب نصيب التصنيف من كل حركة (جزء من splits أو المبلغ كله عند غيابها)،
  * فلا تُحتسب الحركة المقسومة كاملةً لتصنيفها الأول ولا تتكرر في تصنيفين.
  */
-export function categorySpendInMonth(db: DB, categoryId: string, month: string): number {
-  let total = 0;
-  for (const tx of db.txs) {
-    if (tx.kind !== 'expense' || monthKey(tx.date) !== month) continue;
-    for (const share of txCategoryShares(tx, db.settings)) {
-      if (share.categoryId === categoryId) total = addMinor(total, share.sypMinor);
-    }
-  }
-  return total;
+export function categorySpendInMonth(db: DB, categoryId: string, month: string): number | null {
+  const total = new PricedTotal();
+  collectSpend(db, month, new Map([[categoryId, total]]));
+  // The scalar API has no way to label an incomplete amount.
+  return total.isPartialTotal ? null : total.value;
 }
 
-export interface BudgetRow {
+function collectSpend(db: DB, month: string, spent: Map<string, PricedTotal>): void {
+  for (const tx of db.txs) {
+    if (tx.kind !== 'expense' || monthKey(tx.date) !== month) continue;
+    for (const share of categoryAllocations(tx, txSypMinor(tx, db.settings))) {
+      spent.get(share.categoryId)?.add(tx.currency, tx.amount, share.sypMinor);
+    }
+  }
+}
+
+export interface BudgetRow extends PricingStatus {
   budget: Budget;
-  spentMinor: number;
+  spentMinor: number | null;
   /** 0..1، قد يتجاوز 1 عند التجاوز */
-  ratio: number;
-  remainingMinor: number;
-  overMinor: number;
-  level: 'safe' | 'warn' | 'over';
+  ratio: number | null;
+  remainingMinor: number | null;
+  overMinor: number | null;
+  level: 'safe' | 'warn' | 'over' | 'unavailable' | 'partial';
 }
 
 /** صفوف الموازنات لشهر ما — spent يُجمَّع للعملة الأساس (ليرة) حسب سعر السوق المختار */
@@ -196,21 +245,22 @@ export function budgetRows(db: DB, month = todayMonthKey()): BudgetRow[] {
   const rows: BudgetRow[] = [];
   const budgets = db.budgets.filter(budget => budget.month === month);
   if (!budgets.length) return rows;
-  const spent = new Map(budgets.map(budget => [budget.categoryId, 0]));
-  for (const tx of db.txs) {
-    if (tx.kind !== 'expense' || monthKey(tx.date) !== month) continue;
-    for (const share of txCategoryShares(tx, db.settings)) {
-      const current = spent.get(share.categoryId);
-      if (current !== undefined) spent.set(share.categoryId, addMinor(current, share.sypMinor));
-    }
-  }
+  const spent = new Map(budgets.map(budget => [budget.categoryId, new PricedTotal()]));
+  collectSpend(db, month, spent);
   for (const budget of budgets) {
-    const spentMinor = spent.get(budget.categoryId)!;
+    const total = spent.get(budget.categoryId)!;
+    const spentMinor = total.value;
+    if (spentMinor === null || total.isPartialTotal) {
+      rows.push({ budget, spentMinor, ratio: null, remainingMinor: null, overMinor: null,
+        level: spentMinor === null ? 'unavailable' : 'partial',
+        missingCurrencies: total.missingCurrencies, isPartialTotal: true });
+      continue;
+    }
     const ratio = budget.capMinor > 0 ? spentMinor / budget.capMinor : spentMinor > 0 ? 1 : 0;
     const remainingMinor = Math.max(0, budget.capMinor - spentMinor);
     const overMinor = Math.max(0, spentMinor - budget.capMinor);
     const level = ratio >= 1 ? 'over' : ratio >= 0.8 ? 'warn' : 'safe';
-    rows.push({ budget, spentMinor, ratio, remainingMinor, overMinor, level });
+    rows.push({ budget, spentMinor, ratio, remainingMinor, overMinor, level, missingCurrencies: [], isPartialTotal: false });
   }
   return rows;
 }
@@ -295,7 +345,7 @@ function valueBalanceBuckets(buckets: ReadonlyMap<Currency, bigint>, currency: C
   let hasPricedBalance = false;
   const missing = new Set<Currency>();
   const rows = Array.from(buckets, ([code, nativeMinor]) => {
-    const converted = nativeMinor === 0n ? 0n : convertBigMinor(nativeMinor, code, currency, settings);
+    const converted = convertBigMinor(nativeMinor, code, currency, settings);
     if (converted === null) missing.add(code);
     else {
       total += converted;
@@ -311,33 +361,41 @@ function checkedTotal(total: bigint | null): number | null {
   return total === null ? null : safeMinor(Number(total));
 }
 
+/** Keep the signed valuation separate from the distribution, ordered by magnitude then currency. */
+export function currencyDistribution(buckets: ReadonlyMap<Currency, bigint>, settings: Settings) {
+  const { total, missingCurrencies, rows } = valueBalanceBuckets(buckets, 'SYP', settings);
+  const balances = rows.map(({ code, nativeMinor, converted }) => ({
+    code, nativeMinor: safeMinor(Number(nativeMinor)), sypMinor: checkedTotal(converted),
+  })).sort((a, b) => {
+    const left = a.sypMinor === null ? -1 : Math.abs(a.sypMinor);
+    const right = b.sypMinor === null ? -1 : Math.abs(b.sypMinor);
+    return right - left || CURRENCY_ORDER.indexOf(a.code) - CURRENCY_ORDER.indexOf(b.code);
+  });
+  const { percentages, totalWeight } = currencyPercentages(balances.map(row => row.sypMinor));
+  return {
+    total, missingCurrencies, totalWeight,
+    rows: balances.map((row, i) => ({ ...row, sharePct: percentages[i] })),
+  };
+}
+
 /** Current-space balance used by both the home and accounts headers. */
 export function summarizeWealth(db: BalanceDB,
   summaries = accountSummaries(db.accounts.filter(account => !account.archived), db.txs)): WealthSummary {
   const { settings } = db;
   const buckets = accountBalancesByCurrency(db.accounts, summaries);
-  const { total, missingCurrencies, rows } = valueBalanceBuckets(buckets, 'SYP', settings);
+  const { total, missingCurrencies, rows } = currencyDistribution(buckets, settings);
   const [primaryCurrency, secondaryCurrency] = balancePair(settings);
   const amountIn = (currency: Currency): number | null => {
     if (currency === 'SYP') return checkedTotal(total);
     if (rateQuote(settings, currency).buy <= 0) return null;
     return checkedTotal(valueBalanceBuckets(buckets, currency, settings).total);
   };
-  const absoluteTotal = Math.abs(Number(total ?? 0n));
   return {
     primaryCurrency, secondaryCurrency,
     primaryMinor: amountIn(primaryCurrency),
     secondaryMinor: amountIn(secondaryCurrency),
     missingCurrencies, isPartialTotal: missingCurrencies.length > 0, unpriced: missingCurrencies,
-    rows: rows.map(({ code, nativeMinor, converted: syp }) => ({
-      code, nativeMinor: safeMinor(Number(nativeMinor)),
-      sypMinor: syp === null ? null : safeMinor(Number(syp)),
-      sharePct: syp === null || absoluteTotal === 0 ? null : Math.round(Math.abs(Number(syp)) * 100 / absoluteTotal),
-    })).sort((a, b) => {
-      if (a.sypMinor === null) return b.sypMinor === null ? 0 : 1;
-      if (b.sypMinor === null) return -1;
-      return Math.abs(b.sypMinor) - Math.abs(a.sypMinor);
-    }),
+    rows,
   };
 }
 
@@ -346,80 +404,80 @@ export function accountBalance(db: DB, accountId: string): number {
   return accountSummaries([account], db.txs).get(accountId)!.balance;
 }
 
-/** Numeric compatibility for callers that do not display pricing status. */
+/** Do not present an unlabelled partial balance as a complete valuation. */
+function completeBalance(buckets: ReadonlyMap<Currency, bigint>, currency: Currency, settings: Settings) {
+  const result = valueBalanceBuckets(buckets, currency, settings);
+  return result.missingCurrencies.length ? null : checkedTotal(result.total);
+}
+
 export function sumAccountsIn(db: DB, currency: Currency,
-  summaries = accountSummaries(db.accounts.filter(a => !a.archived), db.txs)): number {
+  summaries = accountSummaries(db.accounts.filter(a => !a.archived), db.txs)): number | null {
   const buckets = accountBalancesByCurrency(db.accounts, summaries);
-  return checkedTotal(valueBalanceBuckets(buckets, currency, db.settings).total) ?? 0;
+  return completeBalance(buckets, currency, db.settings);
 }
 
 /** إجمالي الثروة: كل العملات محوّلة للليرة، وما يعادلها بالدولار */
-export function totalWealth(db: DB): { syp: number; usd: number } {
+export function totalWealth(db: DB): { syp: number | null; usd: number | null } {
   const summaries = accountSummaries(db.accounts.filter(a => !a.archived), db.txs);
   const buckets = accountBalancesByCurrency(db.accounts, summaries);
-  const totalIn = (currency: Currency) => checkedTotal(valueBalanceBuckets(buckets, currency, db.settings).total) ?? 0;
+  const totalIn = (currency: Currency) => completeBalance(buckets, currency, db.settings);
   return { syp: totalIn('SYP'), usd: totalIn('USD') };
 }
 
-export function monthKey(date: string | Date): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
+// Keep the existing selector API for budgets, grouping and older callers.
+export const monthKey = localMonthKey;
+export const dayKey = localDayKey;
 
 export function inMonth(date: string | Date, key: string): boolean {
   return monthKey(date) === key;
 }
 
-export interface MonthTotals {
-  /** كل العملات محوّلة للليرة (العملة الأساس) */
-  income: number;
-  expense: number;
+export interface MonthTotals extends Partial<PricingStatus> {
+  income: number | null;
+  expense: number | null;
 }
 
 /** Aggregate the full filtered period, independent of pagination. Transfers are internal. */
-export function periodTotals(txs: readonly Tx[], settings: Settings): { income: number; expense: number; net: number } | null {
-  let income = 0;
-  let expense = 0;
-  for (const tx of txs) {
-    if (tx.kind === 'income') income += txSypMinor(tx, settings);
-    else if (tx.kind === 'expense') expense += txSypMinor(tx, settings);
-    if (!Number.isSafeInteger(income) || !Number.isSafeInteger(expense)) return null;
+export function periodTotals(txs: readonly Tx[], settings: Settings): (MonthTotals & { net: number | null }) | null {
+  try {
+    const totals = flowTotals(txs, settings);
+    return { ...displayTotals(totals), net: totals.available.net ? safeMinor(totals.income - totals.expense) : null };
+  } catch (error) {
+    if (error instanceof RangeError && error.message === 'money-unsafe-integer') return null;
+    throw error;
   }
-  const net = income - expense;
-  return Number.isSafeInteger(net) ? { income, expense, net } : null;
 }
 
 export function monthTotals(db: DB, key: string): MonthTotals {
-  const { income, expense } = monthTotalsWithPricing(db, key);
-  return { income, expense };
+  return displayTotals(monthTotalsWithPricing(db, key));
 }
 
-export function monthTotalsWithPricing(db: DB, key: string): MonthTotals & PricingStatus & {
-  available: Record<'income' | 'expense' | 'net', boolean>;
-} {
-  const totals = { income: 0, expense: 0 };
-  const priced = { income: false, expense: false };
-  const unpriced = { income: false, expense: false };
-  const missing = new Set<Currency>();
-  for (const tx of db.txs) {
-    if (tx.kind !== 'income' && tx.kind !== 'expense') continue;
-    if (!inMonth(tx.date, key)) continue;
-    const amount = pricedTxSypMinor(tx, db.settings);
-    if (amount === null) {
-      unpriced[tx.kind] = true;
-      missing.add(tx.currency);
-    } else {
-      totals[tx.kind] = addMinor(totals[tx.kind], amount);
-      if (tx.amount !== 0) priced[tx.kind] = true;
-    }
-  }
+function displayTotals(totals: ReturnType<typeof flowTotals>): MonthTotals {
   return {
-    ...totals, missingCurrencies: CURRENCY_ORDER.filter(code => missing.has(code)), isPartialTotal: missing.size > 0,
-    available: {
-      income: !unpriced.income || priced.income,
-      expense: !unpriced.expense || priced.expense,
-      net: missing.size === 0 || priced.income || priced.expense,
-    },
+    income: totals.available.income ? totals.income : null,
+    expense: totals.available.expense ? totals.expense : null,
+    ...(totals.isPartialTotal && { missingCurrencies: totals.missingCurrencies, isPartialTotal: true }),
+  };
+}
+
+export function monthTotalsWithPricing(db: DB, key: string, onRow?: (tx: Tx) => void) {
+  return flowTotals(db.txs, db.settings, key, onRow);
+}
+
+function flowTotals(txs: readonly Tx[], settings: Settings, month?: string, onRow?: (tx: Tx) => void) {
+  const flow = new PricedFlow();
+  for (const tx of txs) {
+    if (month !== undefined && (!month || !inMonth(tx.date, month))) continue;
+    onRow?.(tx);
+    flow.add(tx, settings);
+  }
+  // Existing summary/export callers use numeric subtotals plus explicit availability.
+  const income = flow.income.value;
+  const expense = flow.expense.value;
+  return {
+    income: income ?? 0, expense: expense ?? 0,
+    missingCurrencies: flow.net.missingCurrencies, isPartialTotal: flow.net.isPartialTotal,
+    available: { income: income !== null, expense: expense !== null, net: flow.net.value !== null },
   };
 }
 
@@ -452,17 +510,10 @@ const EN_MONTHS = [
 const AR_WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const EN_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-export function dayKey(date: string | Date): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-    d.getDate()
-  ).padStart(2, '0')}`;
-}
-
 export function dayLabel(date: string | Date, locale: 'ar' | 'en' = 'ar'): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
+  const d = typeof date === 'string' ? localDate(date) : date;
   const today = new Date();
-  const yesterday = new Date();
+  const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
   const months = locale === 'en' ? EN_MONTHS : AR_MONTHS;
   const weekdays = locale === 'en' ? EN_WEEKDAYS : AR_WEEKDAYS;

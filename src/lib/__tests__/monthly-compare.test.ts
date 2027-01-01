@@ -254,3 +254,66 @@ describe('monthlyCompare — احترام السعر المجمّد (انحدا�
     expect(monthlyCompare(db, '2026-03').current.expenseMinor).toBe(2_000_000);
   });
 });
+
+describe('monthlyCompare — حالات السعر الناقص', () => {
+  it('لا يحوّل المصروف الأجنبي غير المسعّر إلى صفر أو نسبة -100%', () => {
+    const db = dbWith([
+      tx({ id: 'previous', amount: 3000, date: '2026-02-05', categoryId: 'cat-food' }),
+      tx({ id: 'missing', currency: 'USD', amount: 1000, date: '2026-03-05', categoryId: 'cat-food' }),
+    ]);
+
+    const result = monthlyCompare(db, '2026-03');
+
+    expect(result.current.expenseMinor).toBeNull();
+    expect(result.current.expenseStatus).toBe('unavailable');
+    expect(result.current.netMinor).toBeNull();
+    expect(result.current.netStatus).toBe('unavailable');
+    expect(result.expenseChangePct).toBeNull();
+    expect(result.netChangeMinor).toBeNull();
+    expect(result.categories[0]).toMatchObject({
+      currentMinor: null,
+      currentStatus: 'unavailable',
+      previousMinor: 3000,
+      deltaMinor: null,
+      changePct: null,
+    });
+  });
+
+  it('rejects a partial baseline without suppressing fully priced changes or a real drop to zero', () => {
+    const db = dbWith([
+      tx({ id: 'past', amount: 3000, date: '2026-02-05', categoryId: 'cat-food' }),
+      tx({ id: 'split', currency: 'USD', amount: 1000, date: '2026-02-06', categoryId: 'cat-home', splits: [
+        { id: 'a', categoryId: 'cat-food', amount: 600 }, { id: 'b', categoryId: 'cat-health', amount: 400 },
+      ] }),
+      tx({ id: 'now', amount: 4000, categoryId: 'cat-food' }),
+      tx({ id: 'old-income', kind: 'income', date: '2026-02-10' }),
+      tx({ id: 'old-bills', date: '2026-02-10', categoryId: 'cat-bills' }),
+    ]);
+    const result = monthlyCompare(db, '2026-03');
+    expect(result.previous.expenseStatus).toBe('partial');
+    expect(result.expenseChangePct).toBeNull();
+    expect(result.netChangeMinor).toBeNull();
+    expect(result.incomeChangePct).toBe(-100);
+    expect(result.categories).toHaveLength(3);
+    expect(result.categories).toEqual(expect.arrayContaining([
+      expect.objectContaining({ categoryId: 'cat-food', previousStatus: 'partial', previousMinor: 3000, changePct: null, deltaMinor: null }),
+      expect.objectContaining({ categoryId: 'cat-health', previousStatus: 'unavailable', previousMinor: null, changePct: null }),
+      expect.objectContaining({ categoryId: 'cat-bills', changePct: -100 }),
+    ]));
+  });
+
+  it('يحافظ على الإجمالي المعروف ويضع عليه حالة جزئية عند اختلاط العملات', () => {
+    const db = dbWith([
+      tx({ id: 'known', currency: 'SYP', amount: 2500, date: '2026-03-05', categoryId: 'cat-food' }),
+      tx({ id: 'missing', currency: 'USD', amount: 1000, date: '2026-03-06', categoryId: 'cat-food' }),
+    ]);
+
+    const result = monthlyCompare(db, '2026-03');
+
+    expect(result.current.expenseMinor).toBe(2500);
+    expect(result.current.expenseStatus).toBe('partial');
+    expect(result.current.netStatus).toBe('partial');
+    expect(result.expenseChangePct).toBeNull();
+    expect(result.categories[0]).toMatchObject({ currentMinor: 2500, currentStatus: 'partial', changePct: null });
+  });
+});

@@ -11,6 +11,7 @@ import { requestExportProof } from './ExportProof';
 import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { singleTxHtml } from '../lib/export';
+import { localDate, localDayKey } from '../lib/date-time';
 import { reportPreviewTitle } from '../lib/report-preview';
 import { guardPlaintextExport } from '../lib/pdf-guard';
 import { loadReceiptDataUri } from '../lib/receipts';
@@ -55,7 +56,7 @@ function Entry({ tx, inline, onClose }: { tx: Tx; inline: boolean; onClose: () =
   }, [mode, hidden, tx.receipt]);
   const category = categoryById(db, tx.categoryId);
   const kind = t('home.kind.' + tx.kind);
-  const date = new Date(tx.date);
+  const date = localDate(tx.date);
   const stamp = Number.isFinite(date.getTime()) ? date.toLocaleString(locale, {
     day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit',
   }) : tx.date;
@@ -116,7 +117,7 @@ function Entry({ tx, inline, onClose }: { tx: Tx; inline: boolean; onClose: () =
         const allowed = await guardPlaintextExport({kind:'pdf',hideAmounts:hidden,t,verify:()=>requestExportProof('pdf')});
         if (!allowed) return false;
         const { sharePdf } = await import('../lib/share');
-        return sharePdf(html,'mahfazati-receipt-'+tx.date.slice(0,10)+'.pdf');
+        return sharePdf(html,'mahfazati-receipt-'+localDayKey(date)+'.pdf');
       }} />;
   }
   return inline ? <Card>{body}</Card> : (

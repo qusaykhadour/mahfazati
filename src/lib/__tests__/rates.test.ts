@@ -123,10 +123,10 @@ describe('directRate', () => {
     expect(directRate('EUR', 'USD', SETTINGS)).toBeCloseTo(16000 / 15000, 12);
   });
 
-  it('سعر ناقص → 0 في أي اتجاه', () => {
-    expect(directRate('TRY', 'SYP', SETTINGS)).toBe(0);
-    expect(directRate('USD', 'TRY', SETTINGS)).toBe(0);
-    expect(directRate('TRY', 'USD', SETTINGS)).toBe(0);
+  it('سعر ناقص → غير متوفر في أي اتجاه', () => {
+    expect(directRate('TRY', 'SYP', SETTINGS)).toBeNull();
+    expect(directRate('USD', 'TRY', SETTINGS)).toBeNull();
+    expect(directRate('TRY', 'USD', SETTINGS)).toBeNull();
   });
 
   it('يحترم السوق الممرَّر صراحة', () => {
@@ -134,10 +134,13 @@ describe('directRate', () => {
     expect(directRate('USD', 'SYP', SETTINGS, 'parallel')).toBe(15000);
   });
 
-  it('يرجع للسوق الموازي عند غياب السعر الرسمي', () => {
-    // اليورو الرسمي صفر → يستعمل السودا 16000
+  it('لا يستعير سعر اليورو الموازي عند غياب الرسمي', () => {
     const officialPref = makeSettings(SETTINGS.rates, 'official');
-    expect(directRate('EUR', 'SYP', officialPref, 'official')).toBe(16000);
+    expect(directRate('EUR', 'SYP', officialPref, 'official')).toBeNull();
+    expect(directRate('EUR', 'SYP', officialPref)).toBeNull();
+    expect(directRate('EUR', 'SYP', officialPref, 'parallel')).toBe(16000);
+    expect(directRate('USD', 'EUR', officialPref)).toBeNull();
+    expect(convertDirect(100, 'EUR', 'USD', officialPref)).toBeNull();
   });
 });
 
@@ -158,9 +161,10 @@ describe('convertDirect — تقريب واحد فقط', () => {
     expect(convertDirect(938, 'EUR', 'USD', SETTINGS)).toBe(1001);
   });
 
-  it('عملة بلا سعر → 0', () => {
-    expect(convertDirect(1000, 'USD', 'TRY', SETTINGS)).toBe(0);
-    expect(convertDirect(1000, 'TRY', 'SYP', SETTINGS)).toBe(0);
+  it('يفصل غياب السعر عن المبلغ الصفري', () => {
+    expect(convertDirect(1000, 'USD', 'TRY', SETTINGS)).toBeNull();
+    expect(convertDirect(1000, 'TRY', 'SYP', SETTINGS)).toBeNull();
+    expect(convertDirect(0, 'TRY', 'SYP', SETTINGS)).toBe(0);
   });
 
   it('نفس العملة: المبلغ كما هو (بلا تقريب)', () => {
@@ -188,9 +192,11 @@ describe('convertDirect — تقريب واحد فقط', () => {
     for (const [from, to] of pairs) {
       const ratio = directRate(from, to, SETTINGS);
       expect(ratio).toBeGreaterThan(0);
+      if (ratio === null) throw new Error('Expected a quoted pair');
       for (const amount of amounts) {
         const ideal = (amount / factors[from]) * ratio * factors[to];
         const got = convertDirect(amount, from, to, SETTINGS);
+        if (got === null) throw new Error('Expected a priced conversion');
         // تقريب واحد = خطأ أقصى نصف وحدة صغرى (مع هامش تذبذب الفاصلة العائمة)
         expect(Math.abs(got - ideal)).toBeLessThanOrEqual(0.5001);
         // الشرط الأدنى المطلوب: لا يتجاوز وحدة صغرى واحدة
@@ -208,6 +214,6 @@ describe('convertDirect — تقريب واحد فقط', () => {
         official: quote(0, 0),
       },
     });
-    expect(convertDirect(1000, 'USD', 'SYP', sellOnly)).toBe(0);
+    expect(convertDirect(1000, 'USD', 'SYP', sellOnly)).toBeNull();
   });
 });

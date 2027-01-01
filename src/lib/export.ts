@@ -1,14 +1,19 @@
 import type { Currency, DB, Debt, Tx } from './types';
+import { localDayKey, pad2 } from './date-time';
+import ar from './i18n/ar.json';
+import en from './i18n/en.json';
+import { HIDDEN_AMOUNT } from './privacy';
 import {
   addMinor,
   CURRENCIES,
   CURRENCY_LABELS_EN,
   formatMoney,
   minorToNumber,
+  PricedTotal,
   rateQuote,
-  toSypMinor,
+  tryConvertMinor,
 } from './money';
-import { accountBalance, categoryById, accountById, txSypMinor } from './selectors';
+import { accountBalance, categoryById, accountById, monthTotalsWithPricing, txSypMinor } from './selectors';
 import { requiresPlaintextProof } from './pdf-guard';
 
 function csvCell(value: string): string {
@@ -36,7 +41,7 @@ export function txsToCsv(db: DB, txs: Tx[]): string {
   for (const tx of txs) {
     lines.push(
       [
-        csvCell(tx.date.slice(0, 10)),
+        csvCell(localDayKey(tx.date)),
         csvCell(tx.kind),
         csvCell(minorToNumber(tx.amount, tx.currency).toFixed(CURRENCIES[tx.currency].decimals)),
         csvCell(tx.currency),
@@ -51,26 +56,36 @@ export function txsToCsv(db: DB, txs: Tx[]): string {
 
 export interface MonthlyReport {
   month: string;
-  incomeSypMinor: number;
-  expenseSypMinor: number;
-  netSypMinor: number;
+  incomeSypMinor: number | null;
+  expenseSypMinor: number | null;
+  netSypMinor: number | null;
+  missingCurrencies: Currency[];
+  isPartialTotal: boolean;
   txCount: number;
 }
 
 export function monthlyReport(db: DB, month: string): MonthlyReport {
-  let income = 0;
-  let expense = 0;
-  let count = 0;
-  for (const tx of db.txs) {
-    if (tx.date.slice(0, 7) !== month) continue;
-    count += 1;
-    if (tx.kind === 'income') income = addMinor(income, txSypMinor(tx, db.settings));
-    else if (tx.kind === 'expense') expense = addMinor(expense, txSypMinor(tx, db.settings));
-  }
-  return { month, incomeSypMinor: income, expenseSypMinor: expense, netSypMinor: income - expense, txCount: count };
+  return collectMonthlyReport(db, month);
 }
 
-function money(db: DB, minor: number, cur: Parameters<typeof formatMoney>[1]): string {
+// Both document formats use the same local-month pass for totals and rows.
+// Cap only the printed rows, never the totals or the transaction count.
+function collectMonthlyReport(db: DB, month: string, rows?: Tx[]): MonthlyReport {
+  let count = 0;
+  const totals = monthTotalsWithPricing(db, month, tx => {
+    if (rows && rows.length < MAX_MONTH_ROWS) rows.push(tx);
+    count += 1;
+  });
+  return {
+    month, txCount: count, missingCurrencies: totals.missingCurrencies, isPartialTotal: totals.isPartialTotal,
+    incomeSypMinor: totals.available.income ? totals.income : null,
+    expenseSypMinor: totals.available.expense ? totals.expense : null,
+    netSypMinor: totals.available.net ? addMinor(totals.income, -totals.expense) : null,
+  };
+}
+
+function money(db: DB, minor: number | null, cur: Parameters<typeof formatMoney>[1]): string {
+  if (minor === null) return unavailableAmount('ar', db.settings.hideAmounts === true);
   return formatMoney(minor, cur, { hidden: db.settings.hideAmounts === true });
 }
 
@@ -81,19 +96,19 @@ function money(db: DB, minor: number, cur: Parameters<typeof formatMoney>[1]): s
  * (لقطة en-phone-dark 131): نفس الرقم بشكلين في مستند مالي = لبس. الآن المستند
  * يتبع نفس القاعدة: الموجب يُسبق `+`، والسالب `-`، والصفر بلا إشارة.
  */
-function moneySigned(db: DB, minor: number, cur: Parameters<typeof formatMoney>[1]): string {
+function moneySigned(db: DB, minor: number | null, cur: Parameters<typeof formatMoney>[1]): string {
+  if (minor === null) return unavailableAmount('ar', db.settings.hideAmounts === true);
   return formatMoney(minor, cur, { hidden: db.settings.hideAmounts === true, sign: true });
 }
 
 /** HTML بسيط يُحوَّل PDF عبر expo-print */
 export function monthlyReportHtml(db: DB, month: string): string {
-  const r = monthlyReport(db, month);
-  const rows = db.txs
-    .filter((tx) => tx.date.slice(0, 7) === month)
-    .slice(0, 200)
+  const monthTxs: Tx[] = [];
+  const r = collectMonthlyReport(db, month, monthTxs);
+  const rows = monthTxs
     .map(
       (tx) =>
-        `<tr><td>${escapeHtml(tx.date.slice(0, 10))}</td><td>${tx.kind === 'income' ? 'دخل' : tx.kind === 'expense' ? 'مصروف' : 'تحويل'}</td><td>${escapeHtml(money(db, tx.amount, tx.currency))}</td><td>${escapeHtml(accountById(db, tx.accountId)?.name ?? '')}</td><td>${escapeHtml(categoryById(db, tx.categoryId)?.name ?? '')}</td><td>${escapeHtml(tx.note ?? '')}</td></tr>`,
+        `<tr><td>${escapeHtml(localDayKey(tx.date))}</td><td>${tx.kind === 'income' ? 'دخل' : tx.kind === 'expense' ? 'مصروف' : 'تحويل'}</td><td>${escapeHtml(money(db, tx.amount, tx.currency))}</td><td>${escapeHtml(accountById(db, tx.accountId)?.name ?? '')}</td><td>${escapeHtml(categoryById(db, tx.categoryId)?.name ?? '')}</td><td>${escapeHtml(tx.note ?? '')}</td></tr>`,
     )
     .join('');
   return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>
@@ -113,6 +128,7 @@ export function monthlyReportHtml(db: DB, month: string): string {
     <div class="card"><div>مصروف</div><div class="v">${money(db, r.expenseSypMinor, 'SYP')}</div></div>
 <div class="card"><div>الصافي</div><div class="v">${moneySigned(db, r.netSypMinor, 'SYP')}</div></div>
   </div>
+  ${partialNotice(r.isPartialTotal, r.netSypMinor, 'ar', db.settings.hideAmounts === true)}
   <table><thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>الحساب</th><th>التصنيف</th><th>ملاحظة</th></tr></thead>
   <tbody>${rows || '<tr><td colspan="6">لا حركات</td></tr>'}</tbody></table>
   </body></html>`;
@@ -130,7 +146,7 @@ export function accountStatementHtml(db: DB, accountId: string): string {
       const kind = incoming ? 'تحويل وارد' : tx.kind === 'transfer' ? 'تحويل صادر' : tx.kind;
       const amount = incoming ? tx.toAmount ?? 0 : tx.amount;
       const currency = incoming ? acc?.currency ?? tx.currency : tx.currency;
-      return `<tr><td>${escapeHtml(tx.date.slice(0, 10))}</td><td>${escapeHtml(kind)}</td><td>${escapeHtml(money(db, amount, currency))}</td><td>${escapeHtml(tx.note ?? '')}</td></tr>`;
+      return `<tr><td>${escapeHtml(localDayKey(tx.date))}</td><td>${escapeHtml(kind)}</td><td>${escapeHtml(money(db, amount, currency))}</td><td>${escapeHtml(tx.note ?? '')}</td></tr>`;
     })
     .join('');
   return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>body{font-family:sans-serif;padding:24px;direction:rtl}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #ddd;padding:5px;text-align:right}th{background:#f5f2ea}h1{font-size:19px}</style></head><body>
@@ -224,6 +240,8 @@ const PDF_TEXT = {
   rateFootHead: { ar: 'سعر التحويل بتاريخ', en: 'Conversion rate as of' },
   source: { ar: 'المصدر', en: 'source' },
   sourceUnavailable: { ar: 'غير متوفر', en: 'Unavailable' },
+  unavailable: { ar: ar['rates.totalUnavailable'], en: en['rates.totalUnavailable'] },
+  partial: { ar: ar['rates.partialTotal'], en: en['rates.partialTotal'] },
   baseCurrency: { ar: 'العملة الأساس', en: 'Base currency' },
   signature: { ar: 'التوقيع', en: 'Signature' },
   stamp: { ar: 'الختم', en: 'Stamp' },
@@ -265,8 +283,20 @@ function safeMinor(minor: number): number {
 
 /** مبلغ منسّق — رمز العملة من formatMoney، وأقنعة عند الإخفاء */
 function pdfAmount(minor: number, currency: Currency, hidden: boolean, sign = false): string {
-  if (hidden) return '••••';
+  if (hidden) return HIDDEN_AMOUNT;
   return formatMoney(safeMinor(minor), currency, sign ? { sign: true } : undefined);
+}
+
+function unavailableAmount(locale: PdfLocale, hidden: boolean): string {
+  return hidden ? HIDDEN_AMOUNT : txt('unavailable', locale);
+}
+
+function sypAmount(minor: number | null, locale: PdfLocale, hidden: boolean): string {
+  return minor === null ? unavailableAmount(locale, hidden) : pdfAmount(minor, 'SYP', hidden);
+}
+
+function partialNotice(partial: boolean, value: number | null, locale: PdfLocale, hidden: boolean): string {
+  return !hidden && partial && value !== null ? `<div class="notice">${escapeHtml(txt('partial', locale))}</div>` : '';
 }
 
 /** اسم العملة بلغة المستند */
@@ -277,17 +307,8 @@ function currencyName(code: Currency, locale: PdfLocale): string {
 
 /** رقم سعر صرف بأرقام لاتينية بلا كسور زائدة */
 function rateNumber(value: number): string {
-  const safe = typeof value === 'number' && Number.isFinite(value) ? value : 0;
-  return safe.toLocaleString('en-US', { maximumFractionDigits: 4 });
-}
-
-function pad2(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
-/** يوم اليوم بالتوقيت المحلي YYYY-MM-DD */
-function localDayKey(d: Date = new Date()): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  if (!Number.isFinite(value) || value <= 0) return '—';
+  return value.toLocaleString('en-US', { maximumFractionDigits: 4 });
 }
 
 /** ختم وقت الإصدار بالتوقيت المحلي */
@@ -499,7 +520,7 @@ function appliedRateLine(tx: Tx, locale: PdfLocale): string {
   const rate = tx.appliedRate;
   if (!rate) return '';
   const market = rate.market === 'official' ? txt('marketOfficial', locale) : txt('marketParallel', locale);
-  const at = typeof rate.at === 'string' && rate.at.length >= 10 ? rate.at.slice(0, 10) : txt('dash', locale);
+  const at = localDayKey(rate.at) || txt('dash', locale);
   const buy = typeof rate.buy === 'number' && Number.isFinite(rate.buy) ? rate.buy : 0;
   const sell = typeof rate.sell === 'number' && Number.isFinite(rate.sell) ? rate.sell : 0;
   return `<div class="rateLine"><b>${escapeHtml(txt('appliedRate', locale))}</b> · ${escapeHtml(market)} · ${escapeHtml(
@@ -555,7 +576,7 @@ export function singleTxHtml(db: DB, txId: string, opts?: PdfOptions): string | 
   const toAmountMinor = hasToAmount ? (tx.toAmount as number) : 0;
 
   const rows: Array<[string, string]> = [[txt('voucherNo', locale), tx.id]];
-  rows.push([txt('date', locale), typeof tx.date === 'string' ? tx.date.slice(0, 10) : txt('dash', locale)]);
+  rows.push([txt('date', locale), localDayKey(tx.date) || txt('dash', locale)]);
   if (tx.kind === 'transfer') {
     rows.push([txt('fromAccount', locale), sourceAccount]);
     rows.push([txt('toAccount', locale), targetAccount]);
@@ -608,7 +629,9 @@ export interface MultiTxExport {
   /** هل قُصّت القائمة؟ */
   truncated: boolean;
   /** مجموع كل الحركات بالليرة السورية بسعر كل حركة التاريخي */
-  totalSypMinor: number;
+  totalSypMinor: number | null;
+  missingCurrencies: Currency[];
+  isPartialTotal: boolean;
 }
 
 /**
@@ -625,20 +648,27 @@ export function multiTxHtml(
   const all = Array.isArray(txs) ? txs : [];
   const rows = all.slice(0, MAX_MULTI_TX);
   const truncated = all.length > MAX_MULTI_TX;
-  const totalSypMinor = all.reduce((sum, tx) => addMinor(sum, txSypMinor(tx, db.settings)), 0);
+  const total = new PricedTotal();
+  const equivalents: (number | null)[] = [];
+  for (const tx of all) {
+    const amount = txSypMinor(tx, db.settings);
+    total.add(tx.currency, tx.amount, amount);
+    if (equivalents.length < MAX_MULTI_TX) equivalents.push(amount);
+  }
+  const totalSypMinor = total.value;
   const stamp = nowStamp();
 
-  const dayOf = (tx: Tx): string => (typeof tx.date === 'string' ? tx.date.slice(0, 10) : '');
+  const dayOf = (tx: Tx): string => localDayKey(tx.date);
   const days = rows.map(dayOf).filter((day) => day.length > 0).sort();
   const period = days.length ? `${days[0]} → ${days[days.length - 1]}` : txt('dash', locale);
 
   const bodyRows = rows
     .map((tx, index) => {
-      const syp = txSypMinor(tx, db.settings);
+      const syp = equivalents[index];
       return `<tr class="row"><td class="muted">${index + 1}</td><td>${escapeHtml(dayOf(tx))}</td><td>${escapeHtml(
         kindLabel(tx.kind, locale),
       )}</td><td class="amt">${escapeHtml(pdfAmount(tx.amount, tx.currency, hidden))}</td><td class="amt">${escapeHtml(
-        pdfAmount(syp, 'SYP', hidden),
+        sypAmount(syp, locale, hidden),
       )}</td><td>${escapeHtml(accountLabel(db, tx.accountId, locale))}</td><td>${escapeHtml(
         categoryById(db, tx.categoryId)?.name ?? txt('dash', locale),
       )}</td><td class="muted">${escapeHtml(tx.note ?? '')}</td></tr>`;
@@ -668,12 +698,13 @@ export function multiTxHtml(
 
   const body = `<section class="section">
 <div class="totalBox"><span>${escapeHtml(txt('totalSyp', locale))}</span><b>${escapeHtml(
-    pdfAmount(totalSypMinor, 'SYP', hidden),
+    sypAmount(totalSypMinor, locale, hidden),
   )}</b></div>
+${partialNotice(total.isPartialTotal, totalSypMinor, locale, hidden)}
 <div class="notice small">${escapeHtml(
     locale === 'ar'
-      ? 'الإجمالي يجمع كل الحركات المحدّدة بسعر الصرف التاريخي المثبَّت على كل حركة.'
-      : 'The total adds every selected transaction at the exchange rate frozen on it.',
+      ? 'يشمل الإجمالي الحركات القابلة للتحويل بسعر الحركة المثبّت، أو بالسعر الحالي عند غياب اللقطة.'
+      : 'The total includes priced transactions at their recorded rate or the current rate if no snapshot exists.',
   )}</div>
 </section>
 <div class="rule"></div>
@@ -702,7 +733,8 @@ ${notice}
     footRight: pdfFooterRight(locale, stamp),
   });
 
-  return { html, count: rows.length, truncated, totalSypMinor };
+  return { html, count: rows.length, truncated, totalSypMinor,
+    missingCurrencies: total.missingCurrencies, isPartialTotal: total.isPartialTotal };
 }
 
 /** كشف شهر: بطاقات دخل/مصروف/صافي + جدول حركات الشهر (سقف 200 صف مع تنبيه) */
@@ -711,16 +743,14 @@ export function monthlyStatementHtml(db: DB, month: string, opts?: PdfOptions): 
   const hidden = pdfMasked(db, opts);
   const stamp = nowStamp();
   const key = typeof month === 'string' ? month.slice(0, 7) : '';
-  const report = monthlyReport(db, key);
-
-  const monthTxs = db.txs.filter((tx) => typeof tx.date === 'string' && tx.date.slice(0, 7) === key);
-  const rows = monthTxs.slice(0, MAX_MONTH_ROWS);
-  const truncated = monthTxs.length > MAX_MONTH_ROWS;
+  const rows: Tx[] = [];
+  const report = collectMonthlyReport(db, key, rows);
+  const truncated = report.txCount > MAX_MONTH_ROWS;
 
   const bodyRows = rows
     .map((tx, index) => {
       return `<tr class="row"><td class="muted">${index + 1}</td><td>${escapeHtml(
-        tx.date.slice(0, 10),
+        localDayKey(tx.date),
       )}</td><td>${escapeHtml(kindLabel(tx.kind, locale))}</td><td class="amt">${escapeHtml(
         pdfAmount(tx.amount, tx.currency, hidden),
       )}</td><td>${escapeHtml(accountLabel(db, tx.accountId, locale))}</td><td>${escapeHtml(
@@ -744,23 +774,24 @@ export function monthlyStatementHtml(db: DB, month: string, opts?: PdfOptions): 
   const notice = truncated
     ? `<div class="notice">${escapeHtml(
         locale === 'ar'
-          ? `عُرضت أول ${MAX_MONTH_ROWS} حركة من أصل ${monthTxs.length} حركة في هذا الشهر.`
-          : `Only the first ${MAX_MONTH_ROWS} of ${monthTxs.length} transactions are shown for this month.`,
+          ? `عُرضت أول ${MAX_MONTH_ROWS} حركة من أصل ${report.txCount} حركة في هذا الشهر.`
+          : `Only the first ${MAX_MONTH_ROWS} of ${report.txCount} transactions are shown for this month.`,
       )}</div>`
     : '';
 
   const body = `<section class="section">
 <div class="cards">
 <div class="card"><div class="k">${escapeHtml(txt('income', locale))}</div><div class="v">${escapeHtml(
-    pdfAmount(report.incomeSypMinor, 'SYP', hidden),
+    sypAmount(report.incomeSypMinor, locale, hidden),
   )}</div></div>
 <div class="card"><div class="k">${escapeHtml(txt('expense', locale))}</div><div class="v">${escapeHtml(
-    pdfAmount(report.expenseSypMinor, 'SYP', hidden),
+    sypAmount(report.expenseSypMinor, locale, hidden),
   )}</div></div>
 <div class="card net"><div class="k">${escapeHtml(txt('net', locale))}</div><div class="v">${escapeHtml(
-    pdfAmount(report.netSypMinor, 'SYP', hidden, true),
+    report.netSypMinor === null ? unavailableAmount(locale, hidden) : pdfAmount(report.netSypMinor, 'SYP', hidden, true),
   )}</div></div>
 </div>
+${partialNotice(report.isPartialTotal, report.netSypMinor, locale, hidden)}
 <div class="totalBox"><span>${escapeHtml(txt('txCount', locale))}</span><b>${report.txCount}</b></div>
 </section>
 <div class="rule"></div>
@@ -823,18 +854,18 @@ export function debtPersonHtml(db: DB, person: string, opts?: PdfOptions): strin
   const hidden = pdfMasked(db, opts);
   const stamp = nowStamp();
   const name = typeof person === 'string' ? person.trim() : '';
-  const today = localDayKey();
+  const today = localDayKey(new Date());
 
   const debts: Debt[] = db.debts.filter((debt) => {
     const owner = typeof debt.person === 'string' ? debt.person.trim() : '';
     return name.length > 0 && owner === name;
   });
 
-  let remainingSypMinor = 0;
+  const remainingTotal = new PricedTotal();
   const currencies: Currency[] = [];
   for (const debt of debts) {
     const remaining = Math.max(0, safeMinor(debt.amount) - safeMinor(debt.paid));
-    remainingSypMinor = addMinor(remainingSypMinor, toSypMinor(remaining, debt.currency, db.settings));
+    remainingTotal.add(debt.currency, remaining, tryConvertMinor(remaining, debt.currency, 'SYP', db.settings));
     currencies.push(debt.currency);
   }
 
@@ -854,7 +885,7 @@ export function debtPersonHtml(db: DB, person: string, opts?: PdfOptions): strin
       const due =
         typeof debt.dueDate === 'string' && debt.dueDate.length >= 10 ? debt.dueDate.slice(0, 10) : txt('dash', locale);
       return `<tr class="row"><td class="muted">${index + 1}</td><td>${escapeHtml(direction)}</td><td>${escapeHtml(
-        typeof debt.date === 'string' ? debt.date.slice(0, 10) : txt('dash', locale),
+        localDayKey(debt.date) || txt('dash', locale),
       )}</td><td class="amt">${escapeHtml(pdfAmount(amount, debt.currency, hidden))}</td><td>${escapeHtml(
         pdfAmount(paid, debt.currency, hidden),
       )}</td><td class="amt">${escapeHtml(pdfAmount(remaining, debt.currency, hidden))}</td><td>${escapeHtml(
@@ -895,7 +926,8 @@ export function debtPersonHtml(db: DB, person: string, opts?: PdfOptions): strin
   const body = `<section class="section">
 <div class="totalBox"><span>${escapeHtml(txt('totalRemaining', locale))} · ${escapeHtml(
     txt('totalSyp', locale),
-  )}</span><b>${escapeHtml(pdfAmount(remainingSypMinor, 'SYP', hidden))}</b></div>
+  )}</span><b>${escapeHtml(sypAmount(remainingTotal.value, locale, hidden))}</b></div>
+${partialNotice(remainingTotal.isPartialTotal, remainingTotal.value, locale, hidden)}
 </section>
 <div class="rule"></div>
 <section class="section">

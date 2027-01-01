@@ -97,17 +97,22 @@ describe('التحويل عبر الليرة', () => {
     // 10 USD بالأصغر وحدة = 1000 → (1000/100) × 15000 = 150,000 ل.س
     expect(toSypMinor(1000, 'USD', settings)).toBe(150_000);
   });
-  it('يتراجع للسوق الموازي عند غياب المعتد', () => {
-    // TRY ليس له سعر إطلاقاً
-    expect(toSypMinor(100, 'TRY', settings)).toBe(0);
-    const s = { ...settings, preferredMarket: 'parallel' } as unknown as Settings;
+  it('لا يستبدل السوق المفضّل إذا غاب سعره', () => {
+    expect(toSypMinor(100, 'TRY', settings)).toBeNull();
+    const s: Settings = { ...settings, preferredMarket: 'parallel' };
     expect(toSypMinor(1000, 'USD', s)).toBe(160_000);
+    expect(toSypMinor(100, 'EUR', s)).toBeNull();
+    expect(fromSypMinor(16000, 'EUR', s)).toBeNull();
+    expect(toSypMinor(100, 'EUR', s, 'official')).toBe(16000);
   });
   it('convertMinor ذهاباً وعودة عبر الليرة (بفقد تقريب ≤ وحدة واحدة)', () => {
     const usd = 1000; // 10 USD
     const eur = convertMinor(usd, 'USD', 'EUR', settings);
     expect(eur).toBeGreaterThan(0);
-    expect(Math.abs(convertMinor(eur, 'EUR', 'USD', settings) - usd)).toBeLessThanOrEqual(1);
+    if (eur === null) throw new Error('Missing EUR conversion');
+    const back = convertMinor(eur, 'EUR', 'USD', settings);
+    if (back === null) throw new Error('Missing USD conversion');
+    expect(Math.abs(back - usd)).toBeLessThanOrEqual(1);
   });
   it('rateQuote: بلا سعر → صفر ومصدر غير متوفر', () => {
     const q = rateQuote(settings, 'TRY');

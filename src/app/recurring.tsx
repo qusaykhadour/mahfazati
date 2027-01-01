@@ -26,6 +26,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { isUntouchedDefault, localizeDefaultName } from '../lib/default-names';
 import { categoryById } from '../lib/selectors';
+import { localDayKey } from '../lib/date-time';
 import { CURRENCIES, moneyText, parseAmount } from '../lib/money';
 import { getContentMaxWidth, getLayoutClass } from '../theme/design-tokens';
 import type { Currency } from '../lib/types';
@@ -223,7 +224,7 @@ export default function RecurringScreen() {
                               hidden: db.settings.hideAmounts === true,
                             }),
                             day: r.dayOfMonth ? String(r.dayOfMonth) : t('recurring.noSchedule'),
-                            last: r.lastRun ? r.lastRun.slice(0, 10) : t('recurring.never'),
+                            last: (r.lastRun && localDayKey(r.lastRun)) || t('recurring.never'),
                           })}
                         </Text>
                       </View>

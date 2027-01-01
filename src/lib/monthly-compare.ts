@@ -1,5 +1,7 @@
-import type { Category, DB, Tx } from './types';
-import { categoryById, shiftMonth, txSypMinor } from './selectors';
+import type { Category, DB } from './types';
+import { localMonthKey } from './date-time';
+import { PricedTotal } from './money';
+import { categoryById, type MonthPoint, PricedFlow, shiftMonth, totalStatus, type TotalStatus } from './selectors';
 
 /** صف تصنيف واحد في المقارنة الشهرية — كل المبالغ بالليرة (أصغر وحدة) */
 export interface CategoryDelta {
@@ -7,19 +9,18 @@ export interface CategoryDelta {
   name: string;
   color: string;
   emoji: string;
-  currentMinor: number; // بالليرة (أصغر وحدة)
-  previousMinor: number;
-  deltaMinor: number; // current - previous
-  /** نسبة التغير % مقرّبة لخانة عشرية واحدة؛ null إذا كان السابق صفراً */
+  currentMinor: number | null;
+  previousMinor: number | null;
+  currentStatus: TotalStatus;
+  previousStatus: TotalStatus;
+  deltaMinor: number | null;
+  /** No percentage for incomplete comparisons or a zero baseline. */
   changePct: number | null;
 }
 
 /** إجماليات شهر واحد */
-export interface MonthSnapshot {
-  month: string;
-  incomeMinor: number;
-  expenseMinor: number;
-  netMinor: number;
+export interface MonthSnapshot extends MonthPoint {
+  netMinor: number | null;
 }
 
 export interface MonthlyCompare {
@@ -29,7 +30,7 @@ export interface MonthlyCompare {
   categories: CategoryDelta[];
   incomeChangePct: number | null;
   expenseChangePct: number | null;
-  netChangeMinor: number;
+  netChangeMinor: number | null;
 }
 
 /** تصنيف احتياطي عندما يكون المعرّف مفقوداً أو غير معروف (نفس ألوان selectors) */
@@ -39,31 +40,24 @@ const FALLBACK_CATEGORY: Pick<Category, 'name' | 'color' | 'emoji'> = {
   emoji: '📦',
 };
 
-/** معرّف تصنيف الحركات بلا تصنيف — مطابق لما تفعله selectors.categoryBreakdown */
-const UNCATEGORIZED_ID = 'cat-other';
-
 /** أقصى عدد صفوف في جدول المقارنة */
 const MAX_ROWS = 12;
 
 /** شكل صالح للشهر: YYYY-MM بأشهر 01..12 */
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-/** يحوّل أي قيمة غير رقمية إلى صفر — حتى لا يتسرب NaN إلى الواجهة */
-function finite(value: number): number {
-  return Number.isFinite(value) ? value : 0;
-}
-
-/** نسبة التغير مقرّبة لخانة عشرية واحدة، أو null إذا كان الأساس صفراً */
-function pctChange(current: number, previous: number): number | null {
-  if (!(previous > 0)) return null;
-  const raw = ((current - previous) / previous) * 100;
-  if (!Number.isFinite(raw)) return null;
-  return Math.round(raw * 10) / 10;
-}
-
-/** شهر الحركة من نص تاريخها مباشرة — بلا منطقة زمنية حتى لا ينزاح الشهر على الحدود */
-function monthOf(tx: Tx): string {
-  return typeof tx?.date === 'string' ? tx.date.slice(0, 7) : '';
+/** A known subtotal is displayable, but not a valid operand for a change. */
+function change(current: PricedTotal, previous: PricedTotal) {
+  const a = current.value;
+  const b = previous.value;
+  if (a === null || b === null || current.isPartialTotal || previous.isPartialTotal) {
+    return { deltaMinor: null, changePct: null };
+  }
+  const delta = a - b;
+  return {
+    deltaMinor: Number.isSafeInteger(delta) ? delta : null,
+    changePct: b > 0 ? Math.round(((delta / b) * 100) * 10) / 10 : null,
+  };
 }
 
 /**
@@ -77,66 +71,49 @@ export function monthlyCompare(db: DB, month: string): MonthlyCompare {
   const valid = MONTH_RE.test(safeMonth);
   const previousMonth = valid ? shiftMonth(safeMonth, -1) : '';
 
-  const current: MonthSnapshot = { month: safeMonth, incomeMinor: 0, expenseMinor: 0, netMinor: 0 };
-  const previous: MonthSnapshot = { month: previousMonth, incomeMinor: 0, expenseMinor: 0, netMinor: 0 };
-  const currentByCategory = new Map<string, number>();
-  const previousByCategory = new Map<string, number>();
+  const current = new PricedFlow();
+  const previous = new PricedFlow();
+  const currentByCategory = new Map<string, PricedTotal>();
+  const previousByCategory = new Map<string, PricedTotal>();
 
-  const txs = Array.isArray(db?.txs) ? db.txs : [];
-  const settings = db?.settings;
-
+  const txs = valid && Array.isArray(db?.txs) ? db.txs : [];
   for (const tx of txs) {
-    if (!tx || typeof tx.kind !== 'string') continue;
-    const key = monthOf(tx);
-    const isCurrent = safeMonth !== '' && key === safeMonth;
-    const isPrevious = valid && key === previousMonth;
-    if (!isCurrent && !isPrevious) continue;
-    // التحويلات لا تدخل الدخل ولا المصروف
-    if (tx.kind !== 'income' && tx.kind !== 'expense') continue;
-
-    const syp = finite(txSypMinor(tx, settings));
-    const snapshot = isCurrent ? current : previous;
-    if (tx.kind === 'income') {
-      snapshot.incomeMinor += syp;
-    } else {
-      snapshot.expenseMinor += syp;
-      const categoryId = tx.categoryId ?? UNCATEGORIZED_ID;
-      const bucket = isCurrent ? currentByCategory : previousByCategory;
-      bucket.set(categoryId, (bucket.get(categoryId) ?? 0) + syp);
-    }
+    if (!tx || tx.kind === 'transfer') continue;
+    const key = localMonthKey(tx.date);
+    if (key === safeMonth) current.add(tx, db.settings, currentByCategory);
+    else if (key === previousMonth) previous.add(tx, db.settings, previousByCategory);
   }
-
-  current.netMinor = current.incomeMinor - current.expenseMinor;
-  previous.netMinor = previous.incomeMinor - previous.expenseMinor;
 
   // اتحاد تصنيفات المصروف الحاضرة في أحد الشهرين
   const ids = new Set<string>([...currentByCategory.keys(), ...previousByCategory.keys()]);
+  const empty = new PricedTotal();
   const categories: CategoryDelta[] = [...ids]
     .map((categoryId) => {
-      const currentMinor = currentByCategory.get(categoryId) ?? 0;
-      const previousMinor = previousByCategory.get(categoryId) ?? 0;
+      const now = currentByCategory.get(categoryId) ?? empty;
+      const before = previousByCategory.get(categoryId) ?? empty;
       const category = Array.isArray(db?.categories) ? categoryById(db, categoryId) : undefined;
       return {
         categoryId,
         name: category?.name ?? FALLBACK_CATEGORY.name,
         color: category?.color ?? FALLBACK_CATEGORY.color,
         emoji: category?.emoji ?? FALLBACK_CATEGORY.emoji,
-        currentMinor,
-        previousMinor,
-        deltaMinor: currentMinor - previousMinor,
-        changePct: pctChange(currentMinor, previousMinor),
+        currentMinor: now.value,
+        previousMinor: before.value,
+        currentStatus: totalStatus(now),
+        previousStatus: totalStatus(before),
+        ...change(now, before),
       };
     })
     // الأكبر حالياً أولاً، ثم الأكبر سابقاً عند التساوي
-    .sort((a, b) => b.currentMinor - a.currentMinor || b.previousMinor - a.previousMinor)
+    .sort((a, b) => (b.currentMinor ?? -1) - (a.currentMinor ?? -1) || (b.previousMinor ?? -1) - (a.previousMinor ?? -1))
     .slice(0, MAX_ROWS);
 
   return {
-    current,
-    previous,
+    current: { ...current.point(safeMonth), netMinor: current.net.value },
+    previous: { ...previous.point(previousMonth), netMinor: previous.net.value },
     categories,
-    incomeChangePct: pctChange(current.incomeMinor, previous.incomeMinor),
-    expenseChangePct: pctChange(current.expenseMinor, previous.expenseMinor),
-    netChangeMinor: current.netMinor - previous.netMinor,
+    incomeChangePct: change(current.income, previous.income).changePct,
+    expenseChangePct: change(current.expense, previous.expense).changePct,
+    netChangeMinor: change(current.net, previous.net).deltaMinor,
   };
 }

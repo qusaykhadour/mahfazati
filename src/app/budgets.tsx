@@ -122,15 +122,11 @@ export default function BudgetsScreen() {
               </Card>
             ) : (
               <View style={[rowStyle, { flexWrap: 'wrap', gap: 14 }]}>
-                {rows.map(({ budget, spentMinor, ratio, level }) => {
+                {rows.map(({ budget, spentMinor, remainingMinor, ratio, level }) => {
                   const cat = categoryById(db, budget.categoryId);
                   const barColor =
                     level === 'over' ? theme.expense : level === 'warn' ? theme.transfer : theme.income;
-                  const pct = Math.round(Math.min(ratio, 1) * 100);
-                  const hidden = db.settings.hideAmounts === true;
-                  /** المتبقي داخل الشهر (صفر عند التجاوز) — يُعرض بلون المصروف عند التجاوز */
-                  const remainingMinor = Math.max(0, budget.capMinor - spentMinor);
-                  const over = spentMinor > budget.capMinor;
+                  const over = spentMinor !== null && spentMinor > budget.capMinor;
                   return (
                     <Card
                       key={budget.id}
@@ -171,25 +167,29 @@ export default function BudgetsScreen() {
                         مستقل (رقمٌ ثم رمز)، ورمز النسبة `<Text>` مستقل، والترتيب من
                         `rowStyle` — فلا شيء يعيد ترتيب نفسه داخل الصفّ.
                       */}
+                      {hide ? <Text style={[textStyle, { color: theme.muted }]}>{HIDDEN_AMOUNT}</Text> : (
                       <View style={[rowStyle, { alignItems: 'baseline', gap: 5, marginTop: 4, flexWrap: 'wrap' }]}>
-                        <MoneyText
+                        {spentMinor === null ? (
+                          <Text style={[textStyle, { color: theme.muted, fontSize: 12 }]}>{t('rates.totalUnavailable')}</Text>
+                        ) : <MoneyText
                           amount={spentMinor}
                           currency="SYP"
-                          hidden={hidden}
                           color={theme.muted}
                           textStyle={{ fontSize: 12 }}
-                        />
+                        />}
                         <Text style={[{ color: theme.muted, fontSize: 12 }, textStyle]}>
                           {t('budgets.ofCap')}
                         </Text>
                         <MoneyText
                           amount={budget.capMinor}
                           currency="SYP"
-                          hidden={hidden}
                           color={theme.muted}
                           textStyle={{ fontSize: 12 }}
                         />
-                        <Text
+                        {level === 'partial' && (
+                          <Text style={[textStyle, { color: theme.muted, fontSize: 12 }]}>{t('rates.partialTotal')}</Text>
+                        )}
+                        {ratio !== null && <Text
                           style={{
                             color: theme.muted,
                             fontSize: 12,
@@ -197,14 +197,14 @@ export default function BudgetsScreen() {
                             fontVariant: ['tabular-nums'],
                           }}
                         >
-                          {hidden ? HIDDEN_AMOUNT : `(${pct}%)`}
-                        </Text>
-                      </View>
+                          {`(${Math.round(Math.min(ratio, 1) * 100)}%)`}
+                        </Text>}
+                      </View>)}
                       {/* المتبقي في الشهر — بلون المصروف عند تجاوز السقف */}
-                      <View style={[rowStyle, { alignItems: 'baseline', gap: 5, marginTop: 2 }]}>
+                      {!hide && remainingMinor !== null && <View style={[rowStyle, { alignItems: 'baseline', gap: 5, marginTop: 2 }]}>
                         <Text
                           style={[
-                            { color: !hidden && over ? theme.expense : theme.text, fontSize: 12, fontWeight: '800' },
+                            { color: over ? theme.expense : theme.text, fontSize: 12, fontWeight: '800' },
                             textStyle,
                           ]}
                         >
@@ -213,15 +213,14 @@ export default function BudgetsScreen() {
                         <MoneyText
                           amount={remainingMinor}
                           currency="SYP"
-                          hidden={hidden}
                           color={over ? theme.expense : theme.text}
                           textStyle={{ fontSize: 12, fontWeight: '800' }}
                         />
-                      </View>
+                      </View>}
                       {/* الشريط من ui.tsx: يمتلئ من جهة اللغة (يمين بالعربية) */}
-                      <View style={{ marginTop: 8 }}>
+                      {!hide && ratio !== null && <View style={{ marginTop: 8 }}>
                         <ProgressBar value={Math.min(ratio, 1)} color={barColor} />
-                      </View>
+                      </View>}
                     </Card>
                   );
                 })}

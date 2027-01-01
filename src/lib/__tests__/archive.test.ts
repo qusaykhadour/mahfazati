@@ -51,7 +51,12 @@ describe('monthlySeries', () => {
     expect(series[5].expenseMinor).toBe(100000);
     expect(series[3].month).toBe('2026-09');
     expect(series[3].expenseMinor).toBe(50000);
-    const total = series.reduce((s, p) => s + p.incomeMinor + p.expenseMinor, 0);
+    const total = series.reduce((s, p) => {
+      if (p.incomeMinor === null || p.expenseMinor === null || p.missingCurrencies?.length) {
+        throw new Error(`Expected fully priced local amounts for ${p.month}`);
+      }
+      return s + p.incomeMinor + p.expenseMinor;
+    }, 0);
     expect(total).toBe(300000 + 100000 + 50000);
   });
 

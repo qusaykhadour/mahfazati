@@ -25,7 +25,7 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 ![v4.6.8](https://img.shields.io/badge/Version-v4.6.8-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
-![Tests: 2,104 run, 0 failed](https://img.shields.io/badge/Tests-2%2C104_run_%C2%B7_0_failed-09675E?style=flat-square)
+![Local audit: 2,196 passed, 0 failed](https://img.shields.io/badge/Local_audit-2%2C196_passed_%C2%B7_0_failed-09675E?style=flat-square)
 ![Build 41](https://img.shields.io/badge/Android-Build_41-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB check](https://img.shields.io/badge/Android-16KB_Check-103843?style=flat-square)
@@ -69,7 +69,9 @@ Explore a sample wallet in your browser. No sign-up or installation.
 | التنقّل والإدخال | خلفية داكنة `#0D1715`، وكبسولة محسوبة من عرض الشريط الداخلي، وانزلاق النموذج مع لوحة المفاتيح | يحافظ التحديد على موضعه عند تدوير الجهاز أو تبديل اللغة |
 | الحسابات والمدخرات | خطوط الهوية على بطاقات الحسابات، وقالب ملخّص مشترك مع حساب مستقل للمدخرات | لا يضاف مبلغ الهدف إلى رصيد الحساب |
 | المخططات | يظهر خطّا الدخل والمصروف ومنحنى السعر تدريجياً خلال ٥٢٠ ملّي ثانية | رسم كامل فور تقليل الحركة، ولا قيم أو تلميحات عند الإخفاء |
-| الاختبارات | **نجحت الاختبارات الـ٢٬١٠٤ في ١٤٥ مجموعة، بلا إخفاق أو تخطٍّ** | التحقق على الأجهزة منفصل عن الاختبارات المحلية |
+| اختبارات الإصدار في ٣١ ديسمبر ٢٠٢٦ | **نجحت الاختبارات الـ٢٬١٠٤ في ١٤٥ مجموعة، بلا إخفاق أو تخطٍّ** | التحقق على الأجهزة منفصل عن الاختبارات المحلية |
+
+**التدقيق المحلي في ١ يناير ٢٠٢٧:** نجح ٢٬١٩٦ اختباراً في ١٥١ مجموعة بلا فشل أو تخطٍّ. تتبع التقارير يوم جهازك، ويظهر نقص سعر الصرف بدلاً من احتساب المبلغ صفراً أو استخدام سوق آخر. عند إخفاء المبالغ، تُحدَّث تذكيرات الديون المعلّقة لإخفاء الاسم والمبلغ. [الإصلاحات السبعة](CHANGELOG.md) · [ضوابط النشر والخصوصية](SECURITY.md).
 
 ### أساس الإصدار: فيزياء الحركة الحريرية
 
@@ -190,7 +192,9 @@ The launch and lock screens share one wallet mark. Tabs and Settings stay opaque
 | Navigation and input | A `#0D1715` dark canvas, equal-width tab slots and a keyboard-aware slide | The capsule follows rotation and language changes |
 | Accounts and savings | Account cards carry identity lines; the summaries share a layout, not their totals | Savings stay separate from account balances |
 | Charts | Income, expenses and rates appear progressively over 520 ms | Reduce Motion shows the full plot immediately; privacy mode removes values and tooltips |
-| Tests | **2,104 tests run across 145 suites: 2,104 passed, 0 failed, 0 skipped** | Local results are separate from physical-device verification |
+| Release baseline (2026-12-31) | **2,104 tests run across 145 suites: 2,104 passed, 0 failed, 0 skipped** | Local results are separate from physical-device verification |
+
+**Local audit (2027-01-01):** 2,196 tests passed in 151 suites, 0 failed, 0 skipped. Reports use your device’s calendar. Missing rates are flagged instead of counting an amount as zero or borrowing another market’s rate. Hiding amounts also removes names and amounts from pending debt reminders. [Seven fixes](CHANGELOG.md) · [Release and privacy controls](SECURITY.md).
 
 ### Foundation: the silky motion physics
 

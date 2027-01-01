@@ -20,7 +20,7 @@ import {
   useAppLayout,
 } from './ui';
 import {
-  addMinor,
+  addPricedMinor,
   currencySymbolOf,
   fromSypMinor,
   moneyText,
@@ -46,14 +46,16 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
   const { goals, settings } = db;
   const savings = React.useMemo(() => {
     if (hide || goals.length === 0) return null;
-    const totalSyp = goals.reduce((sum, goal) => addMinor(sum, toSypMinor(goal.saved, goal.currency, settings)), 0);
-    const targetSyp = goals.reduce((sum, goal) => addMinor(sum, toSypMinor(goal.target, goal.currency, settings)), 0);
+    const totalFor = (key: 'saved' | 'target') => goals.reduce<number | null>(
+      (sum, goal) => addPricedMinor(sum, toSypMinor(goal[key], goal.currency, settings)), 0);
+    const totalSyp = totalFor('saved');
+    const targetSyp = totalFor('target');
     return {
       totals: {
         primaryMinor: totalSyp, primaryCurrency: 'SYP',
-        secondaryMinor: fromSypMinor(totalSyp, 'USD', settings), secondaryCurrency: 'USD',
+        secondaryMinor: totalSyp === null ? null : fromSypMinor(totalSyp, 'USD', settings), secondaryCurrency: 'USD',
       } as const,
-      targetSyp, targetUsd: fromSypMinor(targetSyp, 'USD', settings),
+      targetSyp, targetUsd: targetSyp === null ? null : fromSypMinor(targetSyp, 'USD', settings),
     };
   }, [goals, settings, hide]);
 
@@ -190,10 +192,12 @@ export function SavingsSection({ showAddButton = true }: { showAddButton?: boole
             <View style={[rowStyle, { alignItems: 'center', gap: 6, flexWrap: 'wrap', minHeight: 48,
               borderTopWidth: 1, borderTopColor: inkHero.divider, paddingVertical: 8 }]}>
               <Text style={[textStyle, { color: inkHero.footer, fontSize: 13 }]}>{t('savings.ofGoalsLead')}</Text>
-              <MoneyText amount={savings.targetSyp} currency="SYP" fitNumber color={inkHero.footer}
-                style={{ maxWidth: '100%' }} textStyle={{ fontSize: 13, fontWeight: '600' }} />
-              <MoneyText amount={savings.targetUsd} currency="USD" prefix="≈ " fitNumber color={inkHero.secondary}
-                style={{ maxWidth: '100%' }} textStyle={{ fontSize: 13, fontWeight: '600' }} />
+              {savings.targetSyp !== null && <MoneyText amount={savings.targetSyp} currency="SYP" fitNumber color={inkHero.footer}
+                style={{ maxWidth: '100%' }} textStyle={{ fontSize: 13, fontWeight: '600' }} />}
+              {savings.targetUsd === null
+                ? <Text style={[textStyle, { color: inkHero.secondary }]}>{t('rates.totalUnavailable')}</Text>
+                : <MoneyText amount={savings.targetUsd} currency="USD" prefix="≈ " fitNumber color={inkHero.secondary}
+                  style={{ maxWidth: '100%' }} textStyle={{ fontSize: 13, fontWeight: '600' }} />}
             </View>
           )}
         </BalanceSummaryCard>

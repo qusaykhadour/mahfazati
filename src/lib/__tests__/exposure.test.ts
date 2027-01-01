@@ -18,7 +18,10 @@ describe('currencyExposure', () => {
     const { rows, totalSypMinor } = currencyExposure(db);
     const usdBuy = db.settings.rates.USD?.parallel.buy ?? 0;
     expect(totalSypMinor).toBe(1000000 + 100 * usdBuy);
-    const sum = rows.reduce((s, r) => s + r.share, 0);
+    const sum = rows.reduce((s, r) => {
+      if (r.share === null) throw new Error('Expected a priced share');
+      return s + r.share;
+    }, 0);
     expect(sum).toBeCloseTo(1);
   });
 
@@ -41,6 +44,7 @@ describe('currencyExposure', () => {
     };
     db.accounts = [{ id: 'a1', name: 'دولار', kind: 'cash', currency: 'USD', opening: 200 * 100 }];
     const base = currencyExposure(db).totalSypMinor;
+    if (base === null) throw new Error('Expected a priced balance');
     const { up, down } = fxSensitivity(db, 'USD', 0.1);
     expect(up).toBe(Math.round(base * 0.1));
     expect(down).toBe(-Math.round(base * 0.1));

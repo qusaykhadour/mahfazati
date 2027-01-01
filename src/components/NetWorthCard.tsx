@@ -20,6 +20,7 @@ import { useStore } from '../lib/store';
 import { useI18n } from '../lib/i18n';
 import { Divider, MoneyText, useAppLayout, useTheme } from './ui';
 import { fromSypMinor } from '../lib/money';
+import { HIDDEN_AMOUNT } from '../lib/privacy';
 import { loadUserWealth, type UserWealthSummary } from '../lib/user-wealth';
 
 
@@ -49,8 +50,9 @@ export function NetWorthCard() {
     };
   }, [db, profileCount]);
 
-  const totalMinor = summary ? fromSypMinor(summary.totalSyp, primaryCurrency, db.settings) : 0;
-  const debtsMinor = summary ? fromSypMinor(summary.debtsNetSyp, primaryCurrency, db.settings) : 0;
+  const totalMinor = summary?.totalSyp == null ? null : fromSypMinor(summary.totalSyp, primaryCurrency, db.settings);
+  const debtsMinor = summary?.debtsNetSyp == null ? null : fromSypMinor(summary.debtsNetSyp, primaryCurrency, db.settings);
+  const unavailable = hidden ? HIDDEN_AMOUNT : summary ? t('rates.totalUnavailable') : '—';
 
   return (
     <JadeCard mode={theme.name} style={{ gap: 10 }}>
@@ -70,7 +72,7 @@ export function NetWorthCard() {
         يجمع `<Text>` واحد رقمٌ عربي ورمزُ عملة. `MoneyText` يضع الرقم والرمز في
         كتلتين فيرسم Flexbox الترتيب الصحيح دائماً، وعند الإخفاء يُرسم القناع وحده.
       */}
-      <MoneyText
+      {hidden || totalMinor === null ? <Text style={[textStyle, { color: theme.text }]}>{unavailable}</Text> : <MoneyText
         amount={totalMinor}
         animate
         currency={primaryCurrency}
@@ -78,7 +80,7 @@ export function NetWorthCard() {
         color={theme.text}
         fitNumber
         textStyle={{ fontWeight: '900', fontSize: 22 }}
-      />
+      />}
 
       <Divider />
 
@@ -98,14 +100,14 @@ export function NetWorthCard() {
         >
           {`${t('home.wealth.debtsNet')}:`}
         </Text>
-        <MoneyText
+        {hidden || debtsMinor === null ? <Text style={[textStyle, { color: theme.text }]}>{unavailable}</Text> : <MoneyText
           amount={debtsMinor}
           currency={primaryCurrency}
           hidden={hidden}
           forceSign={(summary?.debtsNetSyp ?? 0) > 0 ? '+' : undefined}
           color={theme.text}
           textStyle={{ fontWeight: '800', fontSize: 13.5 }}
-        />
+        />}
       </View>
       <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: alignText, writingDirection: writingDir }}>
         {t('home.wealth.debtsOnce')}

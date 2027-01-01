@@ -582,6 +582,8 @@ export const opacity = { disabled: 0.42, secondary: 0.72, pressed: 0.86, overlay
 
 export const iconSize = { xs: 16, sm: 20, md: 24, lg: 28, xl: 32, hero: 40 } as const;
 
+export const chartSeriesStroke = { strokeWidth: 2.5, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+
 // ── Touch targets ────────────────────────────────────────────
 /** كل هدف لمس 48dp على الأقل — بوابة قبول التصميم */
 export const touch = { min: 48, comfortable: 52, large: 56 } as const;
