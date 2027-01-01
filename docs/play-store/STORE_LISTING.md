@@ -38,12 +38,11 @@ Answers encoded in the CSV (summary; details in §7 below)
 ================================================================================
 -->
 
-# محفظتي — Mahfazati · Google Play listing package v3.8.0
+# محفظتي — Mahfazati · Google Play listing package v4.6.9
 
-**App:** محفظتي (Mahfazati) · `com.mahfazati.app` · version `3.8.0` · `versionCode` 13
+**App:** محفظتي (Mahfazati) · `com.mahfazati.app` · version `4.6.9` · `versionCode` 42
 **Locales:** `ar` (default) + `en-US`
-**Prepared:** 2026-12-10 · **Scope:** Play Console metadata. The store files themselves carry no code; the app-side
-changes shipped by 3.8.0 are summarised in §1.6 and §2.6 (the 3.7.2 notes in §1.5/§2.5 are history).
+**Prepared:** 2027-01-01 · **Scope:** Draft Play Console metadata, not a store submission. See §1.7 and §2.7 for this release.
 
 Every field below is written into a fenced block so it can be copied verbatim, and each one prints
 its measured length against Google Play's hard limit. The lengths were measured with a script that
@@ -167,7 +166,7 @@ field — keyword stuffing is a metadata-policy violation.
 
 ### 1.5 الجديد في 3.7.2 (أرشيف) — What's new (history)
 
-<!-- field: whatsnew.ar -->
+<!-- archive: whatsnew.ar.3.8.0 -->
 ```
 ما الجديد في 3.7.2
 • قفل برمز PIN مستقل تماماً عن البصمة: يُضبط ويعمل على أي جهاز، بما فيه الأجهزة اللوحية بلا مستشعر (Redmi Pad 2).
@@ -184,7 +183,7 @@ field — keyword stuffing is a metadata-policy violation.
 install, §(هـ) default names translated at render time, §(و) `versionCode 12`. The v3.7.0 note («a
 store release with no code change») is history and stays only in `docs/03-decisions.md`.
 
-### 1.6 الجديد في 3.8.0 — What's new (الحقل المعتمد للإصدار الحالي)
+### 1.6 الجديد في 3.8.0 — What's new (أرشيف)
 
 <!-- field: whatsnew.ar -->
 ```
@@ -202,6 +201,15 @@ store release with no code change») is history and stays only in `docs/03-decis
 `src/cache/` + `src/search/`, `src/fx/`) and by `docs/03-decisions.md` → «قرارات إصدار `v3.8.0`».
 **Data safety is unchanged:** all six capabilities are local-only — nothing is collected, shared or
 transmitted — so the CSV answers in §4/§7 stay exactly as they are.
+
+### 1.7 الجديد في 4.6.9
+
+<!-- field: whatsnew.ar -->
+```
+تعتمد التقارير والمتكرّرات توقيت جهازك. إذا غاب سعر صرف، نوضّح أن الإجمالي جزئي أو غير متاح بدلاً من احتساب المبلغ صفراً. يحجب إخفاء المبالغ الأسماء في التذكيرات المعلّقة، ولا تعيد المزامنة جدولة تنبيه دين فات موعده. حسّنّا توزيع النسب وقراءة المخططات.
+```
+
+**Measured: 252 / 500 characters.**
 
 ---
 
@@ -309,9 +317,9 @@ First release on Google Play.
 
 **Measured: 331 / 500 characters.**
 
-### 2.6 What's new in 3.8.0 — the field for the current release
+### 2.6 What's new in 3.8.0 — archive
 
-<!-- field: whatsnew.en -->
+<!-- archive: whatsnew.en.3.8.0 -->
 ```
 What's new in 3.8.0
 • A 100% offline statistical assistant: category flow, daily burn, runway, anomalies.
@@ -324,6 +332,15 @@ What's new in 3.8.0
 
 **Measured: 496 / 500 characters.** Same facts as the Arabic §1.6, line by line; **Data safety is
 unchanged** — every capability is local-only, so the CSV answers stay exactly as they are.
+
+### 2.7 What's new in 4.6.9
+
+<!-- field: whatsnew.en -->
+```
+Reports and recurring entries use your local calendar. Missing exchange rates now produce a partial or unavailable total instead of counting an amount as zero. Hiding amounts masks names in pending reminders. Automatic sync no longer reschedules expired debt reminders. We also improved percentage rounding and chart labels.
+```
+
+**Measured: 324 / 500 characters.**
 
 ---
 
@@ -588,7 +605,7 @@ What Play asks for, and what is still missing:
 ## 9 · Pre-upload checklist for the owner
 
 1. **Version gate — already satisfied, do not edit from here:** `app.json` / `package.json` are
-   `3.8.0` with `versionCode 13`, and `scripts/verify-docs-sync.cjs` pins the current `versionCode` and
+   `4.6.9` with `versionCode 42`, and `scripts/verify-docs-sync.cjs` pins the current `versionCode` and
    reports this folder when it is present. Run `npm run check:docs` and keep it green.
 2. Upload the AAB to **internal testing** first, then a production release on the same versionCode.
 3. Data safety → **Import from CSV** → `data-safety-mahfazati.csv` → read Play's report → compare the

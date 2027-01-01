@@ -23,10 +23,10 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 [الرئيسية](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=home) · [الحركات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=tx) · [الحسابات](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=accounts) · [الديون](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=debts) · [التقارير](https://qusaykhadour.github.io/mahfazati/demo.html?lang=ar&screen=reports)
 
-![v4.6.8](https://img.shields.io/badge/Version-v4.6.8-09675E?style=flat-square)
+![v4.6.9](https://img.shields.io/badge/Version-v4.6.9-09675E?style=flat-square)
 ![AES-256 Offline-First](https://img.shields.io/badge/AES--256-Offline--First-115e59?style=flat-square)
-![Local audit: 2,196 passed, 0 failed](https://img.shields.io/badge/Local_audit-2%2C196_passed_%C2%B7_0_failed-09675E?style=flat-square)
-![Build 41](https://img.shields.io/badge/Android-Build_41-103843?style=flat-square)
+![Local audit: 2,230 passed, 0 failed](https://img.shields.io/badge/Local_audit-2%2C230_passed_%C2%B7_0_failed-09675E?style=flat-square)
+![Build 42](https://img.shields.io/badge/Android-Build_42-103843?style=flat-square)
 ![Zero Trackers](https://img.shields.io/badge/Zero-Trackers-0f766e?style=flat-square)
 ![Android 16KB check](https://img.shields.io/badge/Android-16KB_Check-103843?style=flat-square)
 [![Proprietary](https://img.shields.io/badge/License-Proprietary-334155?style=flat-square)](LICENSE)
@@ -44,13 +44,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **محفظتي** تطبيق أندرويد لتنظيم الحسابات والحركات والديون والادخار والموازنات، يعمل دون إنترنت ويحفظ بياناتك مشفّرة على جهازك. لا حساب على خادم، ولا إعلانات، ولا أدوات تتبّع. يدعم العربية والإنجليزية والهاتف والتابلت، وخمس عملات: الليرة السورية والتركية والدولار واليورو واليوان.
 
-**الإصدار 4.6.8 · versionCode 41.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
+**الإصدار 4.6.9 · versionCode 42.** [ملاحظات الإصدار وسجل الإصدارات السابقة](CHANGELOG.md).
 
 ### التنزيل والبدء
 
 [أحدث إصدار منشور لأندرويد](https://github.com/qusaykhadour/mahfazati/releases/latest) · [جميع ملفات الإصدار](https://github.com/qusaykhadour/mahfazati/releases)
 
-آخر تحديث 31 ديسمبر 2026.
+آخر تحديث 1 يناير 2027.
 
 > **خصوصية التجربة** — استخدم بيانات وهمية فقط. تعود المحفظة التجريبية إلى حالتها الأولى عند إعادة تحميل الصفحة. النسخ والتشفير والبصمة محاكاة للواجهة.
 
@@ -60,18 +60,19 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 تتعلق شارة **Android 16KB Check** بفحوص محاذاة الحزمة في مسار البناء السحابي. تُنشر الحزمة الموقّعة بعد اجتياز التحقق.
 
-### جديد في الإصدار 4.6.8
+### جديد في الإصدار 4.6.9
 
-يتطابق شعار البداية مع شاشة القفل، وتبقى خلفية التبويبات والإعدادات معتمة أثناء الانتقال. للمدخرات الآن ملخّص مستقل عن رصيد الحسابات.
+أُغلقت [بنود التدقيق السبعة](CHANGELOG.md). إذا فات موعد تذكير دين فلن تعيد المزامنة التلقائية تشغيله عند فتح التطبيق.
 
-| المجال | ما تغيّر في ٤.٦.٨ | الأثر |
+| المجال | ما تغيّر في ٤.٦.٩ | الأثر |
 |---|---|---|
-| التنقّل والإدخال | خلفية داكنة `#0D1715`، وكبسولة محسوبة من عرض الشريط الداخلي، وانزلاق النموذج مع لوحة المفاتيح | يحافظ التحديد على موضعه عند تدوير الجهاز أو تبديل اللغة |
-| الحسابات والمدخرات | خطوط الهوية على بطاقات الحسابات، وقالب ملخّص مشترك مع حساب مستقل للمدخرات | لا يضاف مبلغ الهدف إلى رصيد الحساب |
-| المخططات | يظهر خطّا الدخل والمصروف ومنحنى السعر تدريجياً خلال ٥٢٠ ملّي ثانية | رسم كامل فور تقليل الحركة، ولا قيم أو تلميحات عند الإخفاء |
-| اختبارات الإصدار في ٣١ ديسمبر ٢٠٢٦ | **نجحت الاختبارات الـ٢٬١٠٤ في ١٤٥ مجموعة، بلا إخفاق أو تخطٍّ** | التحقق على الأجهزة منفصل عن الاختبارات المحلية |
+| التقويم | تعتمد التقارير والمتكرّرات يوم الجهاز وشهره | لا يتغيّر يوم الحركة عند منتصف الليل بسبب فرق التوقيت |
+| الصرف والحصص | يُستخدم السوق المختار فقط، وتُقرّب الحصص بطريقة موحّدة | يظهر نقص التسعير بدلاً من احتساب المبلغ صفراً |
+| الخصوصية | تتغيّر التذكيرات المعلّقة مع إعداد الإخفاء | تُحجب الأسماء والمبالغ قبل جدولة الإشعار |
+| العرض | حساب ملخّص الميزانيات بمرور واحد، وتوحيد تسميات الرسوم، وتوسيع أهداف اللمس في المعاينة | لا يُحسب الملخّص عند الإخفاء |
+| اختبارات الإصدار في ١ يناير ٢٠٢٧ | **نجحت الاختبارات الـ٢٬٢٣٠ في ١٥١ مجموعة، بلا إخفاق أو تخطٍّ** | التحقق على الأجهزة منفصل عن الاختبارات المحلية |
 
-**التدقيق المحلي في ١ يناير ٢٠٢٧:** نجح ٢٬١٩٦ اختباراً في ١٥١ مجموعة بلا فشل أو تخطٍّ. تتبع التقارير يوم جهازك، ويظهر نقص سعر الصرف بدلاً من احتساب المبلغ صفراً أو استخدام سوق آخر. عند إخفاء المبالغ، تُحدَّث تذكيرات الديون المعلّقة لإخفاء الاسم والمبلغ. [الإصلاحات السبعة](CHANGELOG.md) · [ضوابط النشر والخصوصية](SECURITY.md).
+يقتصر المرفق العام على ملف التثبيت الموقّع بعد التحقق منه. [ضوابط النشر والخصوصية](SECURITY.md).
 
 ### أساس الإصدار: فيزياء الحركة الحريرية
 
@@ -99,11 +100,11 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 من شريط المعاينة يمكنك تبديل اللغة والمظهر وحالة البيانات. [نزّل ملف التجربة للعمل دون اتصال](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) واحفظه بامتداد الصفحة الأصلي.
 
-### ضوابط الأمان في الإصدار ٤.٦.٨
+### ضوابط الأمان في الإصدار ٤.٦.٩
 
 تشمل الاختبارات خصوصية النماذج والمعاينة والأسعار الناقصة واستئناف الدفعات، والحفظ الصفّي الاختياري في SQLite (M3)، والحركة وفصل العملة (M4). شمل التحقق أيضاً محاكاة دمج ٥٠٬٠٠٢ حركة في الذاكرة مع مطابقة المبالغ وربط حسابات التحويل؛ ليست قياساً على جهاز فعلي.
 
-| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٨ |
+| الضابط | الممارسة المصرفية | التطبيق في محفظتي ٤.٦.٩ |
 |---|---|---|
 | **سلامة الحزمة** | التحقق من التوقيع قبل التثبيت | تُفحص الحزمة المبنية بحثاً عن `META-INF/MANIFEST.MF` ونتيجة `apksigner` لمخططي V1 وV2 قبل الرفع. |
 | **توافق صفحات 16KB** | التحقق من الحزم قبل الرفع | يفحص CI كل ملف `APK` مبني بالأمر `zipalign -c -P 16 -v 4` إضافة إلى مقاطع `LOAD` للمكتبات الأصلية. |
@@ -167,13 +168,13 @@ Explore a sample wallet in your browser. No sign-up or installation.
 
 **Mahfazati** is an offline-first Android app for accounts, transactions, debts, savings and budgets. Financial data stays encrypted on your device. No server account, advertising or trackers. Arabic and English, phones and tablets, and five currencies: SYP, TRY, USD, EUR and CNY.
 
-**Release 4.6.8 · versionCode 41.** [Release notes and historical changelog](CHANGELOG.md).
+**Release 4.6.9 · versionCode 42.** [Release notes and historical changelog](CHANGELOG.md).
 
 ### Download and get started
 
 [Live Interactive Demo](https://qusaykhadour.github.io/mahfazati/demo.html?lang=en) · [Latest published Android release](https://github.com/qusaykhadour/mahfazati/releases/latest) · [All release assets](https://github.com/qusaykhadour/mahfazati/releases)
 
-Updated December 31, 2026.
+Updated January 1, 2027.
 
 > **Demo privacy** — Use fictional data only. Reload to reset the sample wallet. Backups, encryption and biometrics are simulated.
 
@@ -183,18 +184,19 @@ Updated December 31, 2026.
 
 The **Android 16KB Check** badge refers to alignment checks in the cloud build workflow. Signed release assets are published only after verification.
 
-### What's new in 4.6.8
+### What's new in 4.6.9
 
-The launch and lock screens share one wallet mark. Tabs and Settings stay opaque through transitions. Savings now have a separate summary from account balances.
+This release closes [all seven audit items](CHANGELOG.md). Opening the app no longer reschedules a debt reminder whose time has passed.
 
-| Area | What changed in 4.6.8 | Impact |
+| Area | What changed in 4.6.9 | Impact |
 |---|---|---|
-| Navigation and input | A `#0D1715` dark canvas, equal-width tab slots and a keyboard-aware slide | The capsule follows rotation and language changes |
-| Accounts and savings | Account cards carry identity lines; the summaries share a layout, not their totals | Savings stay separate from account balances |
-| Charts | Income, expenses and rates appear progressively over 520 ms | Reduce Motion shows the full plot immediately; privacy mode removes values and tooltips |
-| Release baseline (2026-12-31) | **2,104 tests run across 145 suites: 2,104 passed, 0 failed, 0 skipped** | Local results are separate from physical-device verification |
+| Calendar | Reports and recurring entries use the device’s day and month | Midnight entries stay on the correct local date |
+| Exchange rates and shares | Conversions use only the selected market and shares use consistent rounding | Missing quotes no longer turn an amount into zero |
+| Privacy | Pending reminders follow the hide-amounts setting | Names and amounts are masked before scheduling |
+| Display | Single-pass budget summaries, consistent chart labels and larger preview touch targets | Hidden summaries skip computation |
+| Release baseline (2027-01-01) | **2,230 tests run across 151 suites: 2,230 passed, 0 failed, 0 skipped** | Local results are separate from physical-device verification |
 
-**Local audit (2027-01-01):** 2,196 tests passed in 151 suites, 0 failed, 0 skipped. Reports use your device’s calendar. Missing rates are flagged instead of counting an amount as zero or borrowing another market’s rate. Hiding amounts also removes names and amounts from pending debt reminders. [Seven fixes](CHANGELOG.md) · [Release and privacy controls](SECURITY.md).
+Only the verified, signed APK is attached to public releases. [Release and privacy controls](SECURITY.md).
 
 ### Foundation: the silky motion physics
 
@@ -224,11 +226,11 @@ The silky-motion release: the full spring-cascade physics upgrade — radial spl
 
 Use the toolbar to change language, appearance or sample data. [Save the standalone demo](https://raw.githubusercontent.com/qusaykhadour/mahfazati/main/docs/demo.html) as an HTML file for offline use.
 
-### Security controls in v4.6.8
+### Security controls in v4.6.9
 
 Coverage includes masked edit and preview fields, exchange-rate validation, partial totals, failed export destinations, verified ledger rollback and mixed-storage recovery. A separate in-memory simulation merged 50,002 transactions and checked totals and transfer endpoints; it was not a device benchmark.
 
-| Control | Banking practice | Mahfazati v4.6.8 |
+| Control | Banking practice | Mahfazati v4.6.9 |
 |---|---|---|
 | **Package integrity** | Verify signatures before installation | The built package is checked for `META-INF/MANIFEST.MF` and V1/V2 `apksigner` results before upload. |
 | **16 KB page alignment** | Verify packages before upload | CI runs `zipalign -c -P 16 -v 4` on every built `APK`, alongside the native-library `LOAD` segment check. |
@@ -256,7 +258,7 @@ This comparison describes common banking controls. Mahfazati records personal fi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banners/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banners/architecture-light.svg">
-  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.8 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
+  <img src="assets/banners/architecture-light.svg" width="100%" alt="v4.6.9 storage: store.tsx and storage.ts persist the encrypted AsyncStorage payload by default, with a feature-flagged row-level SQLite live ledger; SQLite KeyRing and MFZREC01 recovery form a separate branch.">
 </picture>
 
 ### Everyday use and documentation
