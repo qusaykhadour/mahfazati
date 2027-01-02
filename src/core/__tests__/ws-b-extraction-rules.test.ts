@@ -277,8 +277,8 @@ describe('registration in app.json', () => {
 
     expect(appJson.expo.android.allowBackup).toBe(false);
     // Current release identity; check:docs verifies numbering across surfaces.
-    expect(appJson.expo.version).toBe('4.6.9');
-    expect(appJson.expo.android.versionCode).toBe(42);
+    expect(appJson.expo.version).toBe('4.6.10');
+    expect(appJson.expo.android.versionCode).toBe(43);
     expect(appJson.expo.plugins).toContainEqual(['expo-build-properties',
       expect.objectContaining({ android: expect.objectContaining({ targetSdkVersion: 36 }) })]);
   });

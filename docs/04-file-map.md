@@ -1,6 +1,6 @@
 # 🗂️ خريطة الملفات وبيئة البناء — مشروع «محفظتي»
 
-> آخر تحديث: 2027-01-01 · الإصدار `v4.6.9` (`versionCode` 42) — و`WS-G` و`WS-H` **مكتملتان** (مفتاح الاسترداد الطوارئ: ترميز وتدقيق وتغليف وتخزين ذرّي وتدفّق كامل وواجهة واختبارات).
+> آخر تحديث: 2027-01-02 · الإصدار `v4.6.10` (`versionCode` 43) — و`WS-G` و`WS-H` **مكتملتان** (مفتاح الاسترداد الطوارئ: ترميز وتدقيق وتغليف وتخزين ذرّي وتدفّق كامل وواجهة واختبارات).
 > مكونات الحركة والنوافذ في `src/components/JadeMotion.tsx` و`NavCapsule.tsx` و`SwipeableTransactionRow.tsx` و`AccountReorderList.tsx` و`FloatingAddButton.tsx`، والدفتر الصفّي في `src/db/live-ledger.ts` و`src/lib/ledger-source.ts`، وفحص التحديث في `src/lib/update-checker.ts` و`update-state.tsx` و`src/components/Updates.tsx`، ومهايئ دفتر المتصفح في `src/lib/web-ledger.ts`.
 > داخل `src/components/`: يتشارك `LineChart.tsx` و`RateChart.tsx` الكشف في `ChartReveal.tsx`؛ وتضمّ `BalanceSummaryCard.tsx` قالب الملخص وخطوط الهوية، و`LockGateVisuals.tsx` عناصر القفل المرئية.
 > شجرة البنية أدناه لقطة من `v3.0.0` وتصف ما استقرّ منها (شاشات ومكتبات ومكونات)؛ وحدات الأمان الحديثة
@@ -11,11 +11,12 @@
 ```
 mahfazati\
 ├── app.json                 ← إعدادات إكسبو: الاسم، الحزمة (com.mahfazati.app)، الأيقونات، الشاشة الافتتاحية
-├── package.json             ← الإصدار 4.6.9 (versionCode 42)، إكسبو ٥٨ (٥٨.٠.٢٥)، رياكت نيتف ٠.٨٨.١، تايب سكريبت، راوتر، تخزين محلي
+├── package.json             ← الإصدار 4.6.10 (versionCode 43)، إكسبو ٥٨ (٥٨.٠.٢٥)، رياكت نيتف ٠.٨٨.١، تايب سكريبت، راوتر، تخزين محلي
 ├── tsconfig.json            ← إعدادات تايب سكريبت
 ├── AGENTS.md                ← تعليمات إلزامية للوكلاء (لا تثق بذاكرتك عن إكسبو، فحص قبل الإنجاز...)
 ├── .github\workflows\ci.yml ← CI: فحص ترجمة ووثائق ورؤوس + lint + أنواع + اختبارات + بناء APK عند الدفع والوسوم
-├── maestro\                 ← تدفقات فحص الواجهة (flow.yaml, probe.yaml)
+├── .github\workflows\maestro.yml ← اختبار إقلاع يدوي لأثر محدّد بعد التحقق بواسطة scripts/qa-artifact.cjs
+├── maestro\                 ← تدفقات فحص الواجهة (flow.yaml, probe.yaml, cloud-launch.yaml)
 ├── assets\                  ← الأيقونات والشعار وشاشة الافتتاح
 ├── scripts\
 │   ├── check-i18n.js        ← فحص تطابق مفاتيح العربي/الإنجليزي (يفشل على أي مفتاح ناقص أو زائد)

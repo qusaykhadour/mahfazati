@@ -219,6 +219,47 @@ describe('storage continuity', () => {
     check(loaded.db.txs);
   });
 
+  it.each([19_999, 20_000, 20_001])('preserves %i rows through import, rejected autosave, retry and reopen', async count => {
+    const txs = Array.from({ length: count }, (_, i) => ({
+      id: 'row-' + i, accountId: 'cash', kind: 'expense', amount: i + 1,
+      currency: 'SYP', date: '2026-01-01',
+    }));
+    const raw = JSON.stringify({ ...defaultDB(), accounts: [
+      { id: 'cash', name: 'Cash', kind: 'cash', currency: 'SYP', opening: 0 },
+    ], txs });
+    const check = (rows: ReturnType<typeof defaultDB>['txs']) => {
+      expect(rows).toHaveLength(count);
+      expect(rows.every((row, i) => row.id === txs[i].id && row.amount === txs[i].amount)).toBe(true);
+    };
+    check(parseImportedDB(raw).txs);
+    await AsyncStorage.setItem(LEGACY_KEY, raw);
+    const loaded = await loadDB();
+    expect(loaded.ok).toBe(true);
+    check(loaded.db.txs);
+    loaded.db.txs[count - 1].amount += 7;
+    txs[count - 1].amount += 7;
+    // Setup and background maintenance may write other keys before the wallet.
+    const setItem = AsyncStorage.setItem.bind(AsyncStorage);
+    const write = jest.spyOn(AsyncStorage, 'setItem').mockImplementation((key, value) =>
+      key === LEGACY_KEY ? Promise.reject(new Error('test write rejected')) : setItem(key, value));
+    const log = jest.spyOn(console, 'error').mockImplementation((...args) => {
+      expect(args).toEqual(['[storage] primary-save-failed', 'Error']);
+    });
+    try {
+      expect(await autoSaveDB(loaded.db)).toEqual({ ok: false, error: 'primary-save-failed' });
+      expect(write.mock.calls.filter(([key]) => key === LEGACY_KEY)).toHaveLength(1);
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(await AsyncStorage.getItem(LEGACY_KEY)).toBe(raw);
+    } finally {
+      write.mockRestore();
+      log.mockRestore();
+    }
+    expect(await autoSaveDB(loaded.db)).toEqual({ ok: true });
+    const reopened = await loadDB();
+    expect(reopened.ok).toBe(true);
+    check(reopened.db.txs);
+  });
+
   it('reports a primary write failure safely and retries with the latest wallet', async () => {
     const db = defaultDB();
     await saveDB(db);

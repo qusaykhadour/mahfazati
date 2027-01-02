@@ -86,7 +86,30 @@ describe('T4B GitHub Actions hardening contracts', () => {
       expect(step).toMatch(/^ +if: github\.event\.repository\.visibility == 'private'(?: && env\.ANDROID_KEYSTORE_BASE64 != '')?\s*$/m);
       expect(step).toContain('path: android/app/build/outputs/bundle/release/app-release.aab');
       expect(step).toContain('retention-days: 7');
+      expect(step).toContain('if-no-files-found: error');
     }
     expect(uploads[0]).toContain("env.ANDROID_KEYSTORE_BASE64 != ''");
+  });
+
+  it('keeps tagged private AAB retention fail-closed behind mandatory signing', () => {
+    const source = readWorkflow();
+    const releaseStart = source.indexOf('\n  release:\n');
+    const qaMarker = '\n  # ===========================================================================\n  # QA job';
+    const releaseEnd = source.indexOf(qaMarker, releaseStart);
+    const releaseJob = source.slice(releaseStart, releaseEnd < 0 ? source.length : releaseEnd);
+    const signing = stepAfter(releaseJob, 'name: Configure mandatory release signing');
+    const aab = stepAfter(releaseJob, 'name: Retain signed Play Store AAB privately (tagged build)');
+
+    expect(releaseJob).toContain("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')");
+    expect(signing).toContain(': "${ANDROID_KEYSTORE_BASE64:?Missing release keystore}"');
+    expect(signing).toContain(': "${ANDROID_STORE_PASSWORD:?Missing store password}"');
+    expect(signing).toContain(': "${ANDROID_KEY_ALIAS:?Missing key alias}"');
+    expect(signing).toContain(': "${ANDROID_KEY_PASSWORD:?Missing key password}"');
+    expect(releaseJob.indexOf('name: Configure mandatory release signing')).toBeLessThan(
+      releaseJob.indexOf('name: Retain signed Play Store AAB privately (tagged build)')
+    );
+    expect(aab).toContain("if: github.event.repository.visibility == 'private'");
+    expect(aab).toContain('retention-days: 7');
+    expect(aab).toContain('if-no-files-found: error');
   });
 });

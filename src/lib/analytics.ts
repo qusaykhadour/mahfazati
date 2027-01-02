@@ -269,6 +269,7 @@ export function runIntegrityCheck(db: DB): IntegrityReport {
     else seenTxIds.add(rawId);
 
     const amountOk = isValidAmount(tx.amount);
+    const affectsBalance = tx.affectsBalance !== false;
     if (!amountOk) {
       push(`${label}.amount: not a valid integer minor amount (${String(tx.amount)})`);
     }
@@ -278,9 +279,9 @@ export function runIntegrityCheck(db: DB): IntegrityReport {
     else if (!source) push(`${label}.accountId: unknown account "${tx.accountId}"`);
 
     if (tx.kind === 'income') {
-      if (amountOk) apply(tx.accountId, tx.amount);
+      if (amountOk && affectsBalance) apply(tx.accountId, tx.amount);
     } else if (tx.kind === 'expense') {
-      if (amountOk) apply(tx.accountId, -tx.amount);
+      if (amountOk && affectsBalance) apply(tx.accountId, -tx.amount);
     } else if (tx.kind === 'transfer') {
       if (!tx.toAccountId) push(`${label}.toAccountId: missing on a transfer`);
       else if (tx.toAccountId === tx.accountId) push(`${label}: transfer to the same account`);
@@ -291,8 +292,8 @@ export function runIntegrityCheck(db: DB): IntegrityReport {
       if (!toAmountOk) {
         push(`${label}.toAmount: not a valid positive integer minor amount (${String(tx.toAmount)})`);
       }
-      if (amountOk) apply(tx.accountId, -tx.amount);
-      if (toAmountOk) apply(tx.toAccountId, tx.toAmount as number);
+      if (affectsBalance && amountOk) apply(tx.accountId, -tx.amount);
+      if (affectsBalance && toAmountOk) apply(tx.toAccountId, tx.toAmount as number);
     } else {
       push(`${label}.kind: unknown transaction kind (${String(tx.kind)})`);
     }

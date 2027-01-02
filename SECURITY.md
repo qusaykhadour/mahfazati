@@ -1,10 +1,10 @@
 # Security Policy · سياسة الأمان
 
 **Application · التطبيق:** Mahfazati (محفظتي) — `com.mahfazati.app`
-**الإصدار · Release** · v4.6.9 · versionCode 42
+**الإصدار · Release** · v4.6.10 · versionCode 43
 **Contact · التواصل:** qusay.khadoor@gmail.com
-**تاريخ الإصدار · Release date** · 1 يناير 2027 · January 1, 2027
-**تحديث السياسة · Policy updated** · 1 يناير 2027 · January 1, 2027
+**تاريخ الإصدار · Release date** · 2 يناير 2027 · January 2, 2027
+**تحديث السياسة · Policy updated** · 2 يناير 2027 · January 2, 2027
 
 > The Google Play store package — the bilingual listing text, the data-safety answers and the reviewer-appeal template — lives in [`docs/play-store/`](docs/play-store/) and makes no claim beyond what this policy already states.
 > حزمة Google Play — نص صفحة المتجر بالعربية والإنجليزية، وإجابات «أمان البيانات»، ونموذج الاستئناف — موجودة في [`docs/play-store/`](docs/play-store/)، ولا تدّعي أكثر مما تقوله هذه السياسة.
@@ -190,7 +190,7 @@ Since `v4.3.0` the `.mfz` backup defaults to the **app PIN** when a PIN is set; 
 
 | Version | Supported |
 |---|---|
-| 4.6.x | Release 4.6.9 / build 42. Distribution requires the GitHub Actions signed package to pass verification. |
+| 4.6.x | Release 4.6.10 / build 43. Distribution requires the GitHub Actions signed package to pass verification. |
 | 4.5.x | Previous release line; upgrade using the latest published signed release. |
 | 4.1.x | Previous release line. Upgrade to 4.2.2. |
 | 3.9.x | Earlier recovery release (`versionCode` 15; the printed Emergency Recovery Key with `MFZREC01`, an independent recovery slot, a PIN-only gate and a forgotten-PIN path) |
@@ -272,8 +272,8 @@ Please allow a **90-day** coordinated-disclosure window before publishing detail
 - Deep validation on load/import: every entity, amount cap (`10^15`), string bounds, and receipt filenames are sanitized (path traversal rejected).
 - `purgeAll()` enumerates **every** `mahfazati.*` key in AsyncStorage, deletes it in batches of 200 (continuing past individual failures), runs the registered repository purge hook (the SQLite layer, since `3.5.0`), then **re-reads the key list and asserts zero remaining**: one retry, then a typed `PurgeVerificationError` with the leftover key names — so the UI can never show a false "erased" screen. It then removes the Android Keystore key, the PIN record, the **whole** `document/receipts` tree for every profile, cached temp files, and all in-memory key material.
 - Temporary cache and picker/image-manipulator leftovers are cleaned once at boot.
-- Release baseline (2027-01-01): **2,230 tests run across 151 suites: 2,230 passed, 0 failed, 0 skipped**. The suite covers tamper detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization, frozen historical FX rates, verified SQLite migration, and startup, layout and motion contracts.
-- **Seven audit items closed (2027-01-01):** [Release notes](CHANGELOG.md). Automatic debt reminder sync rechecks deadlines immediately before scheduling. Hidden reminders omit identifying names. Tests simulate the OS queue and inspect workflow configuration; they do not verify a live build or physical device.
+- Release baseline (2027-01-02): **2,235 tests run across 151 suites: 2,235 passed, 0 failed, 0 skipped**. The suite covers tamper detection, constant-time MAC comparison, `.mfz` round-trip and wrong-PIN handling, SAF name sanitization, frozen historical FX rates, verified SQLite migration, and startup, layout and motion contracts.
+- **Release checks (2027-01-02):** [Release notes](CHANGELOG.md). Tests verify mandatory signing before private AAB retention and failure on missing artifacts. The manual Maestro workflow checks an explicitly selected emulator artifact and its producer before launch. These checks do not verify a signed release or a physical device.
 - **M3 — row-level SQLite ledger:** `src/db/live-ledger.ts` is an opt-in per-space row-level SQLite live ledger behind `mahfazati.ledger.source.v1` (default `async`). It reuses the existing field-level encryption, row MACs, WAL and repositories, never modifies the source `AsyncStorage` payload, and can be rolled back by flipping the flag. The default remains `store.tsx` → `storage.ts` → encrypted `AsyncStorage` payload. Frozen crypto modules are untouched.
 - **M4 — hidden-amount mask:** when `hideAmounts` is true, the render tree contains exactly `•••••` before any numeric text or counter mounts; real amounts are excluded from text, animated props, accessibility labels/hints and undo messages. Hardware stays optional (`android:required="false"`), files stay SAF-only with no `MANAGE_EXTERNAL_STORAGE`, and the PIN remains independent of biometrics.
 - **Build and release controls:** `.github/workflows/ci.yml` pins external actions to full commit SHAs. Only the signed APK is attached to public releases. The signed Play Store AAB is retained as a private build artifact for seven days only in private repositories. The R8 crash mapping is excluded from release assets and public artifacts. Retention of the mapping is off by default: only a private repository with `MAHFAZATI_RETAIN_PRIVATE_MAPPING=true` may upload it as a private artifact for seven days. This does not remove past uploads.

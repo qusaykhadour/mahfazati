@@ -1,6 +1,7 @@
 import type {Tx, Account} from '../types';
 import { transferRows,putMovement,groupKey } from '../transfer-group';
 import { accountBalance,monthTotals } from '../selectors';
+import { runIntegrityCheck } from '../analytics';
 import { mergeLedger } from '../unified-ledger';
 import { mergeAccounts } from '../account-operations';
 import { withoutAccount,restoreRows } from '../wallet-changes';
@@ -20,6 +21,14 @@ test('net receipt and fee produce two expenses, no duplicate debit',()=>{
   expect(accountBalance(db,'from')).toBe(10000);
   expect(accountBalance(db,'to')).toBe(11500);
   expect(recomputeBalancesFromJsonBigInt(db)).toEqual(new Map([['from',10000n],['to',11500n]]));
+});
+test('integrity check does not debit reporting-only transfer children twice',()=>{
+  const db=sample();
+  const report=runIntegrityCheck(db);
+  expect(report).toMatchObject({ok:true,accountsChecked:2,txCount:3});
+  expect(report.issues).toEqual([]);
+  expect(accountBalance(db,'from')).toBe(10000);
+  expect(accountBalance(db,'to')).toBe(11500);
 });
 test('edit through zero, gain and ordinary transaction, no standalone edits',()=>{
   const db=sample();

@@ -1,0 +1,85 @@
+name: Maestro - verified emulator artifact
+
+# Run this consumer on main, not on the old tag. The producer is ci.yml
+# dispatched on v4.6.9 with build_qa_apk=true. Never select the latest APK.
+on:
+  workflow_dispatch:
+    inputs:
+      qa_run_id:
+        description: 'Successful 4.6.9 QA producer run ID'
+        required: true
+        type: string
+      qa_artifact_id:
+        description: 'Exact mahfazati-qa-x86_64-apk artifact ID from that run'
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  launch:
+    if: github.repository == 'qusaykhadour/mahfazati' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: node --test scripts/test-qa-artifact.cjs
+      - name: Verify producer, expiry and archive digest before extracting the single APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_RUN_ID: ${{ inputs.qa_run_id }}
+          QA_ARTIFACT_ID: ${{ inputs.qa_artifact_id }}
+        run: node scripts/qa-artifact.cjs
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Validate the actual APK and prepare the pinned Maestro CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/mahfazati-qa-x86_64.apk"
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          [[ "$("$analyzer" manifest application-id "$apk")" == com.mahfazati.app ]]
+          [[ "$("$analyzer" manifest version-name "$apk")" == 4.6.9 ]]
+          [[ "$("$analyzer" manifest version-code "$apk")" == 42 ]]
+          [[ "$("$analyzer" manifest target-sdk "$apk")" == 36 ]]
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/qa-files.txt"
+          for abi in x86_64 arm64-v8a; do
+            grep -Fxq "lib/$abi/libreactnative.so" "$RUNNER_TEMP/qa-files.txt"
+          done
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 -o maestro.zip https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.12.1/maestro.zip
+          echo '54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7  maestro.zip' | sha256sum -c -
+          unzip -q maestro.zip
+          chmod +x maestro/bin/maestro
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Fresh install and first-launch smoke test (not full device coverage)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install "$RUNNER_TEMP/mahfazati-qa-x86_64.apk"
+            maestro test --format junit --output qa-launch.xml maestro/cloud-launch.yaml
+            test -s qa-launch.xml
+      - name: Keep only the launch report
+        if: always() && hashFiles('qa-launch.xml') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: maestro-launch-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qa-launch.xml
+          retention-days: 7
+          if-no-files-found: error

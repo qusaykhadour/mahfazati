@@ -1,8 +1,8 @@
 # سياسة الخصوصية · Privacy Policy
 
 **التطبيق · Application:** محفظتي (Mahfazati) — `com.mahfazati.app`
-**الإصدار · Release** · v4.6.9 · versionCode 42
-**آخر تحديث · Last updated** · 1 يناير 2027 · January 1, 2027
+**الإصدار · Release** · v4.6.10 · versionCode 43
+**آخر تحديث · Last updated** · 2 يناير 2027 · January 2, 2027
 **المطوّر · Developer:** Qusay Khadour — qusay.khadoor@gmail.com
 
 **الدفتر الصفّي** يضيف دفتراً صفّياً محلياً في `SQLite` خلف علم ميزة لكل مساحة (`mahfazati.ledger.source.v1`، الافتراضي `async`) لا يُفعَّل إلا بعد ترحيل متحقَّق ومطابقة مالية كاملة، ويبقى الدفتر الافتراضي حمولة مشفّرة في `AsyncStorage` عبر `store.tsx` و`storage.ts`. تُعرض المبالغ المخفية بقناع `•••••` في النماذج والمعاينة قبل تركيب القيم أو التلميحات المالية. الكتابة المباشرة إلى المجلد الخارجي المختار تجري عبر `SAF` فقط؛ الحفظ الداخلي ومشاركة النظام عمليتان منفصلتان. العتاد (البصمة/الوجه، الكاميرا، الهاتف) اختياري `android:required="false"`. **لا نوع بيانات جديد يُجمع أو يُشارك، ولا صلاحية جديدة، ولا نطاق شبكة جديد.**
@@ -733,4 +733,4 @@ Android releases enable V1 (JAR), V2 and V3 signing and require verification bef
 
 The layout uses local field and window coordinates. It does not record or transmit typed text.
 
-[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 2,230 tests run across 151 suites: 2,230 passed, 0 failed, 0 skipped.
+[نتائج التحقق من الإصدار · Release checks](CHANGELOG.md) · 2,235 tests run across 151 suites: 2,235 passed, 0 failed, 0 skipped.

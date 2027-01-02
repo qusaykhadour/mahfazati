@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.6.10] — 2027-01-02 · versionCode 43
+
+### المعاينة وسلامة التحويل واختبارات النشر · SESSION-001–009
+
+- **المعاينة التفاعلية:** يظهر الرصيدان المخفيان بالقناع نفسه `•••••`. تحتفظ الأزرار بمساحة لمس لا تقل عن `48×48` بكسل حتى عند تصغير العرض. عولج تداخل زر الإخفاء مع تبديل العملة وتداخل أيام التقويم، وضُبط تمرير التقارير ورأس اللوحي وحصر التركيز داخل النافذة المفتوحة.
+- **التحويل المقسّم:** لم يعد فحص السلامة يحتسب قيود التقارير ذات `affectsBalance: false` مرة ثانية. كان الخلل في التشخيص لا في الرصيد المحفوظ؛ لا تغيير للبيانات أو طريقة احتساب الرصيد.
+- **الاختبارات:** ضُبطت بيئة `act` وانتُظرت تهيئة الحركة وفُكّت المكوّنات داخلها دون كتم التحذيرات. تغطي اختبارات التخزين حدود ١٩٬٩٩٩ و٢٠٬٠٠٠ و٢٠٬٠٠١ حركة وفشل الحفظ وإعادة المحاولة.
+- **النشر:** تتحقق الاختبارات من إلزامية التوقيع قبل حفظ حزمة المتجر الخاصة ومن فشل الرفع عند غياب الملف. أُزيل من GitHub Releases في الجلسة التاسعة ٧٦ مرفقاً قديماً (٣٨ حزمة `AAB` و٣٨ خريطة `R8`) مع بقاء ملفات التثبيت الـ٤١ وإصداراتها ووسومها.
+- **مختبر الأجهزة:** أُضيف مسار [Maestro اليدوي](.github/workflows/maestro.yml) بخمسة إجراءات مثبّتة على بصمات كاملة من ٤٠ محرفاً. يتحقق من مصدر حزمة المحاكي وهويتها قبل اختبار الإقلاع النظيف. يستهدف مرجع `v4.6.9` المحدد، ولا يعمل بدفع الوسم أو يثبت اجتياز أجهزة `4.6.10`.
+
+**What changed:** The web preview keeps both balances masked, buttons tappable and keyboard focus inside dialogs. Split transfers no longer trigger a false integrity warning. Release checks now cover private artifact retention, and a separate manual Maestro workflow verifies a specific emulator build before launch.
+
+**Local checks (2027-01-02):** 2,235 tests run across 151 suites: 2,235 passed, 0 failed, 0 skipped. Signed builds and device checks are separate.
+
 ## [4.6.9] — 2027-01-01 · versionCode 42
 
 ### إغلاق بنود التدقيق السبعة · Seven audit fixes

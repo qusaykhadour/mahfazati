@@ -116,6 +116,21 @@ function buildSampleDb() {
   return db;
 }
 
+let mounted: TestRenderer.ReactTestRenderer | undefined;
+
+async function mountCard(element: React.ReactElement) {
+  await act(async () => { mounted = TestRenderer.create(element); });
+  return mounted!;
+}
+
+async function unmountCard() {
+  if (!mounted) return;
+  await act(async () => { mounted?.unmount(); });
+  mounted = undefined;
+}
+
+afterEach(unmountCard);
+
 describe('v4.6.4 LocalInsightsCard', () => {
   beforeEach(() => {
     mockLocale = 'ar';
@@ -123,10 +138,7 @@ describe('v4.6.4 LocalInsightsCard', () => {
 
   it('strictly hides every numeric insight value behind ••••• when hide=true (including accessibility labels)', async () => {
     const db = buildSampleDb();
-    let renderer!: TestRenderer.ReactTestRenderer;
-    await act(async () => {
-      renderer = TestRenderer.create(<LocalInsightsCard db={db} spaceId="s1" hide />);
-    });
+    const renderer = await mountCard(<LocalInsightsCard db={db} spaceId="s1" hide />);
     const tree = JSON.stringify(renderer.toJSON());
     expect(tree).toContain(HIDDEN_AMOUNT);
     expect(tree).not.toContain('987,654');
@@ -134,15 +146,11 @@ describe('v4.6.4 LocalInsightsCard', () => {
     expect(tree).not.toContain('123,456');
     expect(tree).not.toContain('123456');
     expect(tree).toContain(ar['insights.card.hiddenLabel']);
-    renderer.unmount();
   });
 
   it('renders offline badge, insights in ar/en, and re-analyzes on press when hide=false', async () => {
     const db = buildSampleDb();
-    let renderer!: TestRenderer.ReactTestRenderer;
-    await act(async () => {
-      renderer = TestRenderer.create(<LocalInsightsCard db={db} spaceId="s1" hide={false} />);
-    });
+    const renderer = await mountCard(<LocalInsightsCard db={db} spaceId="s1" hide={false} />);
     const arTree = JSON.stringify(renderer.toJSON());
     expect(arTree).toContain(ar['insights.card.localBadge']);
     expect(arTree).toContain('123,456');
@@ -152,16 +160,13 @@ describe('v4.6.4 LocalInsightsCard', () => {
       btn.props.onPress();
     });
     expect(JSON.stringify(renderer.toJSON())).toContain(ar['insights.card.localBadge']);
-    renderer.unmount();
+    await unmountCard();
 
     mockLocale = 'en';
-    await act(async () => {
-      renderer = TestRenderer.create(<LocalInsightsCard db={db} spaceId="s1" hide={false} />);
-    });
-    const enTree = JSON.stringify(renderer.toJSON());
+    const english = await mountCard(<LocalInsightsCard db={db} spaceId="s1" hide={false} />);
+    const enTree = JSON.stringify(english.toJSON());
     expect(enTree).toContain(en['insights.card.localBadge']);
     expect(enTree).toContain('Cash flow');
-    renderer.unmount();
   });
 });
 
@@ -178,10 +183,7 @@ describe('v4.6.4 LiveLedgerCard', () => {
   });
 
   it('migrates, verifies, activates, and reloads active profile', async () => {
-    let renderer!: TestRenderer.ReactTestRenderer;
-    await act(async () => {
-      renderer = TestRenderer.create(<LiveLedgerCard />);
-    });
+    const renderer = await mountCard(<LiveLedgerCard />);
     expect(JSON.stringify(renderer.toJSON())).toContain(ar['ledger.modeAsync']);
     const btn = renderer.root.findByProps({ accessibilityLabel: ar['ledger.activateBtn'] });
     await act(async () => {
@@ -191,16 +193,12 @@ describe('v4.6.4 LiveLedgerCard', () => {
     expect(mockActivate).toHaveBeenCalledTimes(1);
     expect(mockReload).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(renderer.toJSON())).toContain(ar['ledger.modeSqlite']);
-    renderer.unmount();
   });
 
   it('keeps sqlite active when rollback fails', async () => {
     mockGetSource.mockResolvedValue('sqlite');
     mockRollback.mockResolvedValue({ ok: false, synced: false });
-    let renderer!: TestRenderer.ReactTestRenderer;
-    await act(async () => {
-      renderer = TestRenderer.create(<LiveLedgerCard />);
-    });
+    const renderer = await mountCard(<LiveLedgerCard />);
     expect(JSON.stringify(renderer.toJSON())).toContain(ar['ledger.modeSqlite']);
     const btn = renderer.root.findByProps({ accessibilityLabel: ar['ledger.rollbackBtn'] });
     await act(async () => {
@@ -210,17 +208,12 @@ describe('v4.6.4 LiveLedgerCard', () => {
     expect(mockReload).not.toHaveBeenCalled();
     expect(JSON.stringify(renderer.toJSON())).toContain(ar['ledger.rollbackFailed']);
     expect(JSON.stringify(renderer.toJSON())).toContain(ar['ledger.modeSqlite']);
-    renderer.unmount();
   });
 
   it('shows native-only note on web', async () => {
     mockSupported = false;
-    let renderer!: TestRenderer.ReactTestRenderer;
-    await act(async () => {
-      renderer = TestRenderer.create(<LiveLedgerCard />);
-    });
+    const renderer = await mountCard(<LiveLedgerCard />);
     expect(JSON.stringify(renderer.toJSON())).toContain(ar['ledger.webUnsupported']);
-    renderer.unmount();
   });
 });
 

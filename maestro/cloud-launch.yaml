@@ -1,0 +1,7 @@
+appId: com.mahfazati.app
+name: Clean install reaches the welcome screen
+---
+- launchApp
+- extendedWaitUntil:
+    visible: '.*(أهلاً بك في محفظتي|Welcome to Mahfazati).*'
+    timeout: 30000

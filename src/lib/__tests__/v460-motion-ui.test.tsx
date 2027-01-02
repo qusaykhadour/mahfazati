@@ -191,13 +191,16 @@ function collectStrings(node: unknown, out: string[] = []): string[] {
   return out;
 }
 
-function setupSwipe(rtl: boolean, enabled = true) {
+const swipeRenderers: ReactTestRenderer[] = [];
+
+async function setupSwipe(rtl: boolean, enabled = true) {
   const onEdit = jest.fn();
   const onDelete = jest.fn();
   const onPress = jest.fn();
   let renderer!: ReactTestRenderer;
   __resetLastGesture();
-  act(() => {
+  // Wait for the provider's initial motion preference before dispatching gestures.
+  await act(async () => {
     renderer = create(
       <MotionProvider>
         <SwipeableTransactionRow enabled={enabled} rtl={rtl} onEdit={onEdit} onDelete={onDelete}>
@@ -209,6 +212,7 @@ function setupSwipe(rtl: boolean, enabled = true) {
         </SwipeableTransactionRow>
       </MotionProvider>,
     );
+    swipeRenderers.push(renderer);
   });
   const layout = renderer.root.findAllByType(View).find((node) => typeof node.props.onLayout === 'function');
   act(() => { layout!.props.onLayout({ nativeEvent: { layout: { width: 300, height: 72 } } }); });
@@ -233,6 +237,7 @@ describe('SwipeableTransactionRow — gesture wiring', () => {
 
   beforeEach(() => {
     Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
     now = 1000;
     dateSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
     __resetHapticsForTests();
@@ -241,36 +246,46 @@ describe('SwipeableTransactionRow — gesture wiring', () => {
     __setHapticsDriverForTests(driver);
   });
 
-  afterEach(() => {
-    Object.defineProperty(Platform, 'OS', { value: originalOS, configurable: true });
-    dateSpy.mockRestore();
-    __resetHapticsForTests();
-    jest.restoreAllMocks();
+  afterEach(async () => {
+    try {
+      await act(async () => {
+        for (const renderer of swipeRenderers.splice(0)) renderer.unmount();
+      });
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.clearAllTimers();
+      dateSpy.mockRestore();
+      jest.useRealTimers();
+      __resetLastGesture();
+      Object.defineProperty(Platform, 'OS', { value: originalOS, configurable: true });
+      __resetHapticsForTests();
+      jest.restoreAllMocks();
+    }
   });
 
-  it('reveals localized edit/delete actions and triggers edit on Arabic left swipe past 35%', () => {
-    const { onEdit, onDelete, drag } = setupSwipe(true);
+  it('reveals localized edit/delete actions and triggers edit on Arabic left swipe past 35%', async () => {
+    const { onEdit, onDelete, drag } = await setupSwipe(true);
     drag(-120); // 120 < 105? no: threshold 300 * 0.35 = 105 → passes
     expect(onEdit).toHaveBeenCalledTimes(1);
     expect(onDelete).not.toHaveBeenCalled();
     expect(driver.impact).toHaveBeenCalledWith('medium');
   });
 
-  it('triggers delete on Arabic right swipe and edit on English right swipe', () => {
-    const ar = setupSwipe(true);
+  it('triggers delete on Arabic right swipe and edit on English right swipe', async () => {
+    const ar = await setupSwipe(true);
     ar.drag(110);
     expect(ar.onDelete).toHaveBeenCalledTimes(1);
     expect(ar.onEdit).not.toHaveBeenCalled();
     driver.impact.mockClear();
     now += 200;
-    const en = setupSwipe(false);
+    const en = await setupSwipe(false);
     en.drag(110);
     expect(en.onEdit).toHaveBeenCalledTimes(1);
     expect(en.onDelete).not.toHaveBeenCalled();
   });
 
-  it('does nothing below threshold and ignores opposite fling velocity', () => {
-    const { onEdit, onDelete, drag } = setupSwipe(false);
+  it('does nothing below threshold and ignores opposite fling velocity', async () => {
+    const { onEdit, onDelete, drag } = await setupSwipe(false);
     drag(-60, 0, 0);
     expect(onEdit).not.toHaveBeenCalled();
     expect(onDelete).not.toHaveBeenCalled();
@@ -279,8 +294,8 @@ describe('SwipeableTransactionRow — gesture wiring', () => {
     expect(driver.impact).not.toHaveBeenCalled();
   });
 
-  it('leaves vertical scroll alone and fires the threshold haptic once per crossing', () => {
-    const { onEdit, onDelete, drag } = setupSwipe(true);
+  it('leaves vertical scroll alone and fires the threshold haptic once per crossing', async () => {
+    const { onEdit, onDelete, drag } = await setupSwipe(true);
     drag(3, 30);
     expect(onEdit).not.toHaveBeenCalled();
     expect(onDelete).not.toHaveBeenCalled();
@@ -290,8 +305,8 @@ describe('SwipeableTransactionRow — gesture wiring', () => {
     expect(driver.impact.mock.calls.filter((call) => call[0] === 'light')).toHaveLength(0);
   });
 
-  it('blocks the ghost press after a captured swipe and allows normal presses otherwise', () => {
-    const { renderer, onPress, drag } = setupSwipe(true);
+  it('blocks the ghost press after a captured swipe and allows normal presses otherwise', async () => {
+    const { renderer, onPress, drag } = await setupSwipe(true);
     const row = () => renderer.root.findAllByType(Pressable).find((node) => node.props.testID === 'row')!;
     act(() => { row().props.onPress(); });
     expect(onPress).toHaveBeenCalledTimes(1);
@@ -311,8 +326,8 @@ describe('SwipeableTransactionRow — gesture wiring', () => {
     void drag;
   });
 
-  it('disables the gesture for select mode and protected rows without rendering actions', () => {
-    const { renderer, onEdit, onDelete, drag } = setupSwipe(true, false);
+  it('disables the gesture for select mode and protected rows without rendering actions', async () => {
+    const { renderer, onEdit, onDelete, drag } = await setupSwipe(true, false);
     const text = collectStrings(renderer.toJSON()).join(' ');
     expect(text).not.toContain('تعديل');
     expect(text).not.toContain('حذف');
@@ -321,9 +336,9 @@ describe('SwipeableTransactionRow — gesture wiring', () => {
     expect(onDelete).not.toHaveBeenCalled();
   });
 
-  it('keeps direct finger tracking and skips the spring when Reduce Motion is active', () => {
+  it('keeps direct finger tracking and skips the spring when Reduce Motion is active', async () => {
     const spring = jest.spyOn(animations, 'withSpring');
-    const { onEdit, drag } = setupSwipe(true);
+    const { onEdit, drag } = await setupSwipe(true);
     drag(-150);
     expect(onEdit).toHaveBeenCalledTimes(1);
     expect(spring).not.toHaveBeenCalled();

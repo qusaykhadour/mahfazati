@@ -38,11 +38,11 @@ Answers encoded in the CSV (summary; details in §7 below)
 ================================================================================
 -->
 
-# محفظتي — Mahfazati · Google Play listing package v4.6.9
+# محفظتي — Mahfazati · Google Play listing package v4.6.10
 
-**App:** محفظتي (Mahfazati) · `com.mahfazati.app` · version `4.6.9` · `versionCode` 42
+**App:** محفظتي (Mahfazati) · `com.mahfazati.app` · version `4.6.10` · `versionCode` 43
 **Locales:** `ar` (default) + `en-US`
-**Prepared:** 2027-01-01 · **Scope:** Draft Play Console metadata, not a store submission. See §1.7 and §2.7 for this release.
+**Prepared:** 2027-01-02 · **Scope:** Draft Play Console metadata, not a store submission. See §1.7 and §2.7 for this release.
 
 Every field below is written into a fenced block so it can be copied verbatim, and each one prints
 its measured length against Google Play's hard limit. The lengths were measured with a script that
@@ -202,14 +202,14 @@ store release with no code change») is history and stays only in `docs/03-decis
 **Data safety is unchanged:** all six capabilities are local-only — nothing is collected, shared or
 transmitted — so the CSV answers in §4/§7 stay exactly as they are.
 
-### 1.7 الجديد في 4.6.9
+### 1.7 الجديد في 4.6.10
 
 <!-- field: whatsnew.ar -->
 ```
-تعتمد التقارير والمتكرّرات توقيت جهازك. إذا غاب سعر صرف، نوضّح أن الإجمالي جزئي أو غير متاح بدلاً من احتساب المبلغ صفراً. يحجب إخفاء المبالغ الأسماء في التذكيرات المعلّقة، ولا تعيد المزامنة جدولة تنبيه دين فات موعده. حسّنّا توزيع النسب وقراءة المخططات.
+أصلحنا تنبيه سلامة خاطئاً كان يظهر بعد تقسيم التحويل. لم يتغير رصيدك أو سجل حركاتك. في معاينة الويب، أصبح إخفاء المبالغ موحداً وصار لمس الأزرار أسهل عند تصغير العرض.
 ```
 
-**Measured: 252 / 500 characters.**
+**Measured: 165 / 500 characters.**
 
 ---
 
@@ -333,14 +333,14 @@ What's new in 3.8.0
 **Measured: 496 / 500 characters.** Same facts as the Arabic §1.6, line by line; **Data safety is
 unchanged** — every capability is local-only, so the CSV answers stay exactly as they are.
 
-### 2.7 What's new in 4.6.9
+### 2.7 What's new in 4.6.10
 
 <!-- field: whatsnew.en -->
 ```
-Reports and recurring entries use your local calendar. Missing exchange rates now produce a partial or unavailable total instead of counting an amount as zero. Hiding amounts masks names in pending reminders. Automatic sync no longer reschedules expired debt reminders. We also improved percentage rounding and chart labels.
+We fixed a false integrity warning for split transfers. Your balance and transaction history are unchanged. In the web preview, hidden amounts use a consistent mask and buttons are easier to tap when scaled down.
 ```
 
-**Measured: 324 / 500 characters.**
+**Measured: 212 / 500 characters.**
 
 ---
 
@@ -605,7 +605,7 @@ What Play asks for, and what is still missing:
 ## 9 · Pre-upload checklist for the owner
 
 1. **Version gate — already satisfied, do not edit from here:** `app.json` / `package.json` are
-   `4.6.9` with `versionCode 42`, and `scripts/verify-docs-sync.cjs` pins the current `versionCode` and
+   `4.6.10` with `versionCode 43`, and `scripts/verify-docs-sync.cjs` pins the current `versionCode` and
    reports this folder when it is present. Run `npm run check:docs` and keep it green.
 2. Upload the AAB to **internal testing** first, then a production release on the same versionCode.
 3. Data safety → **Import from CSV** → `data-safety-mahfazati.csv` → read Play's report → compare the

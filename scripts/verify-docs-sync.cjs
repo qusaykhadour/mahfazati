@@ -50,19 +50,19 @@ const appConfig = JSON.parse(read('app.json'));
 const pkg = JSON.parse(read('package.json'));
 const version = String(appConfig.expo.version);
 const versionCode = appConfig.expo.android.versionCode;
-const EXPECTED_VERSION = '4.6.9';
-const EXPECTED_VERSION_CODE = 42;
+const EXPECTED_VERSION = '4.6.10';
+const EXPECTED_VERSION_CODE = 43;
 /* Recorded full `npm test` run, not a substitute for the test gate itself. */
-const TESTS_RUN = 2230;
-const TESTS_PASSED = 2230;
+const TESTS_RUN = 2235;
+const TESTS_PASSED = 2235;
 const TESTS_FAILED = 0;
 const TESTS_SKIPPED = 0;
 const SUITES_RUN = 151;
 const testSummary = `${TESTS_RUN} tests run across ${SUITES_RUN} suites: ${TESTS_PASSED} passed, ${TESTS_FAILED} failed, ${TESTS_SKIPPED} skipped`;
-const RELEASE_DATE_EN = 'January 1, 2027';
-const RELEASE_DATE_AR = '١ يناير ٢٠٢٧';
-const RELEASE_DATE_ISO = '2027-01-01';
-const RELEASE_DATE_AR_WESTERN = '1 يناير 2027';
+const RELEASE_DATE_EN = 'January 2, 2027';
+const RELEASE_DATE_AR = '٢ يناير ٢٠٢٧';
+const RELEASE_DATE_ISO = '2027-01-02';
+const RELEASE_DATE_AR_WESTERN = '2 يناير 2027';
 const exportSource = read('src/lib/export.ts');
 const pinSource = read('src/lib/pin-crypto.ts');
 
@@ -572,7 +572,7 @@ const SVG_COUNT_RULES = [
 check('Reference artwork is intact, other SVG metadata is current and paired copies stay identical', (problems) => {
   const snapshot = [...referenceArtwork].map(file => [file, read(file).replace(/\r\n/g, '\n')]);
   const digest = require('node:crypto').createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-  if (digest !== '6fb720ecfe970551d4f1cee5f12a7f31217ffb252826d262b5b26c9f10de8a9e') {
+  if (digest !== '0c7b2700c451897404865e8914edb92626c3bb2474c607fb4da1b0adc940b201') {
     problems.push(`Reference artwork differs from the approved v${version} text-updated snapshot`);
   }
   const roots = ['docs/assets', 'assets'];

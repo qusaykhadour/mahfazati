@@ -2,6 +2,7 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
+  setupFilesAfterEnv: ['<rootDir>/jest.setup.cjs'],
   // Bound concurrent ts-jest workers on eight-core, 8 GB release hosts.
   // Keep all suites and their existing test timeouts intact.
   maxWorkers: 2,
